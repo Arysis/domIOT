@@ -54,7 +54,8 @@ static bool connecterWifi() {
 
 static void envoyer(const char* evenement) {
   float v = lireBatterie();
-  Serial.printf("Batterie %.2f V | courriers %u | réveils %u\n", v, nbCourriers, nbReveils);
+  Serial.printf("Batterie %.2f V | courriers %lu | réveils %lu\n", v, (unsigned long)nbCourriers,
+                (unsigned long)nbReveils);
   if (!connecterWifi()) return;
   mqtt.setServer(MQTT_HOST_SIM, 1883);
   if (!mqtt.connect("bal-c3")) {
@@ -63,8 +64,8 @@ static void envoyer(const char* evenement) {
   }
   char json[160];
   snprintf(json, sizeof json,
-           "{\"evenement\":\"%s\",\"courriers\":%u,\"batterie_v\":%.2f,\"reveils\":%u}",
-           evenement, nbCourriers, v, nbReveils);
+           "{\"evenement\":\"%s\",\"courriers\":%lu,\"batterie_v\":%.2f,\"reveils\":%lu}",
+           evenement, (unsigned long)nbCourriers, v, (unsigned long)nbReveils);
   bool ok = mqtt.publish(TOPIC, json, true);
   mqtt.loop();
   delay(100);
