@@ -1,0 +1,6 @@
+domIOT
+Copyright 2026 The domIOT contributors
+
+This product is licensed under the Apache License, Version 2.0.
+The ESP32 emulator it drives (a fork of QEMU) is distributed separately
+under the GNU General Public License, version 2.

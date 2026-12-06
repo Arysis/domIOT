@@ -1,0 +1,75 @@
+# domIOT
+
+**Simulate a whole connected object before you solder anything:** the real ESP32
+firmware, its sensors, its battery and solar panel, its Wi-Fi and MQTT traffic, and
+a real Home Assistant — on one shared virtual clock.
+
+> 🇫🇷 **En français :** domIOT simule un objet connecté de bout en bout avant de
+> souder quoi que ce soit : le vrai firmware ESP32, les capteurs, la batterie et le
+> panneau solaire, le Wi-Fi et MQTT, et un vrai Home Assistant, sur une même horloge
+> virtuelle. Voir [docs/fr/presentation.md](docs/fr/presentation.md).
+
+## Status
+
+**Phase 0 — exploration.** Nothing is usable yet. This repository currently holds the
+design decisions, the file formats, and the first experiments with the ESP32-C3
+emulator. See [docs/phase0.md](docs/phase0.md).
+
+## Why
+
+Browser simulators are great for blinking LEDs, but they stop where real IoT projects
+get hard:
+
+- **deep sleep** and wake-up on a GPIO or a timer,
+- **energy**: will a 18650 cell and a 1 W panel last through three grey days?
+- **long durations**: a week of a battery-powered sensor in a few minutes,
+- **the real backend**: an actual MQTT broker and an actual Home Assistant.
+
+domIOT focuses on exactly these.
+
+## How it works (planned)
+
+```mermaid
+flowchart TB
+  cli[domiot command] --> api
+  ui[Web UI] --> api
+  subgraph sim[domiot process - Python, Apache-2.0]
+    api[Control API] --> orch[Orchestrator: one virtual clock, scenario, report]
+    orch --- bus[Bus router] & parts[Parts] & world[Simulated world] & rails[Power rails]
+  end
+  bus <-->|binary bridge| qemu[QEMU fork - ESP32-C3, real firmware]
+  qemu -->|MQTT over simulated Wi-Fi| mqtt[Mosquitto]
+  mqtt --> ha[Home Assistant]
+  ha -.->|checks| orch
+```
+
+- **Real firmware, never modified**: the binary you flash is the binary you simulate.
+- **Simulated time drives everything**: it jumps over deep sleep, runs fast while the
+  chip computes, and runs at real speed only while it talks to the network.
+- **Real software, not imitations**: Mosquitto, Home Assistant and ESPHome run as-is,
+  in Docker.
+- **Everything is a part**: sensors, battery, regulator, panel share one contract.
+- **Web UI and command line on equal footing**: both go through the same API.
+
+See [docs/architecture.md](docs/architecture.md) and the
+[architecture decision records](docs/adr/).
+
+## Project files (format v1, draft)
+
+A project is a folder with a `domiot.yaml` file and scenarios. See the
+[mailbox example](examples/boite-aux-lettres/) and the [JSON schemas](schemas/).
+
+```console
+$ pip install -e .
+$ domiot check examples/boite-aux-lettres
+```
+
+## Contributing
+
+Contributions are welcome, especially new parts (sensors, displays, actuators).
+Read [CONTRIBUTING.md](CONTRIBUTING.md). All commits must be signed off (DCO).
+
+## License
+
+Apache-2.0 for this repository. The QEMU fork that emulates the ESP32 is a separate
+repository under GPL-2.0; domIOT runs it as a separate process.
