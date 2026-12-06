@@ -1,0 +1,22 @@
+name: New part request
+description: Ask for a sensor, actuator, display or power part
+labels: [part]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Part name and reference (e.g. BME280)
+    validations:
+      required: true
+  - type: input
+    id: bus
+    attributes:
+      label: Bus (GPIO, ADC, PWM, I2C, SPI, UART, I2S, 1-Wire…)
+  - type: input
+    id: datasheet
+    attributes:
+      label: Datasheet link
+  - type: textarea
+    id: use
+    attributes:
+      label: What do you want to simulate with it?

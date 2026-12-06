@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Arysis/domIOT/schemas/project.schema.json",
+  "title": "domIOT project (domiot.yaml), format 1",
+  "type": "object",
+  "required": ["format", "name", "board", "firmware"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": 1, "description": "File format version."},
+    "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Project name, lowercase with dashes."},
+    "board": {"type": "string", "description": "Board identifier, for example esp32-c3-devkitm-1."},
+    "firmware": {
+      "type": "object",
+      "description": "Where the firmware comes from. Exactly one source.",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "esphome": {"type": "string", "description": "Path to an ESPHome YAML configuration."},
+        "platformio": {"type": "string", "description": "Path to a PlatformIO project folder."},
+        "idf": {"type": "string", "description": "Path to an ESP-IDF build folder."},
+        "arduino": {"type": "string", "description": "Path to an Arduino sketch folder."},
+        "binary": {"type": "string", "description": "Path to a merged flash image."}
+      }
+    },
+    "parts": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/part"}
+    },
+    "power": {
+      "type": "array",
+      "description": "Power chains, for example 'panneau -> chargeur -> batterie -> board.vin'.",
+      "items": {"type": "string", "pattern": "^\\s*[A-Za-z0-9_.]+(\\s*->\\s*[A-Za-z0-9_.]+)+\\s*$"}
+    },
+    "services": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mosquitto": {"type": "object"},
+        "home_assistant": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "config": {"type": "string", "description": "Folder with Home Assistant configuration to load."},
+            "version": {"type": "string", "default": "stable"}
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "part": {
+      "type": "object",
+      "required": ["id", "type"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "type": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "Part type from the catalogue, for example reed_switch."},
+        "pin": {"type": "string", "pattern": "^GPIO[0-9]{1,2}$"},
+        "pins": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^GPIO[0-9]{1,2}$"}}
+      },
+      "additionalProperties": true
+    }
+  }
+}
