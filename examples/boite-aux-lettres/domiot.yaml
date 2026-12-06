@@ -1,0 +1,38 @@
+# Connected mailbox: ESP32-C3 in deep sleep, two reed switches, 18650 cell, 1 W panel.
+format: 1
+name: boite-aux-lettres
+board: esp32-c3-devkitm-1
+firmware:
+  platformio: firmware
+parts:
+  - id: reed_trappe        # flap: new mail
+    type: reed_switch
+    pin: GPIO2
+  - id: reed_porte         # door: mail collected
+    type: reed_switch
+    pin: GPIO3
+  - id: led
+    type: led
+    pin: GPIO8
+  - id: pont_batterie      # 2 x 100 kOhm divider on the battery
+    type: voltage_divider
+    pin: GPIO4
+    r_top_ohm: 100000
+    r_bottom_ohm: 100000
+  - id: batterie
+    type: li_ion_18650
+    capacity_mah: 3000
+  - id: panneau
+    type: solar_panel
+    power_w: 1
+    tilt_deg: 30
+  - id: chargeur
+    type: cn3791
+  - id: regulateur
+    type: ldo_ht7333
+power:
+  - panneau -> chargeur -> batterie -> regulateur -> board.3v3
+  - batterie -> pont_batterie
+services:
+  mosquitto: {}
+  home_assistant: {}

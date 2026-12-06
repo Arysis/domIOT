@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python (lint, tests, example check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest -q
+      - run: domiot check examples/boite-aux-lettres
+
+  firmware:
+    name: Mailbox firmware (ESP32-C3)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('examples/boite-aux-lettres/firmware/platformio.ini') }}
+      - run: pip install platformio esptool
+      - name: Build
+        working-directory: examples/boite-aux-lettres/firmware
+        run: pio run
+      - name: Merge into one 4 MB flash image
+        working-directory: examples/boite-aux-lettres/firmware
+        run: |
+          B=.pio/build/esp32-c3
+          APP0=$(find ~/.platformio/packages -name boot_app0.bin | head -n 1)
+          esptool --chip esp32c3 merge-bin -o flash.bin --fill-flash-size 4MB \
+            0x0 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 "$APP0" 0x10000 $B/firmware.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boite-aux-lettres-esp32c3
+          path: |
+            examples/boite-aux-lettres/firmware/flash.bin
+            examples/boite-aux-lettres/firmware/.pio/build/esp32-c3/firmware.elf
