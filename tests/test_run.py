@@ -104,6 +104,9 @@ def test_times_for_people() -> None:
     assert day_clock(0, None) == "day 1 00:00:00.000"
     assert span(6 * H + 4 * S) == "6 h"
     assert span(10 * MIN) == "10 min"
+    assert span(6 * H - 2 * 10**6) == "6 h"  # an alarm 2 ms short of 6 h
+    assert span(5 * H + 49 * MIN + 58 * S) == "5 h 50 min"
+    assert span(3 * S) == "3.0 s"
 
 
 # --- Files for the emulator ----------------------------------------------------------------

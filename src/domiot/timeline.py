@@ -119,11 +119,11 @@ def wall_clock(t_ns: int, start: datetime | None) -> str | None:
 
 
 def span(ns: int) -> str:
-    """A rough length for people: '6 h', '10 min', '3 s'."""
-    if ns >= grammar.H and ns % grammar.H < grammar.MIN:
-        return f"{ns // grammar.H} h"
-    if ns >= grammar.H:
-        return f"{ns // grammar.H} h {ns % grammar.H // grammar.MIN} min"
-    if ns >= grammar.MIN:
-        return f"{round(ns / grammar.MIN)} min"
-    return f"{ns / grammar.S:.1f} s"
+    """A rough length for people, to the nearest minute: '6 h', '5 h 49 min', '3.0 s'."""
+    if ns < grammar.MIN:
+        return f"{ns / grammar.S:.1f} s"
+    minutes = round(ns / grammar.MIN)
+    hours, minutes = divmod(minutes, 60)
+    if not hours:
+        return f"{minutes} min"
+    return f"{hours} h" if not minutes else f"{hours} h {minutes} min"

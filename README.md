@@ -78,13 +78,19 @@ open at their scenario time, and every step goes to `events.jsonl` and `serial.l
 ```console
 $ pip install -e . platformio
 $ domiot run examples/boite-aux-lettres --days 1 --qemu path/to/qemu-system-riscv32
-day 1 00:00:00.412  firmware  wake=demarrage pending=0x09
+day 1 00:00:00.105  firmware  wake=demarrage pending=0x09
+day 1 00:00:01.675  firmware  wifi=full
+day 1 00:00:01.698  firmware  discovery=ok
+...
+day 1 00:00:01.801  chip      deep-sleep, wakes in 6 h (day 1 06:00:01.800) or when GPIO3/GPIO5 goes high
+day 1 06:00:01.859  firmware  wake=minuterie pending=0x08
 ...
 day 1 10:12:00.000  scenario  reed_trappe.open (GPIO5 high)
-day 1 10:12:00.231  firmware  wake=gpio pending=0x02
-day 1 10:12:00.232  firmware  event=courrier
+day 1 10:12:00.058  firmware  wake=gpio pending=0x02
+day 1 10:12:00.058  firmware  event=courrier
+day 1 10:12:00.149  mqtt      domiot/boite_aux_lettres/etat (retained) {"evenement":"courrier","courriers":1,...
 ...
-Done: 1 day(s) simulated in 1 min 10 s (x1,234 faster than real time).
+Done: 1 day(s) simulated in 1 min 57 s (x735 faster than real time).
 ```
 
 A small MQTT broker built into domiot stands in for Mosquitto on `127.0.0.1:1883` (the
