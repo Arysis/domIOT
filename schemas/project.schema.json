@@ -80,10 +80,12 @@
             "type": "string",
             "pattern": "^GPIO[0-9]{1,2}$"
           },
-          "frequency_hz": {
-            "type": "integer",
-            "minimum": 1000,
-            "default": 100000
+          "frequency": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+            "x-unit": "kHz",
+            "description": "In kHz or the same unit with another prefix, like '100 kHz' (at least 1 kHz).",
+            "default": "100 kHz"
           }
         }
       }
@@ -96,10 +98,32 @@
     },
     "power": {
       "type": "array",
-      "description": "Power chains, for example 'panneau -> chargeur -> batterie -> board.3v3'.",
+      "description": "Power links, from an output to an input, for example {from: panneau, to: chargeur.in} or {from: regulateur, to: board.3v3}. Name the port (chargeur.bat) when a part has several.",
       "items": {
-        "type": "string",
-        "pattern": "^\\s*[A-Za-z0-9_.]+(\\s*->\\s*[A-Za-z0-9_.]+)+\\s*$"
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?$",
+            "description": "A part (panneau), a port of a part (chargeur.bat) or a rail (board.3v3)."
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?$",
+            "description": "A part (panneau), a port of a part (chargeur.bat) or a rail (board.3v3)."
+          },
+          "limit": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+            "x-unit": "mA",
+            "description": "Highest current the link carries. In mA or the same unit with another prefix, like '1 mA'."
+          }
+        }
       }
     },
     "services": {
@@ -427,10 +451,11 @@
           ],
           "description": "Resistor that holds the pin while the switch is open."
         },
-        "pull_ohm": {
-          "type": "integer",
-          "minimum": 1000,
-          "description": "External pull resistor in ohms. Omit for the internal one."
+        "pull_resistor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "External pull resistor, like 100 kohm. Omit for the internal one. In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm)."
         },
         "wake": {
           "type": "boolean",
@@ -475,9 +500,11 @@
           ],
           "description": "Open-drain output: needs a pull resistor."
         },
-        "pull_ohm": {
-          "type": "integer",
-          "minimum": 1000
+        "pull_resistor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm)."
         },
         "wake": {
           "type": "boolean"
@@ -512,18 +539,21 @@
             "up"
           ]
         },
-        "pull_ohm": {
-          "type": "integer",
-          "minimum": 1000
+        "pull_resistor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm)."
         },
         "wake": {
           "type": "boolean"
         },
-        "bounce_ms": {
-          "type": "number",
-          "minimum": 0,
-          "default": 5,
-          "description": "Contact bounce duration."
+        "bounce": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ms",
+          "description": "Contact bounce duration. In ms or the same unit with another prefix, like '5 ms' (at least 0 ms).",
+          "default": "5 ms"
         }
       },
       "additionalProperties": false
@@ -552,10 +582,12 @@
           "type": "string",
           "default": "red"
         },
-        "resistor_ohm": {
-          "type": "integer",
-          "minimum": 1,
-          "default": 330
+        "resistor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm).",
+          "default": "330 ohm"
         }
       },
       "additionalProperties": false
@@ -567,8 +599,8 @@
         "id",
         "type",
         "pin",
-        "r_top_ohm",
-        "r_bottom_ohm"
+        "r_top",
+        "r_bottom"
       ],
       "properties": {
         "id": {
@@ -582,13 +614,23 @@
           "type": "string",
           "pattern": "^GPIO[0-9]{1,2}$"
         },
-        "r_top_ohm": {
-          "type": "integer",
-          "minimum": 1
+        "r_top": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "Resistor from the battery to the ADC pin. In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm)."
         },
-        "r_bottom_ohm": {
-          "type": "integer",
-          "minimum": 1
+        "r_bottom": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "Resistor from the ADC pin to ground. In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm)."
+        },
+        "capacitor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "nF",
+          "description": "Capacitor from the ADC pin to ground; needed above about 200 kohm in total. In nF or the same unit with another prefix, like '100 nF' (at least 0 nF)."
         }
       },
       "additionalProperties": false
@@ -599,7 +641,7 @@
       "required": [
         "id",
         "type",
-        "capacity_mah"
+        "capacity"
       ],
       "properties": {
         "id": {
@@ -609,21 +651,25 @@
         "type": {
           "const": "li_ion_18650"
         },
-        "capacity_mah": {
-          "type": "integer",
-          "minimum": 100,
-          "maximum": 10000
+        "capacity": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "mAh",
+          "description": "In mAh or the same unit with another prefix, like '100 mAh' (at least 100 mAh, at most 10000 mAh)."
         },
-        "soc_start_pct": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 100,
-          "default": 100
+        "soc_start": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "%",
+          "description": "State of charge at the start. In % or the same unit with another prefix, like '100 %' (at least 0 %, at most 100 %).",
+          "default": "100 %"
         },
-        "internal_resistance_mohm": {
-          "type": "number",
-          "minimum": 0,
-          "default": 60
+        "internal_resistance": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "mohm",
+          "description": "In mohm or the same unit with another prefix, like '100 mohm' (at least 0 mohm).",
+          "default": "60 mohm"
         }
       },
       "additionalProperties": false
@@ -634,7 +680,7 @@
       "required": [
         "id",
         "type",
-        "power_w"
+        "power"
       ],
       "properties": {
         "id": {
@@ -644,28 +690,32 @@
         "type": {
           "const": "solar_panel"
         },
-        "power_w": {
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "maximum": 100
+        "power": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "W",
+          "description": "Peak power, like 1 W. In W or the same unit with another prefix, like '1 W' (at least 0.01 W, at most 100 W)."
         },
-        "voltage_v": {
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "default": 6
+        "voltage": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "V",
+          "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0.5 V).",
+          "default": "6 V"
         },
-        "tilt_deg": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 90,
-          "default": 30
+        "tilt": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "deg",
+          "description": "In deg or the same unit with another prefix, like '100 deg' (at least 0 deg, at most 90 deg).",
+          "default": "30 deg"
         },
-        "azimuth_deg": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 360,
-          "default": 180,
-          "description": "180 = facing south."
+        "azimuth": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "deg",
+          "description": "180 deg = facing south. In deg or the same unit with another prefix, like '100 deg' (at least 0 deg, at most 360 deg).",
+          "default": "180 deg"
         }
       },
       "additionalProperties": false
@@ -685,11 +735,12 @@
         "type": {
           "const": "tp4056"
         },
-        "charge_current_ma": {
-          "type": "integer",
-          "minimum": 50,
-          "maximum": 1000,
-          "default": 1000
+        "charge_current": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "mA",
+          "description": "In mA or the same unit with another prefix, like '1 mA' (at least 50 mA, at most 1000 mA).",
+          "default": "1000 mA"
         }
       },
       "additionalProperties": false
@@ -709,16 +760,19 @@
         "type": {
           "const": "cn3791"
         },
-        "charge_current_ma": {
-          "type": "integer",
-          "minimum": 50,
-          "maximum": 4000,
-          "default": 1000
+        "charge_current": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "mA",
+          "description": "In mA or the same unit with another prefix, like '1 mA' (at least 50 mA, at most 4000 mA).",
+          "default": "1000 mA"
         },
-        "mppt_v": {
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "default": 5.0
+        "mppt_voltage": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "V",
+          "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0.5 V).",
+          "default": "5 V"
         }
       },
       "additionalProperties": false
@@ -792,10 +846,12 @@
         "type": {
           "const": "usb_power"
         },
-        "voltage_v": {
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "default": 5
+        "voltage": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "V",
+          "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0.5 V).",
+          "default": "5 V"
         }
       },
       "additionalProperties": false

@@ -53,7 +53,7 @@ BASE = (
     HEAD
     + """parts:
   - {id: reed, type: reed_switch, pin: GPIO3, pull: down, wake: true}
-  - {id: batt, type: li_ion_18650, capacity_mah: 3000}
+  - {id: batt, type: li_ion_18650, capacity: 3000 mAh}
 """
 )
 
@@ -81,7 +81,7 @@ def test_review_case(tmp_path):
         + """parts:
   - {id: reed, type: reed_switch, pin: GPIO3, pull: down}
   - {id: far, type: led, pin: GPIO99}
-  - {id: batt, type: li_ion_18650, capacity_mha: 3000}
+  - {id: batt, type: li_ion_18650, capacity_mha: 3000 mAh}
 """
     )
     scenario = """format: 1
@@ -97,7 +97,7 @@ checks:
     messages = [f"{i.where}: {i.message}" for i in result.issues]
     assert not result.ok
     assert _has(messages, "parts[1].pin", "GPIO99 does not exist")
-    assert _has(messages, "parts[2]", "'capacity_mha', did you mean 'capacity_mah'")
+    assert _has(messages, "parts[2]", "'capacity_mha', did you mean 'capacity'")
     assert _has(messages, "events[0].at", "after the end of the scenario (1d)")
     assert _has(messages, "events[1].every", "invalid 'every' 'whenever you like'")
     assert _has(messages, "events[2].do", "cannot 'explode', it can: open, close")
@@ -150,12 +150,12 @@ def test_unknown_bus(tmp_path):
         ("{id: x, type: led, pin: GPIO21}", "warning", "serial console"),
         ("{id: x, type: reed_switch, pin: GPIO6, pull: down, wake: true}", "error", "cannot wake"),
         (
-            "{id: x, type: voltage_divider, pin: GPIO6, r_top_ohm: 1, r_bottom_ohm: 1}",
+            "{id: x, type: voltage_divider, pin: GPIO6, r_top: 10 kohm, r_bottom: 10 kohm}",
             "error",
             "needs an analog input",
         ),
         (
-            "{id: x, type: voltage_divider, pin: GPIO5, r_top_ohm: 1, r_bottom_ohm: 1}",
+            "{id: x, type: voltage_divider, pin: GPIO5, r_top: 10 kohm, r_bottom: 10 kohm}",
             "warning",
             "ADC2",
         ),
@@ -188,8 +188,8 @@ def test_parameters_are_checked_per_type(tmp_path):
     assert _has(messages, "parts[2].type", "did you mean 'reed_switch'")
 
 
-def test_power_chains(tmp_path):
-    project = BASE + "power:\n  - panneau -> batt\n  - batt -> board.12v\n"
+def test_power_links(tmp_path):
+    project = BASE + "power:\n  - {from: panneau, to: batt}\n  - {from: batt, to: board.12v}\n"
     messages = _messages(_write(tmp_path, project))
     assert _has(messages, "power[0]", "unknown part 'panneau'")
     assert _has(messages, "power[1]", "has no rail '12v'")
@@ -361,3 +361,101 @@ def test_broken_files_never_crash_the_checker(tmp_path, project, scenario):
     result = check_project(_write(tmp_path, project, scenario))
     assert not result.ok
     assert all(issue.line for issue in result.issues if issue.where)
+
+
+# --- Values with their unit (ADR 0006) ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "value,fragment",
+    [
+        ("3000", "3000 needs its unit: write 3000 mAh"),
+        ("3000 V", "is a voltage, it cannot be written in mAh"),
+        ("50 mAh", "out of range: at least 100 mAh"),
+        ("three", "is not a value with its unit, write it like"),
+        ("3000 bananas", "unknown unit 'bananas'"),
+    ],
+)
+def test_parameter_units(tmp_path, value, fragment):
+    project = BASE.replace("capacity: 3000 mAh", f"capacity: {value}")
+    assert _has(_messages(_write(tmp_path, project)), "parts[1].capacity", fragment)
+
+
+def test_parameter_in_another_prefix(tmp_path):
+    project = BASE.replace("capacity: 3000 mAh", "capacity: 3 Ah")
+    assert check_project(_write(tmp_path, project)).issues == []
+
+
+def test_high_divider_needs_a_capacitor(tmp_path):
+    part = "  - {id: div, type: voltage_divider, pin: GPIO4, r_top: 1 Mohm, r_bottom: 1 Mohm"
+    messages = _messages(_write(tmp_path, BASE + part + "}\n"), "warning")
+    assert _has(messages, "parts[2]", "2000 kohm in total", "capacitor: 100 nF")
+    with_cap = BASE + part + ", capacitor: 100 nF}\n"
+    assert _messages(_write(tmp_path, with_cap)) == []
+
+
+# --- Power links ---------------------------------------------------------------------------
+
+POWER_PARTS = (
+    BASE
+    + """  - {id: sun, type: solar_panel, power: 1 W}
+  - {id: charger, type: tp4056}
+  - {id: ldo, type: ldo_ht7333}
+  - {id: guard, type: dw01}
+"""
+)
+
+
+def test_power_links_of_the_example_kind(tmp_path):
+    project = POWER_PARTS + (
+        "power:\n"
+        "  - {from: sun, to: charger}\n"
+        "  - {from: charger.bat, to: batt}\n"
+        "  - {from: batt, to: ldo, limit: 500 mA}\n"
+        "  - {from: ldo, to: board.3v3}\n"
+        "  - {from: batt, to: guard.cell}\n"
+    )
+    assert _messages(_write(tmp_path, project)) == []
+
+
+@pytest.mark.parametrize(
+    "link,fragment",
+    [
+        ("{from: guard, to: ldo}", "'guard' has several outputs: write guard.cell or guard.out"),
+        ("{from: ldo.in, to: batt}", "ldo.in is an input, not a source"),
+        ("{from: sun.plus, to: charger}", "a solar_panel has no port 'plus', it has: out"),
+        ("{from: reed, to: batt}", "'reed' (reed_switch) has no power connection"),
+        ("{from: sun, to: charger, limit: 1 V}", "is a voltage, it cannot be written in mA"),
+        ("{from: sun, to: chargeur}", "unknown part 'chargeur', did you mean 'charger'?"),
+        ("sun -> charger", "expected keys and values"),
+    ],
+)
+def test_power_link_errors(tmp_path, link, fragment):
+    project = POWER_PARTS + f"power:\n  - {link}\n"
+    assert _has(_messages(_write(tmp_path, project)), "power[0]", fragment)
+
+
+def test_part_left_out_of_the_power_links(tmp_path):
+    project = POWER_PARTS + "power:\n  - {from: sun, to: charger}\n"
+    messages = _messages(_write(tmp_path, project), "warning")
+    assert _has(messages, "parts[1]", "'batt' is not in any power link")
+
+
+def test_home_assistant_config_folder(tmp_path):
+    project = BASE + "services:\n  home_assistant: {config: ha}\n"
+    folder = _write(tmp_path, project)
+    assert _has(
+        _messages(folder), "services.home_assistant.config", "ha/configuration.yaml does not exist"
+    )
+    (folder / "ha").mkdir()
+    (folder / "ha" / "configuration.yaml").write_text("default_config:\n", encoding="utf-8")
+    assert _messages(folder) == []
+
+
+def test_board_files_use_units():
+    from domiot import catalogue, units
+
+    for board in catalogue.boards().values():
+        for name, value in board.power.items():
+            if value is not None:
+                assert units.parse(value).base_unit == "A", (board.id, name)

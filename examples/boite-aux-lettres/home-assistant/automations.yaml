@@ -1,0 +1,26 @@
+# "New mail" notification. The mailbox publishes the number of letters waiting; this
+# automation runs when that number goes up (the door resets it to 0).
+- id: domiot_nouveau_courrier
+  alias: Nouveau courrier
+  description: Notification quand le nombre de courriers dans la boîte augmente.
+  mode: queued
+  triggers:
+    - trigger: state
+      entity_id: sensor.boite_aux_lettres_courriers
+  conditions:
+    - condition: template
+      value_template: >-
+        {{ trigger.from_state is not none
+           and trigger.to_state.state | int(0) > trigger.from_state.state | int(0) }}
+  actions:
+    - action: persistent_notification.create
+      data:
+        notification_id: domiot_nouveau_courrier
+        title: Boîte aux lettres
+        message: >-
+          Du courrier vient d'arriver ({{ trigger.to_state.state }} en attente).
+    # On your phone: uncomment and put the name of your phone (companion app).
+    # - action: notify.mobile_app_mon_telephone
+    #   data:
+    #     title: Boîte aux lettres
+    #     message: Du courrier vient d'arriver.

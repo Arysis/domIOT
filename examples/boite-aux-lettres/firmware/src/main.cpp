@@ -4,7 +4,7 @@
  * Câblage (voir ../README.md) :
  *   trappe   : interrupteur à lame entre 3V3 et GPIO5, 100 kΩ vers la masse
  *   porte    : interrupteur à lame entre 3V3 et GPIO3, 100 kΩ vers la masse
- *   batterie : pont 2 x 100 kΩ, point milieu sur GPIO4 (ADC1)
+ *   batterie : pont 2 x 1 MΩ, point milieu sur GPIO4 (ADC1), 100 nF vers la masse
  *   LED      : GPIO10 (sur la DevKitM-1, GPIO8 pilote la LED RGB adressable)
  *
  * Choix des broches : seules GPIO0 à GPIO5 réveillent un C3 en deep sleep, et GPIO2,
@@ -13,6 +13,8 @@
  * masse l'en empêcherait.
  *
  * Compile avec Arduino 2 (ESP-IDF 4.4), 3 (ESP-IDF 5) et 4 (ESP-IDF 6).
+ * Environnements PlatformIO : esp32-c3* pour le simulateur, `real` pour le vrai boîtier
+ * (réglages Wi-Fi et MQTT dans secrets.ini, voir secrets.example.ini).
  * Les lignes « [domiot] cle=valeur » sont stables : les tests automatiques les lisent.
  */
 #include <Arduino.h>
@@ -28,12 +30,16 @@
 #define PIN_BATT 4
 #define PIN_LED 10
 
-#ifndef WIFI_SSID_SIM
-#define WIFI_SSID_SIM "Espressif"
+// Réglages donnés par platformio.ini : le simulateur ([sim]) ou secrets.ini (env:real)
+#ifndef WIFI_SSID
+#error "WIFI_SSID manquant : compile avec un environnement de platformio.ini"
 #endif
-#ifndef MQTT_HOST_SIM
-#define MQTT_HOST_SIM "192.168.4.2"
+#ifndef MQTT_USER
+#define MQTT_USER ""
+#define MQTT_PASSWORD ""
 #endif
+static_assert(sizeof(WIFI_SSID) > 1 && sizeof(MQTT_HOST) > 1,
+              "Réglages vides : copie secrets.example.ini en secrets.ini et remplis-le");
 
 const char* TOPIC = "domiot/boite_aux_lettres/etat";
 const time_t PERIODE_RAPPORT_S = 6 * 3600;  // rapport de batterie toutes les 6 h
@@ -48,6 +54,13 @@ RTC_DATA_ATTR uint32_t nbCourriers = 0;
 RTC_DATA_ATTR uint8_t aEnvoyer = 0;
 RTC_DATA_ATTR uint8_t nbEchecs = 0;
 RTC_DATA_ATTR time_t prochainRapport = 0;
+
+// Dernière connexion Wi-Fi réussie : canal, point d'accès et adresses. Au réveil suivant,
+// la puce rejoint directement ce point d'accès avec ces adresses, sans chercher le réseau
+// ni demander une adresse (DHCP) : c'est le plus gros poste d'énergie d'un réveil.
+RTC_DATA_ATTR uint8_t wifiCanal = 0;  // 0 : rien en mémoire
+RTC_DATA_ATTR uint8_t wifiBssid[6];
+RTC_DATA_ATTR uint8_t wifiAdresses[4][4];  // IP, passerelle, masque, DNS
 
 WiFiClient wifi;
 PubSubClient mqtt(wifi);
@@ -77,24 +90,82 @@ static const char* nomEvenement(uint8_t evenements) {
   return "batterie";
 }
 
-// Tension de la batterie : moyenne de 8 mesures calibrées, x2 pour le pont 2 x 100 kΩ
+// Tension de la batterie : moyenne de 8 mesures calibrées, x2 pour le pont 2 x 1 MΩ
 static float lireBatterie() {
   uint32_t mv = 0;
   for (int i = 0; i < 8; i++) mv += analogReadMilliVolts(PIN_BATT);
   return (mv / 8) * 2 / 1000.0f;
 }
 
-static bool connecterWifi() {
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID_SIM, "");
-  Serial.print("Wi-Fi");
+static bool attendreWifi(unsigned long ms) {
   const unsigned long t0 = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) {
-    delay(250);
-    Serial.print(".");
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < ms) {
+    delay(50);
   }
-  const bool ok = WiFi.status() == WL_CONNECTED;
-  Serial.printf(" %s\n", ok ? WiFi.localIP().toString().c_str() : "échec");
+  return WiFi.status() == WL_CONNECTED;
+}
+
+static IPAddress adresse(int i) {
+  return IPAddress(wifiAdresses[i][0], wifiAdresses[i][1], wifiAdresses[i][2], wifiAdresses[i][3]);
+}
+
+static void retenirWifi() {
+  wifiCanal = WiFi.channel();
+  memcpy(wifiBssid, WiFi.BSSID(), sizeof wifiBssid);
+  const IPAddress adresses[4] = {WiFi.localIP(), WiFi.gatewayIP(), WiFi.subnetMask(), WiFi.dnsIP(0)};
+  for (int i = 0; i < 4; i++) {
+    for (int j = 0; j < 4; j++) wifiAdresses[i][j] = adresses[i][j];
+  }
+}
+
+static bool connecterWifi() {
+  WiFi.persistent(false);  // ne pas réécrire la flash à chaque réveil
+  WiFi.mode(WIFI_STA);
+  bool rapide = wifiCanal != 0;
+  bool ok = false;
+  if (rapide) {
+    WiFi.config(adresse(0), adresse(1), adresse(2), adresse(3));
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD, wifiCanal, wifiBssid, true);
+    ok = attendreWifi(3000);
+    if (!ok) {  // point d'accès changé ou adresse prise : on repart de zéro
+      WiFi.disconnect();
+      wifiCanal = 0;
+      rapide = false;
+      WiFi.config(IPAddress((uint32_t)0), IPAddress((uint32_t)0), IPAddress((uint32_t)0));
+    }
+  }
+  if (!rapide) {
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    ok = attendreWifi(15000);
+    if (ok) retenirWifi();
+  }
+  Serial.printf("Wi-Fi %s (%s)\n", ok ? WiFi.localIP().toString().c_str() : "échec",
+                rapide ? "connexion rapide" : "recherche complète");
+  Serial.printf("[domiot] wifi=%s\n", ok ? (rapide ? "fast" : "full") : "echec");
+  return ok;
+}
+
+// Découverte MQTT : Home Assistant crée l'appareil et ses capteurs tout seul. Messages
+// retenus par le broker, envoyés au démarrage seulement.
+static const char* const APPAREIL =
+    "\"dev\":{\"ids\":[\"domiot_bal\"],\"name\":\"Boîte aux lettres\",\"mdl\":\"ESP32-C3\","
+    "\"mf\":\"domIOT\"}";
+
+static bool publierDecouverte() {
+  char json[400];
+  snprintf(json, sizeof json,
+           "{\"name\":\"Courriers\",\"uniq_id\":\"domiot_bal_courriers\",\"stat_t\":\"%s\","
+           "\"val_tpl\":\"{{ value_json.courriers }}\",\"stat_cla\":\"measurement\","
+           "\"ic\":\"mdi:mailbox\",%s}",
+           TOPIC, APPAREIL);
+  bool ok = mqtt.publish("homeassistant/sensor/domiot_bal/courriers/config", json, true);
+  snprintf(json, sizeof json,
+           "{\"name\":\"Batterie\",\"uniq_id\":\"domiot_bal_batterie\",\"stat_t\":\"%s\","
+           "\"val_tpl\":\"{{ value_json.batterie_v }}\",\"dev_cla\":\"voltage\","
+           "\"unit_of_meas\":\"V\",\"stat_cla\":\"measurement\",%s}",
+           TOPIC, APPAREIL);
+  ok = mqtt.publish("homeassistant/sensor/domiot_bal/batterie/config", json, true) && ok;
+  Serial.printf("[domiot] discovery=%s\n", ok ? "ok" : "echec");
   return ok;
 }
 
@@ -106,12 +177,20 @@ static bool envoyer(uint8_t evenements) {
     Serial.println("[domiot] mqtt=echec wifi");
     return false;
   }
-  mqtt.setServer(MQTT_HOST_SIM, 1883);
-  if (!mqtt.connect("bal-c3")) {
+  mqtt.setServer(MQTT_HOST, 1883);
+  mqtt.setBufferSize(512);  // la découverte dépasse les 256 octets par défaut
+  const bool connecte = sizeof(MQTT_USER) > 1 ? mqtt.connect("bal-c3", MQTT_USER, MQTT_PASSWORD)
+                                              : mqtt.connect("bal-c3");
+  if (!connecte) {
     Serial.printf("Échec MQTT (code %d)\n", mqtt.state());
     Serial.println("[domiot] mqtt=echec broker");
     WiFi.disconnect(true);
     return false;
+  }
+  if ((evenements & EV_DEMARRAGE) && !publierDecouverte()) {
+    mqtt.disconnect();
+    WiFi.disconnect(true);
+    return false;  // réessayé plus tard, avec le reste
   }
   char json[192];
   snprintf(json, sizeof json,

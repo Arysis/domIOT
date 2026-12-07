@@ -9,6 +9,11 @@ from __future__ import annotations
 from . import catalogue
 
 _PIN = {"type": "string", "pattern": "^GPIO[0-9]{1,2}$"}
+_ENDPOINT = {
+    "type": "string",
+    "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?$",
+    "description": "A part (panneau), a port of a part (chargeur.bat) or a rail (board.3v3).",
+}
 
 
 def project_schema() -> dict:
@@ -69,17 +74,31 @@ def project_schema() -> dict:
                         "type": {"const": "i2c"},
                         "sda": _PIN,
                         "scl": _PIN,
-                        "frequency_hz": {"type": "integer", "minimum": 1000, "default": 100000},
+                        "frequency": catalogue.quantity_schema(
+                            {"unit": "kHz", "minimum": 1, "default": "100 kHz"}
+                        ),
                     },
                 },
             },
             "parts": {"type": "array", "items": {"$ref": "#/$defs/part"}},
             "power": {
                 "type": "array",
-                "description": "Power chains, for example 'panneau -> chargeur -> batterie -> board.3v3'.",
+                "description": (
+                    "Power links, from an output to an input, for example "
+                    "{from: panneau, to: chargeur.in} or {from: regulateur, to: board.3v3}. "
+                    "Name the port (chargeur.bat) when a part has several."
+                ),
                 "items": {
-                    "type": "string",
-                    "pattern": "^\\s*[A-Za-z0-9_.]+(\\s*->\\s*[A-Za-z0-9_.]+)+\\s*$",
+                    "type": "object",
+                    "required": ["from", "to"],
+                    "additionalProperties": False,
+                    "properties": {
+                        "from": _ENDPOINT,
+                        "to": _ENDPOINT,
+                        "limit": catalogue.quantity_schema(
+                            {"unit": "mA", "description": "Highest current the link carries."}
+                        ),
+                    },
                 },
             },
             "services": {

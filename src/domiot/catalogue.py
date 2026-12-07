@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from functools import cache
 from importlib import resources
 
-from . import yaml12
+from . import units, yaml12
 
 _GPIO = re.compile(r"^GPIO([0-9]{1,2})$")
 
@@ -23,6 +23,7 @@ class PartType:
     params: dict
     actions: tuple[str, ...]
     quantities: dict[str, str | None]  # quantity -> unit (None: no unit)
+    ports: dict[str, str] = field(default_factory=dict)  # power port -> in, out or both
 
 
 @dataclass(frozen=True)
@@ -55,6 +56,7 @@ def part_types() -> dict[str, PartType]:
             params=dict(spec.get("params") or {}),
             actions=tuple(spec.get("actions") or ()),
             quantities=dict(spec.get("quantities") or {}),
+            ports=dict(spec.get("ports") or {}),
         )
     return types
 
@@ -112,6 +114,8 @@ def part_schema(part_type: PartType) -> dict:
         spec = copy.deepcopy(spec)
         if spec.pop("required", False):
             required.append(name)
+        if "unit" in spec:
+            spec = quantity_schema(spec)
         properties[name] = spec
     return {
         "type": "object",
@@ -120,6 +124,30 @@ def part_schema(part_type: PartType) -> dict:
         "properties": properties,
         "additionalProperties": False,
     }
+
+
+def quantity_schema(spec: dict) -> dict:
+    """Schema of a physical value: text with its unit. domiot check verifies the unit
+    and the range, which JSON Schema cannot do on text."""
+    unit = spec["unit"]
+    bounds = [
+        f"{word} {spec[key]} {unit}"
+        for key, word in (("minimum", "at least"), ("maximum", "at most"))
+        if key in spec
+    ]
+    text = f"In {unit} or the same unit with another prefix, like '{units.example(unit)}'"
+    if bounds:
+        text += " (" + ", ".join(bounds) + ")"
+    description = f"{spec['description']} {text}." if spec.get("description") else f"{text}."
+    schema = {
+        "type": "string",
+        "pattern": units.PATTERN,
+        "x-unit": unit,
+        "description": description,
+    }
+    if "default" in spec:
+        schema["default"] = str(spec["default"])
+    return schema
 
 
 def parts_schema() -> dict:

@@ -43,6 +43,28 @@
   ADC2 on the ESP32-C3). Every message carries its file and line. `--strict` fails on
   warnings too.
 
+### Added on 2026-12-07, second round
+
+- **One convention for physical values: the unit is in the value, never in the key.** A
+  value is text, a number then its unit, as printed on the part: `capacity: 3000 mAh`,
+  `r_top: 1 Mohm`, `capacitor: 100 nF`, `power: 1 W`, `tilt: 30 deg`, the same as in the
+  scenario checks (`batterie.voltage > 3.3 V always`). Any prefix of the unit is accepted
+  (`3 Ah` is `3000 mAh`); prefixes are n, u (or µ), m, k and M, so `mohm` is a milliohm
+  and `Mohm` a megohm. [`units.py`](../../src/domiot/units.py) reads them; the catalogue
+  gives each parameter its unit and range, `domiot check` refuses a number without its
+  unit, a unit of the wrong kind (`3000 V` for a capacity) and a value out of range. The
+  board files follow the same rule (`deep_sleep: 5 uA`). Counts and identifiers stay plain
+  numbers (`address: 0x36`).
+- **Power links are structured.** Each power part declares its ports in the catalogue
+  (`in`, `out`, or `both` for a battery), and `power:` lists links from an output to an
+  input: `{from: panneau, to: chargeur}`, `{from: chargeur.bat, to: batterie}`,
+  `{from: regulateur, to: board.3v3}`, with an optional current limit (`limit: 500 mA`).
+  The port can be left out when only one fits. A rail must be one that the board file
+  declares. Once a project describes its power, a power part left out of every link is a
+  warning.
+- **Home Assistant configuration** lives in the project folder: `services:
+  home_assistant: {config: home-assistant}` points at a folder with `configuration.yaml`.
+
 ## Consequences
 
 Adding a part type means editing `parts.yaml` and running `tools/gen_schemas.py`.

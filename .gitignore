@@ -12,3 +12,6 @@ build/
 reports/
 *.bin
 *.efuse
+
+# Wi-Fi and MQTT settings of a real device
+secrets.ini

@@ -25,8 +25,9 @@ from typing import Any
 
 import yaml
 from jsonschema import Draft202012Validator
+from jsonschema.exceptions import ValidationError
 
-from . import catalogue, yaml12
+from . import catalogue, units, yaml12
 from . import scenario as grammar
 from .schema_gen import project_schema
 
@@ -86,7 +87,8 @@ def _scenario_schema() -> dict:
     except (FileNotFoundError, ModuleNotFoundError):
         root = Path(__file__).resolve().parents[2]
         text = (root / "schemas" / "scenario.schema.json").read_text(encoding="utf-8")
-    return json.loads(text)
+    schema: dict = json.loads(text)
+    return schema
 
 
 @cache
@@ -178,13 +180,25 @@ _FRIENDLY_PATTERNS = {
         "is not a duration: write a number and a unit (us, ms, s, min, h, d), like 30s or 1.5h"
     ),
     "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$": "is not an action: write part.action, like reed_trappe.open",
+    "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?$": (
+        "is not a part, a port or a rail: write panneau, chargeur.bat or board.3v3"
+    ),
 }
 
 
-def _explain(err) -> str:
+def _explain(err: ValidationError) -> str:
     """A JSON Schema error, said for someone who writes YAML."""
+    schema: dict = err.schema if isinstance(err.schema, dict) else {}
+    value: Any = err.validator_value
+    unit = schema.get("x-unit")
+    if unit and err.validator == "type" and isinstance(err.instance, (int, float)):
+        return f"{err.instance!r} needs its unit: write {err.instance} {unit}"
+    if unit and err.validator == "pattern":
+        return (
+            f"{err.instance!r} is not a value with its unit, write it like '{units.example(unit)}'"
+        )
     if err.validator == "additionalProperties" and isinstance(err.instance, dict):
-        allowed = sorted((err.schema.get("properties") or {}).keys())
+        allowed = sorted((schema.get("properties") or {}).keys())
         parts = []
         for key in sorted(k for k in err.instance if k not in allowed):
             close = difflib.get_close_matches(str(key), allowed, n=1)
@@ -193,33 +207,25 @@ def _explain(err) -> str:
         return "unknown key " + "; unknown key ".join(parts) + known
     if err.validator == "required":
         name = err.message.split("'")[1] if "'" in err.message else err.message
-        spec = (err.schema.get("properties") or {}).get(name) or {}
+        spec = (schema.get("properties") or {}).get(name) or {}
         hint = f": {spec['description']}" if spec.get("description") else ""
         return f"missing {name!r}{hint}"
-    if (
-        err.validator == "type"
-        and err.validator_value == "string"
-        and not isinstance(err.instance, (dict, list))
-    ):
+    if err.validator == "type" and value == "string" and not isinstance(err.instance, (dict, list)):
         return f"{err.instance!r} is not text; if you meant text, put it in quotes"
-    if err.validator == "type" and err.validator_value == "object":
+    if err.validator == "type" and value == "object":
         return f"expected keys and values (key: value), not {err.instance!r}"
-    if err.validator == "type" and err.validator_value == "array":
+    if err.validator == "type" and value == "array":
         return f"expected a list (one '- ' line per item), not {err.instance!r}"
-    if err.validator == "pattern" and err.validator_value in _FRIENDLY_PATTERNS:
-        return f"{err.instance!r} {_FRIENDLY_PATTERNS[err.validator_value]}"
+    if err.validator == "pattern" and value in _FRIENDLY_PATTERNS:
+        return f"{err.instance!r} {_FRIENDLY_PATTERNS[value]}"
     if err.validator == "enum":
-        return f"{err.instance!r} is not allowed, use one of: " + ", ".join(
-            str(v) for v in err.validator_value
-        )
-    if err.validator == "oneOf" and all(
-        len(s.get("required", [])) == 1 for s in err.validator_value
-    ):
-        keys = " or ".join(repr(s["required"][0]) for s in err.validator_value)
+        return f"{err.instance!r} is not allowed, use one of: " + ", ".join(str(v) for v in value)
+    if err.validator == "oneOf" and all(len(s.get("required", [])) == 1 for s in value):
+        keys = " or ".join(repr(s["required"][0]) for s in value)
         return f"needs exactly one of {keys}"
-    if err.validator == "format" and err.validator_value == "date-time":
+    if err.validator == "format" and value == "date-time":
         return f"{err.instance!r} is not a date and time, write it like 2027-01-11T00:00:00+01:00"
-    return err.message
+    return str(err.message)
 
 
 # --- domiot.yaml ------------------------------------------------------------------------
@@ -250,7 +256,7 @@ def _pin_list(numbers: list[int]) -> str:
     )
 
 
-def _pins_where(board: catalogue.Board, **wanted) -> str:
+def _pins_where(board: catalogue.Board, **wanted: bool) -> str:
     numbers = [
         catalogue.gpio_number(pin)
         for pin, info in board.pins.items()
@@ -293,6 +299,7 @@ class _ProjectChecker:
         buses = self._buses()
         parts = self._parts(buses)
         self._power(parts)
+        self._services()
         self._firmware()
         return _Project(parts)
 
@@ -387,6 +394,8 @@ class _ProjectChecker:
                     f"{CUSTOM_PART_DIR}/{type_name}.yaml)",
                 )
             parts[pid] = part_type
+            if part_type is not None:
+                self._params(where, part, part_type)
             if isinstance(part.get("pin"), str) and not self.file.broken(where + ["pin"]):
                 info = self._use_pin(where + ["pin"], part["pin"], f"part {pid!r}")
                 if info is not None:
@@ -396,7 +405,7 @@ class _ProjectChecker:
                 if isinstance(pin, str) and not self.file.broken(where + ["pins", role]):
                     self._use_pin(where + ["pins", role], pin, f"part {pid!r} ({role})")
             if part_type and part_type.bus and not self.file.broken(where + ["bus"]):
-                bus = buses.get(part.get("bus"))
+                bus = buses.get(str(part.get("bus")))
                 if bus is None:
                     declared = ", ".join(buses) or "none"
                     self.file.error(
@@ -410,8 +419,46 @@ class _ProjectChecker:
                     )
         return parts
 
-    def _part_pin(self, where: list, part: dict, part_type, info: dict) -> None:
+    def _quantity(self, path: list, value: Any, spec: dict) -> units.Quantity | None:
+        """A value with a unit, checked against its catalogue spec (unit and range)."""
+        if not isinstance(value, str) or self.file.broken(path):
+            return None
+        unit = spec["unit"]
+        try:
+            quantity = units.parse(value)
+            number = quantity.to(unit)
+        except units.UnitError as exc:
+            self.file.error(path, f"{exc}; write it in {unit}, like '{units.example(unit)}'")
+            return None
+        for key, word, bad in (
+            ("minimum", "at least", number < spec.get("minimum", number)),
+            ("maximum", "at most", number > spec.get("maximum", number)),
+        ):
+            if key in spec and bad:
+                self.file.error(path, f"{value!r} is out of range: {word} {spec[key]} {unit}")
+        return quantity
+
+    def _params(self, where: list, part: dict, part_type: catalogue.PartType) -> None:
+        values = {}
+        for name, spec in part_type.params.items():
+            if "unit" in spec and name in part:
+                values[name] = self._quantity(where + [name], part[name], spec)
+        top, bottom = values.get("r_top"), values.get("r_bottom")
+        if top and bottom and "capacitor" not in part:
+            total = top.to("ohm") + bottom.to("ohm")
+            if total > 200_000:
+                self.file.warn(
+                    where,
+                    f"{units.Quantity(total / 1000, 'kohm')} in total: the ADC reads such a "
+                    "divider wrong without a capacitor from the pin to ground (add "
+                    "capacitor: 100 nF)",
+                )
+
+    def _part_pin(
+        self, where: list, part: dict, part_type: catalogue.PartType | None, info: dict
+    ) -> None:
         board = self.board
+        assert board is not None  # the pin was found on the board
         pin = part["pin"]
         path = where + ["pin"]
         wake = bool(part.get("wake"))
@@ -435,7 +482,7 @@ class _ProjectChecker:
                 f"{pin} cannot wake the chip from deep sleep; wake-up pins on {board.name}: "
                 f"{_pins_where(board, wake=True)}",
             )
-        if adc:
+        if adc and part_type is not None:
             unit = info.get("adc")
             if not unit:
                 self.file.error(
@@ -451,22 +498,78 @@ class _ProjectChecker:
                 )
 
     def _power(self, parts: dict) -> None:
-        for index, chain in enumerate(_list(self.data.get("power"))):
-            if not isinstance(chain, str) or self.file.broken(["power", index]):
+        linked = set()
+        for index, link in enumerate(_list(self.data.get("power"))):
+            where = ["power", index]
+            if not isinstance(link, dict) or self.file.broken(where):
                 continue
-            for node in (n.strip() for n in chain.split("->")):
-                if node.startswith(BOARD_PREFIX):
-                    rail = node[len(BOARD_PREFIX) :]
-                    if self.board and rail not in self.board.rails:
-                        rails = ", ".join(self.board.rails)
-                        self.file.error(
-                            ["power", index],
-                            f"{node}: {self.board.name} has no rail {rail!r} (rails: {rails})",
-                        )
-                elif node not in parts:
-                    close = difflib.get_close_matches(node, parts, n=1)
-                    hint = f", did you mean {close[0]!r}?" if close else ""
-                    self.file.error(["power", index], f"unknown part {node!r}{hint}")
+            for key, direction in (("from", "out"), ("to", "in")):
+                if isinstance(link.get(key), str):
+                    linked.add(link[key].split(".")[0])
+                    self._endpoint(where + [key], link[key], parts, direction)
+            if "limit" in link:
+                self._quantity(where + ["limit"], link["limit"], {"unit": "mA", "minimum": 0})
+        if not linked:  # no power section: the project does not describe power yet
+            return
+        for index, part in enumerate(_list(self.data.get("parts"))):
+            pid = part.get("id") if isinstance(part, dict) else None
+            part_type = parts.get(pid)
+            if part_type is not None and part_type.ports and pid not in linked:
+                self.file.warn(
+                    ["parts", index],
+                    f"{pid!r} is not in any power link: add it under power, like "
+                    f"{{from: {pid}, to: ...}}",
+                )
+
+    def _endpoint(self, path: list, text: str, parts: dict, want: str) -> None:
+        """One end of a power link: a part, a part's port, or a rail of the board."""
+        role = "source" if want == "out" else "destination"
+        name, _, port = text.partition(".")
+        if name + "." == BOARD_PREFIX:
+            if self.board and port not in self.board.rails:
+                rails = ", ".join(self.board.rails)
+                self.file.error(path, f"{self.board.name} has no rail {port!r} (rails: {rails})")
+            return
+        if name not in parts:
+            close = difflib.get_close_matches(name, parts, n=1)
+            hint = f", did you mean {close[0]!r}?" if close else ""
+            self.file.error(path, f"unknown part {name!r}{hint}")
+            return
+        part_type = parts[name]
+        if part_type is None:  # a custom part: its ports are not known here
+            return
+        ports = part_type.ports
+        if not ports:
+            self.file.error(path, f"{name!r} ({part_type.name}) has no power connection")
+            return
+        fit = [p for p, d in ports.items() if d in (want, "both")]
+        exact = [p for p in fit if ports[p] == want]
+        if not port and len(exact) == 1:
+            return
+        if port:
+            if port not in ports:
+                self.file.error(
+                    path, f"a {part_type.name} has no port {port!r}, it has: {', '.join(ports)}"
+                )
+            elif port not in fit:
+                self.file.error(path, f"{text} is an {ports[port]}put, not a {role}")
+        elif not fit:
+            self.file.error(path, f"{name!r} ({part_type.name}) cannot be a {role}")
+        elif len(fit) > 1:
+            choices = " or ".join(f"{name}.{p}" for p in fit)
+            self.file.error(path, f"{name!r} has several {want}puts: write {choices}")
+
+    def _services(self) -> None:
+        services = self.data.get("services")
+        ha = services.get("home_assistant") if isinstance(services, dict) else None
+        config = ha.get("config") if isinstance(ha, dict) else None
+        path = ["services", "home_assistant", "config"]
+        if (
+            isinstance(config, str)
+            and not self.file.broken(path)
+            and not (self.folder / config / "configuration.yaml").is_file()
+        ):
+            self.file.error(path, f"{config}/configuration.yaml does not exist")
 
     def _firmware(self) -> None:
         firmware = self.data.get("firmware")
@@ -476,16 +579,6 @@ class _ProjectChecker:
 
 
 # --- Scenarios --------------------------------------------------------------------------
-
-_SI_PREFIXES = ("u", "m", "k")
-_BASE_UNITS = {"V", "A", "W", "Wh", "Ah", "Hz", "ohm"}
-
-
-def _base_unit(unit: str) -> str:
-    """mA -> A, kWh -> Wh: units that differ only by a prefix are the same quantity."""
-    if unit[:1] in _SI_PREFIXES and unit[1:] in _BASE_UNITS:
-        return unit[1:]
-    return unit
 
 
 class _ScenarioChecker:
@@ -641,8 +734,14 @@ class _ScenarioChecker:
             self.file.error(path, f"{ref} has no unit, remove {check.unit!r}")
         elif unit is not None and check.unit is None:
             self.file.error(path, f"{ref} needs its unit after the value, in {unit}")
-        elif unit is not None and _base_unit(check.unit) != _base_unit(unit):
-            self.file.error(path, f"{ref} is in {unit}, not {check.unit}")
+        elif unit is not None and check.unit is not None:
+            try:
+                same = units.same_dimension(check.unit, unit)
+            except units.UnitError as exc:
+                self.file.error(path, f"{ref}: {exc}")
+            else:
+                if not same:
+                    self.file.error(path, f"{ref} is in {unit}, not {check.unit}")
 
 
 # --- Entry point ------------------------------------------------------------------------
