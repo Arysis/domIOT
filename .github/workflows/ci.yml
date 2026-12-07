@@ -9,9 +9,9 @@ permissions:
   contents: read
 
 env:
-  # DomIOT-qemu commit (branch domiot/review-fixes, then picsimlab-esp32) whose
+  # DomIOT-qemu commit (branch picsimlab-esp32) whose
   # emulator runs the end-to-end tests. Update it with the emulator.
-  QEMU_REF: daaba70a3fba96fe39b45c4ba979d744d73706ee
+  QEMU_REF: 226b24ac0b9deda7cd35b494a2e61e359c4f739c
 
 jobs:
   python:
