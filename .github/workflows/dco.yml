@@ -1,0 +1,27 @@
+name: DCO
+
+# Every commit of a pull request must carry a Signed-off-by line from its
+# author (Developer Certificate of Origin, see CONTRIBUTING.md and ADR 0010).
+# An AI assistant or a bot cannot certify the DCO: their commits pass here with
+# a warning, and the person who merges signs them off (squash merge whose
+# message carries their Signed-off-by).
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dco:
+    name: DCO (Signed-off-by)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Check Signed-off-by on every commit
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 tools/check_dco.py "$BASE" "$HEAD"
