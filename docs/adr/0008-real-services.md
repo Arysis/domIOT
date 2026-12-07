@@ -12,3 +12,5 @@ Home Assistant's state through its WebSocket API to check results.
 ## Consequences
 
 Docker is required. The user's own Home Assistant installation is never touched.
+Home Assistant runs on the simulated clock under libfaketime: see
+[ADR 0014](0014-home-assistant-time.md).

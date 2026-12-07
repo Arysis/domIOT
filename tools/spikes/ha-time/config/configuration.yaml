@@ -1,0 +1,55 @@
+homeassistant:
+  name: domiot-spike
+  latitude: 45.0
+  longitude: 0.5
+  elevation: 0
+  unit_system: metric
+  currency: EUR
+  country: FR
+  time_zone: Europe/Paris
+http:
+  server_host: 127.0.0.1
+  server_port: 8123
+api:
+websocket_api:
+recorder:
+  commit_interval: 1
+history:
+logger:
+  default: warning
+  logs:
+    homeassistant.components.automation: info
+input_boolean:
+  porte:
+    name: Porte
+  courrier:
+    name: Courrier
+automation:
+  - id: porte_12h
+    alias: porte_12h
+    triggers:
+      - trigger: state
+        entity_id: input_boolean.porte
+        to: "on"
+        for: "12:00:00"
+    actions:
+      - action: persistent_notification.create
+        data:
+          notification_id: porte
+          message: "porte ouverte depuis 12 h, {{ now().isoformat() }}"
+  - id: courrier_journee
+    alias: courrier_journee
+    triggers:
+      - trigger: state
+        entity_id: input_boolean.courrier
+        to: "on"
+    conditions:
+      - condition: time
+        after: "08:00:00"
+        before: "22:00:00"
+    actions:
+      - action: persistent_notification.create
+        data:
+          notification_id: "courrier_{{ now().strftime('%H%M') }}"
+          message: "courrier, {{ now().isoformat() }}"
+domiot_clock:

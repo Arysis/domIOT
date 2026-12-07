@@ -1,0 +1,18 @@
+# Compatibility
+
+Policy: [ADR 0013](adr/0013-compatibility.md). The test firmware is the mailbox example
+([`examples/boite-aux-lettres/firmware`](../examples/boite-aux-lettres/firmware)), one
+PlatformIO environment per version. The end-to-end tests run in the CI of the
+[QEMU fork](https://github.com/Arysis/DomIOT-qemu): timer deep sleep skipped on the
+virtual clock, pause on sleep with an exact time gate, GPIO wake-up, mail kept while the
+broker is down, two closed runs with the same output.
+
+| Arduino core | ESP-IDF | PlatformIO platform | Environment | Builds | End-to-end tests | Status |
+|---|---|---|---|---|---|---|
+| 2.0.17 | 4.4.7 | espressif32 6.13.0 | `esp32-c3-arduino2` | yes | 5 of 5 | Case by case |
+| 3.3.12 | 5.5.5 | espressif32 8.0.0 | `esp32-c3` | yes | 5 of 5 | Reference |
+| 4.0.0 | 6.1.1 | espressif32 9.0.0 | `esp32-c3-arduino4` | yes | 5 of 5 | Supported |
+| ESP-IDF without Arduino | | | | not yet | | Planned |
+| ESPHome | | | | not yet | | Planned |
+
+Last update: 2026-12-07 (DomIOT-qemu pull request 2).

@@ -1,7 +1,7 @@
 # 0002. ESP32 emulator
 
 - Status: Accepted
-- Date: 2026-12-06
+- Date: 2026-12-06, revised 2026-12-07 after the code review
 
 ## Context
 
@@ -13,8 +13,21 @@ Renode has no ESP32 platform.
 ## Decision
 
 Use the lcgamboa fork (branch `picsimlab-esp32`). Our patches (deep sleep, configurable
-Wi-Fi, bridge protocol) live in a separate repository, kept small and isolated so they
-can be proposed upstream.
+Wi-Fi, single virtual clock, time gate, deterministic randomness, bridge protocol) live
+in a separate repository, [DomIOT-qemu](https://github.com/Arysis/DomIOT-qemu), kept
+small and isolated.
+
+### Revised 2026-12-07: a fork maintained over time
+
+- QEMU's contribution policy refuses code generated with AI tools (since June 2025); a
+  relaxation for small patches was still being discussed in May 2026. Most domIOT
+  patches are written with an AI assistant, so they cannot be proposed to QEMU itself
+  today.
+- Our patches go to lcgamboa's fork first. Before proposing any, we ask its maintainer
+  whether AI-assisted patches are welcome.
+- We plan for a fork maintained over the long term: a short series of patches, rebased
+  on each lcgamboa release and tested in CI on every pull request (end-to-end tests on
+  three framework versions, see [compatibility](../compatibility.md)).
 
 ## Consequences
 
