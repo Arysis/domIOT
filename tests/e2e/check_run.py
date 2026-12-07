@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""domIOT: check the event log of `domiot run examples/boite-aux-lettres --days 1`.
+"""domIOT: check the event log of `domiot run examples/boite-aux-lettres`.
 
-This is the check of milestone M1 (ADR 0003), on the real firmware in DomIOT-qemu:
-the wake-ups and the mail of the scenario at their simulated times.
+The check of milestone M1 (ADR 0003), on the real firmware in DomIOT-qemu: every day
+of the run, the wake-ups and the mail of the scenario at their simulated times; and,
+with --max-seconds, how long it took in real time (the MVP promises 7 simulated days
+in under 5 minutes).
 
-Usage: check_run.py RUN_FOLDER
+Usage: check_run.py RUN_FOLDER [--max-seconds N]
 """
 
+import argparse
 import itertools
 import json
-import sys
 from pathlib import Path
 
 S = 10**9
@@ -19,9 +21,12 @@ DAY = 24 * H
 
 
 def main() -> None:
-    folder = Path(sys.argv[1])
+    parser = argparse.ArgumentParser()
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--max-seconds", type=float, help="fail when the run took longer")
+    args = parser.parse_args()
     events = [
-        json.loads(line) for line in (folder / "events.jsonl").read_text("utf-8").splitlines()
+        json.loads(line) for line in (args.folder / "events.jsonl").read_text("utf-8").splitlines()
     ]
     lines = [(e["t_ns"], e["line"]) for e in events if e["kind"] == "firmware"]
 
@@ -33,33 +38,45 @@ def main() -> None:
         raise AssertionError(f"no {text!r}{where}")
 
     assert events[0]["kind"] == "start" and events[-1]["kind"] == "end", "unfinished run"
-    assert events[-1]["t_ns"] == DAY, events[-1]
+    duration = events[0]["duration_ns"]
+    assert events[-1]["t_ns"] == duration, events[-1]
+    days = duration // DAY
+    assert days >= 1, "run at least one day"
     boot = first("wake=demarrage")
     assert boot < MIN, f"boot at {boot / S} s"
     first("discovery=ok")
-    # The flap opens at 10:12: GPIO wake-up and the mail within a minute of it
-    mail_at = 10 * H + 12 * MIN
-    first("wake=gpio", mail_at, MIN)
-    first("event=courrier", mail_at, MIN)
-    # The door opens at 18:30: mail collected
-    first("event=releve", 18 * H + 30 * MIN, MIN)
+    for day in range(days):
+        midnight = day * DAY
+        # The flap opens at 10:12: GPIO wake-up and the mail within a minute of it
+        mail_at = midnight + 10 * H + 12 * MIN
+        first("wake=gpio", mail_at, MIN)
+        first("event=courrier", mail_at, MIN)
+        # The door opens at 18:30: mail collected
+        first("event=releve", midnight + 18 * H + 30 * MIN, MIN)
     # Every message carries the battery voltage, so the 6 h battery report counts from
     # the last message sent: never more than 6 h (and the wake-up) without news
     reports = [t for t, line in lines if "event=batterie" in line]
     assert reports, "no battery report"
     sleeps = [e for e in events if e["kind"] == "chip"]
-    assert len(sleeps) >= 6, f"{len(sleeps)} deep sleeps"
+    assert len(sleeps) >= 6 * days, f"{len(sleeps)} deep sleeps"
     messages = [e for e in events if e["kind"] == "mqtt" and e["topic"].endswith("/etat")]
-    assert any('"evenement":"courrier"' in m["payload"] for m in messages), messages
-    assert any('"evenement":"releve"' in m["payload"] for m in messages), messages
-    sent = [m["t_ns"] for m in messages] + [DAY]
+    for kind in ("courrier", "releve"):
+        count = sum(f'"evenement":"{kind}"' in m["payload"] for m in messages)
+        assert count >= days, f"{count} {kind} messages in {days} day(s)"
+    sent = [m["t_ns"] for m in messages] + [duration]
     longest = max(b - a for a, b in itertools.pairwise(sent))
     assert longest <= 6 * H + MIN, f"{longest / H:.2f} h without a message"
+    real = events[-1]["real_seconds"]
     print(
-        f"OK: boot, mail at 10:12, collection at 18:30, {len(reports)} battery reports, "
-        f"{len(sleeps)} deep sleeps, {len(messages)} MQTT state messages, "
-        f"at most {longest / H:.2f} h between two"
+        f"OK: {days} day(s): boot, mail at 10:12 and collection at 18:30 every day, "
+        f"{len(reports)} battery reports, {len(sleeps)} deep sleeps, {len(messages)} MQTT "
+        f"state messages, at most {longest / H:.2f} h between two; "
+        f"{real:.1f} s of real time ({real / days:.1f} s per simulated day)"
     )
+    if args.max_seconds is not None:
+        assert real <= args.max_seconds, (
+            f"{days} day(s) took {real:.1f} s, more than the {args.max_seconds:g} s allowed"
+        )
 
 
 if __name__ == "__main__":

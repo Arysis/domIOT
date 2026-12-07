@@ -11,12 +11,19 @@ Milestone M1 (ADR 0003): no Docker services yet. The orchestrator
    resumes: deep sleeps are skipped, never the scenario's actions;
 4. writes every step to an event log (``events.jsonl``) and the whole serial
    output (``serial.log``), and prints a readable timeline.
+
+Times come from the emulator, not from when domiot reads: each serial line is a
+DOMIOT_SERIAL event stamped with the virtual clock, and an MQTT message gets the
+virtual time of the guest's last network packet. Idle time passes at once while
+the guest's network is quiet (fast idle, ADR 0007), in real time with --idle real.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import queue
+import subprocess
 import sys
 import time
 from collections import Counter
@@ -32,6 +39,15 @@ from .project import check_project
 from .timeline import PIN_ACTIONS, Action, day_clock, expand, span, start_of, wall_clock
 
 DOMIOT_PREFIX = "[domiot]"
+LOG_FORMAT = 1  # of events.jsonl; see docs/run-log.md
+MQTT_PORT = 1883
+PORT_TAKEN = (
+    "port {port} is already in use on this computer, by an MQTT broker (Mosquitto, "
+    "Home Assistant in Docker...) or by another domiot run. The simulated firmware "
+    "would talk to it, with the same topics and identifiers as the real device, and "
+    "could write into your real Home Assistant. Stop that broker or wait for the other "
+    "run to end, then start again."
+)
 
 
 @dataclass
@@ -47,6 +63,7 @@ class Options:
     seed: int | None = None
     serial: bool = False
     broker: bool = True
+    fast_idle: bool = True
     qemu_args: list[str] = field(default_factory=list)
 
 
@@ -148,16 +165,16 @@ def _pick_scenario(scenarios: dict[str, dict], name: str | None) -> tuple[str, d
 
 def _firmware(opts: Options, project: dict, folder: Path, log: Log) -> tuple[Path, str]:
     """The flash image to boot and a description for the header."""
+    cache = folder / ".domiot" / "build"
     if opts.flash is not None:
-        if not opts.flash.is_file():
-            raise emulator.SetupError(f"flash image not found: {opts.flash}")
-        return opts.flash, str(opts.flash)
+        image = emulator.ready_flash(opts.flash, cache)
+        padded = "" if image == opts.flash else f" (padded to 4 MB: {image})"
+        return image, f"{opts.flash}{padded}"
     firmware = folder / str((project.get("firmware") or {}).get("platformio", "firmware"))
     env = opts.env or emulator.default_env(firmware)
-    build = emulator.build_firmware(firmware, env, opts.build, log.say)
-    image = log.folder / "flash.bin"
-    emulator.merge_flash(build, image, emulator.find_boot_app0())
-    return image, f"{build} (PlatformIO environment {env})"
+    image, parts = emulator.build_firmware(firmware, env, opts.build, cache, log.say)
+    layout = f", {emulator.describe_parts(parts)}" if parts else ""
+    return image, f"{image} (PlatformIO environment {env}{layout})"
 
 
 def run(opts: Options, out: IO[str] = sys.stdout) -> int:
@@ -200,6 +217,19 @@ def run(opts: Options, out: IO[str] = sys.stdout) -> int:
         log.close()
 
 
+def _start_broker(opts: Options, inbox: queue.Queue) -> tuple[mqtt.Broker, str]:
+    """The built-in broker, or with --no-broker a port held shut: the firmware must
+    never reach a broker that runs on this computer (critical finding 2)."""
+    broker = mqtt.Broker(lambda message: inbox.put(("mqtt", message)), refuse=not opts.broker)
+    try:
+        broker.start(MQTT_PORT)
+    except OSError:
+        raise emulator.SetupError(PORT_TAKEN.format(port=MQTT_PORT)) from None
+    if opts.broker:
+        return broker, f"built-in broker on 127.0.0.1:{MQTT_PORT} (Mosquitto comes with M2)"
+    return broker, f"none (--no-broker): port {MQTT_PORT} held shut, MQTT connections fail"
+
+
 def _run(
     opts: Options,
     project: dict,
@@ -212,26 +242,44 @@ def _run(
 ) -> int:
     folder = opts.project
     qemu = emulator.find_qemu(opts.qemu)
-    flash, firmware_text = _firmware(opts, project, folder, log)
-    efuse = log.folder / "esp32c3.efuse"
-    emulator.make_efuse(efuse)
-
     inbox: queue.Queue = queue.Queue()
-    broker = None
-    if opts.broker:
-        broker = mqtt.Broker(lambda message: inbox.put(("mqtt", message)))
-        try:
-            broker.start(1883)
-            broker_text = "built-in broker on 127.0.0.1:1883 (Mosquitto comes with M2)"
-        except OSError:
-            broker = None
-            broker_text = (
-                "port 1883 is taken: the firmware talks to the broker already running "
-                "there, its messages are not in this log"
-            )
-    else:
-        broker_text = "none (--no-broker): the firmware's MQTT connections fail"
+    broker, broker_text = _start_broker(opts, inbox)
+    try:
+        flash, firmware_text = _firmware(opts, project, folder, log)
+        efuse = log.folder / "esp32c3.efuse"
+        emulator.make_efuse(efuse)
+        return _play(
+            opts,
+            project,
+            name,
+            duration,
+            on_pins,
+            later,
+            scenario_checks,
+            log,
+            inbox,
+            [qemu, flash, efuse],
+            [firmware_text, broker_text],
+        )
+    finally:
+        broker.close()
 
+
+def _play(
+    opts: Options,
+    project: dict,
+    name: str,
+    duration: int,
+    on_pins: list[PinAction],
+    later: list[Action],
+    scenario_checks: int,
+    log: Log,
+    inbox: queue.Queue,
+    files: list[Path],
+    texts: list[str],
+) -> int:
+    qemu, flash, efuse = files
+    firmware_text, broker_text = texts
     days = duration / grammar.DAY
     start_text = f" from {start.isoformat(sep=' ')}" if (start := log.start) else ""
     log.say(f"domIOT run: {project.get('name')}, scenario {name}, {days:g} day(s){start_text}")
@@ -242,71 +290,83 @@ def _run(
     if later:
         refs = sorted({a.ref for a in later})
         log.say(f"            not simulated before the energy model (M3): {', '.join(refs)}")
+    log.say(f"  idle time {'at once' if opts.fast_idle else 'in real time'} (--idle)")
     log.say(f"  log       {log.folder}")
     log.say()
 
     qmp_port = emulator.free_port()
     cmd = emulator.qemu_command(qemu, flash, efuse, qmp_port, opts.seed, opts.qemu_args)
     (log.folder / "qemu-command.txt").write_text(" ".join(cmd) + "\n", encoding="utf-8")
-    machine = emulator.Machine(cmd, inbox, qmp_port)
+    machine = emulator.Machine(cmd, inbox, qmp_port, log.folder / "qemu.log")
     started = time.monotonic()
     tail: list[str] = []
     state = {"now": 0}
     wakes: Counter[str] = Counter()
+    unfinished: dict[int, tuple[int, str]] = {}  # UART -> (time, start of a line)
     log.event(
         0,
         "start",
         None,
         show=False,
+        format=LOG_FORMAT,
         project=project.get("name"),
         scenario=name,
         duration_ns=duration,
+        fast_idle=opts.fast_idle,
     )
 
-    def handle(item: tuple[str, Any], now: int | None = None) -> None:
-        kind, value = item
-        if kind == "serial":
-            t = machine.clock() if now is None else now
-            state["now"] = max(state["now"], t)
-            log.serial_line(t, value)
-            tail.append(value)
-            del tail[:-30]
-            domiot = value.startswith(DOMIOT_PREFIX)
-            if domiot and " wake=" in f" {value}":
-                wakes[value.split("wake=", 1)[1].split()[0]] += 1
-            if domiot or opts.serial:
-                text = value[len(DOMIOT_PREFIX) :].strip() if domiot else value
-                log.event(t, "firmware", text, line=value)
-        elif kind == "mqtt":
-            t = machine.clock() if now is None else now
-            payload = value.payload.decode("utf-8", "replace")
-            retained = " (retained)" if value.retain else ""
-            log.event(
-                t,
-                "mqtt",
-                _short(f"{value.topic}{retained} {payload}"),
-                topic=value.topic,
-                payload=payload,
-                retain=value.retain,
-            )
+    def serial_line(t: int, uart: int, text: str) -> None:
+        line = text if uart == 0 else f"[uart{uart}] {text}"
+        state["now"] = max(state["now"], t)
+        log.serial_line(t, line)
+        tail.append(line)
+        del tail[:-30]
+        domiot = line.startswith(DOMIOT_PREFIX)
+        if domiot and " wake=" in f" {line}":
+            wakes[line.split("wake=", 1)[1].split()[0]] += 1
+        if domiot or opts.serial:
+            shown = line[len(DOMIOT_PREFIX) :].strip() if domiot else line
+            log.event(t, "firmware", shown, line=line)
 
-    def drain(now: int) -> None:
-        """Serial lines still in the pipe when the machine pauses belong to now."""
-        quiet_until = time.monotonic() + 0.1
-        while time.monotonic() < quiet_until:
-            try:
-                item = inbox.get(timeout=0.02)
-            except queue.Empty:
-                continue
-            if item[0] in ("serial", "mqtt"):
-                handle(item, now)
-                quiet_until = time.monotonic() + 0.1
-            else:
-                inbox.put(item)  # an exit: seen by the main loop
-                return
+    def serial_event(data: dict[str, Any]) -> None:
+        uart, t, text = int(data["uart"]), int(data["clock-ns"]), str(data["line"])
+        if uart in unfinished:
+            t, before = unfinished.pop(uart)
+            text = before + text
+        if data.get("eol", True):
+            serial_line(t, uart, text)
+        else:
+            unfinished[uart] = (t, text)
+
+    def finish_lines() -> None:
+        """A line left unfinished when the chip falls asleep ends there."""
+        for uart, (t, text) in sorted(unfinished.items()):
+            serial_line(t, uart, text)
+        unfinished.clear()
+
+    def mqtt_message(message: mqtt.Message) -> None:
+        payload = message.payload.decode("utf-8", "replace")
+        retained = " (retained)" if message.retain else ""
+        log.event(
+            machine.net_time(),
+            "mqtt",
+            _short(f"{message.topic}{retained} {payload}"),
+            topic=message.topic,
+            payload=payload,
+            retain=message.retain,
+        )
+
+    def stopped() -> int:
+        log.say(f"The emulator stopped{machine.messages() or '.'}")
+        if tail:
+            log.say("Last serial lines:")
+            for line in tail[-10:]:
+                log.say(f"  | {line}")
+        return 1
 
     pending = list(on_pins)
     try:
+        machine.setup(opts.fast_idle)
         for pin, level in rest_levels(project).items():
             machine.set_pin(pin, level)
         fired = machine.gate_fired()
@@ -320,22 +380,22 @@ def _run(
         machine.resume()
         while True:
             try:
-                item = inbox.get(timeout=1)
+                kind, value = inbox.get(timeout=1)
             except queue.Empty:
                 continue
-            kind, value = item
             if kind == "exit":
-                log.say(f"The emulator stopped (exit code {value}). Its last lines:")
-                for line in tail[-15:]:
-                    log.say(f"  | {line}")
-                return 1
-            if kind != "qmp":
-                handle(item)
+                return stopped()
+            if kind == "mqtt":
+                mqtt_message(value)
+                continue
+            if value.get("event") == "DOMIOT_SERIAL":
+                serial_event(value["data"])
                 continue
             if value.get("event") != "STOP":
                 continue
+            # Every line written before the pause is already here: the emulator
+            # sends them before the STOP event, in the same stream
             now = machine.clock()
-            drain(now)
             if machine.gate_fired() != fired:  # the gate: an action, or the end
                 fired = machine.gate_fired()
                 while pending and pending[0].action.t_ns <= now:
@@ -350,8 +410,19 @@ def _run(
                         level=int(p.level),
                     )
                 if now >= duration:
+                    # What was already received before the end
+                    while True:
+                        try:
+                            kind, value = inbox.get_nowait()
+                        except queue.Empty:
+                            break
+                        if kind == "mqtt":
+                            mqtt_message(value)
+                        elif kind == "qmp" and value.get("event") == "DOMIOT_SERIAL":
+                            serial_event(value["data"])
                     break
             else:  # pause-on-sleep: the chip is falling asleep
+                finish_lines()
                 sleep_state = machine.rtc("sleep-state")
                 deadline = machine.rtc("wake-deadline-ns")
                 high, low = machine.rtc("wake-gpio-high"), machine.rtc("wake-gpio-low")
@@ -376,10 +447,15 @@ def _run(
     except KeyboardInterrupt:
         log.say(f"Interrupted at {day_clock(state['now'], log.start)}.")
         return 130
+    except (RuntimeError, OSError):  # QMP gone: QEMU stopped or crashed
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            machine.proc.wait(timeout=5)
+        if machine.alive():
+            raise
+        return stopped()
     finally:
+        finish_lines()
         machine.close()
-        if broker is not None:
-            broker.close()
 
     elapsed = time.monotonic() - started
     log.event(duration, "end", None, show=False, real_seconds=round(elapsed, 1))

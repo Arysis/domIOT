@@ -12,6 +12,8 @@ from .logcompare import compare, domiot_lines
 from .project import check_project
 from .scenario import DAY, parse_duration
 
+S = 10**9
+
 
 def _plural(count: int, word: str) -> str:
     return f"{count} {word}{'' if count == 1 else 's'}"
@@ -71,9 +73,63 @@ def _cmd_run(args: argparse.Namespace) -> int:
             seed=args.seed,
             serial=args.serial,
             broker=not args.no_broker,
+            fast_idle=args.idle == "fast",
             qemu_args=shlex.split(args.qemu_args or ""),
         )
     )
+
+
+def _cmd_build(args: argparse.Namespace) -> int:
+    from . import emulator
+
+    result = check_project(args.project)
+    for issue in result.errors:
+        print(issue, file=sys.stderr)
+    if result.errors:
+        return 1
+    project = Path(args.project)
+    firmware = project / str(
+        ((result.project or {}).get("firmware") or {}).get("platformio", "firmware")
+    )
+    try:
+        env = args.env or emulator.default_env(firmware)
+        image, parts = emulator.build_firmware(
+            firmware, env, True, project / ".domiot" / "build", print
+        )
+        if args.out:
+            out = Path(args.out)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(image.read_bytes())
+            image = out
+    except emulator.SetupError as exc:
+        print(f"Cannot build: {exc}", file=sys.stderr)
+        return 1
+    print(f"Flash image: {image} (4 MB)")
+    for offset, path in parts:
+        print(f"  0x{offset:06x}  {path}")
+    return 0
+
+
+def _cmd_compare_runs(args: argparse.Namespace) -> int:
+    from .runcompare import compare as compare_runs
+    from .runcompare import load
+
+    result = compare_runs(
+        load(Path(args.first)), load(Path(args.second)), round(args.tolerance * S)
+    )
+    for difference in result.differences:
+        print(difference)
+    if not result.same:
+        print(
+            f"The runs differ ({_plural(len(result.differences), 'difference')} shown).",
+            file=sys.stderr,
+        )
+        return 1
+    print(
+        f"Same runs: {_plural(result.events, 'event')}, the largest time difference "
+        f"is {result.largest_ns / 10**6:.1f} ms (tolerance {args.tolerance:g} s)."
+    )
+    return 0
 
 
 def _positive_days(text: str) -> float:
@@ -114,7 +170,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="qemu-system-riscv32 of DomIOT-qemu (default: $DOMIOT_QEMU or PATH)",
     )
-    run.add_argument("--flash", metavar="FILE", help="a ready 4 MB flash image instead of building")
+    run.add_argument(
+        "--flash",
+        metavar="FILE",
+        help="a ready flash image instead of building: merged, up to 4 MB (esptool "
+        "merge-bin, idf.py merge-bin, ESPHome's firmware.factory.bin)",
+    )
     run.add_argument("--env", help="PlatformIO environment (default: default_envs)")
     run.add_argument(
         "--no-build", action="store_true", help="do not run PlatformIO, use the last build"
@@ -125,10 +186,44 @@ def build_parser() -> argparse.ArgumentParser:
         "--serial", action="store_true", help="print every serial line, not only [domiot] ones"
     )
     run.add_argument(
-        "--no-broker", action="store_true", help="do not start the built-in MQTT broker"
+        "--no-broker",
+        action="store_true",
+        help="no MQTT broker: port 1883 is held shut, the firmware's connections fail",
+    )
+    run.add_argument(
+        "--idle",
+        choices=("fast", "real"),
+        default="fast",
+        help="idle firmware time passes at once while its network is quiet (fast, the "
+        "default) or always in real time (real)",
     )
     run.add_argument("--qemu-args", metavar="ARGS", help="extra QEMU arguments, in one string")
     run.set_defaults(func=_cmd_run)
+    build = sub.add_parser(
+        "build",
+        help="build the firmware with PlatformIO into one 4 MB flash image",
+        description="Build the project's firmware (pio run) and merge its images into one "
+        "4 MB flash image, at the addresses PlatformIO's upload uses "
+        "(.domiot/build/<env>/flash.bin).",
+    )
+    build.add_argument("project", nargs="?", default=".", help="project folder (default: .)")
+    build.add_argument("--env", help="PlatformIO environment (default: default_envs)")
+    build.add_argument("--out", metavar="FILE", help="also copy the image to FILE")
+    build.set_defaults(func=_cmd_build)
+    runs = sub.add_parser(
+        "compare-runs",
+        help="compare two runs of the same scenario (same events, same order, same times)",
+    )
+    runs.add_argument("first", help="log folder (or events.jsonl) of a run")
+    runs.add_argument("second", help="log folder (or events.jsonl) of another run")
+    runs.add_argument(
+        "--tolerance",
+        type=float,
+        default=1.0,
+        metavar="S",
+        help="seconds of simulated time allowed between two matching events (default: 1)",
+    )
+    runs.set_defaults(func=_cmd_compare_runs)
     logs = sub.add_parser(
         "compare-logs", help="compare the [domiot] lines of a simulated and a real serial log"
     )
