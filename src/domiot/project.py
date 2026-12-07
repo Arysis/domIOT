@@ -1,40 +1,41 @@
-"""Loading and checking domIOT project and scenario files (format 1)."""
+"""Loading and checking domIOT project and scenario files (format 1).
+
+``domiot check`` answers one question: can this project run? Beyond the shape
+of the files (JSON Schema), it checks what they mean against the board
+description and the part catalogue: pins that exist and are free, flash,
+console and strapping pins, wake-up and ADC pins, part parameters, buses,
+power chains, and the scenario grammar (when events happen, what they do and
+what the checks read).
+
+Every problem carries the line it comes from. Errors mean the project cannot
+run as written; warnings point at something that works in the simulator but
+is risky on the real board.
+"""
 
 from __future__ import annotations
 
+import difflib
 import json
-import re
 from dataclasses import dataclass, field
+from datetime import datetime
+from functools import cache
 from importlib import resources
 from pathlib import Path
+from typing import Any
 
 import yaml
 from jsonschema import Draft202012Validator
 
+from . import catalogue, yaml12
+from . import scenario as grammar
+from .schema_gen import project_schema
+
 PROJECT_FILE = "domiot.yaml"
 SCENARIO_DIR = "scenarios"
-WORLD_TARGETS = {"weather"}
+CUSTOM_PART_DIR = "parts"
 BOARD_PREFIX = "board."
-
-_DURATION = re.compile(r"^(\d+(?:\.\d+)?)(us|ms|s|min|h|d)$")
-_UNIT_SECONDS = {"us": 1e-6, "ms": 1e-3, "s": 1.0, "min": 60.0, "h": 3600.0, "d": 86400.0}
-
-
-def parse_duration(text: str) -> float:
-    """Return a duration such as '7d' or '250ms' in seconds."""
-    match = _DURATION.match(text.strip())
-    if not match:
-        raise ValueError(f"invalid duration {text!r}")
-    return float(match.group(1)) * _UNIT_SECONDS[match.group(2)]
-
-
-def _schema(name: str) -> dict:
-    """Load a JSON schema shipped with the package, or from the source tree."""
-    try:
-        text = resources.files("domiot").joinpath("schemas", name).read_text(encoding="utf-8")
-    except (FileNotFoundError, ModuleNotFoundError):
-        text = (Path(__file__).resolve().parents[2] / "schemas" / name).read_text(encoding="utf-8")
-    return json.loads(text)
+ERROR = "error"
+WARNING = "warning"
 
 
 @dataclass
@@ -42,10 +43,13 @@ class Issue:
     file: Path
     where: str
     message: str
+    line: int | None = None
+    severity: str = ERROR
 
     def __str__(self) -> str:
-        loc = f" at {self.where}" if self.where else ""
-        return f"{self.file}{loc}: {self.message}"
+        line = f":{self.line}" if self.line else ""
+        where = f"{self.where}: " if self.where else ""
+        return f"{self.file}{line}: {self.severity}: {where}{self.message}"
 
 
 @dataclass
@@ -55,83 +59,617 @@ class CheckResult:
     issues: list[Issue] = field(default_factory=list)
 
     @property
+    def errors(self) -> list[Issue]:
+        return [i for i in self.issues if i.severity == ERROR]
+
+    @property
+    def warnings(self) -> list[Issue]:
+        return [i for i in self.issues if i.severity == WARNING]
+
+    @property
     def ok(self) -> bool:
-        return not self.issues
+        return not self.errors
 
 
-def _load_yaml(path: Path, result: CheckResult) -> dict | None:
+# --- Files, schemas and messages --------------------------------------------------------
+
+
+@cache
+def _scenario_schema() -> dict:
+    """The scenario schema shipped with the package, or the one of the source tree."""
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        result.issues.append(Issue(path, "", "file not found"))
-        return None
-    except yaml.YAMLError as exc:
-        result.issues.append(Issue(path, "", f"invalid YAML: {exc}"))
-        return None
-    if not isinstance(data, dict):
-        result.issues.append(Issue(path, "", "expected a mapping at the top level"))
-        return None
-    return data
+        text = (
+            resources.files("domiot")
+            .joinpath("schemas", "scenario.schema.json")
+            .read_text(encoding="utf-8")
+        )
+    except (FileNotFoundError, ModuleNotFoundError):
+        root = Path(__file__).resolve().parents[2]
+        text = (root / "schemas" / "scenario.schema.json").read_text(encoding="utf-8")
+    return json.loads(text)
 
 
-def _validate(data: dict, schema_name: str, path: Path, result: CheckResult) -> bool:
-    validator = Draft202012Validator(_schema(schema_name))
-    errors = sorted(validator.iter_errors(data), key=lambda e: list(e.absolute_path))
-    for err in errors:
-        where = "/".join(str(p) for p in err.absolute_path)
-        result.issues.append(Issue(path, where, err.message))
-    return not errors
+@cache
+def _project_schema() -> dict:
+    return project_schema()
 
 
-def _check_project_semantics(project: dict, path: Path, result: CheckResult) -> set[str]:
-    ids: set[str] = set()
-    pins: dict[str, str] = {}
-    for index, part in enumerate(project.get("parts", [])):
-        pid = part["id"]
-        if pid in ids:
-            result.issues.append(Issue(path, f"parts/{index}/id", f"duplicate part id {pid!r}"))
-        ids.add(pid)
-        if "pin" in part:
-            other = pins.get(part["pin"])
-            if other:
-                result.issues.append(
-                    Issue(path, f"parts/{index}/pin", f"{part['pin']} already used by {other!r}")
+def _where(path: list) -> str:
+    """Readable location of a value: parts[2].pin."""
+    text = ""
+    for key in path:
+        text += f"[{key}]" if isinstance(key, int) else (f".{key}" if text else str(key))
+    return text
+
+
+class _File:
+    """The issues of one file, each with the line of the value it is about."""
+
+    def __init__(self, path: Path, result: CheckResult):
+        self.path = path
+        self.result = result
+        self.data: Any = None
+        self.schema_errors: list[tuple] = []
+
+    def broken(self, path: list) -> bool:
+        """Whether the schema already reported a problem at ``path`` or inside it."""
+        prefix = tuple(path)
+        return any(err[: len(prefix)] == prefix for err in self.schema_errors)
+
+    def error(self, path: list, message: str) -> None:
+        self._add(path, message, ERROR)
+
+    def warn(self, path: list, message: str) -> None:
+        self._add(path, message, WARNING)
+
+    def _add(self, path: list, message: str, severity: str) -> None:
+        line = yaml12.line_of(self.data, path) if self.data is not None else None
+        self.result.issues.append(Issue(self.path, _where(path), message, line, severity))
+
+    def load(self) -> dict | None:
+        try:
+            text = self.path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            self.error([], "file not found")
+            return None
+        try:
+            data = yaml12.load(text)
+        except yaml.MarkedYAMLError as exc:
+            mark = exc.problem_mark or exc.context_mark
+            detail = " ".join(str(p) for p in (exc.context, exc.problem) if p)
+            self.result.issues.append(
+                Issue(self.path, "", f"invalid YAML: {detail}", mark.line + 1 if mark else None)
+            )
+            return None
+        except yaml.YAMLError as exc:
+            self.error([], f"invalid YAML: {exc}")
+            return None
+        if not isinstance(data, dict):
+            self.error([], "expected a mapping (key: value lines) at the top level")
+            return None
+        self.data = data
+        return data
+
+    def validate(self, schema: dict) -> bool:
+        validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
+        errors = sorted(
+            validator.iter_errors(self.data),
+            key=lambda e: (yaml12.line_of(self.data, list(e.absolute_path)) or 0, e.message),
+        )
+        # A value of the wrong type fails every rule about its content too: say it once.
+        wrong_type = {tuple(e.absolute_path) for e in errors if e.validator == "type"}
+        seen = set()
+        for err in errors:
+            path = tuple(err.absolute_path)
+            message = _explain(err)
+            if (path in wrong_type and err.validator != "type") or (path, message) in seen:
+                continue
+            seen.add((path, message))
+            self.error(list(path), message)
+            self.schema_errors.append(path)
+        return not errors
+
+
+_FRIENDLY_PATTERNS = {
+    "^GPIO[0-9]{1,2}$": "is not a pin name: write GPIO and a number, like GPIO5",
+    "^[a-z][a-z0-9_]*$": "is not a valid name: lowercase letters, digits and _, starting with a letter",
+    "^[a-z0-9][a-z0-9-]*$": "is not a valid project name: lowercase letters, digits and dashes",
+    "^[0-9]+(\\.[0-9]+)?(us|ms|s|min|h|d)$": (
+        "is not a duration: write a number and a unit (us, ms, s, min, h, d), like 30s or 1.5h"
+    ),
+    "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$": "is not an action: write part.action, like reed_trappe.open",
+}
+
+
+def _explain(err) -> str:
+    """A JSON Schema error, said for someone who writes YAML."""
+    if err.validator == "additionalProperties" and isinstance(err.instance, dict):
+        allowed = sorted((err.schema.get("properties") or {}).keys())
+        parts = []
+        for key in sorted(k for k in err.instance if k not in allowed):
+            close = difflib.get_close_matches(str(key), allowed, n=1)
+            parts.append(f"{key!r}, did you mean {close[0]!r}?" if close else repr(key))
+        known = f" (allowed: {', '.join(allowed)})" if allowed else ""
+        return "unknown key " + "; unknown key ".join(parts) + known
+    if err.validator == "required":
+        name = err.message.split("'")[1] if "'" in err.message else err.message
+        spec = (err.schema.get("properties") or {}).get(name) or {}
+        hint = f": {spec['description']}" if spec.get("description") else ""
+        return f"missing {name!r}{hint}"
+    if (
+        err.validator == "type"
+        and err.validator_value == "string"
+        and not isinstance(err.instance, (dict, list))
+    ):
+        return f"{err.instance!r} is not text; if you meant text, put it in quotes"
+    if err.validator == "type" and err.validator_value == "object":
+        return f"expected keys and values (key: value), not {err.instance!r}"
+    if err.validator == "type" and err.validator_value == "array":
+        return f"expected a list (one '- ' line per item), not {err.instance!r}"
+    if err.validator == "pattern" and err.validator_value in _FRIENDLY_PATTERNS:
+        return f"{err.instance!r} {_FRIENDLY_PATTERNS[err.validator_value]}"
+    if err.validator == "enum":
+        return f"{err.instance!r} is not allowed, use one of: " + ", ".join(
+            str(v) for v in err.validator_value
+        )
+    if err.validator == "oneOf" and all(
+        len(s.get("required", [])) == 1 for s in err.validator_value
+    ):
+        keys = " or ".join(repr(s["required"][0]) for s in err.validator_value)
+        return f"needs exactly one of {keys}"
+    if err.validator == "format" and err.validator_value == "date-time":
+        return f"{err.instance!r} is not a date and time, write it like 2027-01-11T00:00:00+01:00"
+    return err.message
+
+
+# --- domiot.yaml ------------------------------------------------------------------------
+
+
+def _list(value: Any) -> list:
+    return value if isinstance(value, list) else []
+
+
+@dataclass
+class _Project:
+    """What a scenario needs to know about the project."""
+
+    parts: dict[str, catalogue.PartType | None]  # None: a custom part type
+
+
+def _pin_list(numbers: list[int]) -> str:
+    """GPIO0 to GPIO5, GPIO8 for [0, 1, 2, 3, 4, 5, 8]."""
+    runs: list[list[int]] = []
+    for n in sorted(numbers):
+        if runs and n == runs[-1][-1] + 1:
+            runs[-1].append(n)
+        else:
+            runs.append([n])
+    return ", ".join(
+        f"GPIO{r[0]} to GPIO{r[-1]}" if len(r) > 2 else ", ".join(f"GPIO{n}" for n in r)
+        for r in runs
+    )
+
+
+def _pins_where(board: catalogue.Board, **wanted) -> str:
+    numbers = [
+        catalogue.gpio_number(pin)
+        for pin, info in board.pins.items()
+        if all(bool(info.get(k)) == v for k, v in wanted.items())
+    ]
+    return _pin_list([n for n in numbers if n is not None])
+
+
+def _pins_where_adc(board: catalogue.Board, avoid_unit: int) -> str:
+    numbers = [
+        catalogue.gpio_number(pin)
+        for pin, info in board.pins.items()
+        if info.get("adc") and info.get("adc") != avoid_unit
+    ]
+    return _pin_list([n for n in numbers if n is not None]) or "none"
+
+
+def _free_pins(board: catalogue.Board, used: dict[str, str], wake: bool, adc: bool) -> str:
+    """Pins with no special role that are still free, for a suggestion."""
+    numbers = []
+    for pin, info in board.pins.items():
+        if pin in used or any(k in info for k in ("reserved", "console", "strapping", "board")):
+            continue
+        if (wake and not info.get("wake")) or (adc and info.get("adc") != 1):
+            continue
+        numbers.append(catalogue.gpio_number(pin))
+    return _pin_list([n for n in numbers if n is not None]) or "none left"
+
+
+class _ProjectChecker:
+    def __init__(self, file: _File, folder: Path):
+        self.file = file
+        self.folder = folder
+        self.data: dict = file.data
+        self.board: catalogue.Board | None = None
+        self.used: dict[str, str] = {}  # pin -> what uses it
+
+    def run(self) -> _Project:
+        self.board = self._board()
+        buses = self._buses()
+        parts = self._parts(buses)
+        self._power(parts)
+        self._firmware()
+        return _Project(parts)
+
+    def _board(self) -> catalogue.Board | None:
+        boards = catalogue.boards()
+        board_id = self.data.get("board")
+        if not isinstance(board_id, str) or self.file.broken(["board"]):
+            return None
+        board = boards.get(board_id)
+        if board is None:
+            close = difflib.get_close_matches(board_id, boards, n=1)
+            hint = f", did you mean {close[0]!r}?" if close else ""
+            self.file.error(
+                ["board"], f"unknown board {board_id!r}{hint} (known: {', '.join(sorted(boards))})"
+            )
+            return None
+        if not board.emulated:
+            emulated = ", ".join(sorted(b.id for b in boards.values() if b.emulated))
+            self.file.error(
+                ["board"],
+                f"{board.name} is known but cannot be simulated yet: QEMU has no {board.chip} "
+                f"machine. Boards that can: {emulated}",
+            )
+            return None
+        return board
+
+    def _use_pin(self, path: list, pin: str, user: str) -> dict | None:
+        """Record that ``user`` takes ``pin``; return what the board says about the pin."""
+        if pin in self.used:
+            self.file.error(path, f"{pin} is already used by {self.used[pin]}")
+        else:
+            self.used[pin] = user
+        board = self.board
+        if board is None:
+            return None
+        info = board.pins.get(pin)
+        if info is None:
+            self.file.error(path, f"{pin} does not exist on {board.name} ({_pins_where(board)})")
+            return None
+        if "reserved" in info:
+            self.file.error(path, f"{pin} is reserved on {board.name}: {info['reserved']}")
+            return None
+        if "console" in info:
+            self.file.warn(path, f"{pin} is {info['console']}: domIOT reads the firmware log there")
+        if "board" in info:
+            self.file.warn(path, f"on {board.name}, {pin} {info['board']}")
+        return info
+
+    def _buses(self) -> dict[str, dict]:
+        buses = self.data.get("buses")
+        if not isinstance(buses, dict):
+            return {}
+        for name, bus in buses.items():
+            if not isinstance(bus, dict):
+                continue
+            for role in ("sda", "scl"):
+                if not isinstance(bus.get(role), str) or self.file.broken(["buses", name, role]):
+                    continue
+                info = self._use_pin(["buses", name, role], bus[role], f"bus {name!r} ({role})")
+                if info and "strapping" in info:
+                    self.file.warn(
+                        ["buses", name, role],
+                        f"{bus[role]} is a strapping pin: {info['strapping']}",
+                    )
+        return buses
+
+    def _parts(self, buses: dict[str, dict]) -> dict[str, catalogue.PartType | None]:
+        types = catalogue.part_types()
+        world = catalogue.world_actions()
+        parts: dict[str, catalogue.PartType | None] = {}
+        for index, part in enumerate(_list(self.data.get("parts"))):
+            where = ["parts", index]
+            if not isinstance(part, dict):
+                continue
+            pid, type_name = part.get("id"), part.get("type")
+            if not isinstance(pid, str) or not isinstance(type_name, str):
+                continue
+            if pid in parts:
+                self.file.error(where + ["id"], f"duplicate part id {pid!r}")
+            if pid in world:
+                self.file.error(where + ["id"], f"{pid!r} is reserved for scenario actions")
+            part_type = types.get(type_name)
+            if (
+                part_type is None
+                and not (self.folder / CUSTOM_PART_DIR / f"{type_name}.yaml").exists()
+            ):
+                close = difflib.get_close_matches(type_name, types, n=1)
+                hint = f", did you mean {close[0]!r}?" if close else ""
+                self.file.error(
+                    where + ["type"],
+                    f"unknown part type {type_name!r}{hint} (a custom part is described in "
+                    f"{CUSTOM_PART_DIR}/{type_name}.yaml)",
                 )
-            pins[part["pin"]] = pid
-    for index, chain in enumerate(project.get("power", [])):
-        for node in (n.strip() for n in chain.split("->")):
-            if not node.startswith(BOARD_PREFIX) and node not in ids:
-                result.issues.append(Issue(path, f"power/{index}", f"unknown part {node!r}"))
-    firmware = project.get("firmware", {})
-    for kind, rel in firmware.items():
-        if not (path.parent / rel).exists():
-            result.issues.append(Issue(path, f"firmware/{kind}", f"{rel!r} does not exist"))
-    return ids
+            parts[pid] = part_type
+            if isinstance(part.get("pin"), str) and not self.file.broken(where + ["pin"]):
+                info = self._use_pin(where + ["pin"], part["pin"], f"part {pid!r}")
+                if info is not None:
+                    self._part_pin(where, part, part_type, info)
+            pins = part.get("pins")
+            for role, pin in pins.items() if isinstance(pins, dict) else ():
+                if isinstance(pin, str) and not self.file.broken(where + ["pins", role]):
+                    self._use_pin(where + ["pins", role], pin, f"part {pid!r} ({role})")
+            if part_type and part_type.bus and not self.file.broken(where + ["bus"]):
+                bus = buses.get(part.get("bus"))
+                if bus is None:
+                    declared = ", ".join(buses) or "none"
+                    self.file.error(
+                        where + ["bus"],
+                        f"unknown bus {part.get('bus')!r}: declare it under buses "
+                        f"(declared: {declared})",
+                    )
+                elif bus.get("type") != part_type.bus:
+                    self.file.error(
+                        where + ["bus"], f"{part_type.name} needs an {part_type.bus} bus"
+                    )
+        return parts
+
+    def _part_pin(self, where: list, part: dict, part_type, info: dict) -> None:
+        board = self.board
+        pin = part["pin"]
+        path = where + ["pin"]
+        wake = bool(part.get("wake"))
+        adc = bool(part_type and part_type.adc)
+        if info.get("boot_level") == "high" and part.get("pull") == "down":
+            self.file.error(
+                path,
+                f"{pin} is a strapping pin that {info['strapping']}: a pull-down holds it low "
+                f"and the chip will not start from flash. Free pins that fit: "
+                f"{_free_pins(board, self.used, wake, adc)}",
+            )
+        elif "strapping" in info:
+            self.file.warn(
+                path,
+                f"{pin} is a strapping pin ({info['strapping']}): make sure the part does not "
+                "change its level while the chip resets",
+            )
+        if wake and not info.get("wake"):
+            self.file.error(
+                where + ["wake"],
+                f"{pin} cannot wake the chip from deep sleep; wake-up pins on {board.name}: "
+                f"{_pins_where(board, wake=True)}",
+            )
+        if adc:
+            unit = info.get("adc")
+            if not unit:
+                self.file.error(
+                    path,
+                    f"{part_type.name} needs an analog input and {pin} has none; ADC pins: "
+                    f"{_pins_where(board, adc=True)}",
+                )
+            elif unit in board.adc_units:
+                others = _pins_where_adc(board, unit)
+                self.file.warn(
+                    path,
+                    f"{pin} is on ADC{unit}: {board.adc_units[unit]}. Other ADC pins: {others}",
+                )
+
+    def _power(self, parts: dict) -> None:
+        for index, chain in enumerate(_list(self.data.get("power"))):
+            if not isinstance(chain, str) or self.file.broken(["power", index]):
+                continue
+            for node in (n.strip() for n in chain.split("->")):
+                if node.startswith(BOARD_PREFIX):
+                    rail = node[len(BOARD_PREFIX) :]
+                    if self.board and rail not in self.board.rails:
+                        rails = ", ".join(self.board.rails)
+                        self.file.error(
+                            ["power", index],
+                            f"{node}: {self.board.name} has no rail {rail!r} (rails: {rails})",
+                        )
+                elif node not in parts:
+                    close = difflib.get_close_matches(node, parts, n=1)
+                    hint = f", did you mean {close[0]!r}?" if close else ""
+                    self.file.error(["power", index], f"unknown part {node!r}{hint}")
+
+    def _firmware(self) -> None:
+        firmware = self.data.get("firmware")
+        for kind, rel in firmware.items() if isinstance(firmware, dict) else ():
+            if isinstance(rel, str) and not (self.folder / rel).exists():
+                self.file.error(["firmware", kind], f"{rel!r} does not exist")
 
 
-def _check_scenario_semantics(scenario: dict, ids: set[str], path: Path, result: CheckResult):
-    for index, event in enumerate(scenario.get("events", [])):
-        target = event["do"].split(".", 1)[0]
-        if target not in ids and target not in WORLD_TARGETS:
-            result.issues.append(Issue(path, f"events/{index}/do", f"unknown target {target!r}"))
+# --- Scenarios --------------------------------------------------------------------------
+
+_SI_PREFIXES = ("u", "m", "k")
+_BASE_UNITS = {"V", "A", "W", "Wh", "Ah", "Hz", "ohm"}
+
+
+def _base_unit(unit: str) -> str:
+    """mA -> A, kWh -> Wh: units that differ only by a prefix are the same quantity."""
+    if unit[:1] in _SI_PREFIXES and unit[1:] in _BASE_UNITS:
+        return unit[1:]
+    return unit
+
+
+class _ScenarioChecker:
+    def __init__(self, file: _File, project: _Project | None):
+        self.file = file
+        self.data: dict = file.data
+        self.project = project
+        self.duration = 0
+        self.start_tod = 0
+        self.start: datetime | None = None
+
+    def run(self) -> None:
+        self._header()
+        for index, event in enumerate(_list(self.data.get("events"))):
+            if isinstance(event, dict):
+                self._event(["events", index], event)
+        for index, text in enumerate(_list(self.data.get("checks"))):
+            if isinstance(text, str) and not self.file.broken(["checks", index]):
+                self._check(["checks", index], text)
+
+    def _usable(self, path: list, value: Any) -> bool:
+        return isinstance(value, str) and not self.file.broken(path)
+
+    def _header(self) -> None:
+        if self._usable(["duration"], self.data.get("duration")):
+            try:
+                self.duration = grammar.parse_duration(self.data["duration"])
+            except grammar.GrammarError as exc:
+                self.file.error(["duration"], str(exc))
+            else:
+                if self.duration <= 0:
+                    self.file.error(["duration"], "the scenario must last longer than zero")
+        if self._usable(["start"], self.data.get("start")):
+            text = self.data["start"]
+            try:
+                start = datetime.fromisoformat(text)
+            except (TypeError, ValueError):
+                self.file.error(
+                    ["start"],
+                    f"{text!r} is not a date and time, write it like 2027-01-11T00:00:00+01:00",
+                )
+            else:
+                if start.tzinfo is None:
+                    self.file.error(
+                        ["start"],
+                        f"{text!r} needs a time zone, like +01:00 at the end (or Z for UTC)",
+                    )
+                else:
+                    self.start = start
+                    self.start_tod = (
+                        (start.hour * 60 + start.minute) * 60 + start.second
+                    ) * grammar.S + start.microsecond * grammar.US
+        if self.data.get("weather") == "pvgis" and "location" not in self.data:
+            self.file.error(["weather"], "pvgis needs the location (lat and lon) of the panel")
+
+    def _moment(self, path: list, at: grammar.At, text: str) -> None:
+        offset = at.from_start(self.start_tod)
+        if offset < 0:
+            self.file.error(path, f"{text!r} is before the start of the scenario")
+        elif self.duration and offset >= self.duration:
+            length = grammar.format_duration(self.duration)
+            self.file.error(path, f"{text!r} is after the end of the scenario ({length})")
+
+    def _event(self, where: list, event: dict) -> None:
+        every = None
+        if self._usable(where + ["at"], event.get("at")):
+            try:
+                self._moment(where + ["at"], grammar.parse_at(event["at"]), event["at"])
+            except grammar.GrammarError as exc:
+                self.file.error(where + ["at"], str(exc))
+        if self._usable(where + ["every"], event.get("every")):
+            try:
+                every = grammar.parse_every(event["every"])
+            except grammar.GrammarError as exc:
+                self.file.error(where + ["every"], str(exc))
+            else:
+                if every.weekday and self.start is None and "start" not in self.data:
+                    self.file.error(
+                        where + ["every"],
+                        f"{event['every']!r} needs 'start' to know which weekday the scenario "
+                        "begins on",
+                    )
+        if self._usable(where + ["for"], event.get("for")):
+            try:
+                length = grammar.parse_duration(event["for"])
+            except grammar.GrammarError as exc:
+                self.file.error(where + ["for"], str(exc))
+            else:
+                if length <= 0:
+                    self.file.error(where + ["for"], "'for' must be longer than zero")
+                elif every and length >= every.period_ns:
+                    period = grammar.format_duration(every.period_ns)
+                    self.file.error(
+                        where + ["for"],
+                        f"'for' ({event['for']}) must be shorter than the repetition ({period})",
+                    )
+        if self._usable(where + ["do"], event.get("do")):
+            self._action(where + ["do"], event["do"])
+
+    def _part(self, path: list, name: str) -> tuple[bool, catalogue.PartType | None]:
+        """Whether ``name`` is a part, and its type (None for custom parts)."""
+        if self.project is None:
+            return False, None
+        if name not in self.project.parts:
+            known = list(self.project.parts) + list(catalogue.world_actions())
+            close = difflib.get_close_matches(name, known, n=1)
+            hint = f", did you mean {close[0]!r}?" if close else ""
+            self.file.error(path, f"unknown target {name!r}{hint}")
+            return False, None
+        return True, self.project.parts[name]
+
+    def _action(self, path: list, ref: str) -> None:
+        target, action = ref.split(".", 1)
+        world = catalogue.world_actions()
+        if target in world:
+            allowed, what = world[target], target
+        else:
+            found, part_type = self._part(path, target)
+            if not found or part_type is None:
+                return
+            allowed, what = part_type.actions, f"a {part_type.name}"
+        if action not in allowed:
+            if allowed:
+                self.file.error(
+                    path, f"{ref}: {what} cannot {action!r}, it can: {', '.join(allowed)}"
+                )
+            else:
+                self.file.error(path, f"{ref}: {what} has no scenario action")
+
+    def _check(self, path: list, text: Any) -> None:
+        try:
+            check = grammar.parse_check(text)
+        except grammar.GrammarError as exc:
+            self.file.error(path, str(exc))
+            return
+        if isinstance(check, grammar.EventCheck):
+            self._action(path, f"{check.after_part}.{check.after_action}")
+            return
+        if check.at is not None:
+            self._moment(path, check.at, text)
+        found, part_type = self._part(path, check.part)
+        if not found or part_type is None:
+            return
+        ref = f"{check.part}.{check.quantity}"
+        if check.quantity not in part_type.quantities:
+            has = ", ".join(part_type.quantities) or "nothing"
+            self.file.error(
+                path, f"{ref}: a {part_type.name} has no {check.quantity!r}, it has: {has}"
+            )
+            return
+        unit = part_type.quantities[check.quantity]
+        if unit is None and check.unit is not None:
+            self.file.error(path, f"{ref} has no unit, remove {check.unit!r}")
+        elif unit is not None and check.unit is None:
+            self.file.error(path, f"{ref} needs its unit after the value, in {unit}")
+        elif unit is not None and _base_unit(check.unit) != _base_unit(unit):
+            self.file.error(path, f"{ref} is in {unit}, not {check.unit}")
+
+
+# --- Entry point ------------------------------------------------------------------------
 
 
 def check_project(folder: str | Path) -> CheckResult:
-    """Validate a project folder: domiot.yaml and every file in scenarios/."""
+    """Check a project folder: domiot.yaml and every file in scenarios/."""
     folder = Path(folder)
     result = CheckResult()
-    project_path = folder / PROJECT_FILE
-    project = _load_yaml(project_path, result)
-    ids: set[str] = set()
-    if project is not None and _validate(project, "project.schema.json", project_path, result):
-        result.project = project
-        ids = _check_project_semantics(project, project_path, result)
-    for scenario_path in sorted((folder / SCENARIO_DIR).glob("*.y*ml")):
-        scenario = _load_yaml(scenario_path, result)
-        if scenario is None:
-            continue
-        if _validate(scenario, "scenario.schema.json", scenario_path, result):
-            result.scenarios[scenario_path.stem] = scenario
-            if result.project is not None:
-                _check_scenario_semantics(scenario, ids, scenario_path, result)
+    project_file = _File(folder / PROJECT_FILE, result)
+    project = None
+    if project_file.load() is not None:
+        if project_file.validate(_project_schema()):
+            result.project = project_file.data
+        project = _ProjectChecker(project_file, folder).run()
+    _sort_by_line(result, 0)
+    for path in sorted((folder / SCENARIO_DIR).glob("*.y*ml")):
+        first = len(result.issues)
+        scenario_file = _File(path, result)
+        if scenario_file.load() is not None:
+            if scenario_file.validate(_scenario_schema()):
+                result.scenarios[path.stem] = scenario_file.data
+            _ScenarioChecker(scenario_file, project).run()
+        _sort_by_line(result, first)
     return result
+
+
+def _sort_by_line(result: CheckResult, first: int) -> None:
+    """Order the issues of one file by line (the sort is stable within a line)."""
+    result.issues[first:] = sorted(result.issues[first:], key=lambda i: i.line or 0)

@@ -10,11 +10,13 @@ parts:
     pin: GPIO5
     pull: down             # 100 kOhm to ground, the switch closes to 3V3
     pull_ohm: 100000
+    wake: true             # wakes the chip from deep sleep (GPIO0 to GPIO5 only)
   - id: reed_porte         # door: mail collected
     type: reed_switch
     pin: GPIO3
     pull: down
     pull_ohm: 100000
+    wake: true
   - id: led                # not GPIO8: it drives the addressable RGB LED of the DevKitM-1
     type: led
     pin: GPIO10

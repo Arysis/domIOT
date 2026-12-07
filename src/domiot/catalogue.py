@@ -1,0 +1,156 @@
+"""The part catalogue and the board descriptions shipped with domIOT."""
+
+from __future__ import annotations
+
+import copy
+import re
+from dataclasses import dataclass, field
+from functools import cache
+from importlib import resources
+
+from . import yaml12
+
+_GPIO = re.compile(r"^GPIO([0-9]{1,2})$")
+
+
+@dataclass(frozen=True)
+class PartType:
+    name: str
+    description: str
+    pin: str  # "required", "optional" or "none"
+    bus: str | None
+    adc: bool
+    params: dict
+    actions: tuple[str, ...]
+    quantities: dict[str, str | None]  # quantity -> unit (None: no unit)
+
+
+@dataclass(frozen=True)
+class Board:
+    id: str
+    name: str
+    chip: str
+    emulated: bool
+    rails: tuple[str, ...]
+    pins: dict[str, dict] = field(default_factory=dict)
+    power: dict = field(default_factory=dict)
+    adc_units: dict[int, str] = field(default_factory=dict)
+
+
+def _read(*parts: str) -> str:
+    return resources.files("domiot").joinpath("data", *parts).read_text(encoding="utf-8")
+
+
+@cache
+def part_types() -> dict[str, PartType]:
+    data = yaml12.load(_read("parts.yaml"))
+    types = {}
+    for name, spec in data["parts"].items():
+        types[name] = PartType(
+            name=name,
+            description=spec.get("description", ""),
+            pin=spec.get("pin", "none"),
+            bus=spec.get("bus"),
+            adc=bool(spec.get("adc", False)),
+            params=dict(spec.get("params") or {}),
+            actions=tuple(spec.get("actions") or ()),
+            quantities=dict(spec.get("quantities") or {}),
+        )
+    return types
+
+
+@cache
+def world_actions() -> dict[str, tuple[str, ...]]:
+    data = yaml12.load(_read("parts.yaml"))
+    return {name: tuple(spec.get("actions") or ()) for name, spec in data["world"].items()}
+
+
+@cache
+def boards() -> dict[str, Board]:
+    result = {}
+    folder = resources.files("domiot").joinpath("data", "boards")
+    for entry in sorted(folder.iterdir(), key=lambda e: e.name):
+        if not entry.name.endswith(".yaml"):
+            continue
+        data = yaml12.load(entry.read_text(encoding="utf-8"))
+        result[data["id"]] = Board(
+            id=data["id"],
+            name=data["name"],
+            chip=data["chip"],
+            emulated=bool(data["emulated"]),
+            rails=tuple(data.get("rails") or ()),
+            pins={k: dict(v or {}) for k, v in (data.get("pins") or {}).items()},
+            power=dict(data.get("power") or {}),
+            adc_units=dict(data.get("adc_units") or {}),
+        )
+    return result
+
+
+def gpio_number(pin: str) -> int | None:
+    match = _GPIO.match(pin)
+    return int(match.group(1)) if match else None
+
+
+_PIN_SCHEMA = {"type": "string", "pattern": "^GPIO[0-9]{1,2}$"}
+
+
+def part_schema(part_type: PartType) -> dict:
+    """JSON Schema of one part entry of this type in domiot.yaml."""
+    properties: dict = {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "type": {"const": part_type.name},
+    }
+    required = ["id", "type"]
+    if part_type.pin != "none":
+        properties["pin"] = dict(_PIN_SCHEMA)
+        if part_type.pin == "required":
+            required.append("pin")
+    if part_type.bus:
+        properties["bus"] = {"type": "string", "description": f"Name of the {part_type.bus} bus."}
+        required.append("bus")
+    for name, spec in part_type.params.items():
+        spec = copy.deepcopy(spec)
+        if spec.pop("required", False):
+            required.append(name)
+        properties[name] = spec
+    return {
+        "type": "object",
+        "description": part_type.description,
+        "required": required,
+        "properties": properties,
+        "additionalProperties": False,
+    }
+
+
+def parts_schema() -> dict:
+    """Schema of a part: one sub-schema per catalogue type, chosen by `type`."""
+    types = part_types()
+    return {
+        "type": "object",
+        "required": ["id", "type"],
+        "properties": {
+            "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+            "type": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$",
+                "description": "Part type from the catalogue, or a custom part of parts/.",
+            },
+            "pin": dict(_PIN_SCHEMA),
+            "pins": {
+                "type": "object",
+                "description": "Pins of a custom part with several, by role.",
+                "additionalProperties": dict(_PIN_SCHEMA),
+            },
+        },
+        "allOf": [
+            {
+                "if": {
+                    "type": "object",
+                    "properties": {"type": {"const": name}},
+                    "required": ["type"],
+                },
+                "then": {"$ref": f"#/$defs/part_{name}"},
+            }
+            for name in types
+        ],
+    }

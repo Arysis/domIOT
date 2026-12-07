@@ -10,7 +10,7 @@ To propose a new one, copy `template.md`, give it the next number, and open a pu
 | [0003](0003-mvp.md) | MVP: the mailbox on ESP32-C3, web UI + full command line | Accepted |
 | [0004](0004-languages.md) | Python core and parts, C in QEMU, TypeScript web UI | Accepted |
 | [0005](0005-part-contract.md) | One part contract with four layers, language-independent | Accepted |
-| [0006](0006-file-formats.md) | YAML project and scenario files with English keys, JSON Schema | Accepted |
+| [0006](0006-file-formats.md) | YAML 1.2 project and scenario files, catalogue and board files, scenario grammar | Accepted |
 | [0007](0007-time.md) | One virtual clock owned by the orchestrator, three speeds | Accepted |
 | [0008](0008-real-services.md) | Real Mosquitto and Home Assistant in Docker | Accepted |
 | [0009](0009-licensing.md) | Apache-2.0 here, GPL-2.0 for the QEMU fork, separate processes | Accepted |

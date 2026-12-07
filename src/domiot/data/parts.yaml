@@ -1,0 +1,125 @@
+# domIOT part catalogue, format 1: the MVP parts of the design study.
+# Source of truth for the per-type part schemas (schemas/project.schema.json is
+# generated from it by tools/gen_schemas.py) and for the scenario actions and
+# quantities that `domiot check` accepts.
+#
+# For each type:
+#   pin: required | optional | none    one GPIO in `pin`
+#   bus: i2c                           the part sits on a bus declared in `buses`
+#   adc: true                          the pin must be an ADC input
+#   params: JSON Schema of each parameter (an extra "required: true" flag)
+#   actions: what a scenario can do to it (`do: <part>.<action>`)
+#   quantities: what a check can read (`<part>.<quantity> > 3.3 V`), with the unit
+format: 1
+parts:
+  reed_switch:
+    description: Reed switch closed by a magnet (door, flap, window).
+    pin: required
+    params:
+      pull: {enum: [down, up], required: true, description: "Resistor that holds the pin while the switch is open."}
+      pull_ohm: {type: integer, minimum: 1000, description: "External pull resistor in ohms. Omit for the internal one."}
+      wake: {type: boolean, description: "The firmware wakes the chip up on this pin."}
+      normally: {enum: [open, closed], default: open, description: "Contact state with no magnet."}
+    actions: [open, close]
+    quantities: {state: null}
+  hall_sensor:
+    description: Hall effect switch (A3144, DRV5032), an alternative to the reed switch.
+    pin: required
+    params:
+      pull: {enum: [down, up], required: true, description: "Open-drain output: needs a pull resistor."}
+      pull_ohm: {type: integer, minimum: 1000}
+      wake: {type: boolean}
+    actions: [magnet_near, magnet_away]
+    quantities: {state: null}
+  push_button:
+    description: Push button, switch or limit switch.
+    pin: required
+    params:
+      pull: {enum: [down, up], required: true}
+      pull_ohm: {type: integer, minimum: 1000}
+      wake: {type: boolean}
+      bounce_ms: {type: number, minimum: 0, default: 5, description: "Contact bounce duration."}
+    actions: [press, release]
+    quantities: {state: null}
+  led:
+    description: LED with its series resistor.
+    pin: required
+    params:
+      color: {type: string, default: red}
+      resistor_ohm: {type: integer, minimum: 1, default: 330}
+    quantities: {brightness: "%", current: mA}
+  voltage_divider:
+    description: Resistor divider read by the ADC, for example on the battery.
+    pin: required
+    adc: true
+    params:
+      r_top_ohm: {type: integer, minimum: 1, required: true}
+      r_bottom_ohm: {type: integer, minimum: 1, required: true}
+    quantities: {voltage: V, current: uA}
+  li_ion_18650:
+    description: Li-ion 18650 cell.
+    pin: none
+    params:
+      capacity_mah: {type: integer, minimum: 100, maximum: 10000, required: true}
+      soc_start_pct: {type: number, minimum: 0, maximum: 100, default: 100}
+      internal_resistance_mohm: {type: number, minimum: 0, default: 60}
+    quantities: {voltage: V, soc: "%", current: mA}
+  solar_panel:
+    description: Small solar panel (production from the hour, season, tilt and clouds).
+    pin: none
+    params:
+      power_w: {type: number, exclusiveMinimum: 0, maximum: 100, required: true}
+      voltage_v: {type: number, exclusiveMinimum: 0, default: 6}
+      tilt_deg: {type: number, minimum: 0, maximum: 90, default: 30}
+      azimuth_deg: {type: number, minimum: 0, maximum: 360, default: 180, description: "180 = facing south."}
+    quantities: {power: W, current: mA, voltage: V}
+  tp4056:
+    description: TP4056 Li-ion charger (CC/CV, no MPPT).
+    pin: none
+    params:
+      charge_current_ma: {type: integer, minimum: 50, maximum: 1000, default: 1000}
+    quantities: {current: mA}
+  cn3791:
+    description: CN3791 MPPT solar charger.
+    pin: none
+    params:
+      charge_current_ma: {type: integer, minimum: 50, maximum: 4000, default: 1000}
+      mppt_v: {type: number, exclusiveMinimum: 0, default: 5.0}
+    quantities: {current: mA}
+  ldo_ht7333:
+    description: HT7333 3.3 V LDO regulator (about 4 uA quiescent).
+    pin: none
+    params: {}
+    quantities: {voltage: V, current: mA}
+  ldo_ams1117:
+    description: AMS1117-3.3 LDO regulator (several mA quiescent).
+    pin: none
+    params: {}
+    quantities: {voltage: V, current: mA}
+  ldo_me6211:
+    description: ME6211 3.3 V LDO regulator.
+    pin: none
+    params: {}
+    quantities: {voltage: V, current: mA}
+  usb_power:
+    description: 5 V USB or mains supply, an ideal source that can be unplugged.
+    pin: none
+    params:
+      voltage_v: {type: number, exclusiveMinimum: 0, default: 5}
+    actions: [unplug, plug]
+    quantities: {voltage: V, current: mA}
+  max17048:
+    description: MAX17048 battery fuel gauge.
+    pin: none
+    bus: i2c
+    params:
+      address: {type: integer, minimum: 0, maximum: 127, default: 0x36}
+    quantities: {soc: "%", voltage: V}
+  dw01:
+    description: DW01 + FS8205 battery protection (cuts off below about 2.4 V).
+    pin: none
+    params: {}
+    quantities: {voltage: V}
+world:
+  weather:
+    actions: [sunny, cloudy, overcast]

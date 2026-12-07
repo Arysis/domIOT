@@ -6,28 +6,36 @@ import argparse
 import sys
 
 from . import __version__
-from .project import check_project, parse_duration
+from .project import check_project
+from .scenario import DAY, parse_duration
+
+
+def _plural(count: int, word: str) -> str:
+    return f"{count} {word}{'' if count == 1 else 's'}"
 
 
 def _cmd_check(args: argparse.Namespace) -> int:
     result = check_project(args.project)
     for issue in result.issues:
-        print(f"error: {issue}", file=sys.stderr)
-    if not result.ok:
-        print(f"{len(result.issues)} problem(s) found.", file=sys.stderr)
+        print(issue, file=sys.stderr)
+    errors, warnings = len(result.errors), len(result.warnings)
+    if errors or (args.strict and warnings):
+        print(f"{_plural(errors, 'error')}, {_plural(warnings, 'warning')}.", file=sys.stderr)
         return 1
     project = result.project or {}
     print(
         f"Project {project.get('name')!r} on {project.get('board')}: "
-        f"{len(project.get('parts', []))} parts, {len(result.scenarios)} scenario(s)."
+        f"{_plural(len(project.get('parts') or []), 'part')}, "
+        f"{_plural(len(result.scenarios), 'scenario')}."
     )
     for name, scenario in result.scenarios.items():
-        days = parse_duration(scenario["duration"]) / 86400
+        days = parse_duration(scenario["duration"]) / DAY  # display only
         print(
-            f"  - {name}: {days:g} day(s), {len(scenario.get('events', []))} event rule(s), "
-            f"{len(scenario.get('checks', []))} check(s)"
+            f"  - {name}: {days:g} day(s), "
+            f"{_plural(len(scenario.get('events') or []), 'event rule')}, "
+            f"{_plural(len(scenario.get('checks') or []), 'check')}"
         )
-    print("OK")
+    print(f"OK, {_plural(warnings, 'warning')}" if warnings else "OK")
     return 0
 
 
@@ -35,8 +43,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="domiot", description=__doc__)
     parser.add_argument("--version", action="version", version=f"domiot {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
-    check = sub.add_parser("check", help="validate a project folder and its scenarios")
+    check = sub.add_parser("check", help="check that a project folder and its scenarios can run")
     check.add_argument("project", nargs="?", default=".", help="project folder (default: .)")
+    check.add_argument("--strict", action="store_true", help="fail on warnings too")
     check.set_defaults(func=_cmd_check)
     return parser
 
