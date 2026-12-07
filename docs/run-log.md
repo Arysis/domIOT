@@ -58,5 +58,7 @@ few milliseconds more or less from one run to the next. The sources are compared
 by one because their relative order within such milliseconds is not part of the
 simulation. Real time, folders and QEMU's messages are ignored.
 
-The CI runs the example's week twice on every pull request and compares the two logs,
-and checks that the week takes less than 5 minutes (job `run`).
+The CI runs the example's week twice on every pull request and compares the two logs
+(job `run`). It also checks the real time: at most 15 s per simulated day, well inside
+the MVP's promise of 7 days in 5 minutes (the week took 37 s on 2026-12-07, and the two
+runs had the same times to the millisecond).
