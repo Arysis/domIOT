@@ -6,7 +6,6 @@ from __future__ import annotations
 import contextlib
 import io
 import json
-import os
 import shutil
 import socket
 import struct
@@ -199,7 +198,8 @@ def test_a_smaller_merged_image_is_padded_to_4_mb(tmp_path: Path) -> None:
 def test_efuse_matches_the_ci_tool(tmp_path: Path) -> None:
     emulator.make_efuse(tmp_path / "a.efuse")
     tool = ROOT / "tools" / "phase0" / "make_efuse_c3.py"
-    os.system(f'"{sys.executable}" "{tool}" "{tmp_path / "b.efuse"}" > {os.devnull}')
+    # A list, not os.system: cmd.exe drops the outer quotes of a command line
+    subprocess.run([sys.executable, str(tool), str(tmp_path / "b.efuse")], check=True)
     assert (tmp_path / "a.efuse").read_bytes() == (tmp_path / "b.efuse").read_bytes()
 
 
