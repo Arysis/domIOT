@@ -37,7 +37,7 @@ flowchart TB
     api[Control API] --> orch[Orchestrator: one virtual clock, scenario, report]
     orch --- bus[Bus router] & parts[Parts] & world[Simulated world] & rails[Power rails]
   end
-  bus <-->|binary bridge| qemu[QEMU fork - ESP32-C3, real firmware]
+  bus <-->|bridge, ADR 0011| qemu[QEMU fork - ESP32-C3, real firmware]
   qemu -->|MQTT over simulated Wi-Fi| mqtt[Mosquitto]
   mqtt --> ha[Home Assistant]
   ha -.->|checks| orch
@@ -47,17 +47,20 @@ flowchart TB
 - **Simulated time drives everything**: it jumps over deep sleep, runs fast while the
   chip computes, and runs at real speed only while it talks to the network.
 - **Real software, not imitations**: Mosquitto, Home Assistant and ESPHome run as-is,
-  in Docker.
+  in Docker; Home Assistant follows the simulated clock ([ADR 0014](docs/adr/0014-home-assistant-time.md)).
 - **Everything is a part**: sensors, battery, regulator, panel share one contract.
 - **Web UI and command line on equal footing**: both go through the same API.
 
-See [docs/architecture.md](docs/architecture.md) and the
-[architecture decision records](docs/adr/).
+See [docs/architecture.md](docs/architecture.md), the
+[architecture decision records](docs/adr/), the [compatibility table](docs/compatibility.md)
+and the [reference bench](docs/bench.md) that compares the simulator with a real board.
 
 ## Project files (format v1, draft)
 
 A project is a folder with a `domiot.yaml` file and scenarios. See the
-[mailbox example](examples/boite-aux-lettres/) and the [JSON schemas](schemas/).
+[mailbox example](examples/boite-aux-lettres/), the [JSON schemas](schemas/) and
+[ADR 0006](docs/adr/0006-file-formats.md). `domiot check` checks what the files mean:
+pins of the board, part parameters, scenario times and checks, each error with its line.
 
 ```console
 $ pip install -e .

@@ -8,47 +8,150 @@ on:
 permissions:
   contents: read
 
+env:
+  # DomIOT-qemu commit (branch domiot/review-fixes, then picsimlab-esp32) whose
+  # emulator runs the end-to-end tests. Update it with the emulator.
+  QEMU_REF: daaba70a3fba96fe39b45c4ba979d744d73706ee
+
 jobs:
   python:
     name: Python (lint, tests, example check)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: pip install -e ".[dev]"
+      - run: pip install -r requirements-dev.txt -e .
       - run: ruff check .
       - run: ruff format --check .
+      - run: mypy
       - run: pytest -q
       - run: domiot check examples/boite-aux-lettres
+      - name: The installed wheel works outside the source tree
+        run: |
+          pip wheel --no-deps -w dist .
+          python -m venv /tmp/wheel
+          /tmp/wheel/bin/pip install dist/*.whl
+          cd /tmp
+          /tmp/wheel/bin/domiot --help > /dev/null
+          /tmp/wheel/bin/domiot check "$GITHUB_WORKSPACE/examples/boite-aux-lettres"
+          # A project with an error must fail with exit code 1
+          mkdir -p broken && printf 'format: 1\nname: Broken\n' > broken/domiot.yaml
+          set +e; /tmp/wheel/bin/domiot check broken; code=$?; set -e
+          test "$code" -eq 1
 
   firmware:
-    name: Mailbox firmware (ESP32-C3)
-    runs-on: ubuntu-latest
+    name: Mailbox firmware (${{ matrix.env }})
+    runs-on: ubuntu-24.04
+    # Compatibility policy (docs/compatibility.md): the reference build must pass; the
+    # other supported versions are built on every change and reported, without blocking
+    # until they have passed once in the emulator.
+    continue-on-error: ${{ matrix.env != 'esp32-c3' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [esp32-c3, esp32-c3-arduino2, esp32-c3-arduino4]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.platformio
-          key: pio-${{ hashFiles('examples/boite-aux-lettres/firmware/platformio.ini') }}
-      - run: pip install platformio esptool
+          key: pio-${{ matrix.env }}-${{ hashFiles('examples/boite-aux-lettres/firmware/platformio.ini') }}
+      - run: pip install platformio==6.2.0 esptool==5.7.0
       - name: Build
         working-directory: examples/boite-aux-lettres/firmware
-        run: pio run
+        run: pio run -e ${{ matrix.env }}
       - name: Merge into one 4 MB flash image
         working-directory: examples/boite-aux-lettres/firmware
         run: |
-          B=.pio/build/esp32-c3
+          B=.pio/build/${{ matrix.env }}
           APP0=$(find ~/.platformio/packages -name boot_app0.bin | head -n 1)
-          esptool --chip esp32c3 merge-bin -o flash.bin --fill-flash-size 4MB \
+          esptool --chip esp32c3 merge-bin -o flash.bin --pad-to-size 4MB \
             0x0 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 "$APP0" 0x10000 $B/firmware.bin
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: boite-aux-lettres-esp32c3
+          name: boite-aux-lettres-${{ matrix.env }}
           path: |
             examples/boite-aux-lettres/firmware/flash.bin
-            examples/boite-aux-lettres/firmware/.pio/build/esp32-c3/firmware.elf
+            examples/boite-aux-lettres/firmware/.pio/build/${{ matrix.env }}/firmware.elf
+      # Last: adding secrets.ini changes the PlatformIO configuration, which
+      # makes PlatformIO clean the other build folders.
+      - name: The real-mailbox build compiles too (example settings)
+        if: matrix.env == 'esp32-c3'
+        working-directory: examples/boite-aux-lettres/firmware
+        run: |
+          cp secrets.example.ini secrets.ini
+          pio run -e real
+          rm secrets.ini
+
+  emulator:
+    name: Emulator (DomIOT-qemu)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: emulator
+          key: emulator-${{ env.QEMU_REF }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Arysis/DomIOT-qemu
+          ref: ${{ env.QEMU_REF }}
+          path: qemu
+      - name: Build qemu-system-riscv32
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libglib2.0-dev libpixman-1-dev \
+            libgcrypt20-dev libslirp-dev python3-venv flex bison
+          mkdir qemu/build && cd qemu/build
+          ../configure --target-list=riscv32-softmmu --enable-gcrypt --enable-slirp \
+            --disable-werror --disable-docs --disable-gtk --disable-sdl
+          ninja qemu-system-riscv32
+          mkdir ../../emulator
+          cp qemu-system-riscv32 ../pc-bios/esp32c3-rom.bin ../../emulator/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: emulator
+          path: emulator/
+
+  e2e:
+    name: End-to-end sleep tests (${{ matrix.env }})
+    needs: [firmware, emulator]
+    if: ${{ !cancelled() && needs.emulator.result == 'success' }}
+    runs-on: ubuntu-24.04
+    continue-on-error: ${{ matrix.env != 'esp32-c3' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [esp32-c3, esp32-c3-arduino2, esp32-c3-arduino4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libslirp0 libpixman-1-0 libgcrypt20 mosquitto
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: emulator
+          path: emulator
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: boite-aux-lettres-${{ matrix.env }}
+          path: fw
+      - name: Sleep tests
+        timeout-minutes: 20
+        env:
+          DOMIOT_QEMU_ARGS: -L emulator
+          DOMIOT_BROKER_STOP: sudo systemctl stop mosquitto
+          DOMIOT_BROKER_START: sudo systemctl start mosquitto
+        run: |
+          chmod +x emulator/qemu-system-riscv32
+          python3 tools/phase0/make_efuse_c3.py esp32c3.efuse
+          python3 tests/e2e/mailbox_sleep.py emulator/qemu-system-riscv32 \
+            fw/flash.bin esp32c3.efuse

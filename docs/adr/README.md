@@ -6,12 +6,16 @@ To propose a new one, copy `template.md`, give it the next number, and open a pu
 | # | Decision | Status |
 |---|---|---|
 | [0001](0001-scope-and-positioning.md) | Scope: time, energy and Home Assistant, compatible with Velxio | Accepted |
-| [0002](0002-emulator.md) | ESP32 emulator: lcgamboa QEMU fork, patched in a separate repository | Accepted |
+| [0002](0002-emulator.md) | ESP32 emulator: lcgamboa QEMU fork, patched in a separate repository maintained over time | Accepted |
 | [0003](0003-mvp.md) | MVP: the mailbox on ESP32-C3, web UI + full command line | Accepted |
 | [0004](0004-languages.md) | Python core and parts, C in QEMU, TypeScript web UI | Accepted |
 | [0005](0005-part-contract.md) | One part contract with four layers, language-independent | Accepted |
-| [0006](0006-file-formats.md) | YAML project and scenario files with English keys, JSON Schema | Accepted |
-| [0007](0007-time.md) | One virtual clock owned by the orchestrator, three speeds | Accepted |
+| [0006](0006-file-formats.md) | YAML 1.2 project and scenario files, catalogue and board files, scenario grammar | Accepted |
+| [0007](0007-time.md) | One virtual clock owned by the orchestrator, time gate, two levels of reproducibility | Accepted |
 | [0008](0008-real-services.md) | Real Mosquitto and Home Assistant in Docker | Accepted |
 | [0009](0009-licensing.md) | Apache-2.0 here, GPL-2.0 for the QEMU fork, separate processes | Accepted |
 | [0010](0010-community.md) | DCO, English reference docs, French getting-started guide | Accepted |
+| [0011](0011-bridge.md) | Bridge between QEMU and the orchestrator: TCP, timestamps, sleep as a question, synchronous buses | Accepted |
+| [0012](0012-api-security.md) | Local control API: 127.0.0.1, random token, Origin and Host checks | Accepted |
+| [0013](0013-compatibility.md) | Firmware compatibility policy and CI matrix | Accepted |
+| [0014](0014-home-assistant-time.md) | Home Assistant on the simulated clock (libfaketime, step to HA's next timer) | Accepted |

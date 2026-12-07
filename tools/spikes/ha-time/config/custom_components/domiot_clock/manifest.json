@@ -1,0 +1,1 @@
+{"domain": "domiot_clock", "name": "domIOT clock", "version": "0.0.1", "documentation": "https://github.com/Arysis/domIOT", "codeowners": [], "requirements": [], "dependencies": ["websocket_api"], "iot_class": "local_push"}

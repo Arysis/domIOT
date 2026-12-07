@@ -1,0 +1,14 @@
+# Versions are pinned everywhere (CI actions by commit, tools by exact version);
+# Dependabot opens a pull request when a new one comes out, and CI tests it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    groups:
+      actions: {patterns: ["*"]}
+  - package-ecosystem: pip
+    directory: /
+    schedule: {interval: weekly}
+    groups:
+      dev-tools: {patterns: ["*"]}

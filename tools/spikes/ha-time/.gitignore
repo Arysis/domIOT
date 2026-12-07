@@ -1,0 +1,6 @@
+# Written by Home Assistant and by the spike scripts
+config/*
+!config/configuration.yaml
+!config/custom_components/
+*.log
+faketime.txt

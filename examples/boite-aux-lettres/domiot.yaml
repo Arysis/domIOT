@@ -5,34 +5,45 @@ board: esp32-c3-devkitm-1
 firmware:
   platformio: firmware
 parts:
-  - id: reed_trappe        # flap: new mail
+  - id: reed_trappe        # flap: new mail. Not GPIO2: a strapping pin, high at reset
     type: reed_switch
-    pin: GPIO2
+    pin: GPIO5
+    pull: down             # 100 kohm to ground, the switch closes to 3V3
+    pull_resistor: 100 kohm
+    wake: true             # wakes the chip from deep sleep (GPIO0 to GPIO5 only)
   - id: reed_porte         # door: mail collected
     type: reed_switch
     pin: GPIO3
-  - id: led
+    pull: down
+    pull_resistor: 100 kohm
+    wake: true
+  - id: led                # not GPIO8: it drives the addressable RGB LED of the DevKitM-1
     type: led
-    pin: GPIO8
-  - id: pont_batterie      # 2 x 100 kOhm divider on the battery
+    pin: GPIO10
+  - id: pont_batterie      # 2 x 1 Mohm: about 2 uA from the cell, 10 times less than 2 x 100 kohm
     type: voltage_divider
     pin: GPIO4
-    r_top_ohm: 100000
-    r_bottom_ohm: 100000
+    r_top: 1 Mohm
+    r_bottom: 1 Mohm
+    capacitor: 100 nF      # holds the pin steady while the ADC samples
   - id: batterie
     type: li_ion_18650
-    capacity_mah: 3000
+    capacity: 3000 mAh
   - id: panneau
     type: solar_panel
-    power_w: 1
-    tilt_deg: 30
+    power: 1 W
+    tilt: 30 deg
   - id: chargeur
     type: cn3791
   - id: regulateur
     type: ldo_ht7333
 power:
-  - panneau -> chargeur -> batterie -> regulateur -> board.3v3
-  - batterie -> pont_batterie
+  - {from: panneau, to: chargeur}
+  - {from: chargeur, to: batterie}
+  - {from: batterie, to: regulateur}
+  - {from: regulateur, to: board.3v3}
+  - {from: batterie, to: pont_batterie}
 services:
   mosquitto: {}
-  home_assistant: {}
+  home_assistant:
+    config: home-assistant   # MQTT integration and the "new mail" notification

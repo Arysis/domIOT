@@ -1,0 +1,6 @@
+# Exact versions of the development tools, used by CI. Dependabot proposes updates.
+pytest==9.2.0
+ruff==0.17.6
+mypy==2.4.1
+types-PyYAML==6.0.12.20261206
+types-jsonschema==4.26.0.20261006

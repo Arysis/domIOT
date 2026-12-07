@@ -1,0 +1,142 @@
+# domIOT part catalogue, format 1: the MVP parts of the design study.
+# Source of truth for the per-type part schemas (schemas/project.schema.json is
+# generated from it by tools/gen_schemas.py) and for the scenario actions and
+# quantities that `domiot check` accepts.
+#
+# For each type:
+#   pin: required | optional | none    one GPIO in `pin`
+#   bus: i2c                           the part sits on a bus declared in `buses`
+#   adc: true                          the pin must be an ADC input
+#   params: JSON Schema of each parameter (an extra "required: true" flag).
+#           A physical value has a `unit` instead of a type: it is written as text
+#           with its unit (`capacity: 3000 mAh`, ADR 0006), and `minimum`, `maximum`
+#           and `default` are in that unit.
+#   ports: power connections, by name: in, out, or both (a battery charges and
+#          discharges). `power:` in domiot.yaml links an out to an in.
+#   actions: what a scenario can do to it (`do: <part>.<action>`)
+#   quantities: what a check can read (`<part>.<quantity> > 3.3 V`), with the unit
+format: 1
+parts:
+  reed_switch:
+    description: Reed switch closed by a magnet (door, flap, window).
+    pin: required
+    params:
+      pull: {enum: [down, up], required: true, description: "Resistor that holds the pin while the switch is open."}
+      pull_resistor: {unit: ohm, minimum: 1000, description: "External pull resistor, like 100 kohm. Omit for the internal one."}
+      wake: {type: boolean, description: "The firmware wakes the chip up on this pin."}
+      normally: {enum: [open, closed], default: open, description: "Contact state with no magnet."}
+    actions: [open, close]
+    quantities: {state: null}
+  hall_sensor:
+    description: Hall effect switch (A3144, DRV5032), an alternative to the reed switch.
+    pin: required
+    params:
+      pull: {enum: [down, up], required: true, description: "Open-drain output: needs a pull resistor."}
+      pull_resistor: {unit: ohm, minimum: 1000}
+      wake: {type: boolean}
+    actions: [magnet_near, magnet_away]
+    quantities: {state: null}
+  push_button:
+    description: Push button, switch or limit switch.
+    pin: required
+    params:
+      pull: {enum: [down, up], required: true}
+      pull_resistor: {unit: ohm, minimum: 1000}
+      wake: {type: boolean}
+      bounce: {unit: ms, minimum: 0, default: 5 ms, description: "Contact bounce duration."}
+    actions: [press, release]
+    quantities: {state: null}
+  led:
+    description: LED with its series resistor.
+    pin: required
+    params:
+      color: {type: string, default: red}
+      resistor: {unit: ohm, minimum: 1, default: 330 ohm}
+    quantities: {brightness: "%", current: mA}
+  voltage_divider:
+    description: Resistor divider read by the ADC, for example on the battery.
+    ports: {in: in}
+    pin: required
+    adc: true
+    params:
+      r_top: {unit: ohm, minimum: 1, required: true, description: "Resistor from the battery to the ADC pin."}
+      r_bottom: {unit: ohm, minimum: 1, required: true, description: "Resistor from the ADC pin to ground."}
+      capacitor: {unit: nF, minimum: 0, description: "Capacitor from the ADC pin to ground; needed above about 200 kohm in total."}
+    quantities: {voltage: V, current: uA}
+  li_ion_18650:
+    description: Li-ion 18650 cell.
+    ports: {bat: both}
+    pin: none
+    params:
+      capacity: {unit: mAh, minimum: 100, maximum: 10000, required: true}
+      soc_start: {unit: "%", minimum: 0, maximum: 100, default: 100 %, description: "State of charge at the start."}
+      internal_resistance: {unit: mohm, minimum: 0, default: 60 mohm}
+    quantities: {voltage: V, soc: "%", current: mA}
+  solar_panel:
+    description: Small solar panel (production from the hour, season, tilt and clouds).
+    ports: {out: out}
+    pin: none
+    params:
+      power: {unit: W, minimum: 0.01, maximum: 100, required: true, description: "Peak power, like 1 W."}
+      voltage: {unit: V, minimum: 0.5, default: 6 V}
+      tilt: {unit: deg, minimum: 0, maximum: 90, default: 30 deg}
+      azimuth: {unit: deg, minimum: 0, maximum: 360, default: 180 deg, description: "180 deg = facing south."}
+    quantities: {power: W, current: mA, voltage: V}
+  tp4056:
+    description: TP4056 Li-ion charger (CC/CV, no MPPT).
+    ports: {in: in, bat: both, out: out}
+    pin: none
+    params:
+      charge_current: {unit: mA, minimum: 50, maximum: 1000, default: 1000 mA}
+    quantities: {current: mA}
+  cn3791:
+    description: CN3791 MPPT solar charger.
+    ports: {in: in, bat: both}
+    pin: none
+    params:
+      charge_current: {unit: mA, minimum: 50, maximum: 4000, default: 1000 mA}
+      mppt_voltage: {unit: V, minimum: 0.5, default: 5 V}
+    quantities: {current: mA}
+  ldo_ht7333:
+    description: HT7333 3.3 V LDO regulator (about 4 uA quiescent).
+    ports: {in: in, out: out}
+    pin: none
+    params: {}
+    quantities: {voltage: V, current: mA}
+  ldo_ams1117:
+    description: AMS1117-3.3 LDO regulator (several mA quiescent).
+    ports: {in: in, out: out}
+    pin: none
+    params: {}
+    quantities: {voltage: V, current: mA}
+  ldo_me6211:
+    description: ME6211 3.3 V LDO regulator.
+    ports: {in: in, out: out}
+    pin: none
+    params: {}
+    quantities: {voltage: V, current: mA}
+  usb_power:
+    description: 5 V USB or mains supply, an ideal source that can be unplugged.
+    ports: {out: out}
+    pin: none
+    params:
+      voltage: {unit: V, minimum: 0.5, default: 5 V}
+    actions: [unplug, plug]
+    quantities: {voltage: V, current: mA}
+  max17048:
+    description: MAX17048 battery fuel gauge.
+    ports: {in: in}
+    pin: none
+    bus: i2c
+    params:
+      address: {type: integer, minimum: 0, maximum: 127, default: 0x36}
+    quantities: {soc: "%", voltage: V}
+  dw01:
+    description: DW01 + FS8205 battery protection (cuts off below about 2.4 V).
+    ports: {cell: both, out: both}
+    pin: none
+    params: {}
+    quantities: {voltage: V}
+world:
+  weather:
+    actions: [sunny, cloudy, overcast]

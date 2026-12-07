@@ -2,13 +2,29 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Arysis/domIOT/schemas/project.schema.json",
   "title": "domIOT project (domiot.yaml), format 1",
+  "description": "Generated from src/domiot/data/parts.yaml by tools/gen_schemas.py.",
   "type": "object",
-  "required": ["format", "name", "board", "firmware"],
+  "required": [
+    "format",
+    "name",
+    "board",
+    "firmware"
+  ],
   "additionalProperties": false,
   "properties": {
-    "format": {"const": 1, "description": "File format version."},
-    "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Project name, lowercase with dashes."},
-    "board": {"type": "string", "description": "Board identifier, for example esp32-c3-devkitm-1."},
+    "format": {
+      "const": 1,
+      "description": "File format version."
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "description": "Project name, lowercase with dashes."
+    },
+    "board": {
+      "type": "string",
+      "description": "Board identifier: esp32-c3-devkitm-1, esp32-c6-devkitc-1."
+    },
     "firmware": {
       "type": "object",
       "description": "Where the firmware comes from. Exactly one source.",
@@ -16,33 +32,119 @@
       "maxProperties": 1,
       "additionalProperties": false,
       "properties": {
-        "esphome": {"type": "string", "description": "Path to an ESPHome YAML configuration."},
-        "platformio": {"type": "string", "description": "Path to a PlatformIO project folder."},
-        "idf": {"type": "string", "description": "Path to an ESP-IDF build folder."},
-        "arduino": {"type": "string", "description": "Path to an Arduino sketch folder."},
-        "binary": {"type": "string", "description": "Path to a merged flash image."}
+        "esphome": {
+          "type": "string",
+          "description": "Path to an ESPHome YAML configuration."
+        },
+        "platformio": {
+          "type": "string",
+          "description": "Path to a PlatformIO project folder."
+        },
+        "idf": {
+          "type": "string",
+          "description": "Path to an ESP-IDF build folder."
+        },
+        "arduino": {
+          "type": "string",
+          "description": "Path to an Arduino sketch folder."
+        },
+        "binary": {
+          "type": "string",
+          "description": "Path to a merged flash image."
+        }
+      }
+    },
+    "buses": {
+      "type": "object",
+      "description": "Shared buses, for example i2c0: {type: i2c, sda: GPIO6, scl: GPIO7}.",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "type",
+          "sda",
+          "scl"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "i2c"
+          },
+          "sda": {
+            "type": "string",
+            "pattern": "^GPIO[0-9]{1,2}$"
+          },
+          "scl": {
+            "type": "string",
+            "pattern": "^GPIO[0-9]{1,2}$"
+          },
+          "frequency": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+            "x-unit": "kHz",
+            "description": "In kHz or the same unit with another prefix, like '100 kHz' (at least 1 kHz).",
+            "default": "100 kHz"
+          }
+        }
       }
     },
     "parts": {
       "type": "array",
-      "items": {"$ref": "#/$defs/part"}
+      "items": {
+        "$ref": "#/$defs/part"
+      }
     },
     "power": {
       "type": "array",
-      "description": "Power chains, for example 'panneau -> chargeur -> batterie -> board.vin'.",
-      "items": {"type": "string", "pattern": "^\\s*[A-Za-z0-9_.]+(\\s*->\\s*[A-Za-z0-9_.]+)+\\s*$"}
+      "description": "Power links, from an output to an input, for example {from: panneau, to: chargeur.in} or {from: regulateur, to: board.3v3}. Name the port (chargeur.bat) when a part has several.",
+      "items": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?$",
+            "description": "A part (panneau), a port of a part (chargeur.bat) or a rail (board.3v3)."
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?$",
+            "description": "A part (panneau), a port of a part (chargeur.bat) or a rail (board.3v3)."
+          },
+          "limit": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+            "x-unit": "mA",
+            "description": "Highest current the link carries. In mA or the same unit with another prefix, like '1 mA'."
+          }
+        }
+      }
     },
     "services": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "mosquitto": {"type": "object"},
+        "mosquitto": {
+          "type": "object"
+        },
         "home_assistant": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "config": {"type": "string", "description": "Folder with Home Assistant configuration to load."},
-            "version": {"type": "string", "default": "stable"}
+            "config": {
+              "type": "string",
+              "description": "Folder with Home Assistant configuration to load."
+            },
+            "version": {
+              "type": "string",
+              "default": "stable"
+            }
           }
         }
       }
@@ -51,14 +153,755 @@
   "$defs": {
     "part": {
       "type": "object",
-      "required": ["id", "type"],
+      "required": [
+        "id",
+        "type"
+      ],
       "properties": {
-        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
-        "type": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "Part type from the catalogue, for example reed_switch."},
-        "pin": {"type": "string", "pattern": "^GPIO[0-9]{1,2}$"},
-        "pins": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^GPIO[0-9]{1,2}$"}}
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Part type from the catalogue, or a custom part of parts/."
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "pins": {
+          "type": "object",
+          "description": "Pins of a custom part with several, by role.",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^GPIO[0-9]{1,2}$"
+          }
+        }
       },
-      "additionalProperties": true
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "reed_switch"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_reed_switch"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "hall_sensor"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_hall_sensor"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "push_button"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_push_button"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "led"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_led"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "voltage_divider"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_voltage_divider"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "li_ion_18650"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_li_ion_18650"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "solar_panel"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_solar_panel"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "tp4056"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_tp4056"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "cn3791"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_cn3791"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "ldo_ht7333"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_ldo_ht7333"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "ldo_ams1117"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_ldo_ams1117"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "ldo_me6211"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_ldo_me6211"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "usb_power"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_usb_power"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "max17048"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_max17048"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "dw01"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_dw01"
+          }
+        }
+      ]
+    },
+    "part_reed_switch": {
+      "type": "object",
+      "description": "Reed switch closed by a magnet (door, flap, window).",
+      "required": [
+        "id",
+        "type",
+        "pin",
+        "pull"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "reed_switch"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "pull": {
+          "enum": [
+            "down",
+            "up"
+          ],
+          "description": "Resistor that holds the pin while the switch is open."
+        },
+        "pull_resistor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "External pull resistor, like 100 kohm. Omit for the internal one. In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm)."
+        },
+        "wake": {
+          "type": "boolean",
+          "description": "The firmware wakes the chip up on this pin."
+        },
+        "normally": {
+          "enum": [
+            "open",
+            "closed"
+          ],
+          "default": "open",
+          "description": "Contact state with no magnet."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_hall_sensor": {
+      "type": "object",
+      "description": "Hall effect switch (A3144, DRV5032), an alternative to the reed switch.",
+      "required": [
+        "id",
+        "type",
+        "pin",
+        "pull"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "hall_sensor"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "pull": {
+          "enum": [
+            "down",
+            "up"
+          ],
+          "description": "Open-drain output: needs a pull resistor."
+        },
+        "pull_resistor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm)."
+        },
+        "wake": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_push_button": {
+      "type": "object",
+      "description": "Push button, switch or limit switch.",
+      "required": [
+        "id",
+        "type",
+        "pin",
+        "pull"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "push_button"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "pull": {
+          "enum": [
+            "down",
+            "up"
+          ]
+        },
+        "pull_resistor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm)."
+        },
+        "wake": {
+          "type": "boolean"
+        },
+        "bounce": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ms",
+          "description": "Contact bounce duration. In ms or the same unit with another prefix, like '5 ms' (at least 0 ms).",
+          "default": "5 ms"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_led": {
+      "type": "object",
+      "description": "LED with its series resistor.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "led"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "color": {
+          "type": "string",
+          "default": "red"
+        },
+        "resistor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm).",
+          "default": "330 ohm"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_voltage_divider": {
+      "type": "object",
+      "description": "Resistor divider read by the ADC, for example on the battery.",
+      "required": [
+        "id",
+        "type",
+        "pin",
+        "r_top",
+        "r_bottom"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "voltage_divider"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "r_top": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "Resistor from the battery to the ADC pin. In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm)."
+        },
+        "r_bottom": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "Resistor from the ADC pin to ground. In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm)."
+        },
+        "capacitor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "nF",
+          "description": "Capacitor from the ADC pin to ground; needed above about 200 kohm in total. In nF or the same unit with another prefix, like '100 nF' (at least 0 nF)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_li_ion_18650": {
+      "type": "object",
+      "description": "Li-ion 18650 cell.",
+      "required": [
+        "id",
+        "type",
+        "capacity"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "li_ion_18650"
+        },
+        "capacity": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "mAh",
+          "description": "In mAh or the same unit with another prefix, like '100 mAh' (at least 100 mAh, at most 10000 mAh)."
+        },
+        "soc_start": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "%",
+          "description": "State of charge at the start. In % or the same unit with another prefix, like '100 %' (at least 0 %, at most 100 %).",
+          "default": "100 %"
+        },
+        "internal_resistance": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "mohm",
+          "description": "In mohm or the same unit with another prefix, like '100 mohm' (at least 0 mohm).",
+          "default": "60 mohm"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_solar_panel": {
+      "type": "object",
+      "description": "Small solar panel (production from the hour, season, tilt and clouds).",
+      "required": [
+        "id",
+        "type",
+        "power"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "solar_panel"
+        },
+        "power": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "W",
+          "description": "Peak power, like 1 W. In W or the same unit with another prefix, like '1 W' (at least 0.01 W, at most 100 W)."
+        },
+        "voltage": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "V",
+          "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0.5 V).",
+          "default": "6 V"
+        },
+        "tilt": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "deg",
+          "description": "In deg or the same unit with another prefix, like '100 deg' (at least 0 deg, at most 90 deg).",
+          "default": "30 deg"
+        },
+        "azimuth": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "deg",
+          "description": "180 deg = facing south. In deg or the same unit with another prefix, like '100 deg' (at least 0 deg, at most 360 deg).",
+          "default": "180 deg"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_tp4056": {
+      "type": "object",
+      "description": "TP4056 Li-ion charger (CC/CV, no MPPT).",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "tp4056"
+        },
+        "charge_current": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "mA",
+          "description": "In mA or the same unit with another prefix, like '1 mA' (at least 50 mA, at most 1000 mA).",
+          "default": "1000 mA"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_cn3791": {
+      "type": "object",
+      "description": "CN3791 MPPT solar charger.",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "cn3791"
+        },
+        "charge_current": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "mA",
+          "description": "In mA or the same unit with another prefix, like '1 mA' (at least 50 mA, at most 4000 mA).",
+          "default": "1000 mA"
+        },
+        "mppt_voltage": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "V",
+          "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0.5 V).",
+          "default": "5 V"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_ldo_ht7333": {
+      "type": "object",
+      "description": "HT7333 3.3 V LDO regulator (about 4 uA quiescent).",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "ldo_ht7333"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_ldo_ams1117": {
+      "type": "object",
+      "description": "AMS1117-3.3 LDO regulator (several mA quiescent).",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "ldo_ams1117"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_ldo_me6211": {
+      "type": "object",
+      "description": "ME6211 3.3 V LDO regulator.",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "ldo_me6211"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_usb_power": {
+      "type": "object",
+      "description": "5 V USB or mains supply, an ideal source that can be unplugged.",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "usb_power"
+        },
+        "voltage": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "V",
+          "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0.5 V).",
+          "default": "5 V"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_max17048": {
+      "type": "object",
+      "description": "MAX17048 battery fuel gauge.",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "max17048"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 54
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_dw01": {
+      "type": "object",
+      "description": "DW01 + FS8205 battery protection (cuts off below about 2.4 V).",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "dw01"
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

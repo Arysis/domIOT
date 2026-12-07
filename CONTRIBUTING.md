@@ -10,6 +10,20 @@ reference docs are in English.
 - Follow the [code of conduct](CODE_OF_CONDUCT.md).
 - Important design changes start with an [ADR](docs/adr/) in a pull request.
 
+## AI-assisted contributions
+
+AI assistants are welcome as tools; the responsibility stays with a person.
+
+- A person submits the change, signs off every commit and answers for it in review.
+  An AI cannot certify the Developer Certificate of Origin, so its own commits are
+  signed off by the person who submits them (for example `git rebase --signoff`, or a
+  squash merge whose message carries the person's `Signed-off-by:`).
+- Name the tool in a trailer, for example `Co-Authored-By: Claude <noreply@anthropic.com>`
+  or `Assisted-by: <tool>`.
+- The person has read the whole change and it is tested like any other.
+- Changes for the QEMU fork follow the fork's own rules: QEMU itself refuses AI-generated
+  code (see [ADR 0002](docs/adr/0002-emulator.md)).
+
 ## Development setup
 
 ```console

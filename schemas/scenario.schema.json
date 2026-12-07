@@ -9,7 +9,7 @@
     "format": {"const": 1},
     "description": {"type": "string"},
     "duration": {"$ref": "#/$defs/duration"},
-    "start": {"type": "string", "format": "date-time", "description": "Simulated start date and time (ISO 8601)."},
+    "start": {"type": "string", "format": "date-time", "description": "Simulated start date and time, ISO 8601 with a time zone, like 2027-01-11T00:00:00+01:00."},
     "location": {
       "type": "object",
       "required": ["lat", "lon"],
@@ -21,7 +21,11 @@
     },
     "weather": {"enum": ["pvgis", "sunny", "cloudy", "overcast"], "description": "Solar profile. pvgis uses average hourly irradiance for the location."},
     "events": {"type": "array", "items": {"$ref": "#/$defs/event"}},
-    "checks": {"type": "array", "items": {"type": "string", "minLength": 1}}
+    "checks": {
+      "type": "array",
+      "description": "What must hold: '<part>.<quantity> <op> <value> <unit> always|at end|at <when>', or 'ha_notification|mqtt_message within <duration> after <part>.<action>'.",
+      "items": {"type": "string", "minLength": 1}
+    }
   },
   "$defs": {
     "duration": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(us|ms|s|min|h|d)$"},
@@ -30,10 +34,10 @@
       "required": ["do"],
       "additionalProperties": false,
       "properties": {
-        "at": {"type": "string", "description": "When: 'day 3 18:00' or a duration from start, like '2h'."},
-        "every": {"type": "string", "description": "Repeat: 'day at 10:12' or a duration, like '30min'."},
+        "at": {"type": "string", "description": "When: 'day 3 18:00' (day 1 is the date of start), '18:00' (day 1) or a duration from the start, like '2h'. Clock times are in the time zone of start."},
+        "every": {"type": "string", "description": "Repeat: 'day at 10:12', 'monday at 08:00' (needs start) or a duration, like '30min'."},
         "do": {"type": "string", "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$", "description": "Target and action, for example reed_trappe.open."},
-        "for": {"$ref": "#/$defs/duration"}
+        "for": {"$ref": "#/$defs/duration", "description": "How long the action lasts before it is undone, shorter than the repetition."}
       },
       "oneOf": [{"required": ["at"]}, {"required": ["every"]}]
     }

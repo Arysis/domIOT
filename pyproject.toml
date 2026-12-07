@@ -39,3 +39,11 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src/domiot", "tools/gen_schemas.py"]
+strict = true
+warn_unreachable = true
+# dict and list without parameters are fine while the data comes from YAML
+disallow_any_generics = false

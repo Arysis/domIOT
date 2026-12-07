@@ -1,0 +1,8 @@
+# Espressif ESP32-C6-DevKitC-1: known, not emulated yet (no ESP32-C6 machine in QEMU).
+format: 1
+id: esp32-c6-devkitc-1
+name: ESP32-C6-DevKitC-1
+chip: esp32c6
+emulated: false
+rails: [3v3, 5v, gnd]
+pins: {}

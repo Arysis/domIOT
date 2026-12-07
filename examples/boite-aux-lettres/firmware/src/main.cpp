@@ -1,111 +1,297 @@
 /*
- * Boîte aux lettres connectée — version ESP32-C3, vrai deep sleep.
- * Portage du sketch Wokwi pour la phase 0 de domIOT.
+ * Boîte aux lettres connectée : ESP32-C3 en deep sleep (exemple domIOT).
  *
- * Différences avec l'ESP32 classique :
- *  - le C3 n'a pas de réveil ext1 : on utilise esp_deep_sleep_enable_gpio_wakeup
- *    (seules les broches GPIO0 à GPIO5 peuvent réveiller la puce) ;
- *  - trappe = GPIO2, porte = GPIO3, batterie = GPIO4 (ADC1), LED = GPIO8.
+ * Câblage (voir ../README.md) :
+ *   trappe   : interrupteur à lame entre 3V3 et GPIO5, 100 kΩ vers la masse
+ *   porte    : interrupteur à lame entre 3V3 et GPIO3, 100 kΩ vers la masse
+ *   batterie : pont 2 x 1 MΩ, point milieu sur GPIO4 (ADC1), 100 nF vers la masse
+ *   LED      : GPIO10 (sur la DevKitM-1, GPIO8 pilote la LED RGB adressable)
+ *
+ * Choix des broches : seules GPIO0 à GPIO5 réveillent un C3 en deep sleep, et GPIO2,
+ * GPIO8 et GPIO9 servent au démarrage (strapping). GPIO2 doit être haute au reset
+ * (fiche technique ESP32-C3 v1.2, tableau 4) : un interrupteur avec résistance vers la
+ * masse l'en empêcherait.
+ *
+ * Compile avec Arduino 2 (ESP-IDF 4.4), 3 (ESP-IDF 5) et 4 (ESP-IDF 6).
+ * Environnements PlatformIO : esp32-c3* pour le simulateur, `real` pour le vrai boîtier
+ * (réglages Wi-Fi et MQTT dans secrets.ini, voir secrets.example.ini).
+ * Les lignes « [domiot] cle=valeur » sont stables : les tests automatiques les lisent.
  */
 #include <Arduino.h>
-#include <WiFi.h>
 #include <PubSubClient.h>
+#include <WiFi.h>
+#include <time.h>
+
+#include "esp_idf_version.h"
 #include "esp_sleep.h"
 
-#define PIN_TRAPPE 2
-#define PIN_PORTE  3
-#define PIN_BATT   4
-#define PIN_LED    8
+#define PIN_TRAPPE 5
+#define PIN_PORTE 3
+#define PIN_BATT 4
+#define PIN_LED 10
 
-#ifndef WIFI_SSID_SIM
-#define WIFI_SSID_SIM "Espressif"
+// Réglages donnés par platformio.ini : le simulateur ([sim]) ou secrets.ini (env:real)
+#ifndef WIFI_SSID
+#error "WIFI_SSID manquant : compile avec un environnement de platformio.ini"
 #endif
-#ifndef MQTT_HOST_SIM
-#define MQTT_HOST_SIM "192.168.4.2"
+#ifndef MQTT_USER
+#define MQTT_USER ""
+#define MQTT_PASSWORD ""
 #endif
+static_assert(sizeof(WIFI_SSID) > 1 && sizeof(MQTT_HOST) > 1,
+              "Réglages vides : copie secrets.example.ini en secrets.ini et remplis-le");
 
 const char* TOPIC = "domiot/boite_aux_lettres/etat";
-const uint64_t PERIODE_BATTERIE_US = 6ULL * 3600ULL * 1000000ULL;  // 6 h
+const time_t PERIODE_RAPPORT_S = 6 * 3600;  // rapport de batterie toutes les 6 h
+const time_t REVERIFICATION_S = 10 * 60;    // trappe ou porte restée ouverte
+const time_t NOUVEL_ESSAI_S = 15 * 60;      // envoi échoué : 15 min, puis 30, 60, 120
+
+// Événements à envoyer, gardés en mémoire RTC tant que l'envoi échoue
+enum : uint8_t { EV_DEMARRAGE = 1, EV_COURRIER = 2, EV_RELEVE = 4, EV_BATTERIE = 8 };
 
 RTC_DATA_ATTR uint32_t nbReveils = 0;
 RTC_DATA_ATTR uint32_t nbCourriers = 0;
+RTC_DATA_ATTR uint8_t aEnvoyer = 0;
+RTC_DATA_ATTR uint8_t nbEchecs = 0;
+RTC_DATA_ATTR time_t prochainRapport = 0;
+
+// Dernière connexion Wi-Fi réussie : canal, point d'accès et adresses. Au réveil suivant,
+// la puce rejoint directement ce point d'accès avec ces adresses, sans chercher le réseau
+// ni demander une adresse (DHCP) : c'est le plus gros poste d'énergie d'un réveil.
+RTC_DATA_ATTR uint8_t wifiCanal = 0;  // 0 : rien en mémoire
+RTC_DATA_ATTR uint8_t wifiBssid[6];
+RTC_DATA_ATTR uint8_t wifiAdresses[4][4];  // IP, passerelle, masque, DNS
 
 WiFiClient wifi;
 PubSubClient mqtt(wifi);
 
+// ---- Adaptation aux versions d'ESP-IDF ----------------------------------------------
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
+static void activerReveilGpio(uint64_t masque) {
+  esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(masque, ESP_GPIO_WAKEUP_GPIO_HIGH);
+}
+static bool reveilPar(esp_sleep_wakeup_cause_t cause) {
+  return esp_sleep_get_wakeup_causes() & (1UL << cause);
+}
+#else
+static void activerReveilGpio(uint64_t masque) {
+  esp_deep_sleep_enable_gpio_wakeup(masque, ESP_GPIO_WAKEUP_GPIO_HIGH);
+}
+static bool reveilPar(esp_sleep_wakeup_cause_t cause) {
+  return esp_sleep_get_wakeup_cause() == cause;
+}
+#endif
+// -------------------------------------------------------------------------------------
+
+static const char* nomEvenement(uint8_t evenements) {
+  if (evenements & EV_COURRIER) return "courrier";
+  if (evenements & EV_RELEVE) return "releve";
+  if (evenements & EV_DEMARRAGE) return "demarrage";
+  return "batterie";
+}
+
+// Tension de la batterie : moyenne de 8 mesures calibrées, x2 pour le pont 2 x 1 MΩ
 static float lireBatterie() {
-  int brut = analogRead(PIN_BATT);
-  return 3.0f + 1.2f * brut / 4095.0f;
+  uint32_t mv = 0;
+  for (int i = 0; i < 8; i++) mv += analogReadMilliVolts(PIN_BATT);
+  return (mv / 8) * 2 / 1000.0f;
+}
+
+static bool attendreWifi(unsigned long ms) {
+  const unsigned long t0 = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < ms) {
+    delay(50);
+  }
+  return WiFi.status() == WL_CONNECTED;
+}
+
+static IPAddress adresse(int i) {
+  return IPAddress(wifiAdresses[i][0], wifiAdresses[i][1], wifiAdresses[i][2], wifiAdresses[i][3]);
+}
+
+static void retenirWifi() {
+  wifiCanal = WiFi.channel();
+  memcpy(wifiBssid, WiFi.BSSID(), sizeof wifiBssid);
+  const IPAddress adresses[4] = {WiFi.localIP(), WiFi.gatewayIP(), WiFi.subnetMask(), WiFi.dnsIP(0)};
+  for (int i = 0; i < 4; i++) {
+    for (int j = 0; j < 4; j++) wifiAdresses[i][j] = adresses[i][j];
+  }
 }
 
 static bool connecterWifi() {
+  WiFi.persistent(false);  // ne pas réécrire la flash à chaque réveil
   WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID_SIM, "");
-  Serial.print("Wi-Fi");
-  unsigned long t0 = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) {
-    delay(250);
-    Serial.print(".");
+  bool rapide = wifiCanal != 0;
+  bool ok = false;
+  if (rapide) {
+    WiFi.config(adresse(0), adresse(1), adresse(2), adresse(3));
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD, wifiCanal, wifiBssid, true);
+    ok = attendreWifi(3000);
+    if (!ok) {  // point d'accès changé ou adresse prise : on repart de zéro
+      WiFi.disconnect();
+      wifiCanal = 0;
+      rapide = false;
+      WiFi.config(IPAddress((uint32_t)0), IPAddress((uint32_t)0), IPAddress((uint32_t)0));
+    }
   }
-  bool ok = WiFi.status() == WL_CONNECTED;
-  Serial.printf(" %s\n", ok ? WiFi.localIP().toString().c_str() : "échec");
+  if (!rapide) {
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    ok = attendreWifi(15000);
+    if (ok) retenirWifi();
+  }
+  Serial.printf("Wi-Fi %s (%s)\n", ok ? WiFi.localIP().toString().c_str() : "échec",
+                rapide ? "connexion rapide" : "recherche complète");
+  Serial.printf("[domiot] wifi=%s\n", ok ? (rapide ? "fast" : "full") : "echec");
   return ok;
 }
 
-static void envoyer(const char* evenement) {
-  float v = lireBatterie();
+// Découverte MQTT : Home Assistant crée l'appareil et ses capteurs tout seul. Messages
+// retenus par le broker, envoyés au démarrage seulement.
+static const char* const APPAREIL =
+    "\"dev\":{\"ids\":[\"domiot_bal\"],\"name\":\"Boîte aux lettres\",\"mdl\":\"ESP32-C3\","
+    "\"mf\":\"domIOT\"}";
+
+static bool publierDecouverte() {
+  char json[400];
+  snprintf(json, sizeof json,
+           "{\"name\":\"Courriers\",\"uniq_id\":\"domiot_bal_courriers\",\"stat_t\":\"%s\","
+           "\"val_tpl\":\"{{ value_json.courriers }}\",\"stat_cla\":\"measurement\","
+           "\"ic\":\"mdi:mailbox\",%s}",
+           TOPIC, APPAREIL);
+  bool ok = mqtt.publish("homeassistant/sensor/domiot_bal/courriers/config", json, true);
+  snprintf(json, sizeof json,
+           "{\"name\":\"Batterie\",\"uniq_id\":\"domiot_bal_batterie\",\"stat_t\":\"%s\","
+           "\"val_tpl\":\"{{ value_json.batterie_v }}\",\"dev_cla\":\"voltage\","
+           "\"unit_of_meas\":\"V\",\"stat_cla\":\"measurement\",%s}",
+           TOPIC, APPAREIL);
+  ok = mqtt.publish("homeassistant/sensor/domiot_bal/batterie/config", json, true) && ok;
+  Serial.printf("[domiot] discovery=%s\n", ok ? "ok" : "echec");
+  return ok;
+}
+
+static bool envoyer(uint8_t evenements) {
+  const float v = lireBatterie();
   Serial.printf("Batterie %.2f V | courriers %lu | réveils %lu\n", v, (unsigned long)nbCourriers,
                 (unsigned long)nbReveils);
-  if (!connecterWifi()) return;
-  mqtt.setServer(MQTT_HOST_SIM, 1883);
-  if (!mqtt.connect("bal-c3")) {
-    Serial.printf("Échec MQTT (code %d)\n", mqtt.state());
-    return;
+  if (!connecterWifi()) {
+    Serial.println("[domiot] mqtt=echec wifi");
+    return false;
   }
-  char json[160];
+  mqtt.setServer(MQTT_HOST, 1883);
+  mqtt.setBufferSize(512);  // la découverte dépasse les 256 octets par défaut
+  const bool connecte = sizeof(MQTT_USER) > 1 ? mqtt.connect("bal-c3", MQTT_USER, MQTT_PASSWORD)
+                                              : mqtt.connect("bal-c3");
+  if (!connecte) {
+    Serial.printf("Échec MQTT (code %d)\n", mqtt.state());
+    Serial.println("[domiot] mqtt=echec broker");
+    WiFi.disconnect(true);
+    return false;
+  }
+  if ((evenements & EV_DEMARRAGE) && !publierDecouverte()) {
+    mqtt.disconnect();
+    WiFi.disconnect(true);
+    return false;  // réessayé plus tard, avec le reste
+  }
+  char json[192];
   snprintf(json, sizeof json,
-           "{\"evenement\":\"%s\",\"courriers\":%lu,\"batterie_v\":%.2f,\"reveils\":%lu}",
-           evenement, (unsigned long)nbCourriers, v, (unsigned long)nbReveils);
-  bool ok = mqtt.publish(TOPIC, json, true);
+           "{\"evenement\":\"%s\",\"courriers\":%lu,\"batterie_v\":%.2f,\"reveils\":%lu,"
+           "\"echecs\":%u}",
+           nomEvenement(evenements), (unsigned long)nbCourriers, v, (unsigned long)nbReveils,
+           (unsigned)nbEchecs);
+  const bool ok = mqtt.publish(TOPIC, json, true);
   mqtt.loop();
   delay(100);
   mqtt.disconnect();
+  WiFi.disconnect(true);
   Serial.printf("MQTT %s : %s\n", ok ? "OK" : "ÉCHEC", json);
+  Serial.printf("[domiot] mqtt=%s\n", ok ? "ok" : "echec publish");
+  return ok;
 }
 
-void setup() {
-  Serial.begin(115200);
-  delay(50);
-  pinMode(PIN_TRAPPE, INPUT);
-  pinMode(PIN_PORTE, INPUT);
-  pinMode(PIN_LED, OUTPUT);
-  digitalWrite(PIN_LED, HIGH);
-  nbReveils++;
+static void dormir() {
+  // Laisser à la trappe et à la porte le temps de se refermer
+  const unsigned long t0 = millis();
+  while ((digitalRead(PIN_TRAPPE) || digitalRead(PIN_PORTE)) && millis() - t0 < 2000) delay(20);
 
-  const char* evenement = "demarrage";
-  esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
-  Serial.printf("\n[domiot] cause de réveil = %d\n", (int)cause);
-  if (cause == ESP_SLEEP_WAKEUP_GPIO) {
-    uint64_t m = esp_sleep_get_gpio_wakeup_status();
-    if (m & (1ULL << PIN_TRAPPE)) { evenement = "courrier"; nbCourriers++; }
-    else { evenement = "releve"; nbCourriers = 0; }
-  } else if (cause == ESP_SLEEP_WAKEUP_TIMER) {
-    evenement = "batterie";
+  // N'armer que les broches basses : une broche déjà haute réveillerait la puce aussitôt,
+  // en boucle, jusqu'à vider la batterie. Une porte restée ouverte est revérifiée plus tard.
+  uint64_t masque = 0;
+  bool resteOuverte = false;
+  const int broches[] = {PIN_TRAPPE, PIN_PORTE};
+  for (int broche : broches) {
+    if (digitalRead(broche)) {
+      resteOuverte = true;
+    } else {
+      masque |= 1ULL << broche;
+    }
   }
-  Serial.printf("[domiot] événement = %s\n", evenement);
-  envoyer(evenement);
+  if (masque) activerReveilGpio(masque);
 
-  unsigned long t0 = millis();
-  while ((digitalRead(PIN_TRAPPE) || digitalRead(PIN_PORTE)) && millis() - t0 < 30000) delay(20);
+  time_t attente;
+  if (aEnvoyer) {
+    const int k = nbEchecs > 4 ? 3 : (nbEchecs > 0 ? nbEchecs - 1 : 0);
+    attente = NOUVEL_ESSAI_S << k;  // nouvel essai, le rapport en retard partira avec
+  } else {
+    attente = prochainRapport - time(nullptr);
+    if (attente < 60) attente = 60;
+  }
+  if (resteOuverte && attente > REVERIFICATION_S) attente = REVERIFICATION_S;
+  esp_sleep_enable_timer_wakeup((uint64_t)attente * 1000000ULL);
 
-  esp_deep_sleep_enable_gpio_wakeup((1ULL << PIN_TRAPPE) | (1ULL << PIN_PORTE),
-                                    ESP_GPIO_WAKEUP_GPIO_HIGH);
-  esp_sleep_enable_timer_wakeup(PERIODE_BATTERIE_US);
+  Serial.printf("[domiot] sleep=%lu gpio_mask=0x%02x open=%d pending=0x%02x\n",
+                (unsigned long)attente, (unsigned)masque, resteOuverte ? 1 : 0, aEnvoyer);
   Serial.println("[domiot] deep sleep");
   Serial.flush();
   digitalWrite(PIN_LED, LOW);
   esp_deep_sleep_start();
   Serial.println("[domiot] ERREUR : toujours éveillé après esp_deep_sleep_start()");
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(50);
+  pinMode(PIN_TRAPPE, INPUT_PULLDOWN);
+  pinMode(PIN_PORTE, INPUT_PULLDOWN);
+  pinMode(PIN_LED, OUTPUT);
+  digitalWrite(PIN_LED, HIGH);
+  nbReveils++;
+  const time_t maintenant = time(nullptr);
+
+  const char* reveil;
+  if (reveilPar(ESP_SLEEP_WAKEUP_GPIO)) {
+    reveil = "gpio";
+    const uint64_t broches = esp_sleep_get_gpio_wakeup_status();
+    if (broches & (1ULL << PIN_PORTE)) {  // courrier relevé
+      aEnvoyer = (aEnvoyer & ~EV_COURRIER) | EV_RELEVE;
+      nbCourriers = 0;
+    }
+    if (broches & (1ULL << PIN_TRAPPE)) {  // nouveau courrier
+      aEnvoyer |= EV_COURRIER;
+      nbCourriers++;
+    }
+  } else if (reveilPar(ESP_SLEEP_WAKEUP_TIMER)) {
+    reveil = "minuterie";
+  } else {
+    reveil = "demarrage";
+    aEnvoyer |= EV_DEMARRAGE;
+  }
+  if (maintenant + 60 >= prochainRapport) aEnvoyer |= EV_BATTERIE;
+
+  Serial.printf("\nRéveil n° %lu (%s), ESP-IDF %s\n", (unsigned long)nbReveils, reveil,
+                esp_get_idf_version());
+  Serial.printf("[domiot] wake=%s pending=0x%02x\n", reveil, aEnvoyer);
+
+  if (aEnvoyer) {
+    Serial.printf("[domiot] event=%s\n", nomEvenement(aEnvoyer));
+    if (envoyer(aEnvoyer)) {
+      aEnvoyer = 0;
+      nbEchecs = 0;
+      prochainRapport = time(nullptr) + PERIODE_RAPPORT_S;
+    } else if (nbEchecs < 255) {
+      nbEchecs++;
+    }
+  }
+  dormir();
 }
 
 void loop() {
