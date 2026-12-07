@@ -11,9 +11,10 @@ a real Home Assistant — on one shared virtual clock.
 
 ## Status
 
-**Phase 0 — exploration.** Nothing is usable yet. This repository currently holds the
-design decisions, the file formats, and the first experiments with the ESP32-C3
-emulator. See [docs/phase0.md](docs/phase0.md).
+**Phase 1, milestone M1** ([ADR 0003](docs/adr/0003-mvp.md)). Phase 0 is done
+([docs/phase0.md](docs/phase0.md)). `domiot run` plays a scenario on the real firmware
+in the emulator, without Mosquitto and Home Assistant yet (M2) and without the energy
+model (M3).
 
 ## Why
 
@@ -66,6 +67,31 @@ pins of the board, part parameters, scenario times and checks, each error with i
 $ pip install -e .
 $ domiot check examples/boite-aux-lettres
 ```
+
+## Run the example
+
+`domiot run` builds the firmware with PlatformIO, boots it in the emulator
+([DomIOT-qemu](https://github.com/Arysis/DomIOT-qemu), `qemu-system-riscv32`) and plays
+the scenario on the simulated clock: deep sleeps are skipped, the flap and the door
+open at their scenario time, and every step goes to `events.jsonl` and `serial.log`.
+
+```console
+$ pip install -e . platformio
+$ domiot run examples/boite-aux-lettres --days 1 --qemu path/to/qemu-system-riscv32
+day 1 00:00:00.412  firmware  wake=demarrage pending=0x09
+...
+day 1 10:12:00.000  scenario  reed_trappe.open (GPIO5 high)
+day 1 10:12:00.231  firmware  wake=gpio pending=0x02
+day 1 10:12:00.232  firmware  event=courrier
+...
+Done: 1 day(s) simulated in 1 min 10 s (x1,234 faster than real time).
+```
+
+A small MQTT broker built into domiot stands in for Mosquitto on `127.0.0.1:1883` (the
+firmware's `192.168.4.2`); if a broker already runs on that port, the firmware talks to
+it instead. `--flash` takes a ready 4 MB image instead of building, `--serial` prints
+every serial line, `domiot run --help` lists the rest. The CI job `run` does the same on
+every pull request and checks the result with `tests/e2e/check_run.py`.
 
 ## Contributing
 
