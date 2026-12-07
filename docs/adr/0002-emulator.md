@@ -28,6 +28,9 @@ small and isolated.
 - We plan for a fork maintained over the long term: a short series of patches, rebased
   on each lcgamboa release and tested in CI on every pull request (end-to-end tests on
   three framework versions, see [compatibility](../compatibility.md)).
+- Branches of DomIOT-qemu (2026-12-07): `domiot/main` (default) holds our series;
+  `picsimlab-esp32` is an exact copy of lcgamboa's branch, so that his new commits can
+  be fetched and our series rebased on them. Pull requests target `domiot/main`.
 
 ## Consequences
 
