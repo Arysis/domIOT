@@ -90,7 +90,7 @@ day 1 10:12:00.058  firmware  wake=gpio pending=0x02
 day 1 10:12:00.058  firmware  event=courrier
 day 1 10:12:00.149  mqtt      domiot/boite_aux_lettres/etat (retained) {"evenement":"courrier","courriers":1,...
 ...
-Done: 1 day(s) simulated in 1 min 57 s (x735 faster than real time).
+Done: 1 day(s) simulated in 5 s (x16,300 faster than real time).
 ```
 
 A small MQTT broker built into domiot stands in for Mosquitto on `127.0.0.1:1883` (the
