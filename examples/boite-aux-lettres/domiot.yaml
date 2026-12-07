@@ -5,15 +5,19 @@ board: esp32-c3-devkitm-1
 firmware:
   platformio: firmware
 parts:
-  - id: reed_trappe        # flap: new mail
+  - id: reed_trappe        # flap: new mail. Not GPIO2: a strapping pin, high at reset
     type: reed_switch
-    pin: GPIO2
+    pin: GPIO5
+    pull: down             # 100 kOhm to ground, the switch closes to 3V3
+    pull_ohm: 100000
   - id: reed_porte         # door: mail collected
     type: reed_switch
     pin: GPIO3
-  - id: led
+    pull: down
+    pull_ohm: 100000
+  - id: led                # not GPIO8: it drives the addressable RGB LED of the DevKitM-1
     type: led
-    pin: GPIO8
+    pin: GPIO10
   - id: pont_batterie      # 2 x 100 kOhm divider on the battery
     type: voltage_divider
     pin: GPIO4
