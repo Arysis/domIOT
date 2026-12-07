@@ -155,3 +155,40 @@ jobs:
           python3 tools/phase0/make_efuse_c3.py esp32c3.efuse
           python3 tests/e2e/mailbox_sleep.py emulator/qemu-system-riscv32 \
             fw/flash.bin esp32c3.efuse
+
+  run:
+    name: domiot run, one day of the mailbox (M1)
+    needs: [firmware, emulator]
+    if: ${{ !cancelled() && needs.emulator.result == 'success' && needs.firmware.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libslirp0 libpixman-1-0 libgcrypt20
+          pip install -e .
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: emulator
+          path: emulator
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: boite-aux-lettres-esp32-c3
+          path: fw
+      - name: domiot run examples/boite-aux-lettres --days 1
+        timeout-minutes: 20
+        run: |
+          chmod +x emulator/qemu-system-riscv32
+          domiot run examples/boite-aux-lettres --days 1 \
+            --qemu emulator/qemu-system-riscv32 --flash fw/flash.bin --out run-log
+      - name: The wake-ups and the mail at their simulated times
+        run: python3 tests/e2e/check_run.py run-log
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: domiot-run-log
+          path: run-log/
