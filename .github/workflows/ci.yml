@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 env:
-  # DomIOT-qemu commit (branch picsimlab-esp32) whose
+  # DomIOT-qemu commit (branch domiot/main) whose
   # emulator runs the end-to-end tests. Update it with the emulator.
   QEMU_REF: 226b24ac0b9deda7cd35b494a2e61e359c4f739c
 
