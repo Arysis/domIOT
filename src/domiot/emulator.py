@@ -324,7 +324,11 @@ class Qmp:
             self.close()
             raise SetupError("something that is not QEMU connected to domiot's QMP port")
         threading.Thread(target=self._read, name="qmp", daemon=True).start()
-        self.command("qmp_capabilities")
+        try:
+            self.command("qmp_capabilities")
+        except RuntimeError as exc:  # QEMU went away right after its greeting
+            self.close()
+            raise SetupError(f"the emulator closed QMP at start-up ({exc})") from None
 
     def _read(self) -> None:
         try:
