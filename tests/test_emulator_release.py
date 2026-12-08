@@ -175,3 +175,18 @@ def test_install_says_when_the_emulator_does_not_start(
     assert APT_LINE in err
     # kept: once the libraries are there, no new download
     assert emulator_release.installed_binary() is not None
+
+
+def test_the_store_python_installs_outside_appdata(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The Microsoft Store's Python redirects AppData\\Local: QEMU then lacks its ROM."""
+    monkeypatch.delenv("DOMIOT_HOME", raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "me")
+    monkeypatch.setattr(sys, "base_prefix", r"C:\Python312")
+    assert emulator_release.data_home() == tmp_path / "Local" / "domiot"
+    store = r"C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.12_3.12.2800.0_x64__qbz5n2kfra8p0"
+    monkeypatch.setattr(sys, "base_prefix", store)
+    assert emulator_release.data_home() == tmp_path / "me" / ".domiot"
