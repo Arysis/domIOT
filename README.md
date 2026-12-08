@@ -80,23 +80,39 @@ DomIOT-qemu pre-release for Linux, Windows or macOS, checked against its SHA-256
 ```console
 $ pip install -e . platformio
 $ domiot emulator install
-$ domiot run examples/boite-aux-lettres --days 1
-day 1 00:00:00.000  wake      power-on: awake 1.8 s, ...; deep-sleep, wakes in 6 h or when GPIO3/GPIO5 goes high
-day 1 06:00:01.800  wake      timer: awake ..., 1 MQTT message (domiot/boite_aux_lettres/etat); deep-sleep, ...
-day 1 10:12:00.000  wake      GPIO5 (reed_trappe.open): awake ..., 1 MQTT message (domiot/boite_aux_lettres/etat); ...
-day 1 10:12:03.000  scenario  reed_trappe.close
+$ domiot run examples/boite-aux-lettres
+domIOT run: boite-aux-lettres, scenario semaine, 7 day(s) from 2027-01-11 00:00:00+01:00 (Europe/Paris)
 ...
-Done: 1 day(s) simulated in 5 s (x16,300 faster than real time).
+day 1 00:00:00.000  wake      power-on: awake 1.8 s, 3 MQTT messages (homeassistant/sensor/domiot_bal/courriers/config, homeassistant/sensor/domiot_bal/batterie/config, domiot/boite_aux_lettres/etat); deep-sleep, wakes in 6 h or when GPIO3/GPIO5 goes high
+day 1 06:00:01.800  wake      timer: awake 0.3 s, 1 MQTT message (domiot/boite_aux_lettres/etat); deep-sleep, wakes in 6 h or when GPIO3/GPIO5 goes high
+day 1 10:12:00.000  wake      GPIO5 (reed_trappe.open): awake 2.3 s, 1 MQTT message (domiot/boite_aux_lettres/etat); deep-sleep, wakes in 10 min or when GPIO3 goes high
+day 1 10:12:03.000  scenario  reed_trappe.close
+day 1 10:22:02.251  wake      timer: awake 0.1 s, no MQTT message; deep-sleep, wakes in 5 h 50 min or when GPIO3/GPIO5 goes high
+day 1 16:12:00.308  wake      timer: awake 0.3 s, 1 MQTT message (domiot/boite_aux_lettres/etat); deep-sleep, wakes in 6 h or when GPIO3/GPIO5 goes high
+day 1 18:30:00.000  wake      GPIO3 (reed_porte.open): awake 2.3 s, 1 MQTT message (domiot/boite_aux_lettres/etat); deep-sleep, wakes in 10 min or when GPIO5 goes high
+day 1 18:30:10.000  scenario  reed_porte.close
+day 1 18:40:02.251  wake      timer: awake 0.1 s, no MQTT message; deep-sleep, wakes in 5 h 50 min or when GPIO3/GPIO5 goes high
+day 2 00:30:00.308  wake      timer: awake 0.3 s, 1 MQTT message (domiot/boite_aux_lettres/etat); deep-sleep, wakes in 6 h or when GPIO3/GPIO5 goes high
+...
+
+Done: 7 day(s) simulated in 36 s (x16,941 faster than real time).
+  deep sleeps        49
+  wake-ups           48 (gpio 14, timer 34)
+  scenario actions   28
+  MQTT messages      37
 Checks of the scenario:
-  ok      mqtt_message within 30s after reed_trappe.open: 1 of 1
-  ok      mqtt_message within 30s after reed_porte.open: 1 of 1
+  ok      mqtt_message within 30s after reed_trappe.open: 7 of 7
+  ok      mqtt_message within 30s after reed_porte.open: 7 of 7
   later   ha_notification within 30s after reed_trappe.open: needs Home Assistant (M2b)
   later   batterie.voltage > 3.3 V always: needs the energy model (M3b)
+Event log: examples/boite-aux-lettres/.domiot/runs/semaine-YYYYMMDD-HHMMSS/events.jsonl
 ```
 
-Each line is one awake period: what woke the chip (the timer, or a pin and the
-scenario action that moved it), how long it stayed awake, what it sent and how it went
-back to sleep. `--details` prints every step instead, `--serial` every serial line too.
+This output comes from the CI, on a GitHub Actions runner; the header, cut here, also
+names the emulator, the firmware, the Wi-Fi network and the broker. Each line is one
+awake period: what woke the chip (the timer, or a pin and the scenario action that
+moved it), how long it stayed awake, what it sent and how it went back to sleep.
+`--details` prints every step instead, `--serial` every serial line too.
 The scenario's MQTT checks are evaluated now, the others when their milestone comes; a
 failed check makes `domiot run` exit with code 1. If the simulated clock stops moving
 for a minute of real time, the run stops and shows what the emulator last did
