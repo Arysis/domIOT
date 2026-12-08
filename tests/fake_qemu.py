@@ -4,7 +4,7 @@ It speaks just enough QMP (qmp_capabilities, qom-list, qom-get, qom-set, cont, q
 and the STOP, DOMIOT_SERIAL and DOMIOT_WAKE events), connecting to domiot's QMP port
 like DomIOT-qemu does, and models the mailbox firmware in virtual
 time: each wake-up keeps the chip awake for 2 s, publishes one MQTT message to
-127.0.0.1:1883 when a broker is there, and goes back to deep sleep for the next 6 h
+192.168.4.2:1883 when a broker is there, and goes back to deep sleep for the next 6 h
 report, or 10 min while a switch is still open. The time gate and pause-on-sleep
 follow the real machine: the clock never passes the gate, and the machine pauses as
 the chip falls asleep. Serial lines are DOMIOT_SERIAL events stamped with the
@@ -12,7 +12,12 @@ virtual clock, the last one of each wake-up in two parts.
 
 It runs on every system: domiot starts a .py emulator with the current Python.
 
-Usage: the QEMU command line built by domiot.emulator.qemu_command; only -qmp matters.
+The network follows -nic like DomIOT-qemu's closed network: only the guestfwd
+"redirect:" rules lead out (192.168.4.2:1883 for MQTT). At power-on the firmware sends
+an NTP request to 192.168.4.2:123 and, at the next wake-up, prints the answer as
+"[domiot] ntp=YYYY-MM-DDTHH:MM:SSZ" (the fake reads it then: QMP stays free meanwhile).
+
+Usage: the QEMU command line built by domiot.emulator.qemu_command; -qmp and -nic matter.
 Environment: FAKE_QEMU_FAIL=text prints text and exits with code 1 at start-up;
 FAKE_QEMU_CRASH=n exits with code 3 at the n-th wake-up; FAKE_QEMU_STALL=n stops the
 clock at the n-th "cont" (QMP still answers, nothing runs); DOMIOT_WIFI_SSID is
@@ -24,6 +29,7 @@ import os
 import socket
 import struct
 import sys
+import time
 
 S = 10**9
 AWAKE_NS = 2 * S
@@ -33,15 +39,30 @@ PINS = (3, 5)  # door, flap
 
 
 EMIT = []  # the QMP channel, set by main()
+REDIRECTS = {}  # ("tcp", 1883) -> host port, from -nic
 
 
 def event(name, data=None):
     EMIT[0]({"event": name, "data": data or {}})
 
 
+def redirects(nic):
+    """guestfwd=tcp:192.168.4.2:1883-redirect:127.0.0.1:PORT -> {("tcp", 1883): PORT}"""
+    out = {}
+    for option in nic.split(","):
+        if option.startswith("guestfwd=") and "-redirect:" in option:
+            guest, host = option[len("guestfwd=") :].split("-redirect:")
+            proto, addr, port = guest.split(":")
+            if addr in ("", "192.168.4.2"):
+                out[(proto or "tcp", int(port))] = int(host.rsplit(":", 1)[1])
+    return out
+
+
 def publish(payload):
+    if ("tcp", 1883) not in REDIRECTS:
+        return False  # a closed network: nothing to connect to
     try:
-        with socket.create_connection(("127.0.0.1", 1883), timeout=2) as s:
+        with socket.create_connection(("127.0.0.1", REDIRECTS[("tcp", 1883)]), timeout=2) as s:
             s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             client = b"fake"
             body = b"\x00\x04MQTT\x04\x02\x00\x3c" + struct.pack("!H", len(client)) + client
@@ -80,6 +101,7 @@ class Fake:
         self.conts = 0
         self.wake_cause = "none"
         self.said_ssid = False
+        self.ntp = None  # the socket of the NTP request, until its answer is read
 
     def say(self, line, eol=True):
         if self.serial_events:
@@ -97,6 +119,9 @@ class Fake:
         if not self.said_ssid:
             self.said_ssid = True
             self.say(f"[domiot] ssid={os.environ.get('DOMIOT_WIFI_SSID', 'Espressif')}")
+            self.ask_ntp()
+        else:
+            self.read_ntp()
         self.wakes += 1
         if self.wakes == self.crash_at:
             sys.stderr.write("fake QEMU: guest crash\n")
@@ -118,6 +143,27 @@ class Fake:
         self.say("sleep")
         self.asleep = True
         self.deadline = self.now + wait
+
+    def ask_ntp(self):
+        if ("udp", 123) not in REDIRECTS:
+            return
+        self.ntp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.ntp.sendto(b"\x23" + bytes(47), ("127.0.0.1", REDIRECTS[("udp", 123)]))
+        self.net_time = self.now
+
+    def read_ntp(self):
+        if self.ntp is None:
+            return
+        self.ntp.settimeout(5)
+        try:
+            answer = self.ntp.recv(512)
+            seconds = struct.unpack_from("!I", answer, 40)[0] - 2_208_988_800
+            stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(seconds))
+        except OSError:
+            stamp = "echec"
+        self.ntp.close()
+        self.ntp = None
+        self.say(f"[domiot] ntp={stamp}")
 
     def run(self):
         """Run until the next pause; return True when paused."""
@@ -204,6 +250,8 @@ def main():
         sys.stderr.write(failure + "\n")
         sys.exit(1)
     args = sys.argv[1:]
+    if "-nic" in args:
+        REDIRECTS.update(redirects(args[args.index("-nic") + 1]))
     qmp = args[args.index("-qmp") + 1]  # tcp:127.0.0.1:PORT, QEMU connects to domiot
     if "server" in qmp:
         sys.exit(f"fake QEMU: domiot must listen for QMP, got -qmp {qmp}")

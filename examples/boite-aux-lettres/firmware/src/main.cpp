@@ -38,6 +38,10 @@
 #define MQTT_USER ""
 #define MQTT_PASSWORD ""
 #endif
+// Serveur de temps : celui du simulateur (date simulée), sinon le pool public
+#ifndef NTP_HOST
+#define NTP_HOST "pool.ntp.org"
+#endif
 static_assert(sizeof(WIFI_SSID) > 1 && sizeof(MQTT_HOST) > 1,
               "Réglages vides : copie secrets.example.ini en secrets.ini et remplis-le");
 
@@ -169,6 +173,20 @@ static bool publierDecouverte() {
   return ok;
 }
 
+// L'heure, une fois par démarrage : elle tient ensuite pendant le deep sleep (horloge RTC).
+// Sans réponse, la puce compte depuis 1970 et l'envoi se fait quand même.
+static void mettreALHeure() {
+  configTime(0, 0, NTP_HOST);
+  struct tm t;
+  if (getLocalTime(&t, 3000)) {
+    char date[24];
+    strftime(date, sizeof date, "%Y-%m-%dT%H:%M:%SZ", &t);
+    Serial.printf("[domiot] ntp=%s\n", date);
+  } else {
+    Serial.println("[domiot] ntp=echec");
+  }
+}
+
 static bool envoyer(uint8_t evenements) {
   const float v = lireBatterie();
   Serial.printf("Batterie %.2f V | courriers %lu | réveils %lu\n", v, (unsigned long)nbCourriers,
@@ -177,6 +195,7 @@ static bool envoyer(uint8_t evenements) {
     Serial.println("[domiot] mqtt=echec wifi");
     return false;
   }
+  if (evenements & EV_DEMARRAGE) mettreALHeure();
   mqtt.setServer(MQTT_HOST, 1883);
   mqtt.setBufferSize(512);  // la découverte dépasse les 256 octets par défaut
   const bool connecte = sizeof(MQTT_USER) > 1 ? mqtt.connect("bal-c3", MQTT_USER, MQTT_PASSWORD)

@@ -1,11 +1,13 @@
 """``domiot run``: play a scenario on the real firmware, on one virtual clock.
 
-Milestone M1 (ADR 0003): no Docker services yet. The orchestrator
+The orchestrator
 
 1. checks the project like ``domiot check`` and expands the scenario into
    dated actions;
-2. builds the firmware (PlatformIO) into one flash image, starts QEMU paused
-   and a small MQTT broker in place of Mosquitto;
+2. builds the firmware (PlatformIO) into one flash image, starts the run's
+   services (Mosquitto in Docker, or the built-in broker; an NTP server at the
+   simulated date: see services.py) and QEMU paused, on a closed network where
+   the firmware reaches only them (M2a);
 3. arms the time gate at the next action, resumes, and on each pause either
    applies the action (a pin changes) or notes the chip falling asleep, then
    resumes: deep sleeps are skipped, never the scenario's actions;
@@ -37,20 +39,18 @@ from pathlib import Path
 from typing import IO, Any
 
 from . import broker as mqtt
-from . import catalogue, emulator, runchecks, runview
+from . import catalogue, emulator, runchecks, runview, services
 from . import scenario as grammar
 from .project import check_project
 from .timeline import PIN_ACTIONS, Action, Clock, expand, span
 
 DOMIOT_PREFIX = "[domiot]"
 LOG_FORMAT = 1  # of events.jsonl; see docs/run-log.md
-MQTT_PORT = 1883
-PORT_TAKEN = (
-    "port {port} is already in use on this computer, by an MQTT broker (Mosquitto, "
-    "Home Assistant in Docker...) or by another domiot run. The simulated firmware "
-    "would talk to it, with the same topics and identifiers as the real device, and "
-    "could write into your real Home Assistant. Stop that broker or wait for the other "
-    "run to end, then start again."
+BROKERS = ("auto", "mosquitto", "builtin", "none")
+NO_DOCKER = (
+    "--broker mosquitto needs Docker, and its engine does not answer. Start Docker "
+    "Desktop (Windows, macOS) or the docker service (Linux), or run with --broker "
+    "builtin."
 )
 # What the actions that are not played yet wait for (finding 19)
 ENERGY = "the energy model (M3b)"
@@ -71,7 +71,7 @@ class Options:
     seed: int | None = None
     serial: bool = False
     details: bool = False
-    broker: bool = True
+    broker: str = "auto"  # BROKERS
     fast_idle: bool = True
     stall_s: float = 60
     qemu_args: list[str] = field(default_factory=list)
@@ -294,32 +294,101 @@ def run(opts: Options, out: IO[str] = sys.stdout) -> int:
         log.close()
 
 
-def _start_broker(opts: Options, inbox: queue.Queue) -> tuple[mqtt.Broker, str]:
-    """The built-in broker, or with --no-broker a port held shut: the firmware must
-    never reach a broker that runs on this computer (critical finding 2)."""
-    broker = mqtt.Broker(lambda message: inbox.put(("mqtt", message)), refuse=not opts.broker)
-    try:
-        broker.start(MQTT_PORT)
-    except OSError:
-        raise emulator.SetupError(PORT_TAKEN.format(port=MQTT_PORT)) from None
-    if opts.broker:
-        return broker, f"built-in broker on 127.0.0.1:{MQTT_PORT} (Mosquitto comes with M2)"
-    return broker, f"none (--no-broker): port {MQTT_PORT} held shut, MQTT connections fail"
+class _Services:
+    """The run's services on its closed network (services.py): the firmware reaches
+    these and nothing else, never a broker or a Home Assistant of this computer
+    (critical finding 2), and two runs at once never see each other."""
+
+    def __init__(self, opts: Options, inbox: queue.Queue, ntp_now: Any):
+        self.inbox = inbox
+        self.redirects: list[services.Redirect] = []
+        self.texts: dict[str, str] = {}
+        self.mosquitto: services.Mosquitto | None = None
+        self.subscriber: mqtt.Subscriber | None = None
+        self.builtin: mqtt.Broker | None = None
+        self.ntp: services.NtpServer | None = None
+        try:
+            self._mqtt(opts.broker)
+            self.ntp = services.NtpServer(ntp_now)
+            self.redirects.append(services.Redirect("udp", services.NTP_PORT, self.ntp.port))
+            self.texts["NTP"] = (
+                f"{services.HOST_ADDRESS}:{services.NTP_PORT} answers with the simulated date"
+            )
+        except BaseException:
+            self.close()
+            raise
+
+    def _on_message(self, message: mqtt.Message) -> None:
+        self.inbox.put(("mqtt", message))
+
+    def _mqtt(self, choice: str) -> None:
+        where = f"{services.HOST_ADDRESS}:{services.MQTT_PORT}"
+        if choice == "none":
+            self.texts["MQTT"] = f"none (--broker none): connections to {where} are refused"
+            return
+        exe = services.docker() if choice in ("auto", "mosquitto") else None
+        if choice == "mosquitto" and exe is None:
+            raise emulator.SetupError(NO_DOCKER)
+        if exe is not None:
+            self.mosquitto = services.Mosquitto(exe)
+            try:
+                port = self.mosquitto.start()
+                self.subscriber = _connect_subscriber(self._on_message, port)
+            except (services.ServiceError, OSError) as exc:
+                raise emulator.SetupError(f"Mosquitto did not start: {exc}") from None
+            text = f"Mosquitto in Docker ({self.mosquitto.name}), at {where}"
+        else:
+            self.builtin = mqtt.Broker(self._on_message)
+            self.builtin.start(0)  # a free port: nothing to share with another broker
+            port = self.builtin.port
+            why = "" if choice == "builtin" else ", Docker not found"
+            text = f"domiot's built-in broker{why}, at {where}"
+        self.redirects.append(services.Redirect("tcp", services.MQTT_PORT, port))
+        self.texts["MQTT"] = text
+
+    def sync(self) -> None:
+        """Mosquitto hands over what it received before now (the built-in broker
+        hands each message over before acknowledging it)."""
+        if self.subscriber is not None:
+            self.subscriber.sync()
+
+    def close(self) -> None:
+        for close in (
+            self.subscriber and self.subscriber.close,
+            self.mosquitto and self.mosquitto.close,
+            self.builtin and self.builtin.close,
+            self.ntp and self.ntp.close,
+        ):
+            if close:
+                with contextlib.suppress(Exception):
+                    close()
+
+
+def _connect_subscriber(on_message: Any, port: int, timeout: float = 30) -> mqtt.Subscriber:
+    """Mosquitto's port is published before Mosquitto listens: retry a few seconds."""
+    end = time.monotonic() + timeout
+    while True:
+        try:
+            return mqtt.Subscriber(on_message, port)
+        except (OSError, ConnectionError):
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.2)
 
 
 def _run(opts: Options, the_plan: _Plan, log: Log) -> int:
     qemu = emulator.find_qemu(opts.qemu)
     inbox: queue.Queue = queue.Queue()
-    broker, broker_text = _start_broker(opts, inbox)
+    player = _Player(opts, the_plan, log, inbox)
+    player.services = _Services(opts, inbox, player.ntp_now)
     try:
         flash, firmware_text = _firmware(opts, the_plan.project, opts.project, log)
         efuse = log.folder / "esp32c3.efuse"
         emulator.make_efuse(efuse)
-        player = _Player(opts, the_plan, log, inbox)
-        player.header(qemu, firmware_text, broker_text)
+        player.header(qemu, firmware_text)
         return player.play(qemu, flash, efuse)
     finally:
-        broker.close()
+        player.services.close()
 
 
 class _Player:
@@ -346,10 +415,25 @@ class _Player:
         self.stall_s = max(0.0, opts.stall_s)
         self.moved = (-1, time.monotonic())  # (virtual ns, real s)
         self.next_probe = 0.0
+        self.services: _Services | None = None
+        start = log.clock.start
+        self.start_unix_ns = (
+            None if start is None else round(start.timestamp()) * 10**9 + (start.microsecond * 1000)
+        )
+
+    def ntp_now(self) -> int | None:
+        """NTP's answer, on the NTP thread: the simulated date of the request (the
+        guest's last network packet), or None without a start date or a machine."""
+        machine: emulator.Machine | None = getattr(self, "machine", None)  # set by play()
+        if self.start_unix_ns is None or machine is None:
+            return None
+        t = machine.net_time()
+        self.inbox.put(("ntp", t))
+        return self.start_unix_ns + t
 
     # --- Before ---------------------------------------------------------------------
 
-    def header(self, qemu: Path, firmware_text: str, broker_text: str) -> None:
+    def header(self, qemu: Path, firmware_text: str) -> None:
         log, the_plan = self.log, self.plan
         days = self.duration / grammar.DAY
         start_text = ""
@@ -363,7 +447,12 @@ class _Player:
         log.say(f"  emulator  {qemu}")
         log.say(f"  firmware  {firmware_text}")
         log.say(f"  Wi-Fi     {self.wifi_text}")
-        log.say(f"  MQTT      {broker_text}")
+        assert self.services is not None
+        for name, text in self.services.texts.items():
+            if name == "NTP" and log.start is None:
+                text = "no answer: the scenario has no start date"
+            log.say(f"  {name:<9} {text}")
+        log.say("  network   closed: the firmware reaches only these services")
         log.say(f"  scenario  {len(the_plan.on_pins)} pin changes")
         for need, actions in later_by_need(the_plan.project, the_plan.later).items():
             log.say(f"            later, with {need}: {_actions_text(actions)}")
@@ -437,6 +526,9 @@ class _Player:
         if kind == "mqtt":
             self.mqtt_message(value)
             return None
+        if kind == "ntp":
+            self.log.event(value, "ntp", "answered with the simulated date")
+            return None
         name = value.get("event")
         if name == "DOMIOT_SERIAL":
             self.serial_event(value["data"])
@@ -482,6 +574,8 @@ class _Player:
         sleep_state = machine.rtc("sleep-state")
         deadline = machine.rtc("wake-deadline-ns")
         high, low = machine.rtc("wake-gpio-high"), machine.rtc("wake-gpio-low")
+        if self.services is not None:
+            self.services.sync()
         self.settle()
         ways, short = [], []
         if deadline >= 0:
@@ -528,7 +622,16 @@ class _Player:
     def play(self, qemu: Path, flash: Path, efuse: Path) -> int:
         opts, log = self.opts, self.log
         listener = emulator.QmpListener()
-        cmd = emulator.qemu_command(qemu, flash, efuse, listener.port, opts.seed, opts.qemu_args)
+        assert self.services is not None
+        cmd = emulator.qemu_command(
+            qemu,
+            flash,
+            efuse,
+            listener.port,
+            opts.seed,
+            opts.qemu_args,
+            nic=services.nic(self.services.redirects),
+        )
         (log.folder / "qemu-command.txt").write_text(" ".join(cmd) + "\n", encoding="utf-8")
         log.event(
             0,
@@ -654,7 +757,7 @@ class _Player:
             self.applied,
             self.mqtt_times,
             duration,
-            self.opts.broker,
+            self.opts.broker != "none",
             log.clock.label,
             later,
         )

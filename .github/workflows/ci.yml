@@ -11,7 +11,7 @@ permissions:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: b63c0f04345feff2707bc215a4ece6e1dffd0a1c
+  QEMU_REF: 8d6b946f1df3ce450549d65538dd31a9a75aeda9
 
 jobs:
   python:
@@ -206,6 +206,28 @@ jobs:
           domiot run examples/boite-aux-lettres --details \
             --qemu emulator/qemu-system-riscv32 --flash fw/flash.bin --out run-b > run-b.txt
           domiot compare-runs run-a run-b
+      # M2a is done when two runs at once on a PC where Mosquitto runs each see only
+      # their own messages, and the PC's broker none
+      - name: Two runs at once, next to the PC's own Mosquitto (1 day each)
+        timeout-minutes: 15
+        run: |
+          sudo apt-get install -y mosquitto mosquitto-clients
+          sudo systemctl start mosquitto
+          mosquitto_sub -h 127.0.0.1 -p 1883 -t '#' -v > pc-broker.txt 2>&1 &
+          SUB=$!
+          PIDS=""
+          for r in run-c run-d; do
+            domiot run examples/boite-aux-lettres --days 1 \
+              --qemu emulator/qemu-system-riscv32 --flash fw/flash.bin --out $r > $r.txt 2>&1 &
+            PIDS="$PIDS $!"
+          done
+          for p in $PIDS; do wait $p || { cat run-c.txt run-d.txt; exit 1; }; done
+          kill $SUB
+          cat run-c.txt
+          python3 tests/e2e/check_run.py run-c
+          python3 tests/e2e/check_run.py run-d
+          grep -q "Mosquitto in Docker" run-c.txt
+          test ! -s pc-broker.txt || { echo "the PC's broker got:"; cat pc-broker.txt; exit 1; }
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -214,6 +236,10 @@ jobs:
             run-a/
             run-b/
             run-b.txt
+            run-c/
+            run-d/
+            run-c.txt
+            run-d.txt
 
   release:
     name: The pinned emulator, installed (${{ matrix.os }})

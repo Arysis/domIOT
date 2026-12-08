@@ -7,12 +7,16 @@ wake-ups as the emulator saw them (DOMIOT_WAKE: the flap's pin at the exact time
 opened), the scenario's MQTT checks passed; and, with --max-seconds, how long it took
 in real time (the MVP promises 7 simulated days in under 5 minutes).
 
+M2a adds: the firmware set its clock by NTP at boot, and got the simulated date (the
+scenario's start plus the virtual time of its request) from domiot's NTP server.
+
 Usage: check_run.py RUN_FOLDER [--max-seconds N]
 """
 
 import argparse
 import itertools
 import json
+from datetime import datetime
 from pathlib import Path
 
 S = 10**9
@@ -46,6 +50,14 @@ def main() -> None:
     boot = first("wake=demarrage")
     assert boot < MIN, f"boot at {boot / S} s"
     first("discovery=ok")
+    # NTP: the date the firmware printed is the simulated date of its request
+    answers = [e for e in events if e["kind"] == "ntp"]
+    assert answers, "no NTP request reached domiot"
+    ntp_line = next((line for t, line in lines if "ntp=" in line), None)
+    assert ntp_line and "ntp=echec" not in ntp_line, f"the firmware has no time: {ntp_line}"
+    got = datetime.fromisoformat(ntp_line.split("ntp=", 1)[1].replace("Z", "+00:00"))
+    expected = datetime.fromisoformat(answers[0]["wall"])  # the simulated date then
+    assert abs((got - expected).total_seconds()) <= 2, f"NTP gave {got}, expected {expected}"
     wakes = {(e["t_ns"], e["cause"], e["pins"]) for e in events if e["kind"] == "wake"}
     assert wakes, "no wake event (DOMIOT_WAKE)"
     for day in range(days):
@@ -82,6 +94,7 @@ def main() -> None:
     print(
         f"OK: {days} day(s): boot, mail at 10:12 and collection at 18:30 every day, "
         f"{len(wakes)} wake-ups ({timer} timer), "
+        f"clock set by NTP ({ntp_line.split('ntp=', 1)[1]}), "
         f"{len(reports)} battery reports, {len(sleeps)} deep sleeps, {len(messages)} MQTT "
         f"state messages, at most {longest / H:.2f} h between two; "
         f"{real:.1f} s of real time ({real / days:.1f} s per simulated day)"
