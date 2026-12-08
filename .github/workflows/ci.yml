@@ -11,7 +11,7 @@ permissions:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: 24a2df826856d5cd22638c825bfd52ecbc2504ea
+  QEMU_REF: b63c0f04345feff2707bc215a4ece6e1dffd0a1c
 
 jobs:
   python:
@@ -234,11 +234,12 @@ jobs:
           python-version: "3.12"
       - name: Prerequisites
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get update
-            sudo apt-get install -y libslirp0 libpixman-1-0 libgcrypt20
-          fi
           pip install -e .
+          if [ "$RUNNER_OS" = Linux ]; then
+            # exactly the system libraries the README and domiot's own hint list
+            sudo apt-get update
+            sudo apt-get install -y $(python -c "from domiot.emulator_release import LINUX_PACKAGES as p; print(*p)")
+          fi
       - name: The pre-release pinned in src/domiot/data/emulator.json
         id: pin
         run: |

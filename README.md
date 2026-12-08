@@ -75,7 +75,9 @@ $ domiot check examples/boite-aux-lettres
 the scenario on the simulated clock: deep sleeps are skipped, the flap and the door
 open at their scenario time, and every step goes to `events.jsonl` and `serial.log`.
 `domiot emulator install` downloads the emulator this domiot was tested with (a
-DomIOT-qemu pre-release for Linux, Windows or macOS, checked against its SHA-256).
+DomIOT-qemu pre-release for Linux and Windows, and macOS when its build succeeds,
+checked against its SHA-256). On Linux it needs a few system libraries:
+`sudo apt install libslirp0 libpixman-1-0 libgcrypt20 libsdl2-2.0-0` (Debian, Ubuntu).
 
 ```console
 $ pip install -e . platformio

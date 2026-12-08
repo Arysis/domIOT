@@ -497,7 +497,10 @@ class Machine:
         lines = [line for line in self.output if line.strip()][-15:]
         if not lines:
             return text + ", without a message." if text else ""
-        return text + ". Its last messages:\n" + "\n".join(f"  | {line}" for line in lines)
+        report = text + ". Its last messages:\n" + "\n".join(f"  | {line}" for line in lines)
+        if any(emulator_release.MISSING_LIBRARY in line for line in lines):
+            report += "\n" + emulator_release.LINUX_HINT
+        return report
 
     def check(self) -> None:
         """Is it DomIOT-qemu, recent enough for this domiot?"""

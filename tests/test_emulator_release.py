@@ -17,13 +17,22 @@ from domiot.cli import main
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def _archive(folder: Path, name: str, binary: str = "") -> tuple[Path, str]:
+LOADER_ERROR = (
+    "qemu-system-riscv32: error while loading shared libraries: libSDL2-2.0.so.0: "
+    "cannot open shared object file: No such file or directory"
+)
+APT_LINE = "sudo apt install libslirp0 libpixman-1-0 libgcrypt20 libsdl2-2.0-0"
+
+
+def _archive(
+    folder: Path, name: str, binary: str = "", script: bytes = b"#!/bin/sh\n"
+) -> tuple[Path, str]:
     """A release archive like build.yml makes: qemu/bin and qemu/share/qemu."""
     binary = binary or emulator_release.binary_in(Path(".")).name
     path = folder / name
     with tarfile.open(path, "w:xz") as tar:
         for member, data in (
-            (f"qemu/bin/{binary}", b"#!/bin/sh\n"),
+            (f"qemu/bin/{binary}", script),
             ("qemu/share/qemu/esp32c3-rom.bin", b"rom"),
         ):
             info = tarfile.TarInfo(member)
@@ -130,3 +139,39 @@ def test_the_ci_tests_the_pinned_emulator() -> None:
 def test_the_binary_stays_executable(release: dict) -> None:
     binary = emulator_release.install(say=lambda text: None)
     assert binary.stat().st_mode & 0o100
+
+
+def _script(path: Path, body: str) -> Path:
+    path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    path.chmod(0o755)
+    return path
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a shell script stands in for QEMU")
+def test_a_missing_library_is_named_with_its_packages(tmp_path: Path) -> None:
+    fine = _script(tmp_path / "fine", "echo 'QEMU emulator version 9.2.2'")
+    assert emulator_release.start_problem(fine) is None
+    broken = _script(tmp_path / "broken", f"echo '{LOADER_ERROR}' >&2; exit 127")
+    problem = emulator_release.start_problem(broken)
+    assert problem is not None and problem.splitlines()[0] == LOADER_ERROR
+    assert APT_LINE in problem
+    other = _script(tmp_path / "other", "echo 'something else' >&2; exit 1")
+    assert emulator_release.start_problem(other) == "something else"
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="checked on Linux only")
+def test_install_says_when_the_emulator_does_not_start(
+    release: dict, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The pre-release's Linux build needs libSDL2, which a fresh PC may lack."""
+    key = next(iter(release["assets"]))
+    script = f"#!/bin/sh\necho '{LOADER_ERROR}' >&2\nexit 127\n".encode()
+    _, release["assets"][key]["sha256"] = _archive(
+        tmp_path / "served", release["assets"][key]["name"], script=script
+    )
+    assert main(["emulator", "install"]) == 1
+    err = capsys.readouterr().err
+    assert f"The emulator is installed but does not start: {LOADER_ERROR}" in err
+    assert APT_LINE in err
+    # kept: once the libraries are there, no new download
+    assert emulator_release.installed_binary() is not None

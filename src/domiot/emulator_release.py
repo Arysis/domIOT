@@ -21,6 +21,7 @@ import json
 import os
 import platform
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -33,6 +34,17 @@ from typing import Any
 PIN_FILE = Path(__file__).parent / "data" / "emulator.json"
 BINARY = "qemu-system-riscv32"
 MARKER = ".domiot-emulator.json"
+
+
+# The system libraries the Linux archive links to (readelf -d qemu-system-riscv32:
+# libslirp, libpixman-1, libgcrypt, libSDL2, besides the C library and zlib), as
+# Debian and Ubuntu packages. The Windows archive carries its own DLLs.
+LINUX_PACKAGES = ("libslirp0", "libpixman-1-0", "libgcrypt20", "libsdl2-2.0-0")
+LINUX_HINT = (
+    "The Linux emulator needs a few system libraries. On Debian or Ubuntu: "
+    "sudo apt install " + " ".join(LINUX_PACKAGES)
+)
+MISSING_LIBRARY = "error while loading shared libraries"
 
 
 class InstallError(Exception):
@@ -186,3 +198,27 @@ def install(force: bool = False, say: Callable[[str], None] = print) -> Path:
     binary = binary_in(folder)
     say(f"Installed: {binary}")
     return binary
+
+
+def start_problem(binary: Path, timeout: float = 30) -> str | None:
+    """Why the installed emulator does not start on this PC, or None if it does.
+
+    Runs ``qemu-system-riscv32 --version``: on Linux, a system library the archive
+    needs may be missing (the dynamic loader names the first one).
+    """
+    try:
+        proc = subprocess.run(
+            [str(binary), "--version"], capture_output=True, timeout=timeout, check=False
+        )
+    except subprocess.TimeoutExpired:
+        return f"'{binary.name} --version' did not answer within {timeout:g} s"
+    except OSError as exc:
+        return f"it cannot be run: {exc}"
+    if proc.returncode == 0:
+        return None
+    text = (proc.stderr or proc.stdout).decode("utf-8", "replace").strip()
+    lines = text.splitlines()
+    problem = lines[-1] if lines else f"exit code {proc.returncode}"
+    if MISSING_LIBRARY in text:
+        problem += "\n" + LINUX_HINT
+    return problem
