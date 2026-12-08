@@ -27,6 +27,7 @@ time zone, when it has a `start`) and `kind`:
 | `chip` | `state`, `wake_deadline_ns`, `wake_gpio_high`, `wake_gpio_low` | The chip falls asleep, and how it can wake up |
 | `wake` | `cause` (`timer` or `gpio`), `pins`, `deep` | The chip wakes up: what woke it, as the emulator saw it |
 | `mqtt` | `topic`, `payload`, `retain` | The firmware published a message |
+| `ntp` | | domiot's NTP server answered the firmware with the simulated date (`wall`) |
 | `check` | `check`, `status` (`ok`, `failed`, `later`, `none`), `detail` | A check of the scenario, at the end, before `end` |
 | `stall` | `why` | The simulated clock stopped moving (`--stall`): the run stops, without `end` |
 | `end` | `real_seconds` | Last line, at the end of the scenario |

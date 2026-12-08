@@ -11,10 +11,10 @@ a real Home Assistant — on one shared virtual clock.
 
 ## Status
 
-**Phase 1, milestone M1** ([ADR 0003](docs/adr/0003-mvp.md)). Phase 0 is done
+**Phase 1, milestone M2a** ([ADR 0003](docs/adr/0003-mvp.md)). Phase 0 is done
 ([docs/phase0.md](docs/phase0.md)). `domiot run` plays a scenario on the real firmware
-in the emulator, without Mosquitto and Home Assistant yet (M2) and without the energy
-model (M3).
+in the emulator, on a closed network with its own Mosquitto, without Home Assistant yet
+(M2b) and without the energy model (M3).
 
 ## Why
 
@@ -120,10 +120,13 @@ failed check makes `domiot run` exit with code 1. If the simulated clock stops m
 for a minute of real time, the run stops and shows what the emulator last did
 (`--stall`).
 
-A small MQTT broker built into domiot stands in for Mosquitto on `127.0.0.1:1883` (the
-firmware's `192.168.4.2`). If that port is already taken, by a broker on your PC or by
-another run, domiot refuses to start: the simulated mailbox would publish into it with
-the same topics as the real one. Idle time passes at once while the firmware's network
+Each run has its own closed network: the firmware reaches only the run's services,
+never your PC, your network or the Internet. Its broker is at `192.168.4.2:1883`:
+Mosquitto in Docker when Docker runs (Docker Desktop on Windows and macOS), else a
+small broker built into domiot (`--broker mosquitto|builtin|none`). A broker or a Home
+Assistant on your PC gets nothing, and two runs at once never see each other's
+messages. `192.168.4.2:123` answers NTP with the simulated date: the example sets its
+clock there at boot. Idle time passes at once while the firmware's network
 is quiet (`--idle real` keeps it in real time); serial lines, wake-ups and messages
 carry the simulated time at which they happened ([the run's log](docs/run-log.md)). A
 scenario's `timezone: Europe/Paris` makes its clock times follow daylight saving time,
