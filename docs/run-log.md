@@ -66,7 +66,10 @@ The tolerance exists because a run is open ([ADR 0007](adr/0007-time.md)): while
 firmware waits for the MQTT broker, time follows real time, so each wake-up can last a
 few milliseconds more or less from one run to the next. The sources are compared one
 by one because their relative order within such milliseconds is not part of the
-simulation. Real time, folders and QEMU's messages are ignored.
+simulation. Real time, folders and QEMU's messages are ignored. Give both runs the
+same `--seed`: without it, the firmware's random numbers differ from one run to the
+next, and so does what depends on them (ESP-IDF waits a random time, up to 5 s, before
+its first NTP request).
 
 The CI runs the example's week twice on every pull request and compares the two logs
 (job `run`). It also checks the real time: at most 15 s per simulated day, well inside
