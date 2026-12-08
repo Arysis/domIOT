@@ -2,12 +2,15 @@
 
 The emulator is ``qemu-system-riscv32`` built from DomIOT-qemu
 (https://github.com/Arysis/DomIOT-qemu, branch domiot/main): the machine
-``esp32c3-picsimlab`` with deep sleep, the time gate and pause-on-sleep.
+``esp32c3-picsimlab`` with deep sleep, the time gate, pause-on-sleep, fast idle
+and the serial lines as QMP events (DOMIOT_SERIAL).
 """
 
 from __future__ import annotations
 
+import collections
 import contextlib
+import hashlib
 import json
 import os
 import queue
@@ -15,23 +18,25 @@ import shutil
 import socket
 import struct
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 QEMU_NAME = "qemu-system-riscv32"
+QEMU_SOURCE = "https://github.com/Arysis/DomIOT-qemu (branch domiot/main)"
 ROM_NAME = "esp32c3-rom.bin"
 FLASH_SIZE = 4 * 1024 * 1024
-# Arduino-ESP32 on the ESP32-C3: where each piece goes in flash
-FLASH_LAYOUT = (
-    (0x0, "bootloader.bin"),
-    (0x8000, "partitions.bin"),
-    (0xE000, "boot_app0.bin"),
-    (0x10000, "firmware.bin"),
-)
 EFUSE_BASE = 0x2C  # EFUSE_RD_WR_DIS: first register stored in the eFuse file
+GATE = "/machine/timegate"
+# What domiot drives, checked when the emulator starts
+NEEDED = {
+    GATE: ("deadline-ns", "fired", "clock-ns", "fast-idle", "serial-events", "net-activity-ns"),
+    "/machine/rtccntl": ("sleep-state", "wake-deadline-ns", "wake-gpio-high", "wake-gpio-low"),
+    "/machine/gpio": ("gpio0",),
+}
 
 
 class SetupError(Exception):
@@ -63,8 +68,14 @@ def find_qemu(given: str | None) -> Path:
 
 
 def rom_dir(qemu: Path) -> Path | None:
-    """The folder of the ESP32-C3 ROM, for -L, when it is next to the emulator."""
-    for folder in (qemu.parent, qemu.parent / "pc-bios", qemu.parent.parent / "pc-bios"):
+    """The folder of the ESP32-C3 ROM, for -L: next to the emulator, in the source
+    tree (pc-bios) or in the layout of the release archives (bin/ and share/qemu/)."""
+    for folder in (
+        qemu.parent,
+        qemu.parent / "pc-bios",
+        qemu.parent.parent / "pc-bios",
+        qemu.parent.parent / "share" / "qemu",
+    ):
         if (folder / ROM_NAME).is_file():
             return folder
     return None
@@ -87,26 +98,57 @@ def platformio_home() -> Path:
     return Path(os.environ.get("PLATFORMIO_CORE_DIR") or Path.home() / ".platformio")
 
 
-def find_boot_app0() -> Path | None:
-    packages = platformio_home() / "packages"
-    if not packages.is_dir():
-        return None
-    found = sorted(packages.glob("framework-arduinoespressif32*/tools/partitions/boot_app0.bin"))
-    return found[0] if found else next(packages.rglob("boot_app0.bin"), None)
+def _offset(text: object) -> int:
+    value = str(text).strip().lower()
+    return int(value, 16) if value.startswith("0x") else int(value)
 
 
-def merge_flash(build: Path, out: Path, boot_app0: Path | None = None) -> None:
-    """One 4 MB flash image from a PlatformIO build folder, like esptool merge-bin."""
+def flash_parts(metadata: dict[str, Any]) -> list[tuple[int, Path]]:
+    """Where each image goes in flash, from PlatformIO's build metadata.
+
+    The same images and addresses as PlatformIO's own upload: the bootloader, the
+    partition table and what the framework adds (boot_app0.bin for Arduino,
+    ota_data_initial.bin for an ESP-IDF project with OTA), then the application at
+    the offset of its partition.
+    """
+    extra = metadata.get("extra") or {}
+    parts = [(_offset(i["offset"]), Path(i["path"])) for i in extra.get("flash_images") or []]
+    app = Path(metadata["prog_path"]).with_suffix(".bin")
+    parts.append((_offset(extra.get("application_offset", "0x10000")), app))
+    return sorted(parts)
+
+
+def merge_flash(parts: list[tuple[int, Path]], out: Path) -> None:
+    """One 4 MB flash image, like esptool merge-bin --pad-to-size 4MB."""
     image = bytearray(b"\xff" * FLASH_SIZE)
-    for offset, name in FLASH_LAYOUT:
-        part = boot_app0 if name == "boot_app0.bin" else build / name
-        if part is None or not part.is_file():
-            raise SetupError(f"{name} not found (looked in {part or 'PlatformIO packages'})")
+    for offset, part in parts:
+        if not part.is_file():
+            raise SetupError(f"{part.name} not found: {part}")
         data = part.read_bytes()
         if offset + len(data) > FLASH_SIZE:
-            raise SetupError(f"{name} does not fit in 4 MB of flash at 0x{offset:x}")
+            raise SetupError(f"{part.name} does not fit in 4 MB of flash at 0x{offset:x}")
         image[offset : offset + len(data)] = data
-    out.write_bytes(image)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    partial = out.with_name(out.name + ".part")
+    partial.write_bytes(image)
+    partial.replace(out)
+
+
+def ready_flash(image: Path, cache: Path) -> Path:
+    """A flash image QEMU accepts: exactly 4 MB. A smaller merged image (ESPHome's
+    firmware.factory.bin, idf.py merge-bin) is padded into the cache."""
+    if not image.is_file():
+        raise SetupError(f"flash image not found: {image}")
+    size = image.stat().st_size
+    if size == FLASH_SIZE:
+        return image
+    if size > FLASH_SIZE:
+        raise SetupError(f"{image} is larger than the 4 MB flash of the ESP32-C3 emulated")
+    data = image.read_bytes()
+    padded = cache / "images" / f"{image.stem}-{hashlib.sha256(data).hexdigest()[:12]}.bin"
+    if not padded.is_file():
+        merge_flash([(0, image)], padded)
+    return padded
 
 
 def default_env(firmware: Path) -> str:
@@ -136,27 +178,63 @@ def find_pio() -> str | None:
     return None
 
 
-def build_firmware(firmware: Path, env: str, build: bool, say: Callable[[str], None]) -> Path:
-    """Build with PlatformIO when it is installed, and return the build folder."""
-    folder = firmware / ".pio" / "build" / env
-    pio = find_pio() if build else None
-    if pio:
-        say(f"Building the firmware: pio run -e {env} (in {firmware})")
-        done = subprocess.run([pio, "run", "-e", env], cwd=firmware, check=False)
-        if done.returncode:
-            raise SetupError(f"the firmware build failed (pio run -e {env})")
-    if not (folder / "firmware.bin").is_file():
-        hint = (
-            "install PlatformIO (pip install platformio) so that domiot can build it"
-            if not pio
-            else "the build did not produce it"
-        )
+def pio_metadata(pio: str, firmware: Path, env: str) -> dict[str, Any]:
+    """``pio project metadata`` of one environment (needs a build first)."""
+    done = subprocess.run(
+        [pio, "project", "metadata", "-e", env, "--json-output"],
+        cwd=firmware,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        check=False,
+    )
+    if done.returncode == 0:
+        for line in reversed(done.stdout.splitlines()):
+            if line.startswith("{"):
+                with contextlib.suppress(ValueError):
+                    data = json.loads(line)
+                    if isinstance(data.get(env), dict):
+                        found: dict[str, Any] = data[env]
+                        return found
+    detail = (done.stderr or done.stdout).strip()[-800:]
+    raise SetupError(f"pio project metadata -e {env} gave no flash layout:\n{detail}")
+
+
+def build_firmware(
+    firmware: Path, env: str, build: bool, cache: Path, say: Callable[[str], None]
+) -> tuple[Path, list[tuple[int, Path]]]:
+    """Build with PlatformIO and merge the images into one 4 MB flash image.
+
+    The image is kept in the cache (cache/<env>/flash.bin) and rebuilt from the
+    PlatformIO build each time; without PlatformIO the last image is used.
+    """
+    image = cache / env / "flash.bin"
+    pio = find_pio()
+    if pio is None:
+        if image.is_file():
+            say(f"PlatformIO not found: using the last flash image, {image}")
+            return image, []
         raise SetupError(
-            f"no firmware in {folder}: {hint}, or give a ready flash image with --flash"
+            "PlatformIO not found: install it (pip install platformio) so that domiot "
+            "can build the firmware, or give a ready flash image with --flash"
         )
-    if not pio and build:
-        say(f"PlatformIO not found: using the firmware already built in {folder}")
-    return folder
+    if build:
+        say(f"Building the firmware: pio run -e {env} (in {firmware})")
+        if subprocess.run([pio, "run", "-e", env], cwd=firmware, check=False).returncode:
+            raise SetupError(f"the firmware build failed (pio run -e {env})")
+    parts = flash_parts(pio_metadata(pio, firmware, env))
+    if not parts[-1][1].is_file():
+        raise SetupError(
+            f"no firmware in {parts[-1][1].parent}: build it (domiot build), "
+            "or give a ready flash image with --flash"
+        )
+    merge_flash(parts, image)
+    return image, parts
+
+
+def describe_parts(parts: list[tuple[int, Path]]) -> str:
+    return ", ".join(f"0x{offset:x} {path.name}" for offset, path in parts)
 
 
 # --- QMP ---------------------------------------------------------------------------
@@ -179,8 +257,12 @@ class Qmp:
                 self.sock = socket.create_connection(("127.0.0.1", port), timeout=2)
                 break
             except OSError:
-                if not alive() or time.monotonic() > end:
-                    raise SetupError("could not connect to the emulator's QMP socket") from None
+                if not alive():
+                    raise SetupError("the emulator stopped at start-up") from None
+                if time.monotonic() > end:
+                    raise SetupError(
+                        f"the emulator gives no QMP connection on port {port} after 30 s"
+                    ) from None
                 time.sleep(0.1)
         self.sock.settimeout(None)
         self.file = self.sock.makefile("rw", encoding="utf-8", newline="\n")
@@ -243,9 +325,12 @@ def qemu_command(
         "-S",  # paused until the orchestrator has armed the time gate
         "-display",
         "none",
-        # "mon:" matters: a plain stdio serial stays silent when stdin is not a tty
+        # The serial lines come as DOMIOT_SERIAL events on QMP, stamped by the
+        # emulator: QEMU's own output keeps only its messages
         "-serial",
-        "mon:stdio",
+        "null",
+        "-monitor",
+        "none",
         "-icount",
         "shift=3,align=off,sleep=on",
         "-drive",
@@ -273,24 +358,41 @@ def qemu_command(
 
 
 class Machine:
-    """QEMU running the firmware; serial lines and QMP events land in one queue."""
+    """QEMU running the firmware. QMP events (STOP, DOMIOT_SERIAL) land in the inbox;
+    QEMU's own messages go to a log file, and the last ones are kept for errors."""
 
-    def __init__(self, cmd: list[str], inbox: queue.Queue, qmp_port: int):
+    def __init__(
+        self, cmd: list[str], inbox: queue.Queue, qmp_port: int, output: Path | None = None
+    ):
         self.cmd = cmd
         self.inbox = inbox
+        self.output: collections.deque[str] = collections.deque(maxlen=40)
+        self.output_file: IO[str] | None = (
+            output.open("w", encoding="utf-8") if output is not None else None
+        )
+        # A Python script stands in for QEMU in the tests, on every system
+        argv = [sys.executable, *cmd] if cmd[0].endswith(".py") else cmd
         # Ctrl+C goes to domiot only, which then stops QEMU cleanly
         flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        self.proc = subprocess.Popen(
-            cmd,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            creationflags=flags,
-            start_new_session=os.name != "nt",
-        )
-        threading.Thread(target=self._read, name="serial", daemon=True).start()
+        try:
+            self.proc = subprocess.Popen(
+                argv,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                creationflags=flags,
+                start_new_session=os.name != "nt",
+            )
+        except OSError as exc:
+            raise SetupError(f"cannot start the emulator {cmd[0]}: {exc}") from None
+        self.reader = threading.Thread(target=self._read, name="qemu-output", daemon=True)
+        self.reader.start()
         try:
             self.qmp = Qmp(qmp_port, inbox, self.alive)
+            self.check()
+        except SetupError as exc:
+            self.close()
+            raise SetupError(f"{exc}{self.messages()}") from None
         except BaseException:
             self.close()
             raise
@@ -298,22 +400,66 @@ class Machine:
     def _read(self) -> None:
         assert self.proc.stdout is not None
         for raw in self.proc.stdout:
-            self.inbox.put(("serial", raw.decode("utf-8", "replace").rstrip("\r\n")))
+            line = raw.decode("utf-8", "replace").rstrip("\r\n")
+            self.output.append(line)
+            if self.output_file is not None:
+                with contextlib.suppress(ValueError):  # closed while QEMU was ending
+                    self.output_file.write(line + "\n")
+                    self.output_file.flush()
         self.inbox.put(("exit", self.proc.wait()))
+
+    def messages(self) -> str:
+        """QEMU's last messages for an error report, with its exit code if it ended."""
+        if self.proc.poll() is not None:
+            self.reader.join(timeout=2)  # let the reader take the last lines
+        code = self.proc.poll()
+        text = f" (exit code {code})" if code is not None else ""
+        lines = [line for line in self.output if line.strip()][-15:]
+        if not lines:
+            return text + ", without a message." if text else ""
+        return text + ". Its last messages:\n" + "\n".join(f"  | {line}" for line in lines)
+
+    def check(self) -> None:
+        """Is it DomIOT-qemu, recent enough for this domiot?"""
+        for path, needed in NEEDED.items():
+            try:
+                found = {p["name"] for p in self.qmp.command("qom-list", path=path)}
+            except RuntimeError:
+                raise SetupError(
+                    f"this emulator has no {path}: it is not DomIOT-qemu. "
+                    f"Build or download qemu-system-riscv32 from {QEMU_SOURCE}"
+                ) from None
+            missing = [p for p in needed if p not in found]
+            if missing:
+                raise SetupError(
+                    f"this DomIOT-qemu is too old for this domiot ({path} has no "
+                    f"{', '.join(missing)}): take a newer build from {QEMU_SOURCE}"
+                )
 
     def alive(self) -> bool:
         return self.proc.poll() is None
 
     # The parts of the machine domIOT drives
+    def setup(self, fast_idle: bool) -> None:
+        """Serial lines as stamped events; idle time at once or in real time."""
+        self.qmp.set(GATE, "serial-events", True)
+        self.qmp.set(GATE, "fast-idle", fast_idle)
+
     def clock(self) -> int:
-        value: int = self.qmp.get("/machine/timegate", "clock-ns")
+        value: int = self.qmp.get(GATE, "clock-ns")
         return value
 
+    def net_time(self) -> int:
+        """The virtual time of the guest's last network packet: when a message it
+        sent left it (the clock may have jumped since, over idle time or a sleep)."""
+        value: int = self.qmp.get(GATE, "net-activity-ns")
+        return value if value >= 0 else self.clock()
+
     def gate(self, deadline_ns: int) -> None:
-        self.qmp.set("/machine/timegate", "deadline-ns", deadline_ns)
+        self.qmp.set(GATE, "deadline-ns", deadline_ns)
 
     def gate_fired(self) -> int:
-        value: int = self.qmp.get("/machine/timegate", "fired")
+        value: int = self.qmp.get(GATE, "fired")
         return value
 
     def rtc(self, prop: str) -> Any:
@@ -335,3 +481,7 @@ class Machine:
         except subprocess.TimeoutExpired:
             self.proc.kill()
             self.proc.wait()
+        self.reader.join(timeout=2)
+        if self.output_file is not None:
+            self.output_file.close()
+            self.output_file = None

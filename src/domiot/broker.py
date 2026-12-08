@@ -8,10 +8,14 @@ firmware and a test client; Mosquitto replaces it from milestone M2 on.
 QoS 0 and 1 are supported (QoS 2 is acknowledged as QoS 1). No authentication:
 it listens on 127.0.0.1 only, where QEMU's user network sends the guest's
 connections to the host address (192.168.4.2 in the example).
+
+With ``refuse=True`` it only holds the port and closes every connection: the
+firmware then finds no broker, and cannot reach another one on this computer.
 """
 
 from __future__ import annotations
 
+import contextlib
 import socket
 import struct
 import threading
@@ -138,9 +142,15 @@ class _Session:
 class Broker:
     """Listens on host:port in a thread; on_message gets every publication."""
 
-    def __init__(self, on_message: Callable[[Message], None], host: str = "127.0.0.1"):
+    def __init__(
+        self,
+        on_message: Callable[[Message], None],
+        host: str = "127.0.0.1",
+        refuse: bool = False,
+    ):
         self.on_message = on_message
         self.host = host
+        self.refuse = refuse
         self.retained: dict[str, Message] = {}
         self.sessions: list[_Session] = []
         self.lock = threading.Lock()
@@ -171,6 +181,11 @@ class Broker:
                 sock, _ = self.server.accept()
             except OSError:
                 return
+            if self.refuse:  # a reset, as if nothing listened
+                with contextlib.suppress(OSError):
+                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                sock.close()
+                continue
             session = _Session(self, sock)
             with self.lock:
                 self.sessions.append(session)
@@ -207,6 +222,10 @@ class Broker:
 
     def close(self) -> None:
         if self.server is not None:
+            # shutdown() wakes the thread blocked in accept(): on Linux, close()
+            # alone leaves the port listening until accept() returns
+            with contextlib.suppress(OSError):
+                self.server.shutdown(socket.SHUT_RDWR)
             self.server.close()
         with self.lock:
             sessions = list(self.sessions)

@@ -90,14 +90,23 @@ day 1 10:12:00.058  firmware  wake=gpio pending=0x02
 day 1 10:12:00.058  firmware  event=courrier
 day 1 10:12:00.149  mqtt      domiot/boite_aux_lettres/etat (retained) {"evenement":"courrier","courriers":1,...
 ...
-Done: 1 day(s) simulated in 1 min 57 s (x735 faster than real time).
+Done: 1 day(s) simulated in 5 s (x16,300 faster than real time).
 ```
 
 A small MQTT broker built into domiot stands in for Mosquitto on `127.0.0.1:1883` (the
-firmware's `192.168.4.2`); if a broker already runs on that port, the firmware talks to
-it instead. `--flash` takes a ready 4 MB image instead of building, `--serial` prints
-every serial line, `domiot run --help` lists the rest. The CI job `run` does the same on
-every pull request and checks the result with `tests/e2e/check_run.py`.
+firmware's `192.168.4.2`). If that port is already taken, by a broker on your PC or by
+another run, domiot refuses to start: the simulated mailbox would publish into it with
+the same topics as the real one. Idle time passes at once while the firmware's network
+is quiet (`--idle real` keeps it in real time); serial lines and messages carry the
+simulated time at which the firmware sent them ([the run's log](docs/run-log.md)).
+
+`domiot build` alone builds the firmware into one 4 MB flash image, at the addresses
+PlatformIO's upload uses (`.domiot/build/<environment>/flash.bin`). `--flash` takes a
+ready merged image instead (esptool or `idf.py merge-bin`, ESPHome's
+`firmware.factory.bin`), `--serial` prints every serial line, `domiot run --help` lists
+the rest. `domiot compare-runs A B` tells whether two runs are the same. The CI job
+`run` plays the example's week twice on every pull request, checks it with
+`tests/e2e/check_run.py` (in under 5 minutes) and compares the two runs.
 
 ## Contributing
 
