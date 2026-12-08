@@ -1,7 +1,8 @@
 """A stand-in for DomIOT-qemu, to test the orchestrator of ``domiot run`` without it.
 
 It speaks just enough QMP (qmp_capabilities, qom-list, qom-get, qom-set, cont, quit,
-and the STOP and DOMIOT_SERIAL events) and models the mailbox firmware in virtual
+and the STOP, DOMIOT_SERIAL and DOMIOT_WAKE events), connecting to domiot's QMP port
+like DomIOT-qemu does, and models the mailbox firmware in virtual
 time: each wake-up keeps the chip awake for 2 s, publishes one MQTT message to
 127.0.0.1:1883 when a broker is there, and goes back to deep sleep for the next 6 h
 report, or 10 min while a switch is still open. The time gate and pause-on-sleep
@@ -13,7 +14,9 @@ It runs on every system: domiot starts a .py emulator with the current Python.
 
 Usage: the QEMU command line built by domiot.emulator.qemu_command; only -qmp matters.
 Environment: FAKE_QEMU_FAIL=text prints text and exits with code 1 at start-up;
-FAKE_QEMU_CRASH=n exits with code 3 at the n-th wake-up.
+FAKE_QEMU_CRASH=n exits with code 3 at the n-th wake-up; FAKE_QEMU_STALL=n stops the
+clock at the n-th "cont" (QMP still answers, nothing runs); DOMIOT_WIFI_SSID is
+printed at power-on, as the firmware would see the access point.
 """
 
 import json
@@ -39,6 +42,7 @@ def event(name, data=None):
 def publish(payload):
     try:
         with socket.create_connection(("127.0.0.1", 1883), timeout=2) as s:
+            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             client = b"fake"
             body = b"\x00\x04MQTT\x04\x02\x00\x3c" + struct.pack("!H", len(client)) + client
             s.sendall(bytes([0x10, len(body)]) + body)
@@ -46,6 +50,10 @@ def publish(payload):
             topic = b"domiot/fake"
             body = struct.pack("!H", len(topic)) + topic + payload.encode()
             s.sendall(bytes([0x31, len(body)]) + body)  # retained, QoS 0
+            # PINGREQ, and wait for the answer: the broker has handed the message
+            # over by then, so the tests do not depend on its thread's timing
+            s.sendall(b"\xc0\x00")
+            s.recv(2)
             s.sendall(b"\xe0\x00")
         return True
     except OSError:
@@ -68,13 +76,27 @@ class Fake:
         self.net_time = -1
         self.serial_events = False
         self.crash_at = int(os.environ.get("FAKE_QEMU_CRASH", "0"))
+        self.stall_at = int(os.environ.get("FAKE_QEMU_STALL", "0"))
+        self.conts = 0
+        self.wake_cause = "none"
+        self.said_ssid = False
 
     def say(self, line, eol=True):
         if self.serial_events:
             event("DOMIOT_SERIAL", {"uart": 0, "clock-ns": self.now, "line": line, "eol": eol})
 
+    def wake(self, cause, pins=0):
+        """The RTC wakes the chip: DOMIOT_WAKE, then 2 s of work."""
+        self.asleep, self.work_left = False, AWAKE_NS
+        self.cause = "minuterie" if cause == "timer" else "gpio"
+        self.wake_cause = cause
+        event("DOMIOT_WAKE", {"cause": cause, "pins": pins, "deep": True, "clock-ns": self.now})
+
     # The firmware, once its 2 s of work are done
     def finish_wake(self):
+        if not self.said_ssid:
+            self.said_ssid = True
+            self.say(f"[domiot] ssid={os.environ.get('DOMIOT_WIFI_SSID', 'Espressif')}")
         self.wakes += 1
         if self.wakes == self.crash_at:
             sys.stderr.write("fake QEMU: guest crash\n")
@@ -105,7 +127,7 @@ class Fake:
                     self.now = self.gate
                     return self.fire()
                 self.now = self.deadline
-                self.asleep, self.cause, self.work_left = False, "minuterie", AWAKE_NS
+                self.wake("timer")
                 continue
             if self.gate >= 0 and self.now + self.work_left > self.gate:
                 self.work_left -= self.gate - self.now
@@ -124,7 +146,7 @@ class Fake:
     def set_pin(self, pin, level):
         self.pins[pin] = level
         if self.asleep and level and self.mask >> pin & 1:
-            self.asleep, self.cause, self.work_left = False, "gpio", AWAKE_NS
+            self.wake("gpio", 1 << pin)
 
     def get(self, path, prop):
         values = {
@@ -137,6 +159,7 @@ class Fake:
             ("/machine/rtccntl", "wake-deadline-ns"): self.deadline if self.asleep else -1,
             ("/machine/rtccntl", "wake-gpio-high"): self.mask if self.asleep else 0,
             ("/machine/rtccntl", "wake-gpio-low"): 0,
+            ("/machine/rtccntl", "wake-cause"): self.wake_cause,
         }
         return values[(path, prop)]
 
@@ -165,7 +188,13 @@ PROPERTIES = {
         "net-activity-ns",
         "serial-events",
     ],
-    "/machine/rtccntl": ["sleep-state", "wake-deadline-ns", "wake-gpio-high", "wake-gpio-low"],
+    "/machine/rtccntl": [
+        "sleep-state",
+        "wake-deadline-ns",
+        "wake-gpio-high",
+        "wake-gpio-low",
+        "wake-cause",
+    ],
     "/machine/gpio": [f"gpio{i}" for i in range(22)],
 }
 
@@ -175,12 +204,13 @@ def main():
         sys.stderr.write(failure + "\n")
         sys.exit(1)
     args = sys.argv[1:]
-    port = int(args[args.index("-qmp") + 1].split(":")[2].split(",")[0])
-    server = socket.socket()
-    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    server.bind(("127.0.0.1", port))
-    server.listen(1)
-    conn, _ = server.accept()
+    qmp = args[args.index("-qmp") + 1]  # tcp:127.0.0.1:PORT, QEMU connects to domiot
+    if "server" in qmp:
+        sys.exit(f"fake QEMU: domiot must listen for QMP, got -qmp {qmp}")
+    address, *options = qmp.split(",")
+    conn = socket.create_connection(("127.0.0.1", int(address.split(":")[2])))
+    if "nodelay=on" in options:  # as QEMU's socket chardev does
+        conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     f = conn.makefile("rw")
 
     def send(obj):
@@ -193,26 +223,34 @@ def main():
     for line in f:
         cmd = json.loads(line)
         execute, arguments = cmd["execute"], cmd.get("arguments", {})
+        ident = {"id": cmd["id"]} if "id" in cmd else {}
+
+        def reply(value, ident=ident):
+            send({"return": value, **ident})
+
         try:
             if execute == "qom-list":
-                names = PROPERTIES[arguments["path"]]
-                send({"return": [{"name": n, "type": "int"} for n in names]})
+                reply([{"name": n, "type": "int"} for n in PROPERTIES[arguments["path"]]])
             elif execute == "qom-get":
-                send({"return": fake.get(arguments["path"], arguments["property"])})
+                reply(fake.get(arguments["path"], arguments["property"]))
             elif execute == "qom-set":
                 fake.set(arguments["path"], arguments["property"], arguments["value"])
-                send({"return": {}})
+                reply({})
             elif execute == "cont":
-                send({"return": {}})
+                reply({})
+                fake.conts += 1
+                if fake.conts == fake.stall_at:
+                    continue  # stuck: the clock stays, no STOP ever comes
                 if fake.run():
                     send({"event": "STOP", "data": {}})
             elif execute == "quit":
-                send({"return": {}})
+                reply({})
                 break
             else:
-                send({"return": {}})
+                reply({})
         except (KeyError, ValueError) as exc:
-            send({"error": {"class": "GenericError", "desc": f"{type(exc).__name__}: {exc}"}})
+            desc = f"{type(exc).__name__}: {exc}"
+            send({"error": {"class": "GenericError", "desc": desc}, **ident})
 
 
 if __name__ == "__main__":

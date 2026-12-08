@@ -19,7 +19,7 @@ import pytest
 
 from domiot import broker as mqtt
 from domiot import emulator
-from domiot.run import Options, plan, rest_levels, run
+from domiot.run import Options, _actions_text, later_by_need, plan, rest_levels, run
 from domiot.scenario import DAY, MIN, H, S
 from domiot.timeline import day_clock, expand, span
 
@@ -213,7 +213,8 @@ def test_rom_next_to_the_emulator_is_found(tmp_path: Path) -> None:
     (tmp_path / "esp32c3-rom.bin").write_bytes(b"")
     cmd = emulator.qemu_command(qemu, Path("f.bin"), Path("e.efuse"), 4444)
     assert cmd[cmd.index("-L") + 1] == str(tmp_path)
-    assert "tcp:127.0.0.1:4444,server=on,wait=off" in cmd
+    # QEMU connects to domiot's port and listens on nothing (finding 21)
+    assert cmd[cmd.index("-qmp") + 1] == "tcp:127.0.0.1:4444,nodelay=on"
     assert cmd[cmd.index("-serial") + 1] == "null"  # lines come as QMP events
     assert emulator.find_qemu(str(tmp_path)) == qemu
     with pytest.raises(emulator.SetupError, match="not found"):
@@ -289,11 +290,24 @@ def test_topic_filters() -> None:
 FAKE_QEMU = ROOT / "tests" / "fake_qemu.py"
 
 
+def _bind(port: int) -> socket.socket:
+    """A socket on the port, as a broker would take it: on Linux and macOS, the
+    connections that the last run closed (TIME_WAIT) do not keep it taken."""
+    s = socket.socket()
+    if not hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        s.bind(("127.0.0.1", port))
+    except OSError:
+        s.close()
+        raise
+    return s
+
+
 def _port_free(port: int) -> bool:
     try:
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", port))
-            return True
+        _bind(port).close()
+        return True
     except OSError:
         return False
 
@@ -356,21 +370,45 @@ def test_run_drives_the_machine_on_the_scenario(tmp_path: Path) -> None:
     assert events[-1]["kind"] == "end" and events[-1]["t_ns"] == DAY
     assert events[0]["wall"] == "2027-01-11T00:00:00.000+01:00"
     assert events[0]["format"] == 1 and events[0]["fast_idle"] is True
-    assert "deep-sleep, wakes in 6 h" in text
-    assert "not simulated before the energy model (M3)" not in text  # no weather on day 1
+    assert events[0]["timezone"] == "Europe/Paris"
+    # The wake-ups as the emulator saw them (finding 16): the cause and the pins
+    assert [(e["time"], e["cause"], e["pins"]) for e in events if e["kind"] == "wake"] == [
+        ("day 1 06:00:00.000", "timer", 0),
+        ("day 1 10:12:00.000", "gpio", 1 << 5),
+        ("day 1 10:22:02.000", "timer", 0),
+        ("day 1 12:00:02.000", "timer", 0),
+        ("day 1 18:00:04.000", "timer", 0),
+        ("day 1 18:30:00.000", "gpio", 1 << 3),
+        ("day 1 18:40:02.000", "timer", 0),
+    ]
+    # One line per awake period (suggestion 31), the action that woke the chip with it
+    lines = text.splitlines()
+    assert (
+        "day 1 10:12:00.000  wake      GPIO5 (reed_trappe.open): awake 2.0 s, "
+        "1 MQTT message (domiot/fake); deep-sleep, wakes in 10 min or when GPIO3 goes high"
+    ) in lines, text
+    assert "day 1 10:12:03.000  scenario  reed_trappe.close" in lines  # it woke nothing
+    assert sum(" wake " in line for line in lines) == 8  # power-on and 7 wake-ups
+    steps = [line.split()[3] for line in lines if line.startswith("day ")]
+    assert set(steps) == {"wake", "scenario"}, steps  # the steps are in the log
+    assert "later, with" not in text  # no weather on day 1
     # Each message at the time the firmware sent it, not when domiot read it (the
     # machine has gone on, even slept, by then)
     wakes = [e["t_ns"] for e in events if e["kind"] == "firmware" and "wake=" in e["line"]]
     assert [e["t_ns"] for e in events if e["kind"] == "mqtt"] == wakes
     assert "Done: 1 day(s) simulated" in text
+    assert "wake-ups           7 (gpio 2, timer 5)" in text
+    # The scenario's checks (suggestion 28): the MQTT ones now, the others later
+    assert "  ok      mqtt_message within 30s after reed_trappe.open: 1 of 1" in lines
+    assert "  later   ha_notification within 30s after reed_trappe.open: needs Home " in text
+    assert [(e["status"]) for e in events if e["kind"] == "check"] == ["ok", "ok", "later", "later"]
 
 
 def test_run_refuses_when_port_1883_is_taken(tmp_path: Path) -> None:
     project, flash = _example(tmp_path)
     holder = None
     if _port_free(1883):  # take it, as Mosquitto or another run would
-        holder = socket.socket()
-        holder.bind(("127.0.0.1", 1883))
+        holder = _bind(1883)
         holder.listen()
     try:
         for broker in (True, False):
@@ -442,3 +480,105 @@ def test_a_crash_shows_qemu_messages_and_the_last_lines(
     assert "The emulator stopped (exit code 3). Its last messages:" in text, text
     assert "| fake QEMU: guest crash" in text
     assert "Last serial lines:" in text and "| [domiot] deep sleep" in text
+
+
+@needs_port_1883
+def test_details_show_every_step(tmp_path: Path) -> None:
+    project, flash = _example(tmp_path)
+    out = io.StringIO()
+    opts = Options(project=project, days=0.3, qemu=str(FAKE_QEMU), flash=flash, out=tmp_path / "l")
+    opts.details = True
+    assert run(opts, out=out) == 0, out.getvalue()
+    lines = out.getvalue().splitlines()
+    assert "day 1 00:00:02.000  firmware  wake=demarrage" in lines
+    assert (
+        "day 1 00:00:02.000  chip      deep-sleep, wakes in 6 h (day 1 06:00:00.000) "
+        "or when GPIO3/GPIO5 goes high"
+    ) in lines
+    assert "day 1 06:00:00.000  wake      timer, from deep sleep" in lines
+
+
+@needs_port_1883
+def test_a_stuck_emulator_is_stopped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The watchdog (finding 20): QEMU answers but its clock no longer moves."""
+    project, flash = _example(tmp_path)
+    monkeypatch.setenv("FAKE_QEMU_STALL", "3")  # the third resume runs nothing
+    out = io.StringIO()
+    opts = Options(project=project, days=1, qemu=str(FAKE_QEMU), flash=flash, out=tmp_path / "l")
+    opts.stall_s = 1.0
+    started = time.monotonic()
+    assert run(opts, out=out) == 1
+    assert time.monotonic() - started < 20
+    text = out.getvalue()
+    assert "The simulation is stuck at day 1 06:00:02.000: the virtual clock has not " in text
+    assert "--stall sets how long to wait" in text
+    assert "Last serial lines:" in text
+    stall = [e for e in _events(tmp_path / "l") if e["kind"] == "stall"]
+    assert len(stall) == 1 and stall[0]["time"] == "day 1 06:00:02.000"
+
+
+@needs_port_1883
+def test_the_project_network_names_the_access_point(tmp_path: Path) -> None:
+    project, flash = _example(tmp_path)
+    config = project / "domiot.yaml"
+    config.write_text(
+        config.read_text("utf-8") + "wifi: {ssid: MaBox, channel: 6}\n", encoding="utf-8"
+    )
+    out = io.StringIO()
+    opts = Options(project=project, days=0.1, qemu=str(FAKE_QEMU), flash=flash, out=tmp_path / "l")
+    assert run(opts, out=out) == 0, out.getvalue()
+    assert "  Wi-Fi     access point 'MaBox', open, channel 6" in out.getvalue()
+    events = _events(tmp_path / "l")
+    assert events[0]["wifi_ssid"] == "MaBox"
+    # The emulator got it (the stand-in prints what the firmware would see)
+    assert "[domiot] ssid=MaBox" in [e.get("line") for e in events]
+
+
+@needs_port_1883
+def test_a_failed_check_fails_the_run(tmp_path: Path) -> None:
+    project, flash = _example(tmp_path)
+    scenario = project / "scenarios" / "semaine.yaml"
+    text = scenario.read_text("utf-8").replace(
+        "mqtt_message within 30s after reed_porte.open",
+        "mqtt_message within 1s after reed_porte.open",  # the stand-in takes 2 s
+    )
+    scenario.write_text(text, encoding="utf-8")
+    out = io.StringIO()
+    opts = Options(project=project, days=1, qemu=str(FAKE_QEMU), flash=flash, out=tmp_path / "l")
+    assert run(opts, out=out) == 1
+    lines = out.getvalue().splitlines()
+    assert (
+        "  FAILED  mqtt_message within 1s after reed_porte.open: "
+        "0 of 1, the first miss at day 1 18:30:00.000"
+    ) in lines
+    assert lines[-1] == "1 check failed."
+    events = _events(tmp_path / "l")
+    assert events[-1]["kind"] == "end"  # the checks come before the end
+    failed = [e for e in events if e["kind"] == "check" and e["status"] == "failed"]
+    assert [e["check"] for e in failed] == ["mqtt_message within 1s after reed_porte.open"]
+
+
+def test_actions_that_wait_say_for_what() -> None:
+    project = {
+        "parts": [
+            *PROJECT["parts"],
+            {"id": "secteur", "type": "usb_power"},
+            {"id": "sonde", "type": "ma_sonde"},  # a custom part of parts/
+        ]
+    }
+    scenario = {
+        "events": [
+            *SEMAINE["events"],
+            {"at": "day 2 12:00", "do": "secteur.unplug"},
+            {"at": "day 2 13:00", "do": "sonde.heat"},
+        ]
+    }
+    _, later = plan(project, expand(scenario, 3 * DAY))
+    assert {
+        need: [a.ref for a in actions] for need, actions in later_by_need(project, later).items()
+    } == {
+        "the energy model (M3b)": ["secteur.unplug", "weather.overcast"],
+        "the sensor bridge (M3a)": ["sonde.heat"],
+    }
+    weather = [a for a in later if a.target == "weather"]
+    assert _actions_text(weather) == "weather.overcast (for 72 h)"

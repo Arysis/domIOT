@@ -30,6 +30,7 @@ from jsonschema.exceptions import ValidationError
 from . import catalogue, units, yaml12
 from . import scenario as grammar
 from .schema_gen import project_schema
+from .timeline import Clock, zone_of
 
 PROJECT_FILE = "domiot.yaml"
 SCENARIO_DIR = "scenarios"
@@ -301,6 +302,7 @@ class _ProjectChecker:
         self._power(parts)
         self._services()
         self._firmware()
+        self._wifi()
         return _Project(parts)
 
     def _board(self) -> catalogue.Board | None:
@@ -571,6 +573,24 @@ class _ProjectChecker:
         ):
             self.file.error(path, f"{config}/configuration.yaml does not exist")
 
+    def _wifi(self) -> None:
+        """The network the simulated firmware joins (phase 1 review, finding 24)."""
+        wifi = self.data.get("wifi")
+        if not isinstance(wifi, dict) or self.file.broken(["wifi"]):
+            return
+        ssid = wifi.get("ssid")
+        if isinstance(ssid, str) and len(ssid.encode("utf-8")) > 32:
+            self.file.error(
+                ["wifi", "ssid"], f"{ssid!r} is longer than 32 bytes, the most an SSID holds"
+            )
+        if wifi.get("security") == "wpa2":
+            self.file.error(
+                ["wifi", "security"],
+                "WPA2 is not emulated yet: the emulator's access point is open. Build the "
+                "firmware for the simulator with an empty password, like the esp32-c3 "
+                "environment of examples/boite-aux-lettres, and remove this line",
+            )
+
     def _firmware(self) -> None:
         firmware = self.data.get("firmware")
         for kind, rel in firmware.items() if isinstance(firmware, dict) else ():
@@ -587,8 +607,8 @@ class _ScenarioChecker:
         self.data: dict = file.data
         self.project = project
         self.duration = 0
-        self.start_tod = 0
         self.start: datetime | None = None
+        self.clock = Clock()
 
     def run(self) -> None:
         self._header()
@@ -611,6 +631,18 @@ class _ScenarioChecker:
             else:
                 if self.duration <= 0:
                     self.file.error(["duration"], "the scenario must last longer than zero")
+        zone = None
+        if self._usable(["timezone"], self.data.get("timezone")):
+            try:
+                zone = zone_of(self.data["timezone"])
+            except ValueError as exc:
+                self.file.error(["timezone"], str(exc))
+            else:
+                if "start" not in self.data:
+                    self.file.error(
+                        ["timezone"],
+                        "timezone needs 'start': the date tells which offset applies",
+                    )
         if self._usable(["start"], self.data.get("start")):
             text = self.data["start"]
             try:
@@ -621,21 +653,31 @@ class _ScenarioChecker:
                     f"{text!r} is not a date and time, write it like 2027-01-11T00:00:00+01:00",
                 )
             else:
-                if start.tzinfo is None:
+                if start.tzinfo is None and zone is None:
                     self.file.error(
                         ["start"],
-                        f"{text!r} needs a time zone, like +01:00 at the end (or Z for UTC)",
+                        f"{text!r} needs a time zone, like +01:00 at the end (or Z for UTC), "
+                        "or a timezone line such as timezone: Europe/Paris",
+                    )
+                elif (
+                    start.tzinfo is not None
+                    and zone is not None
+                    and (start.utcoffset() != start.astimezone(zone).utcoffset())
+                ):
+                    there = start.astimezone(zone).strftime("%z")
+                    self.file.error(
+                        ["start"],
+                        f"{text!r} does not match {self.data['timezone']}, which is at "
+                        f"{there[:3]}:{there[3:]} on that date: fix the offset or leave it out",
                     )
                 else:
                     self.start = start
-                    self.start_tod = (
-                        (start.hour * 60 + start.minute) * 60 + start.second
-                    ) * grammar.S + start.microsecond * grammar.US
+                    self.clock = Clock(start, zone)
         if self.data.get("weather") == "pvgis" and "location" not in self.data:
             self.file.error(["weather"], "pvgis needs the location (lat and lon) of the panel")
 
     def _moment(self, path: list, at: grammar.At, text: str) -> None:
-        offset = at.from_start(self.start_tod)
+        offset = self.clock.moment(at)
         if offset < 0:
             self.file.error(path, f"{text!r} is before the start of the scenario")
         elif self.duration and offset >= self.duration:

@@ -2,8 +2,14 @@
 
 The emulator is ``qemu-system-riscv32`` built from DomIOT-qemu
 (https://github.com/Arysis/DomIOT-qemu, branch domiot/main): the machine
-``esp32c3-picsimlab`` with deep sleep, the time gate, pause-on-sleep, fast idle
-and the serial lines as QMP events (DOMIOT_SERIAL).
+``esp32c3-picsimlab`` with deep sleep, the time gate, pause-on-sleep, fast idle,
+the serial lines and the wake-ups as QMP events (DOMIOT_SERIAL, DOMIOT_WAKE).
+``domiot emulator install`` puts the tested pre-release in domIOT's data folder.
+
+QMP goes the other way round from QEMU's habit: domiot listens on a port of its
+own and QEMU connects to it (``-qmp tcp:127.0.0.1:PORT``). The port is held from
+the start, and QEMU listens on nothing that another program could use to drive it
+(phase 1 review, finding 21; ADR 0012).
 """
 
 from __future__ import annotations
@@ -25,6 +31,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import IO, Any
 
+from . import emulator_release
+
 QEMU_NAME = "qemu-system-riscv32"
 QEMU_SOURCE = "https://github.com/Arysis/DomIOT-qemu (branch domiot/main)"
 ROM_NAME = "esp32c3-rom.bin"
@@ -34,7 +42,13 @@ GATE = "/machine/timegate"
 # What domiot drives, checked when the emulator starts
 NEEDED = {
     GATE: ("deadline-ns", "fired", "clock-ns", "fast-idle", "serial-events", "net-activity-ns"),
-    "/machine/rtccntl": ("sleep-state", "wake-deadline-ns", "wake-gpio-high", "wake-gpio-low"),
+    "/machine/rtccntl": (
+        "sleep-state",
+        "wake-deadline-ns",
+        "wake-gpio-high",
+        "wake-gpio-low",
+        "wake-cause",
+    ),
     "/machine/gpio": ("gpio0",),
 }
 
@@ -47,8 +61,15 @@ class SetupError(Exception):
 
 
 def find_qemu(given: str | None) -> Path:
-    """The emulator: --qemu, then DOMIOT_QEMU, then qemu-system-riscv32 on the PATH."""
-    candidates = [given, os.environ.get("DOMIOT_QEMU"), shutil.which(QEMU_NAME)]
+    """The emulator: --qemu, then DOMIOT_QEMU, then the one ``domiot emulator install``
+    put in domIOT's data folder, then qemu-system-riscv32 on the PATH."""
+    installed = emulator_release.installed_binary()
+    candidates = [
+        given,
+        os.environ.get("DOMIOT_QEMU"),
+        str(installed) if installed else None,
+        shutil.which(QEMU_NAME),
+    ]
     for candidate in candidates:
         if not candidate:
             continue
@@ -62,8 +83,9 @@ def find_qemu(given: str | None) -> Path:
         elif candidate in (given, os.environ.get("DOMIOT_QEMU")):
             raise SetupError(f"emulator not found: {candidate}")
     raise SetupError(
-        f"emulator not found. Give its path with --qemu (the {QEMU_NAME} built from "
-        "https://github.com/Arysis/DomIOT-qemu), or set DOMIOT_QEMU, or put it on the PATH."
+        "emulator not found. Install the one this domiot was tested with: "
+        f"domiot emulator install. Or give a {QEMU_NAME} built from "
+        "https://github.com/Arysis/DomIOT-qemu with --qemu, or set DOMIOT_QEMU."
     )
 
 
@@ -240,36 +262,67 @@ def describe_parts(parts: list[tuple[int, Path]]) -> str:
 # --- QMP ---------------------------------------------------------------------------
 
 
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port: int = s.getsockname()[1]
-        return port
+class QmpListener:
+    """The port QEMU connects to for QMP, held by domiot from before QEMU starts."""
+
+    def __init__(self) -> None:
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(1)
+        self.port: int = self.sock.getsockname()[1]
+
+    def accept(self, alive: Callable[[], bool], timeout: float = 30) -> socket.socket:
+        """QEMU's connection; the port is closed then, nobody else can connect."""
+        self.sock.settimeout(0.2)
+        end = time.monotonic() + timeout
+        try:
+            while True:
+                try:
+                    conn, _ = self.sock.accept()
+                    conn.settimeout(None)
+                    conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                    return conn
+                except TimeoutError:
+                    if not alive():
+                        raise SetupError("the emulator stopped at start-up") from None
+                    if time.monotonic() > end:
+                        raise SetupError(
+                            f"the emulator did not connect to QMP (port {self.port}) "
+                            f"within {timeout:g} s"
+                        ) from None
+        finally:
+            self.close()
+
+    def close(self) -> None:
+        with contextlib.suppress(OSError):
+            self.sock.close()
+
+
+class Unresponsive(RuntimeError):
+    """QEMU did not answer a QMP command in time: it is stuck."""
 
 
 class Qmp:
-    """A QMP client over TCP; events go to a queue, commands wait for their reply."""
+    """QMP over a connection QEMU opened; events go to a queue, commands wait for
+    their reply."""
 
-    def __init__(self, port: int, events: queue.Queue, alive: Callable[[], bool]):
-        end = time.monotonic() + 30
-        while True:
-            try:
-                self.sock = socket.create_connection(("127.0.0.1", port), timeout=2)
-                break
-            except OSError:
-                if not alive():
-                    raise SetupError("the emulator stopped at start-up") from None
-                if time.monotonic() > end:
-                    raise SetupError(
-                        f"the emulator gives no QMP connection on port {port} after 30 s"
-                    ) from None
-                time.sleep(0.1)
-        self.sock.settimeout(None)
+    def __init__(self, sock: socket.socket, events: queue.Queue):
+        self.sock = sock
         self.file = self.sock.makefile("rw", encoding="utf-8", newline="\n")
         self.events = events
         self.replies: queue.Queue = queue.Queue()
         self.lock = threading.Lock()
-        self.file.readline()  # greeting
+        self.last_id = 0
+        self.closed = threading.Event()
+        self.sock.settimeout(30)
+        try:
+            greeting = json.loads(self.file.readline() or "{}")
+        except (OSError, ValueError):
+            greeting = {}
+        self.sock.settimeout(None)
+        if "QMP" not in greeting:
+            self.close()
+            raise SetupError("something that is not QEMU connected to domiot's QMP port")
         threading.Thread(target=self._read, name="qmp", daemon=True).start()
         self.command("qmp_capabilities")
 
@@ -283,13 +336,28 @@ class Qmp:
                     self.replies.put(message)
         except (OSError, ValueError):
             pass
+        self.closed.set()
         self.replies.put({"error": {"desc": "QMP connection closed"}})
 
-    def command(self, execute: str, **arguments: Any) -> Any:
+    def command(self, execute: str, timeout: float = 60, **arguments: Any) -> Any:
+        """Send a command and wait for its reply. Each command has an id: the late
+        reply to one that timed out is recognised and dropped."""
         with self.lock:
-            self.file.write(json.dumps({"execute": execute, "arguments": arguments}) + "\n")
+            if self.closed.is_set():
+                raise RuntimeError(f"QMP {execute}: QMP connection closed")
+            self.last_id += 1
+            ident = self.last_id
+            request = {"execute": execute, "arguments": arguments, "id": ident}
+            self.file.write(json.dumps(request) + "\n")
             self.file.flush()
-            reply = self.replies.get(timeout=60)
+            end = time.monotonic() + timeout
+            while True:
+                try:
+                    reply = self.replies.get(timeout=max(0.0, end - time.monotonic()))
+                except queue.Empty:
+                    raise Unresponsive(f"QMP {execute}: no answer in {timeout:g} s") from None
+                if reply.get("id", ident) == ident:  # the closed connection has no id
+                    break
         if "error" in reply:
             raise RuntimeError(f"QMP {execute}: {reply['error'].get('desc', reply['error'])}")
         return reply.get("return")
@@ -318,6 +386,7 @@ def qemu_command(
     seed: int | None = None,
     extra: list[str] | None = None,
 ) -> list[str]:
+    """QEMU's command line; it connects to domiot's QMP port (QmpListener)."""
     cmd = [
         str(qemu),
         "-M",
@@ -346,7 +415,10 @@ def qemu_command(
         "-global",
         "driver=misc.esp32c3.rtc_cntl,property=pause-on-sleep,value=on",
         "-qmp",
-        f"tcp:127.0.0.1:{qmp_port},server=on,wait=off",
+        # nodelay: QMP events go out at once. With Nagle's algorithm, the events that
+        # follow a reply wait for its delayed acknowledgement: 40 ms on Linux, up to
+        # 200 ms on Windows, at every pause of the machine
+        f"tcp:127.0.0.1:{qmp_port},nodelay=on",
         "-nic",
         "user,model=esp32c3_wifi,net=192.168.4.0/24",
     ]
@@ -358,11 +430,17 @@ def qemu_command(
 
 
 class Machine:
-    """QEMU running the firmware. QMP events (STOP, DOMIOT_SERIAL) land in the inbox;
-    QEMU's own messages go to a log file, and the last ones are kept for errors."""
+    """QEMU running the firmware. QMP events (STOP, DOMIOT_SERIAL, DOMIOT_WAKE) land
+    in the inbox; QEMU's own messages go to a log file, and the last ones are kept for
+    errors."""
 
     def __init__(
-        self, cmd: list[str], inbox: queue.Queue, qmp_port: int, output: Path | None = None
+        self,
+        cmd: list[str],
+        inbox: queue.Queue,
+        listener: QmpListener,
+        output: Path | None = None,
+        env: dict[str, str] | None = None,
     ):
         self.cmd = cmd
         self.inbox = inbox
@@ -382,13 +460,15 @@ class Machine:
                 stderr=subprocess.STDOUT,
                 creationflags=flags,
                 start_new_session=os.name != "nt",
+                env={**os.environ, **env} if env else None,
             )
         except OSError as exc:
+            listener.close()
             raise SetupError(f"cannot start the emulator {cmd[0]}: {exc}") from None
         self.reader = threading.Thread(target=self._read, name="qemu-output", daemon=True)
         self.reader.start()
         try:
-            self.qmp = Qmp(qmp_port, inbox, self.alive)
+            self.qmp = Qmp(listener.accept(self.alive), inbox)
             self.check()
         except SetupError as exc:
             self.close()
@@ -445,8 +525,8 @@ class Machine:
         self.qmp.set(GATE, "serial-events", True)
         self.qmp.set(GATE, "fast-idle", fast_idle)
 
-    def clock(self) -> int:
-        value: int = self.qmp.get(GATE, "clock-ns")
+    def clock(self, timeout: float = 60) -> int:
+        value: int = self.qmp.command("qom-get", timeout, path=GATE, property="clock-ns")
         return value
 
     def net_time(self) -> int:
@@ -474,7 +554,7 @@ class Machine:
     def close(self) -> None:
         if hasattr(self, "qmp"):
             with contextlib.suppress(Exception):  # already gone
-                self.qmp.command("quit")
+                self.qmp.command("quit", 5)
             self.qmp.close()
         try:
             self.proc.wait(timeout=5)

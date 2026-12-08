@@ -1,0 +1,7 @@
+{
+  "about": "The DomIOT-qemu pre-release this domiot is tested with (domiot emulator install). Written by tools/pin_emulator.py; the CI's QEMU_REF is its commit.",
+  "repository": "Arysis/DomIOT-qemu",
+  "tag": null,
+  "commit": null,
+  "assets": {}
+}

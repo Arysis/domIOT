@@ -1,0 +1,93 @@
+"""What domiot run prints (suggestion 31) and how it judges the checks (suggestion 28)."""
+
+from __future__ import annotations
+
+from collections import Counter
+
+from domiot.runchecks import evaluate
+from domiot.runview import Periods, mqtt_text
+from domiot.scenario import MIN, H, S
+
+
+def _label(t: int) -> str:
+    return f"t={t // S}s"
+
+
+def _periods() -> tuple[Periods, list[str]]:
+    lines: list[str] = []
+    return Periods(lines.append, _label), lines
+
+
+def test_one_line_per_awake_period() -> None:
+    view, lines = _periods()
+    view.mqtt(2 * S, "bal/etat", "bal/etat {}")
+    view.sleep(3 * S, "deep-sleep, wakes in 6 h")
+    view.scenario(10 * S, "trappe.close")  # asleep: did not wake the chip
+    view.scenario(20 * S, "trappe.open")
+    view.wake(20 * S, "GPIO5")
+    view.scenario(21 * S, "porte.open")
+    view.mqtt(22 * S, "bal/etat", "")
+    view.mqtt(22 * S, "bal/etat", "")
+    view.sleep(23 * S, "deep-sleep, wakes in 10 min")
+    view.end(30 * S)
+    assert lines == [
+        (
+            "t=0s  wake      power-on: awake 3.0 s, 1 MQTT message (bal/etat); "
+            "deep-sleep, wakes in 6 h"
+        ),
+        "t=10s  scenario  trappe.close",
+        (
+            "t=20s  wake      GPIO5 (trappe.open): awake 3.0 s, porte.open, "
+            "2 MQTT messages (bal/etat x2); deep-sleep, wakes in 10 min"
+        ),
+    ]
+
+
+def test_a_long_awake_period_is_shown_as_it_goes() -> None:
+    view, lines = _periods()
+    view.mqtt(1 * S, "a", "a 1")
+    view.firmware(2 * MIN)  # still awake after a minute: no sleep in this firmware?
+    assert lines == ["t=0s  wake      power-on, awake for more than 1 min:", "t=1s  mqtt      a 1"]
+    view.mqtt(3 * MIN, "a", "a 2")
+    view.end(H)
+    assert lines[2:] == [
+        "t=180s  mqtt      a 2",
+        "t=3600s  sleep     after 1 h awake; still awake at the end",
+    ]
+
+
+def test_topics_are_counted() -> None:
+    assert mqtt_text(Counter()) == "no MQTT message"
+    assert mqtt_text(Counter({"a": 1, "b": 2, "c": 1, "d": 1})) == (
+        "5 MQTT messages (a, b x2, c, 1 more topics)"
+    )
+
+
+def test_mqtt_checks() -> None:
+    checks = [
+        "mqtt_message within 30s after trappe.open",
+        "mqtt_message within 1s after trappe.open",
+        "mqtt_message within 30s after porte.open",
+        "mqtt_message within 30s after soleil.sunny",
+        "ha_notification within 30s after trappe.open",
+        "batterie.voltage > 3.3 V always",
+    ]
+    applied = [(10 * S, "trappe.open"), (100 * S, "trappe.open"), (190 * S, "trappe.open")]
+    sent = [12 * S, 105 * S, 191 * S]  # the last one after the end, still within 30 s
+    results = evaluate(checks, applied, sent, 195 * S, True, _label, {"soleil.sunny": "M3b"})
+    assert [(r.status, r.detail) for r in results] == [
+        ("ok", "3 of 3"),
+        ("failed", "1 of 3, the first miss at t=10s"),
+        ("none", "no porte.open in this run"),
+        ("later", "soleil.sunny is played with M3b"),
+        ("later", "needs Home Assistant (M2b)"),
+        ("later", "needs the energy model (M3b)"),
+    ]
+    assert results[1].line() == (
+        "  FAILED  mqtt_message within 1s after trappe.open: 1 of 3, the first miss at t=10s"
+    )
+    # A window that the end of the run cuts short counts neither way
+    cut = evaluate(checks[:1], [(190 * S, "trappe.open")], [], 195 * S, True, _label)
+    assert (cut[0].status, cut[0].detail) == ("none", "the run ended within the window")
+    unchecked = evaluate(checks[:1], applied, sent, 195 * S, False, _label)
+    assert unchecked[0].status == "none" and "without a broker" in unchecked[0].detail

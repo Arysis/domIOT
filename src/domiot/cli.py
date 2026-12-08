@@ -72,11 +72,34 @@ def _cmd_run(args: argparse.Namespace) -> int:
             out=Path(args.out) if args.out else None,
             seed=args.seed,
             serial=args.serial,
+            details=args.details,
             broker=not args.no_broker,
+            stall_s=args.stall,
             fast_idle=args.idle == "fast",
             qemu_args=shlex.split(args.qemu_args or ""),
         )
     )
+
+
+def _cmd_emulator(args: argparse.Namespace) -> int:
+    from . import emulator_release as release
+
+    if args.action == "install":
+        try:
+            release.install(force=args.force)
+        except release.InstallError as exc:
+            print(f"Cannot install: {exc}", file=sys.stderr)
+            return 1
+        return 0
+    binary = release.installed_binary()
+    if binary is None:
+        if tag := release.pinned_tag():
+            print(f"DomIOT-qemu {tag} is not installed: domiot emulator install", file=sys.stderr)
+        else:
+            print("This domiot pins no emulator yet: give one with --qemu.", file=sys.stderr)
+        return 1
+    print(binary)
+    return 0
 
 
 def _cmd_build(args: argparse.Namespace) -> int:
@@ -168,7 +191,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--qemu",
         metavar="PATH",
-        help="qemu-system-riscv32 of DomIOT-qemu (default: $DOMIOT_QEMU or PATH)",
+        help="qemu-system-riscv32 of DomIOT-qemu (default: $DOMIOT_QEMU, then the one "
+        "domiot emulator install put in place, then PATH)",
     )
     run.add_argument(
         "--flash",
@@ -183,7 +207,15 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--out", metavar="DIR", help="folder for the logs (default: .domiot/runs/...)")
     run.add_argument("--seed", type=int, help="seed of the emulator's random numbers")
     run.add_argument(
-        "--serial", action="store_true", help="print every serial line, not only [domiot] ones"
+        "--details",
+        action="store_true",
+        help="print every step (serial [domiot] lines, sleeps, wake-ups, MQTT messages), "
+        "not one line per awake period",
+    )
+    run.add_argument(
+        "--serial",
+        action="store_true",
+        help="print every step and every serial line, not only [domiot] ones",
     )
     run.add_argument(
         "--no-broker",
@@ -197,8 +229,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="idle firmware time passes at once while its network is quiet (fast, the "
         "default) or always in real time (real)",
     )
+    run.add_argument(
+        "--stall",
+        type=float,
+        default=60.0,
+        metavar="S",
+        help="stop when the simulated clock has not moved for S seconds of real time "
+        "(default: 60; 0 waits for ever)",
+    )
     run.add_argument("--qemu-args", metavar="ARGS", help="extra QEMU arguments, in one string")
     run.set_defaults(func=_cmd_run)
+    emulator = sub.add_parser(
+        "emulator",
+        help="install the emulator this domiot was tested with",
+        description="DomIOT-qemu's pre-release that this domiot was tested with: install "
+        "downloads its archive for this system from GitHub, checks its SHA-256 and unpacks "
+        "it into domIOT's data folder, where domiot run finds it.",
+    )
+    actions = emulator.add_subparsers(dest="action", required=True)
+    install = actions.add_parser("install", help="download, check and unpack the tested emulator")
+    install.add_argument("--force", action="store_true", help="install it again")
+    actions.add_parser("path", help="print the path of the installed emulator")
+    emulator.set_defaults(func=_cmd_emulator)
     build = sub.add_parser(
         "build",
         help="build the firmware with PlatformIO into one 4 MB flash image",

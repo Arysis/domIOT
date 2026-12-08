@@ -3,19 +3,29 @@
 ``domiot check`` has already validated the scenario; this module turns its
 ``events`` into the exact moments (integer nanoseconds from the start of the
 run) at which the orchestrator changes a pin.
+
+Clock times (``day 3 18:00``, ``every day at 10:12``) are read in the scenario's
+time zone. With ``timezone: Europe/Paris`` they follow daylight saving time, as
+Home Assistant does: ``every day at 10:12`` stays at 10:12 on the wall clock, and
+the day of the change lasts 23 or 25 hours. A clock time that does not exist that
+day (the hour skipped in spring) comes one hour later; one that comes twice (in
+autumn) is taken the first time. Without ``timezone`` the offset of ``start``
+holds for the whole run (ADR 0006).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timedelta
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, time, timedelta, tzinfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import scenario as grammar
 
 # Actions on a part watched by a GPIO: True puts the pin in its active state (the
 # opposite of the pull resistor), False brings it back to rest. For a reed switch,
-# "open" means that what it watches opens (the flap, the door): the magnet moves and
-# the switch connects the pin to the other rail.
+# "open" means that what it watches opens (the flap, the door): the magnet moves
+# away and the switch changes state; whether its contact then closes or opens is
+# the part's ``normally`` (parts.yaml, finding 26).
 PIN_ACTIONS: dict[str, dict[str, bool]] = {
     "reed_switch": {"open": True, "close": False},
     "hall_sensor": {"magnet_near": True, "magnet_away": False},
@@ -34,28 +44,110 @@ class Action:
     target: str  # part id, or "weather"
     action: str
     rule: int  # index of the event rule in the scenario
+    # How long it lasts, for an action that nothing undoes (the weather's "for")
+    length_ns: int | None = field(default=None, compare=False)
 
     @property
     def ref(self) -> str:
         return f"{self.target}.{self.action}"
 
 
+def zone_of(name: str) -> ZoneInfo:
+    """The IANA time zone ``name`` (Europe/Paris); ValueError if unknown."""
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise ValueError(
+            f"unknown time zone {name!r}: write an IANA name such as Europe/Paris"
+        ) from None
+
+
+def _us(delta: timedelta) -> int:
+    return (delta.days * 86_400 + delta.seconds) * 1_000_000 + delta.microseconds
+
+
+class Clock:
+    """Simulated times as dates and clock times.
+
+    Day 1 is the date of ``start``, and each day begins at midnight in the
+    scenario's time zone. Without ``start`` the run begins at midnight on day 1
+    and every day lasts 24 hours.
+    """
+
+    def __init__(self, start: datetime | None = None, zone: tzinfo | None = None):
+        if start is not None:
+            if zone is not None:
+                start = start.astimezone(zone) if start.tzinfo else start.replace(tzinfo=zone)
+            elif start.tzinfo is None:
+                start = start.replace(tzinfo=UTC)  # refused by domiot check anyway
+            zone = start.tzinfo
+        self.start = start
+        self.zone = zone
+
+    @classmethod
+    def of(cls, scenario: dict) -> Clock:
+        text, name = scenario.get("start"), scenario.get("timezone")
+        start = datetime.fromisoformat(text) if isinstance(text, str) else None
+        return cls(start, zone_of(name) if isinstance(name, str) and start else None)
+
+    @property
+    def tod_ns(self) -> int:
+        """The time of day at the start."""
+        if self.start is None:
+            return 0
+        s = self.start
+        return ((s.hour * 60 + s.minute) * 60 + s.second) * grammar.S + s.microsecond * grammar.US
+
+    def weekday(self) -> int:
+        assert self.start is not None, "a weekday needs the scenario's start"
+        return self.start.weekday()
+
+    def at(self, day: int, tod_ns: int) -> int:
+        """From the start of the run to ``tod_ns`` after midnight on day ``day``
+        (1 is the first day), on the wall clock; negative if before the start."""
+        if self.start is None:
+            return (day - 1) * grammar.DAY + tod_ns
+        midnight = datetime.combine(self.start.date() + timedelta(days=day - 1), time())
+        # fold=0: a time skipped in spring reads as before the change, so one hour later
+        wall = (midnight + timedelta(microseconds=tod_ns // grammar.US)).replace(tzinfo=self.zone)
+        return _us(wall.astimezone(UTC) - self.start.astimezone(UTC)) * grammar.US + (
+            tod_ns % grammar.US
+        )
+
+    def moment(self, at: grammar.At) -> int:
+        """An ``at`` as an offset from the start of the run."""
+        if not at.clock:
+            return at.offset_ns
+        day, tod = divmod(at.offset_ns, grammar.DAY)
+        return self.at(day + 1, tod)
+
+    def local(self, t_ns: int) -> datetime | None:
+        if self.start is None:
+            return None
+        instant = self.start.astimezone(UTC) + timedelta(microseconds=t_ns // grammar.US)
+        return instant.astimezone(self.zone)
+
+    def label(self, t_ns: int) -> str:
+        """'day 2 06:00:04.250' for a time from the start of the run (milliseconds kept)."""
+        local = self.local(t_ns)
+        if local is None or self.start is None:
+            day, rest = divmod(t_ns, grammar.DAY)
+            ms = rest // grammar.MS
+            hours, ms = divmod(ms, 3_600_000)
+            minutes, ms = divmod(ms, 60_000)
+            seconds, ms = divmod(ms, 1000)
+            return f"day {day + 1} {hours:02d}:{minutes:02d}:{seconds:02d}.{ms:03d}"
+        day = (local.date() - self.start.date()).days + 1
+        return f"day {day} {local:%H:%M:%S}.{local.microsecond // 1000:03d}"
+
+    def wall(self, t_ns: int) -> str | None:
+        """The date and time in the scenario's time zone, or None without ``start``."""
+        local = self.local(t_ns)
+        return None if local is None else local.isoformat(timespec="milliseconds")
+
+
 def start_of(scenario: dict) -> datetime | None:
-    text = scenario.get("start")
-    return datetime.fromisoformat(text) if isinstance(text, str) else None
-
-
-def _time_of_day_ns(start: datetime | None) -> int:
-    if start is None:
-        return 0
-    seconds = (start.hour * 60 + start.minute) * 60 + start.second
-    return seconds * grammar.S + start.microsecond * grammar.US
-
-
-def _first_weekday_ns(start: datetime, weekday: str, time_of_day_ns: int) -> int:
-    """Offset from midnight on day 1 of the first such weekday at that time."""
-    days = (grammar.WEEKDAYS.index(weekday) - start.weekday()) % 7
-    return days * grammar.DAY + time_of_day_ns
+    return Clock.of(scenario).start
 
 
 def expand(scenario: dict, duration_ns: int) -> list[Action]:
@@ -63,59 +155,57 @@ def expand(scenario: dict, duration_ns: int) -> list[Action]:
 
     An event with ``for`` on a part adds the opposite action that much later
     (``open`` then ``close``); those that would fall after the end are left out.
-    The weather's ``for`` is kept for the energy model (M3).
+    The weather's ``for`` stays on its action (``length_ns``) for the energy model.
     """
-    start = start_of(scenario)
-    tod = _time_of_day_ns(start)
-    moments: list[tuple[int, str, int]] = []  # (t, "part.action", rule)
+    clock = Clock.of(scenario)
+    moments: list[tuple[int, str, int, int | None]] = []  # (t, "part.action", rule, length)
     for rule, event in enumerate(scenario.get("events") or []):
         ref = event["do"]
         if "at" in event:
-            times = [grammar.parse_at(event["at"]).from_start(tod)]
+            times = [clock.moment(grammar.parse_at(event["at"]))]
         elif "every" in event:
-            every = grammar.parse_every(event["every"])
-            if every.weekday:
-                assert start is not None and every.time_of_day_ns is not None
-                first = _first_weekday_ns(start, every.weekday, every.time_of_day_ns) - tod
-            elif every.time_of_day_ns is not None:
-                first = every.first_ns - tod
-            else:
-                first = every.first_ns
-            while first < 0:
-                first += every.period_ns
-            times = list(range(first, duration_ns, every.period_ns))
+            times = _repeat(clock, grammar.parse_every(event["every"]), duration_ns)
         else:
             times = [0]
         length = grammar.parse_duration(event["for"]) if "for" in event else None
         target, action = ref.split(".", 1)
+        undo = _UNDO.get(action)
         for t in times:
-            moments.append((t, ref, rule))
-            if length is not None and action in _UNDO:
-                moments.append((t + length, f"{target}.{_UNDO[action]}", rule))
+            if undo and length is not None:
+                moments.append((t, ref, rule, None))
+                moments.append((t + length, f"{target}.{undo}", rule, None))
+            else:
+                moments.append((t, ref, rule, length))
     actions = []
-    for order, (t, ref, rule) in enumerate(sorted(moments, key=lambda m: m[0])):
+    for order, (t, ref, rule, length) in enumerate(sorted(moments, key=lambda m: m[0])):
         if 0 <= t < duration_ns:
             target, action = ref.split(".", 1)
-            actions.append(Action(t, order, target, action, rule))
+            actions.append(Action(t, order, target, action, rule, length))
     return actions
 
 
+def _repeat(clock: Clock, every: grammar.Every, duration_ns: int) -> list[int]:
+    if every.time_of_day_ns is None:  # a plain period, from the start
+        return list(range(every.first_ns, duration_ns, every.period_ns))
+    step, day = 1, 1
+    if every.weekday:
+        step = 7
+        day += (grammar.WEEKDAYS.index(every.weekday) - clock.weekday()) % 7
+    times = []
+    while (t := clock.at(day, every.time_of_day_ns)) < duration_ns:
+        if t >= 0:  # earlier on day 1 than the start: from the next one
+            times.append(t)
+        day += step
+    return times
+
+
 def day_clock(t_ns: int, start: datetime | None) -> str:
-    """'day 2 06:00:04.25' for a time from the start of the run (milliseconds kept)."""
-    total = _time_of_day_ns(start) + t_ns
-    day, rest = divmod(total, grammar.DAY)
-    ms = rest // grammar.MS
-    hours, ms = divmod(ms, 3_600_000)
-    minutes, ms = divmod(ms, 60_000)
-    seconds, ms = divmod(ms, 1000)
-    return f"day {day + 1} {hours:02d}:{minutes:02d}:{seconds:02d}.{ms:03d}"
+    """'day 2 06:00:04.250' for a time from the start of the run (fixed offset)."""
+    return Clock(start).label(t_ns)
 
 
 def wall_clock(t_ns: int, start: datetime | None) -> str | None:
-    """The date and time in the scenario's time zone, or None without ``start``."""
-    if start is None:
-        return None
-    return (start + timedelta(microseconds=t_ns // grammar.US)).isoformat(timespec="milliseconds")
+    return Clock(start).wall(t_ns)
 
 
 def span(ns: int) -> str:

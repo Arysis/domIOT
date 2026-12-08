@@ -19,7 +19,7 @@ def test_example_is_valid():
 def test_cli_check_example(capsys):
     assert main(["check", str(EXAMPLE)]) == 0
     out = capsys.readouterr().out
-    assert "semaine: 7 day(s), 3 event rules, 2 checks" in out
+    assert "semaine: 7 day(s), 3 event rules, 4 checks" in out
     assert out.endswith("OK\n")
 
 
@@ -459,3 +459,44 @@ def test_board_files_use_units():
         for name, value in board.power.items():
             if value is not None:
                 assert units.parse(value).base_unit == "A", (board.id, name)
+
+
+# --- Time zone and Wi-Fi (phase 1 review, findings 22 and 24) --------------------------------
+
+
+def test_a_named_time_zone(tmp_path):
+    body = 'start: "2027-03-27T08:00:00"\ntimezone: Europe/Paris\n'
+    assert _scenario(tmp_path, body) == []  # no offset needed with the zone
+    body = 'start: "2027-03-27T08:00:00+01:00"\ntimezone: Europe/Paris\n'
+    assert _scenario(tmp_path, body) == []
+    body = 'start: "2027-03-29T08:00:00+01:00"\ntimezone: Europe/Paris\n'  # summer time
+    assert _has(_scenario(tmp_path, body), "start", "does not match Europe/Paris", "+02:00")
+    assert _has(_scenario(tmp_path, "timezone: Europe/Pariss\n"), "timezone", "unknown time zone")
+    assert _has(_scenario(tmp_path, "timezone: Europe/Paris\n"), "timezone", "needs 'start'")
+
+
+def test_the_end_follows_daylight_saving_time(tmp_path):
+    # 2027-03-28 lasts 23 hours in Paris: day 3 08:59 is 46 h 59 min after the start
+    body = """start: "2027-03-27T09:00:00+01:00"
+timezone: Europe/Paris
+duration: 47h
+events:
+  - {at: "day 3 08:59", do: reed.open}
+  - {at: "day 3 09:00", do: reed.open}
+"""
+    messages = _messages(_write(tmp_path, BASE, "format: 1\n" + body))
+    assert not _has(messages, "events[0]")
+    assert _has(messages, "events[1].at", "after the end")
+    # With the offset alone, days last 24 hours: day 3 08:59 is after the end
+    fixed = body.replace("timezone: Europe/Paris\n", "")
+    assert _has(_messages(_write(tmp_path, BASE, "format: 1\n" + fixed)), "events[0].at")
+
+
+def test_wifi_section(tmp_path):
+    assert check_project(_write(tmp_path, BASE + "wifi: {ssid: MaBox, channel: 6}\n")).issues == []
+    messages = _messages(_write(tmp_path, BASE + "wifi: {ssid: MaBox, security: wpa2}\n"))
+    assert _has(messages, "wifi.security", "WPA2 is not emulated yet")
+    messages = _messages(_write(tmp_path, BASE + f"wifi: {{ssid: {'é' * 17}}}\n"))  # 34 bytes
+    assert _has(messages, "wifi.ssid", "longer than 32 bytes")
+    messages = _messages(_write(tmp_path, BASE + "wifi: {ssid: MaBox, channel: 14}\n"))
+    assert _has(messages, "wifi.channel")

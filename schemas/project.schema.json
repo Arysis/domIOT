@@ -126,6 +126,35 @@
         }
       }
     },
+    "wifi": {
+      "type": "object",
+      "description": "The Wi-Fi network the simulated firmware joins: the emulator's access point takes this name. Without it, the emulator's own open access points are there (Espressif, PICSimLabWifi, MasseyWifi).",
+      "required": [
+        "ssid"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ssid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "channel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 13,
+          "default": 1
+        },
+        "security": {
+          "enum": [
+            "open",
+            "wpa2"
+          ],
+          "default": "open",
+          "description": "Only open for now: WPA2 is not emulated yet."
+        }
+      }
+    },
     "services": {
       "type": "object",
       "additionalProperties": false,

@@ -186,6 +186,9 @@ class Broker:
                     sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
                 sock.close()
                 continue
+            # Small packets go out at once (a SUBACK right after the retained messages)
+            with contextlib.suppress(OSError):
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             session = _Session(self, sock)
             with self.lock:
                 self.sessions.append(session)

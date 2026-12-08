@@ -9,7 +9,8 @@
     "format": {"const": 1},
     "description": {"type": "string"},
     "duration": {"$ref": "#/$defs/duration"},
-    "start": {"type": "string", "format": "date-time", "description": "Simulated start date and time, ISO 8601 with a time zone, like 2027-01-11T00:00:00+01:00."},
+    "start": {"type": "string", "description": "Simulated start date and time, ISO 8601, like 2027-01-11T00:00:00+01:00. The offset may be left out when timezone is given."},
+    "timezone": {"type": "string", "description": "IANA time zone of the clock times, like Europe/Paris: the days follow its daylight saving time, as Home Assistant does. Needs start. Without it, the offset of start holds for the whole run (ADR 0006)."},
     "location": {
       "type": "object",
       "required": ["lat", "lon"],

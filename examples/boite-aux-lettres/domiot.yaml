@@ -43,6 +43,12 @@ power:
   - {from: batterie, to: regulateur}
   - {from: regulateur, to: board.3v3}
   - {from: batterie, to: pont_batterie}
+# The Wi-Fi network the simulated firmware joins: the emulator's access point takes
+# its name (open only, WPA2 is not emulated yet). Without it, as here, the emulator's
+# own open access points are there; the esp32-c3 environment joins "Espressif".
+# wifi:
+#   ssid: MaBox
+#   channel: 6
 services:
   mosquitto: {}
   home_assistant:

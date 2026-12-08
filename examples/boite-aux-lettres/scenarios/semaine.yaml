@@ -2,6 +2,7 @@ format: 1
 description: One week, mail every morning, three grey days in the middle.
 duration: 7d
 start: "2027-01-11T00:00:00+01:00"
+timezone: Europe/Paris   # clock times follow daylight saving time, as in Home Assistant
 location: {lat: 45.0, lon: 0.5}
 weather: pvgis
 events:
@@ -15,5 +16,9 @@ events:
     do: weather.overcast
     for: 72h
 checks:
+  # Evaluated by domiot run now, with the built-in MQTT broker
+  - mqtt_message within 30s after reed_trappe.open
+  - mqtt_message within 30s after reed_porte.open
+  # Wait for Home Assistant (M2b) and the energy model (M3b)
   - ha_notification within 30s after reed_trappe.open
   - batterie.voltage > 3.3 V always
