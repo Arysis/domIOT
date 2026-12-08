@@ -55,7 +55,7 @@ def main() -> None:
     assert answers, "no NTP request reached domiot"
     ntp_line = next((line for t, line in lines if "ntp=" in line), None)
     assert ntp_line and "ntp=echec" not in ntp_line, f"the firmware has no time: {ntp_line}"
-    got = datetime.fromisoformat(ntp_line.split("ntp=", 1)[1].replace("Z", "+00:00"))
+    got = datetime.fromisoformat(ntp_line.split("ntp=", 1)[1])
     expected = datetime.fromisoformat(answers[0]["wall"])  # the simulated date then
     assert abs((got - expected).total_seconds()) <= 2, f"NTP gave {got}, expected {expected}"
     wakes = {(e["t_ns"], e["cause"], e["pins"]) for e in events if e["kind"] == "wake"}
