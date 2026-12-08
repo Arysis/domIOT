@@ -108,3 +108,11 @@ def test_no_qemu_at_all() -> None:
     listener = emulator.QmpListener()
     with pytest.raises(emulator.SetupError, match="did not connect"):
         listener.accept(lambda: True, timeout=0.5)
+
+
+def test_qemu_gone_after_its_greeting_is_a_setup_error() -> None:
+    """Seen on Windows: QEMU greets, then the link closes before qmp_capabilities."""
+    listener = emulator.QmpListener()
+    _qemu(listener.port, _greet)  # greets, then closes
+    with pytest.raises(emulator.SetupError, match="closed QMP at start-up"):
+        emulator.Qmp(listener.accept(lambda: True, timeout=5), queue.Queue())

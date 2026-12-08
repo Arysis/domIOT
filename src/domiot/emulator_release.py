@@ -6,7 +6,7 @@ DomIOT-qemu publishes its builds as GitHub pre-releases (phase 1 review, finding
 install downloads the archive of this system, checks it against the pinned
 checksum, and unpacks it into domIOT's data folder, one folder per tag::
 
-    Windows   %LOCALAPPDATA%\\domiot\\emulator\\<tag>
+    Windows   %LOCALAPPDATA%\\domiot\\emulator\\<tag> (Store Python: ~\\.domiot\\emulator)
     macOS     ~/Library/Application Support/domiot/emulator/<tag>
     Linux     ~/.local/share/domiot/emulator/<tag> ($XDG_DATA_HOME)
 
@@ -68,10 +68,20 @@ def platform_key(system: str | None = None, machine: str | None = None) -> str |
     return f"{names[system]}-{arch[machine]}"
 
 
+def store_python() -> bool:
+    """Is this the Python of the Microsoft Store (a packaged app)?"""
+    return "PythonSoftwareFoundation.Python" in sys.base_prefix
+
+
 def data_home() -> Path:
     if home := os.environ.get("DOMIOT_HOME"):
         return Path(home)
     if sys.platform == "win32":
+        if store_python():
+            # The Microsoft Store's Python quietly redirects what it writes under
+            # AppData\Local into its own package folder: QEMU, another process,
+            # would not find its ROM there. The user's own folder is not redirected.
+            return Path.home() / ".domiot"
         base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
         return Path(base) / "domiot"
     if sys.platform == "darwin":
