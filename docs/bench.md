@@ -23,9 +23,10 @@ The divider goes on GPIO4.
 ## Firmware
 
 The firmware is the same as in the simulator: `examples/boite-aux-lettres/firmware`,
-environment `esp32-c3`. Only the Wi-Fi network and the MQTT broker change: set
-`WIFI_SSID_SIM`, its password and `MQTT_HOST_SIM` at the top of `src/main.cpp` to your
-own, without committing them.
+built with the same core (espressif32 8.0.0). Only the Wi-Fi network and the MQTT broker
+change, in the environment `real`: copy `secrets.example.ini` to `secrets.ini`, fill in
+your network, its password and your broker, then build with `pio run -e real`. Git
+ignores `secrets.ini`, and the firmware refuses to build `real` without it.
 
 ## Three scenarios
 
@@ -40,9 +41,9 @@ Record the serial log of each run, at 115200 baud, from power-on to the last lin
    `mqtt=echec broker` and then `sleep=900`. Start the broker again: 15 minutes later,
    the mail is sent with `"echecs":1`.
 
-Run the same scenarios in the simulator. Today that means the end-to-end tests of
-[DomIOT-qemu](https://github.com/Arysis/DomIOT-qemu), and `domiot run` once it exists.
-Then compare the logs:
+Run the same scenarios in the simulator: the end-to-end tests of this repository
+([`tests/e2e/mailbox_sleep.py`](../tests/e2e/README.md)), or `domiot run` with a
+scenario that does the same; its `serial.log` has every line. Then compare the logs:
 
 ```console
 domiot compare-logs simulateur.log carte.log

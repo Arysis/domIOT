@@ -17,16 +17,22 @@ The flash image is not copied there: `domiot run` and `domiot build` keep it in
 
 Each line has `t_ns`, the simulated time in nanoseconds since the start of the
 scenario, `time` (`day 1 10:12:00.058`), `wall` (the date and time in the scenario's
-calendar, when it has a `start`) and `kind`:
+time zone, when it has a `start`) and `kind`:
 
 | kind | Fields | When |
 |---|---|---|
-| `start` | `format` (1), `project`, `scenario`, `duration_ns`, `fast_idle` | First line |
+| `start` | `format` (1), `project`, `scenario`, `duration_ns`, `fast_idle`, `timezone`, `wifi_ssid` | First line |
 | `firmware` | `line` | A `[domiot]` line of the firmware (every line with `--serial`) |
 | `scenario` | `action`, `pin`, `level` | The scenario changed a pin |
 | `chip` | `state`, `wake_deadline_ns`, `wake_gpio_high`, `wake_gpio_low` | The chip falls asleep, and how it can wake up |
+| `wake` | `cause` (`timer` or `gpio`), `pins`, `deep` | The chip wakes up: what woke it, as the emulator saw it |
 | `mqtt` | `topic`, `payload`, `retain` | The firmware published a message |
+| `check` | `check`, `status` (`ok`, `failed`, `later`, `none`), `detail` | A check of the scenario, at the end, before `end` |
+| `stall` | `why` | The simulated clock stopped moving (`--stall`): the run stops, without `end` |
 | `end` | `real_seconds` | Last line, at the end of the scenario |
+
+`timezone` and `wifi_ssid` are `null` when the scenario has no `timezone` and the
+project no `wifi`. A reader ignores the kinds and fields it does not know.
 
 Where the times come from:
 
@@ -35,6 +41,8 @@ Where the times come from:
 - An MQTT message has the simulated time of the firmware's last network packet when
   domiot receives it: the moment it left the chip, within a few milliseconds.
 - A scenario action and a sleep have the exact time at which the machine paused.
+- A wake-up has the time at which the RTC woke the chip (the `DOMIOT_WAKE` QMP event):
+  its alarm, or the scenario action that moved a wake-up pin.
 
 `format` changes when a field changes meaning or disappears; new fields can appear
 without a new format.
@@ -46,9 +54,10 @@ without a new format.
 same when
 
 1. they play the same project and scenario over the same simulated span, to its end;
-2. for each source of events (`firmware`, `scenario`, `chip`, `mqtt`) they have the
-   same events in the same order: same line, same action and pin level, same sleep
-   state and wake-up pins, same topic, payload and retain flag;
+2. for each source of events (`firmware`, `scenario`, `chip`, `wake`, `mqtt`, `check`)
+   they have the same events in the same order: same line, same action and pin level,
+   same sleep state and wake-up pins, same wake-up cause and pins, same topic, payload
+   and retain flag, same check result;
 3. each event happens at the same simulated time within a tolerance, 1 s by default
    (`--tolerance`); for a sleep, its wake-up time too.
 

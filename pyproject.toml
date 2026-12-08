@@ -16,7 +16,12 @@ classifiers = [
   "Topic :: Home Automation",
   "Topic :: Software Development :: Embedded Systems",
 ]
-dependencies = ["pyyaml>=6.0", "jsonschema>=4.21"]
+dependencies = [
+  "pyyaml>=6.0",
+  "jsonschema>=4.21",
+  # The IANA time zones of the scenarios (timezone: Europe/Paris): Windows has none
+  "tzdata; sys_platform == 'win32'",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]

@@ -22,6 +22,18 @@ simulator that runs firmware, talks to Home Assistant and writes files.
   header must be `127.0.0.1:<port>` or `localhost:<port>`, against DNS rebinding.
 - The API has no command that runs a program or reads a file outside the project folder.
 
+### The emulator's control port (phase 1 review, finding 21)
+
+QMP, which drives QEMU, has no password. QEMU used to listen on a port domiot chose,
+then freed just before starting QEMU: any program of the PC could take the port in
+between, or drive QEMU during the run. Since 2026-12-08 it goes the other way, as the
+bridge will ([ADR 0011](0011-bridge.md)): domiot listens on 127.0.0.1, on a port the
+system picks and holds from the start, and QEMU connects to it
+(`-qmp tcp:127.0.0.1:PORT,nodelay=on`). domiot takes one connection, checks QEMU's QMP
+greeting and closes the port: QEMU listens on nothing. A program that connected first
+would get no machine to drive: QEMU could not connect and would stop, and so would
+the run.
+
 ## Consequences
 
 A few lines of code when the API is written, tested from the start: a connection without

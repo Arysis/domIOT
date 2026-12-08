@@ -10,12 +10,16 @@ Milestone M1 (ADR 0003): no Docker services yet. The orchestrator
    applies the action (a pin changes) or notes the chip falling asleep, then
    resumes: deep sleeps are skipped, never the scenario's actions;
 4. writes every step to an event log (``events.jsonl``) and the whole serial
-   output (``serial.log``), and prints a readable timeline.
+   output (``serial.log``), prints one line per awake period (every step with
+   --details), and evaluates the scenario's checks it can already evaluate.
 
 Times come from the emulator, not from when domiot reads: each serial line is a
-DOMIOT_SERIAL event stamped with the virtual clock, and an MQTT message gets the
-virtual time of the guest's last network packet. Idle time passes at once while
-the guest's network is quiet (fast idle, ADR 0007), in real time with --idle real.
+DOMIOT_SERIAL event stamped with the virtual clock, each wake-up a DOMIOT_WAKE
+event, and an MQTT message gets the virtual time of the guest's last network
+packet. Idle time passes at once while the guest's network is quiet (fast idle,
+ADR 0007), in real time with --idle real. When the virtual clock stops moving
+for --stall seconds of real time while the machine runs, the run stops and says
+what the emulator last did.
 """
 
 from __future__ import annotations
@@ -33,10 +37,10 @@ from pathlib import Path
 from typing import IO, Any
 
 from . import broker as mqtt
-from . import catalogue, emulator
+from . import catalogue, emulator, runchecks, runview
 from . import scenario as grammar
 from .project import check_project
-from .timeline import PIN_ACTIONS, Action, day_clock, expand, span, start_of, wall_clock
+from .timeline import PIN_ACTIONS, Action, Clock, expand, span
 
 DOMIOT_PREFIX = "[domiot]"
 LOG_FORMAT = 1  # of events.jsonl; see docs/run-log.md
@@ -48,6 +52,10 @@ PORT_TAKEN = (
     "could write into your real Home Assistant. Stop that broker or wait for the other "
     "run to end, then start again."
 )
+# What the actions that are not played yet wait for (finding 19)
+ENERGY = "the energy model (M3b)"
+BRIDGE = "the sensor bridge (M3a)"
+ACCESS_POINTS = "the emulator's open access points (Espressif, PICSimLabWifi, MasseyWifi)"
 
 
 @dataclass
@@ -62,8 +70,10 @@ class Options:
     out: Path | None = None
     seed: int | None = None
     serial: bool = False
+    details: bool = False
     broker: bool = True
     fast_idle: bool = True
+    stall_s: float = 60
     qemu_args: list[str] = field(default_factory=list)
 
 
@@ -76,6 +86,10 @@ class PinAction:
 
 class RunError(Exception):
     pass
+
+
+class Stalled(Exception):
+    """The virtual clock stopped moving while the machine was running."""
 
 
 def _gpio(pin: str) -> int:
@@ -100,6 +114,41 @@ def plan(project: dict, actions: list[Action]) -> tuple[list[PinAction], list[Ac
     return on_pins, later
 
 
+def waits_for(project: dict, action: Action) -> str:
+    """The milestone an action that is not played yet needs: the weather and the
+    power supplies act on the energy model; sensors on a bus, on the ADC or
+    described in parts/ need the sensor bridge."""
+    if action.target in catalogue.world_actions():
+        return ENERGY
+    part = next((p for p in project.get("parts") or [] if p.get("id") == action.target), None)
+    part_type = catalogue.part_types().get(str(part.get("type"))) if part else None
+    if part_type is not None and part_type.ports and not part_type.bus:
+        return ENERGY
+    return BRIDGE
+
+
+def later_by_need(project: dict, later: list[Action]) -> dict[str, list[Action]]:
+    groups: dict[str, list[Action]] = {}
+    for action in later:
+        groups.setdefault(waits_for(project, action), []).append(action)
+    return groups
+
+
+def _actions_text(actions: list[Action]) -> str:
+    """'weather.overcast (for 72 h), usb.unplug x2'"""
+    by_ref: dict[str, list[Action]] = {}
+    for action in actions:
+        by_ref.setdefault(action.ref, []).append(action)
+    texts = []
+    for ref, items in by_ref.items():
+        text = ref + (f" x{len(items)}" if len(items) > 1 else "")
+        lengths = sorted({a.length_ns for a in items if a.length_ns})
+        if lengths:
+            text += f" (for {', '.join(span(n) for n in lengths)})"
+        texts.append(text)
+    return ", ".join(texts)
+
+
 def rest_levels(project: dict) -> dict[int, bool]:
     """Level of each input driven by the scenario before anything happens."""
     levels = {}
@@ -112,8 +161,18 @@ def rest_levels(project: dict) -> dict[int, bool]:
     return levels
 
 
-def _pins(mask: int) -> str:
-    return "/".join(f"GPIO{i}" for i in range(32) if mask >> i & 1)
+def wifi_setup(project: dict) -> tuple[dict[str, str], str]:
+    """The environment that names the emulator's access point after the project's
+    network (``wifi`` in domiot.yaml, finding 24), and a description."""
+    wifi = project.get("wifi")
+    if not isinstance(wifi, dict) or not wifi.get("ssid"):
+        return {}, ACCESS_POINTS
+    env = {"DOMIOT_WIFI_SSID": str(wifi["ssid"])}
+    text = f"access point {wifi['ssid']!r}, open"
+    if channel := wifi.get("channel"):
+        env["DOMIOT_WIFI_CHANNEL"] = str(channel)
+        text += f", channel {channel}"
+    return env, text
 
 
 def _short(text: str, width: int = 110) -> str:
@@ -121,32 +180,41 @@ def _short(text: str, width: int = 110) -> str:
 
 
 class Log:
-    """The timeline: on the console, in events.jsonl and in serial.log."""
+    """The timeline: on the console, in events.jsonl and in serial.log.
 
-    def __init__(self, folder: Path, start: datetime | None, out: IO[str]):
+    Every event goes to events.jsonl; the console shows them one by one only
+    with ``details`` (--details, --serial), otherwise runview prints one line
+    per awake period."""
+
+    def __init__(self, folder: Path, clock: Clock, out: IO[str], details: bool = True):
         folder.mkdir(parents=True, exist_ok=True)
         self.folder = folder
-        self.start = start
+        self.clock = clock
         self.out = out
+        self.details = details
         self.events = (folder / "events.jsonl").open("w", encoding="utf-8")
         self.serial = (folder / "serial.log").open("w", encoding="utf-8")
         self.counts: Counter[str] = Counter()
+
+    @property
+    def start(self) -> datetime | None:
+        return self.clock.start
 
     def say(self, text: str = "") -> None:
         print(text, file=self.out, flush=True)
 
     def event(self, t_ns: int, kind: str, text: str | None, show: bool = True, **data: Any) -> None:
-        record = {"t_ns": t_ns, "time": day_clock(t_ns, self.start)}
-        if (wall := wall_clock(t_ns, self.start)) is not None:
+        record = {"t_ns": t_ns, "time": self.clock.label(t_ns)}
+        if (wall := self.clock.wall(t_ns)) is not None:
             record["wall"] = wall
         record.update(kind=kind, **data)
         self.events.write(json.dumps(record, ensure_ascii=False) + "\n")
         self.counts[kind] += 1
-        if show and text is not None:
-            self.say(f"{day_clock(t_ns, self.start)}  {kind:<8}  {text}")
+        if show and text is not None and self.details:
+            self.say(f"{self.clock.label(t_ns)}  {kind:<8}  {text}")
 
     def serial_line(self, t_ns: int, line: str) -> None:
-        self.serial.write(f"{day_clock(t_ns, self.start)} | {line}\n")
+        self.serial.write(f"{self.clock.label(t_ns)} | {line}\n")
 
     def close(self) -> None:
         self.events.close()
@@ -177,6 +245,18 @@ def _firmware(opts: Options, project: dict, folder: Path, log: Log) -> tuple[Pat
     return image, f"{image} (PlatformIO environment {env}{layout})"
 
 
+@dataclass
+class _Plan:
+    """What the run plays: the project, its scenario and the expanded actions."""
+
+    project: dict
+    name: str
+    scenario: dict
+    duration: int
+    on_pins: list[PinAction]
+    later: list[Action]
+
+
 def run(opts: Options, out: IO[str] = sys.stdout) -> int:
     folder = opts.project
     checked = check_project(folder)
@@ -201,15 +281,12 @@ def run(opts: Options, out: IO[str] = sys.stdout) -> int:
     duration = grammar.parse_duration(scenario["duration"])
     if opts.days is not None:
         duration = round(opts.days * grammar.DAY)
-    start = start_of(scenario)
     on_pins, later = plan(project, expand(scenario, duration))
-
     stamp = datetime.now().astimezone().strftime("%Y%m%d-%H%M%S")
-    log = Log(opts.out or folder / ".domiot" / "runs" / f"{name}-{stamp}", start, out)
+    folder_out = opts.out or folder / ".domiot" / "runs" / f"{name}-{stamp}"
+    log = Log(folder_out, Clock.of(scenario), out, details=opts.details or opts.serial)
     try:
-        return _run(
-            opts, project, name, duration, on_pins, later, len(scenario.get("checks") or []), log
-        )
+        return _run(opts, _Plan(project, name, scenario, duration, on_pins, later), log)
     except emulator.SetupError as exc:
         print(f"Cannot start: {exc}", file=sys.stderr)
         return 1
@@ -230,255 +307,390 @@ def _start_broker(opts: Options, inbox: queue.Queue) -> tuple[mqtt.Broker, str]:
     return broker, f"none (--no-broker): port {MQTT_PORT} held shut, MQTT connections fail"
 
 
-def _run(
-    opts: Options,
-    project: dict,
-    name: str,
-    duration: int,
-    on_pins: list[PinAction],
-    later: list[Action],
-    scenario_checks: int,
-    log: Log,
-) -> int:
-    folder = opts.project
+def _run(opts: Options, the_plan: _Plan, log: Log) -> int:
     qemu = emulator.find_qemu(opts.qemu)
     inbox: queue.Queue = queue.Queue()
     broker, broker_text = _start_broker(opts, inbox)
     try:
-        flash, firmware_text = _firmware(opts, project, folder, log)
+        flash, firmware_text = _firmware(opts, the_plan.project, opts.project, log)
         efuse = log.folder / "esp32c3.efuse"
         emulator.make_efuse(efuse)
-        return _play(
-            opts,
-            project,
-            name,
-            duration,
-            on_pins,
-            later,
-            scenario_checks,
-            log,
-            inbox,
-            [qemu, flash, efuse],
-            [firmware_text, broker_text],
-        )
+        player = _Player(opts, the_plan, log, inbox)
+        player.header(qemu, firmware_text, broker_text)
+        return player.play(qemu, flash, efuse)
     finally:
         broker.close()
 
 
-def _play(
-    opts: Options,
-    project: dict,
-    name: str,
-    duration: int,
-    on_pins: list[PinAction],
-    later: list[Action],
-    scenario_checks: int,
-    log: Log,
-    inbox: queue.Queue,
-    files: list[Path],
-    texts: list[str],
-) -> int:
-    qemu, flash, efuse = files
-    firmware_text, broker_text = texts
-    days = duration / grammar.DAY
-    start_text = f" from {start.isoformat(sep=' ')}" if (start := log.start) else ""
-    log.say(f"domIOT run: {project.get('name')}, scenario {name}, {days:g} day(s){start_text}")
-    log.say(f"  emulator  {qemu}")
-    log.say(f"  firmware  {firmware_text}")
-    log.say(f"  MQTT      {broker_text}")
-    log.say(f"  scenario  {len(on_pins)} pin changes")
-    if later:
-        refs = sorted({a.ref for a in later})
-        log.say(f"            not simulated before the energy model (M3): {', '.join(refs)}")
-    log.say(f"  idle time {'at once' if opts.fast_idle else 'in real time'} (--idle)")
-    log.say(f"  log       {log.folder}")
-    log.say()
+class _Player:
+    """One run of the scenario on the machine."""
 
-    qmp_port = emulator.free_port()
-    cmd = emulator.qemu_command(qemu, flash, efuse, qmp_port, opts.seed, opts.qemu_args)
-    (log.folder / "qemu-command.txt").write_text(" ".join(cmd) + "\n", encoding="utf-8")
-    machine = emulator.Machine(cmd, inbox, qmp_port, log.folder / "qemu.log")
-    started = time.monotonic()
-    tail: list[str] = []
-    state = {"now": 0}
-    wakes: Counter[str] = Counter()
-    unfinished: dict[int, tuple[int, str]] = {}  # UART -> (time, start of a line)
-    log.event(
-        0,
-        "start",
-        None,
-        show=False,
-        format=LOG_FORMAT,
-        project=project.get("name"),
-        scenario=name,
-        duration_ns=duration,
-        fast_idle=opts.fast_idle,
-    )
+    def __init__(self, opts: Options, the_plan: _Plan, log: Log, inbox: queue.Queue):
+        self.opts = opts
+        self.plan = the_plan
+        self.duration = the_plan.duration
+        self.log = log
+        self.inbox = inbox
+        self.wifi_env, self.wifi_text = wifi_setup(the_plan.project)
+        self.view = None if log.details else runview.Periods(log.say, log.clock.label)
+        self.now = 0  # the latest virtual time seen
+        self.tail: list[str] = []  # the last serial lines, for error reports
+        self.wakes: Counter[str] = Counter()
+        self.unfinished: dict[int, tuple[int, str]] = {}  # UART -> (time, start of a line)
+        self.applied: list[tuple[int, str]] = []  # (time, part.action) played
+        self.mqtt_times: list[int] = []
+        self.pending = list(the_plan.on_pins)
+        self.deferred: list[tuple[str, Any]] = []  # inbox entries taken early (settle)
+        self.fired = 0
+        # The watchdog (finding 20): the last time the virtual clock moved
+        self.stall_s = max(0.0, opts.stall_s)
+        self.moved = (-1, time.monotonic())  # (virtual ns, real s)
+        self.next_probe = 0.0
 
-    def serial_line(t: int, uart: int, text: str) -> None:
+    # --- Before ---------------------------------------------------------------------
+
+    def header(self, qemu: Path, firmware_text: str, broker_text: str) -> None:
+        log, the_plan = self.log, self.plan
+        days = self.duration / grammar.DAY
+        start_text = ""
+        if (start := log.start) is not None:
+            zone = the_plan.scenario.get("timezone")
+            start_text = f" from {start.isoformat(sep=' ')}" + (f" ({zone})" if zone else "")
+        log.say(
+            f"domIOT run: {the_plan.project.get('name')}, scenario {the_plan.name}, "
+            f"{days:g} day(s){start_text}"
+        )
+        log.say(f"  emulator  {qemu}")
+        log.say(f"  firmware  {firmware_text}")
+        log.say(f"  Wi-Fi     {self.wifi_text}")
+        log.say(f"  MQTT      {broker_text}")
+        log.say(f"  scenario  {len(the_plan.on_pins)} pin changes")
+        for need, actions in later_by_need(the_plan.project, the_plan.later).items():
+            log.say(f"            later, with {need}: {_actions_text(actions)}")
+        log.say(f"  idle time {'at once' if self.opts.fast_idle else 'in real time'} (--idle)")
+        log.say(f"  log       {log.folder}")
+        log.say()
+
+    # --- The machine's events ------------------------------------------------------
+
+    def progressed(self, t: int) -> None:
+        if t > self.moved[0]:
+            self.moved = (t, time.monotonic())
+
+    def serial_line(self, t: int, uart: int, text: str) -> None:
         line = text if uart == 0 else f"[uart{uart}] {text}"
-        state["now"] = max(state["now"], t)
-        log.serial_line(t, line)
-        tail.append(line)
-        del tail[:-30]
+        self.now = max(self.now, t)
+        self.log.serial_line(t, line)
+        self.tail.append(line)
+        del self.tail[:-30]
         domiot = line.startswith(DOMIOT_PREFIX)
-        if domiot and " wake=" in f" {line}":
-            wakes[line.split("wake=", 1)[1].split()[0]] += 1
-        if domiot or opts.serial:
+        if domiot or self.opts.serial:
             shown = line[len(DOMIOT_PREFIX) :].strip() if domiot else line
-            log.event(t, "firmware", shown, line=line)
+            self.log.event(t, "firmware", shown, line=line)
+        if self.view:
+            self.view.firmware(t)
 
-    def serial_event(data: dict[str, Any]) -> None:
+    def serial_event(self, data: dict[str, Any]) -> None:
         uart, t, text = int(data["uart"]), int(data["clock-ns"]), str(data["line"])
-        if uart in unfinished:
-            t, before = unfinished.pop(uart)
+        self.progressed(t)
+        if uart in self.unfinished:
+            t, before = self.unfinished.pop(uart)
             text = before + text
         if data.get("eol", True):
-            serial_line(t, uart, text)
+            self.serial_line(t, uart, text)
         else:
-            unfinished[uart] = (t, text)
+            self.unfinished[uart] = (t, text)
 
-    def finish_lines() -> None:
+    def finish_lines(self) -> None:
         """A line left unfinished when the chip falls asleep ends there."""
-        for uart, (t, text) in sorted(unfinished.items()):
-            serial_line(t, uart, text)
-        unfinished.clear()
+        for uart, (t, text) in sorted(self.unfinished.items()):
+            self.serial_line(t, uart, text)
+        self.unfinished.clear()
 
-    def mqtt_message(message: mqtt.Message) -> None:
+    def wake(self, data: dict[str, Any]) -> None:
+        """DOMIOT_WAKE: the RTC woke the chip (finding 16), whatever the firmware says."""
+        t, cause = int(data["clock-ns"]), str(data["cause"])
+        pins, deep = int(data.get("pins", 0)), bool(data.get("deep", True))
+        self.progressed(t)
+        self.now = max(self.now, t)
+        self.wakes[cause] += 1
+        what = "timer" if cause == "timer" else runview.pins_text(pins) or cause
+        sleep = "deep sleep" if deep else "light sleep"
+        self.log.event(t, "wake", f"{what}, from {sleep}", cause=cause, pins=pins, deep=deep)
+        if self.view:
+            self.view.wake(t, what)
+
+    def mqtt_message(self, message: mqtt.Message) -> None:
         payload = message.payload.decode("utf-8", "replace")
         retained = " (retained)" if message.retain else ""
-        log.event(
-            machine.net_time(),
-            "mqtt",
-            _short(f"{message.topic}{retained} {payload}"),
-            topic=message.topic,
-            payload=payload,
-            retain=message.retain,
-        )
+        t = self.machine.net_time()
+        text = _short(f"{message.topic}{retained} {payload}")
+        self.mqtt_times.append(t)
+        self.log.event(t, "mqtt", text, topic=message.topic, payload=payload, retain=message.retain)
+        if self.view:
+            self.view.mqtt(t, message.topic, text)
 
-    def stopped() -> int:
-        log.say(f"The emulator stopped{machine.messages() or '.'}")
-        if tail:
-            log.say("Last serial lines:")
-            for line in tail[-10:]:
-                log.say(f"  | {line}")
-        return 1
+    def take(self, kind: str, value: Any) -> str | None:
+        """Handle an inbox entry; 'stop' and 'exit' are left to the caller."""
+        if kind == "exit":
+            return "exit"
+        if kind == "mqtt":
+            self.mqtt_message(value)
+            return None
+        name = value.get("event")
+        if name == "DOMIOT_SERIAL":
+            self.serial_event(value["data"])
+        elif name == "DOMIOT_WAKE":
+            self.wake(value["data"])
+        elif name == "STOP":
+            return "stop"
+        return None
 
-    pending = list(on_pins)
-    try:
-        machine.setup(opts.fast_idle)
-        for pin, level in rest_levels(project).items():
-            machine.set_pin(pin, level)
-        fired = machine.gate_fired()
+    # --- At each pause --------------------------------------------------------------
 
-        def arm(now: int) -> None:
-            target = min([p.action.t_ns for p in pending] + [duration])
-            if target > now:
-                machine.gate(target)
+    def apply_actions(self, now: int) -> None:
+        while self.pending and self.pending[0].action.t_ns <= now:
+            p = self.pending.pop(0)
+            self.machine.set_pin(p.pin, p.level)
+            text = f"{p.action.ref} (GPIO{p.pin} {'high' if p.level else 'low'})"
+            self.applied.append((now, p.action.ref))
+            self.log.event(
+                now, "scenario", text, action=p.action.ref, pin=p.pin, level=int(p.level)
+            )
+            if self.view:
+                self.view.scenario(now, p.action.ref)
 
-        arm(0)
-        machine.resume()
+    def settle(self) -> None:
+        """While the machine is paused, only MQTT messages can still come: the broker
+        runs on a thread of its own, and a message the firmware sent just before
+        sleeping may land after the pause. Take those already here, so that they
+        count in the awake period that sent them; keep anything else for later."""
         while True:
             try:
-                kind, value = inbox.get(timeout=1)
+                kind, value = self.inbox.get_nowait()
             except queue.Empty:
-                continue
-            if kind == "exit":
-                return stopped()
+                return
             if kind == "mqtt":
-                mqtt_message(value)
+                self.mqtt_message(value)
+            else:
+                self.deferred.append((kind, value))
+
+    def asleep(self, now: int) -> None:
+        """Pause-on-sleep: the chip is falling asleep."""
+        self.finish_lines()
+        machine, label = self.machine, self.log.clock.label
+        sleep_state = machine.rtc("sleep-state")
+        deadline = machine.rtc("wake-deadline-ns")
+        high, low = machine.rtc("wake-gpio-high"), machine.rtc("wake-gpio-low")
+        self.settle()
+        ways, short = [], []
+        if deadline >= 0:
+            ways.append(f"in {span(deadline - now)} ({label(deadline)})")
+            short.append(f"in {span(deadline - now)}")
+        if high:
+            ways.append(f"when {runview.pins_text(high)} goes high")
+        if low:
+            ways.append(f"when {runview.pins_text(low)} goes low")
+        short += ways[1:] if deadline >= 0 else ways
+        self.log.event(
+            now,
+            "chip",
+            f"{sleep_state}, wakes {' or '.join(ways) or 'never'}",
+            state=sleep_state,
+            wake_deadline_ns=deadline,
+            wake_gpio_high=high,
+            wake_gpio_low=low,
+        )
+        if self.view:
+            self.view.sleep(now, f"{sleep_state}, wakes {' or '.join(short) or 'never'}")
+
+    def arm(self, now: int) -> None:
+        target = min([p.action.t_ns for p in self.pending] + [self.duration])
+        if target > now:
+            self.machine.gate(target)
+
+    def watch(self) -> None:
+        """Stop when the virtual clock has not moved for stall_s of real time."""
+        if not self.stall_s:
+            return
+        real = time.monotonic()
+        if real < self.next_probe:
+            return
+        self.next_probe = real + min(5.0, self.stall_s / 4)
+        with contextlib.suppress(emulator.Unresponsive):  # a stuck QEMU: no progress
+            self.progressed(self.machine.clock(timeout=max(1.0, min(10.0, self.stall_s / 2))))
+        still = time.monotonic() - self.moved[1]
+        if still >= self.stall_s:
+            raise Stalled(f"{still:.0f}")
+
+    # --- The run --------------------------------------------------------------------
+
+    def play(self, qemu: Path, flash: Path, efuse: Path) -> int:
+        opts, log = self.opts, self.log
+        listener = emulator.QmpListener()
+        cmd = emulator.qemu_command(qemu, flash, efuse, listener.port, opts.seed, opts.qemu_args)
+        (log.folder / "qemu-command.txt").write_text(" ".join(cmd) + "\n", encoding="utf-8")
+        log.event(
+            0,
+            "start",
+            None,
+            show=False,
+            format=LOG_FORMAT,
+            project=self.plan.project.get("name"),
+            scenario=self.plan.name,
+            duration_ns=self.duration,
+            fast_idle=opts.fast_idle,
+            timezone=self.plan.scenario.get("timezone"),
+            wifi_ssid=self.wifi_env.get("DOMIOT_WIFI_SSID"),
+        )
+        self.machine = emulator.Machine(
+            cmd, self.inbox, listener, log.folder / "qemu.log", env=self.wifi_env
+        )
+        self.started = time.monotonic()
+        try:
+            ended = self._loop()
+        except KeyboardInterrupt:
+            log.say(f"Interrupted at {log.clock.label(self.now)}.")
+            return 130
+        except Stalled as exc:
+            return self.stuck(f"the virtual clock has not moved for {exc} s of real time")
+        except emulator.Unresponsive as exc:
+            return self.stuck(f"the emulator stopped answering ({exc})")
+        except (RuntimeError, OSError):  # QMP gone: QEMU stopped or crashed
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                self.machine.proc.wait(timeout=5)
+            if self.machine.alive():
+                raise
+            return self.stopped()
+        finally:
+            self.finish_lines()
+            self.machine.close()
+        return self.summary() if ended else self.stopped()
+
+    def _loop(self) -> bool:
+        """Play until the end (True) or until QEMU exits (False)."""
+        machine = self.machine
+        machine.setup(self.opts.fast_idle)
+        for pin, level in rest_levels(self.plan.project).items():
+            machine.set_pin(pin, level)
+        self.fired = machine.gate_fired()
+        self.arm(0)
+        machine.resume()
+        self.moved = (-1, time.monotonic())
+        while True:
+            try:
+                kind, value = self.deferred.pop(0) if self.deferred else self.inbox.get(timeout=0.5)
+            except queue.Empty:
+                self.watch()
                 continue
-            if value.get("event") == "DOMIOT_SERIAL":
-                serial_event(value["data"])
-                continue
-            if value.get("event") != "STOP":
+            what = self.take(kind, value)
+            if what == "exit":
+                return False
+            if what != "stop":
+                self.watch()
                 continue
             # Every line written before the pause is already here: the emulator
             # sends them before the STOP event, in the same stream
             now = machine.clock()
-            if machine.gate_fired() != fired:  # the gate: an action, or the end
-                fired = machine.gate_fired()
-                while pending and pending[0].action.t_ns <= now:
-                    p = pending.pop(0)
-                    machine.set_pin(p.pin, p.level)
-                    log.event(
-                        now,
-                        "scenario",
-                        f"{p.action.ref} (GPIO{p.pin} {'high' if p.level else 'low'})",
-                        action=p.action.ref,
-                        pin=p.pin,
-                        level=int(p.level),
-                    )
-                if now >= duration:
-                    # What was already received before the end
-                    while True:
-                        try:
-                            kind, value = inbox.get_nowait()
-                        except queue.Empty:
-                            break
-                        if kind == "mqtt":
-                            mqtt_message(value)
-                        elif kind == "qmp" and value.get("event") == "DOMIOT_SERIAL":
-                            serial_event(value["data"])
-                    break
-            else:  # pause-on-sleep: the chip is falling asleep
-                finish_lines()
-                sleep_state = machine.rtc("sleep-state")
-                deadline = machine.rtc("wake-deadline-ns")
-                high, low = machine.rtc("wake-gpio-high"), machine.rtc("wake-gpio-low")
-                ways = []
-                if deadline >= 0:
-                    ways.append(f"in {span(deadline - now)} ({day_clock(deadline, log.start)})")
-                if high:
-                    ways.append(f"when {_pins(high)} goes high")
-                if low:
-                    ways.append(f"when {_pins(low)} goes low")
-                log.event(
-                    now,
-                    "chip",
-                    f"{sleep_state}, wakes {' or '.join(ways) or 'never'}",
-                    state=sleep_state,
-                    wake_deadline_ns=deadline,
-                    wake_gpio_high=high,
-                    wake_gpio_low=low,
-                )
-            arm(now)
+            self.progressed(now)
+            self.now = max(self.now, now)
+            if machine.gate_fired() != self.fired:  # the gate: an action, or the end
+                self.fired = machine.gate_fired()
+                self.apply_actions(now)
+                if now >= self.duration:
+                    self._drain()
+                    return True
+            else:
+                self.asleep(now)
+            self.arm(now)
             machine.resume()
-    except KeyboardInterrupt:
-        log.say(f"Interrupted at {day_clock(state['now'], log.start)}.")
-        return 130
-    except (RuntimeError, OSError):  # QMP gone: QEMU stopped or crashed
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            machine.proc.wait(timeout=5)
-        if machine.alive():
-            raise
-        return stopped()
-    finally:
-        finish_lines()
-        machine.close()
 
-    elapsed = time.monotonic() - started
-    log.event(duration, "end", None, show=False, real_seconds=round(elapsed, 1))
-    log.say()
-    log.say(
-        f"Done: {days:g} day(s) simulated in {_minutes(elapsed)} "
-        f"(x{duration / grammar.S / max(elapsed, 0.001):,.0f} faster than real time)."
-    )
-    log.say(f"  deep sleeps        {log.counts['chip']}")
-    if wakes:
-        log.say(
-            f"  wake-ups           {sum(wakes.values())} "
-            f"({', '.join(f'{k} {v}' for k, v in sorted(wakes.items()))})"
+    def _drain(self) -> None:
+        """What was already received before the end."""
+        for kind, value in self.deferred:
+            self.take(kind, value)
+        self.deferred.clear()
+        while True:
+            try:
+                kind, value = self.inbox.get_nowait()
+            except queue.Empty:
+                return
+            self.take(kind, value)
+
+    # --- After ----------------------------------------------------------------------
+
+    def _last_lines(self) -> None:
+        if self.tail:
+            self.log.say("Last serial lines:")
+            for line in self.tail[-10:]:
+                self.log.say(f"  | {line}")
+
+    def stopped(self) -> int:
+        self.log.say(f"The emulator stopped{self.machine.messages() or '.'}")
+        self._last_lines()
+        return 1
+
+    def stuck(self, why: str) -> int:
+        """The watchdog: the machine runs but the simulation does not move."""
+        label = self.log.clock.label(self.now)
+        self.log.event(self.now, "stall", None, show=False, why=why)
+        self.log.say(
+            f"The simulation is stuck at {label}: {why}. domiot stopped it "
+            f"(--stall sets how long to wait, 0 waits for ever)."
         )
-    log.say(f"  scenario actions   {log.counts['scenario']}")
-    log.say(f"  MQTT messages      {log.counts['mqtt']}")
-    if scenario_checks:
-        log.say(
-            "  The scenario's checks are not evaluated yet: they need Home Assistant (M2) "
-            "and the energy model (M3)."
+        if messages := self.machine.messages():
+            self.log.say(f"The emulator was still running{messages}")
+        self._last_lines()
+        return 1
+
+    def summary(self) -> int:
+        log, duration = self.log, self.duration
+        if self.view:
+            self.view.end(duration)
+        elapsed = time.monotonic() - self.started
+        later = {a.ref: waits_for(self.plan.project, a) for a in self.plan.later}
+        results = runchecks.evaluate(
+            [str(c) for c in self.plan.scenario.get("checks") or []],
+            self.applied,
+            self.mqtt_times,
+            duration,
+            self.opts.broker,
+            log.clock.label,
+            later,
         )
-    log.say(f"Event log: {log.folder / 'events.jsonl'}")
-    return 0
+        for result in results:
+            log.event(
+                duration,
+                "check",
+                None,
+                show=False,
+                check=result.text,
+                status=result.status,
+                detail=result.detail,
+            )
+        log.event(duration, "end", None, show=False, real_seconds=round(elapsed, 1))
+        days = duration / grammar.DAY
+        log.say()
+        log.say(
+            f"Done: {days:g} day(s) simulated in {_minutes(elapsed)} "
+            f"(x{duration / grammar.S / max(elapsed, 0.001):,.0f} faster than real time)."
+        )
+        log.say(f"  deep sleeps        {log.counts['chip']}")
+        if self.wakes:
+            causes = ", ".join(f"{k} {v}" for k, v in sorted(self.wakes.items()))
+            log.say(f"  wake-ups           {sum(self.wakes.values())} ({causes})")
+        log.say(f"  scenario actions   {log.counts['scenario']}")
+        log.say(f"  MQTT messages      {log.counts['mqtt']}")
+        if results:
+            log.say("Checks of the scenario:")
+            for result in results:
+                log.say(result.line())
+        log.say(f"Event log: {log.folder / 'events.jsonl'}")
+        failed = sum(r.status == "failed" for r in results)
+        if failed:
+            log.say(f"{failed} check{'s' if failed > 1 else ''} failed.")
+            return 1
+        return 0
 
 
 def _minutes(seconds: float) -> str:

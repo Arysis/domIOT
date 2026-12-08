@@ -2,9 +2,10 @@
 """domIOT: check the event log of `domiot run examples/boite-aux-lettres`.
 
 The check of milestone M1 (ADR 0003), on the real firmware in DomIOT-qemu: every day
-of the run, the wake-ups and the mail of the scenario at their simulated times; and,
-with --max-seconds, how long it took in real time (the MVP promises 7 simulated days
-in under 5 minutes).
+of the run, the wake-ups and the mail of the scenario at their simulated times, the
+wake-ups as the emulator saw them (DOMIOT_WAKE: the flap's pin at the exact time it
+opened), the scenario's MQTT checks passed; and, with --max-seconds, how long it took
+in real time (the MVP promises 7 simulated days in under 5 minutes).
 
 Usage: check_run.py RUN_FOLDER [--max-seconds N]
 """
@@ -45,14 +46,25 @@ def main() -> None:
     boot = first("wake=demarrage")
     assert boot < MIN, f"boot at {boot / S} s"
     first("discovery=ok")
+    wakes = {(e["t_ns"], e["cause"], e["pins"]) for e in events if e["kind"] == "wake"}
+    assert wakes, "no wake event (DOMIOT_WAKE)"
     for day in range(days):
         midnight = day * DAY
         # The flap opens at 10:12: GPIO wake-up and the mail within a minute of it
         mail_at = midnight + 10 * H + 12 * MIN
         first("wake=gpio", mail_at, MIN)
         first("event=courrier", mail_at, MIN)
+        assert (mail_at, "gpio", 1 << 5) in wakes, f"no GPIO5 wake-up at {mail_at / H:.3f} h"
         # The door opens at 18:30: mail collected
-        first("event=releve", midnight + 18 * H + 30 * MIN, MIN)
+        door_at = midnight + 18 * H + 30 * MIN
+        first("event=releve", door_at, MIN)
+        assert (door_at, "gpio", 1 << 3) in wakes, f"no GPIO3 wake-up at {door_at / H:.3f} h"
+    timer = sum(1 for _, cause, _ in wakes if cause == "timer")
+    assert timer >= 3 * days, f"{timer} timer wake-ups in {days} day(s)"
+    checks = {e["check"]: e["status"] for e in events if e["kind"] == "check"}
+    for check, status in checks.items():
+        if check.startswith("mqtt_message"):
+            assert status == "ok", f"{check}: {status}"
     # Every message carries the battery voltage, so the 6 h battery report counts from
     # the last message sent: never more than 6 h (and the wake-up) without news
     reports = [t for t, line in lines if "event=batterie" in line]
@@ -69,6 +81,7 @@ def main() -> None:
     real = events[-1]["real_seconds"]
     print(
         f"OK: {days} day(s): boot, mail at 10:12 and collection at 18:30 every day, "
+        f"{len(wakes)} wake-ups ({timer} timer), "
         f"{len(reports)} battery reports, {len(sleeps)} deep sleeps, {len(messages)} MQTT "
         f"state messages, at most {longest / H:.2f} h between two; "
         f"{real:.1f} s of real time ({real / days:.1f} s per simulated day)"

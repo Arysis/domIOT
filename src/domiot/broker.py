@@ -112,10 +112,13 @@ class _Session:
                 elif kind == PUBLISH:
                     topic, pos = _string(body, 0)
                     qos = (flags >> 1) & 3
-                    if qos:
-                        self.send(packet(PUBACK, 0, body[pos : pos + 2]))
-                        pos += 2
+                    packet_id = body[pos : pos + 2] if qos else b""
+                    pos += len(packet_id)
+                    # Handed over before the acknowledgement: once a client has its
+                    # PUBACK, domiot already has the message
                     self.broker.publish(Message(self.client, topic, body[pos:], bool(flags & 1)))
+                    if qos:
+                        self.send(packet(PUBACK, 0, packet_id))
                 elif kind == SUBSCRIBE:
                     (packet_id,) = struct.unpack_from("!H", body, 0)
                     pos, granted = 2, bytearray()
@@ -186,6 +189,9 @@ class Broker:
                     sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
                 sock.close()
                 continue
+            # Small packets go out at once (a SUBACK right after the retained messages)
+            with contextlib.suppress(OSError):
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             session = _Session(self, sock)
             with self.lock:
                 self.sessions.append(session)

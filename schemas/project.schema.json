@@ -126,6 +126,35 @@
         }
       }
     },
+    "wifi": {
+      "type": "object",
+      "description": "The Wi-Fi network the simulated firmware joins: the emulator's access point takes this name. Without it, the emulator's own open access points are there (Espressif, PICSimLabWifi, MasseyWifi).",
+      "required": [
+        "ssid"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ssid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "channel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 13,
+          "default": 1
+        },
+        "security": {
+          "enum": [
+            "open",
+            "wpa2"
+          ],
+          "default": "open",
+          "description": "Only open for now: WPA2 is not emulated yet."
+        }
+      }
+    },
     "services": {
       "type": "object",
       "additionalProperties": false,
@@ -425,7 +454,7 @@
     },
     "part_reed_switch": {
       "type": "object",
-      "description": "Reed switch closed by a magnet (door, flap, window).",
+      "description": "Reed switch watching a door, flap or window; open and close are what it watches opening and closing.",
       "required": [
         "id",
         "type",
@@ -467,7 +496,7 @@
             "closed"
           ],
           "default": "open",
-          "description": "Contact state with no magnet."
+          "description": "The contact while what it watches is closed (at rest): open, the pin rests at its pull level and changes when it opens; closed, the opposite. Not the NO/NC of the datasheet, which is about the magnet."
         }
       },
       "additionalProperties": false

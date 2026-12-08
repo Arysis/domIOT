@@ -1,0 +1,132 @@
+"""``domiot emulator install``: the tested DomIOT-qemu pre-release (finding 11)."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import sys
+import tarfile
+from pathlib import Path
+
+import pytest
+
+from domiot import emulator, emulator_release
+from domiot.cli import main
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _archive(folder: Path, name: str, binary: str = "") -> tuple[Path, str]:
+    """A release archive like build.yml makes: qemu/bin and qemu/share/qemu."""
+    binary = binary or emulator_release.binary_in(Path(".")).name
+    path = folder / name
+    with tarfile.open(path, "w:xz") as tar:
+        for member, data in (
+            (f"qemu/bin/{binary}", b"#!/bin/sh\n"),
+            ("qemu/share/qemu/esp32c3-rom.bin", b"rom"),
+        ):
+            info = tarfile.TarInfo(member)
+            info.size, info.mode = len(data), 0o755
+            tar.addfile(info, io.BytesIO(data))
+    return path, hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@pytest.fixture
+def release(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
+    """A pinned pre-release served from a local folder, installed under tmp_path."""
+    served = tmp_path / "served"
+    served.mkdir()
+    name = "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.1-test.tar.xz"
+    _, sha256 = _archive(served, name)
+    key = emulator_release.platform_key() or "linux-x86_64"
+    pin = {
+        "repository": "Arysis/DomIOT-qemu",
+        "tag": "v9.2.2-domiot.1",
+        "commit": "0" * 40,
+        "assets": {key: {"name": name, "sha256": sha256}},
+    }
+    monkeypatch.setattr(emulator_release, "pin", lambda: pin)
+    monkeypatch.setattr(emulator_release, "platform_key", lambda *a: key)
+    monkeypatch.setenv("DOMIOT_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("DOMIOT_EMULATOR_URL", served.as_uri())
+    monkeypatch.delenv("DOMIOT_QEMU", raising=False)
+    return pin
+
+
+def test_install_checks_and_unpacks_the_archive(release: dict, tmp_path: Path) -> None:
+    assert emulator_release.installed_binary() is None
+    binary = emulator_release.install(say=lambda text: None)
+    folder = tmp_path / "home" / "emulator" / "v9.2.2-domiot.1"
+    assert binary == emulator_release.binary_in(folder) and binary.is_file()
+    assert (folder / "qemu" / "share" / "qemu" / "esp32c3-rom.bin").is_file()
+    marker = json.loads((folder / emulator_release.MARKER).read_text("utf-8"))
+    assert marker["tag"] == "v9.2.2-domiot.1" and marker["commit"] == "0" * 40
+    assert emulator_release.installed_binary() == binary
+    # domiot run finds it, its ROM next to it
+    assert emulator.find_qemu(None) == binary
+    assert emulator.rom_dir(binary) == folder / "qemu" / "share" / "qemu"
+    said: list[str] = []
+    assert emulator_release.install(say=said.append) == binary  # already there
+    assert said == [f"DomIOT-qemu v9.2.2-domiot.1 is already installed: {binary}"]
+
+
+def test_a_wrong_checksum_installs_nothing(release: dict, tmp_path: Path) -> None:
+    key = next(iter(release["assets"]))
+    release["assets"][key]["sha256"] = "1" * 64
+    with pytest.raises(emulator_release.InstallError, match="does not match the checksum"):
+        emulator_release.install(say=lambda text: None)
+    assert not (tmp_path / "home" / "emulator" / "v9.2.2-domiot.1").exists()
+    assert emulator_release.installed_binary() is None
+
+
+def test_another_pin_needs_another_install(release: dict) -> None:
+    emulator_release.install(say=lambda text: None)
+    release["tag"] = "v9.2.2-domiot.2"
+    assert emulator_release.installed_binary() is None
+
+
+def test_no_build_for_this_system(release: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(emulator_release, "platform_key", lambda *a: "linux-riscv64")
+    with pytest.raises(emulator_release.InstallError, match="no build for this system"):
+        emulator_release.install(say=lambda text: None)
+
+
+def test_the_cli(release: dict, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["emulator", "path"]) == 1
+    assert "is not installed: domiot emulator install" in capsys.readouterr().err
+    assert main(["emulator", "install"]) == 0
+    assert "Installed: " in capsys.readouterr().out
+    assert main(["emulator", "path"]) == 0
+    assert capsys.readouterr().out.strip().endswith(emulator_release.binary_in(Path(".")).name)
+
+
+def test_no_pin_yet(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(emulator_release, "pin", lambda: {"repository": "a/b", "tag": None})
+    assert emulator_release.installed_binary() is None
+    assert main(["emulator", "install"]) == 1
+    assert "pins no DomIOT-qemu pre-release yet" in capsys.readouterr().err
+
+
+def test_platform_names() -> None:
+    assert emulator_release.platform_key("Windows", "AMD64") == "windows-x86_64"
+    assert emulator_release.platform_key("Linux", "x86_64") == "linux-x86_64"
+    assert emulator_release.platform_key("Darwin", "arm64") == "macos-arm64"
+    assert emulator_release.platform_key("Linux", "riscv64") is None
+
+
+def test_the_ci_tests_the_pinned_emulator() -> None:
+    """QEMU_REF, the emulator of the CI's end-to-end tests, is the pinned commit."""
+    pin = json.loads((ROOT / "src" / "domiot" / "data" / "emulator.json").read_text("utf-8"))
+    if not pin["tag"]:
+        pytest.skip("no pre-release pinned yet")
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text("utf-8")
+    assert f"QEMU_REF: {pin['commit']}" in ci, "run tools/pin_emulator.py"
+    names = {asset["name"] for asset in pin["assets"].values()}
+    assert all(pin["tag"].replace("-", "_") in name for name in names)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="file permissions")
+def test_the_binary_stays_executable(release: dict) -> None:
+    binary = emulator_release.install(say=lambda text: None)
+    assert binary.stat().st_mode & 0o100
