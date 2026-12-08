@@ -48,6 +48,10 @@ class Periods:
         self.items: list[tuple[int, str, str, str]] = []  # (t, kind, text, MQTT topic)
         self.streaming = False
         self.asleep_actions: list[tuple[int, str]] = []
+        self.slept_at = -1
+        # MQTT messages that came before the wake-up of their period: the broker runs
+        # on a thread of its own, the wake-up comes through QMP
+        self.early: list[tuple[int, str, str]] = []
 
     def _line(self, t: int, kind: str, text: str) -> None:
         self.say(f"{self.label(t)}  {kind:<8}  {text}")
@@ -78,7 +82,10 @@ class Periods:
 
     def mqtt(self, t: int, topic: str, text: str) -> None:
         if not self.awake:
-            self._line(t, "mqtt", text)
+            if t > self.slept_at:  # sent after the last sleep: its wake-up is coming
+                self.early.append((t, topic, text))
+            else:  # from a period already printed
+                self._line(t, "mqtt", text)
             return
         self._progress(t)
         if self.streaming:
@@ -96,6 +103,12 @@ class Periods:
         self.asleep_actions = []
         self.awake, self.t, self.cause = True, t, cause
         self.items, self.streaming = [], False
+        early, self.early = self.early, []
+        for when, topic, text in early:
+            if when >= t:
+                self.items.append((when, "mqtt", text, topic))
+            else:
+                self._line(when, "mqtt", text)
 
     def sleep(self, t: int, how: str) -> None:
         """The chip falls asleep: the line of the period that ends."""
@@ -112,12 +125,15 @@ class Periods:
                 text += f", {', '.join(actions)}"
             text += f", {mqtt_text(topics)}" + (f"; {how}" if how else "")
             self._line(self.t, "wake", text)
-        self.awake = False
+        self.awake, self.slept_at = False, t
         self.items = []
 
     def end(self, t: int) -> None:
         if self.awake:
             self.sleep(t, "still awake at the end")
-        for when, text in self.asleep_actions:
-            self._line(when, "scenario", text)
-        self.asleep_actions = []
+        for when, kind, text in sorted(
+            [(w, "scenario", x) for w, x in self.asleep_actions]
+            + [(w, "mqtt", x) for w, _, x in self.early]
+        ):
+            self._line(when, kind, text)
+        self.asleep_actions, self.early = [], []

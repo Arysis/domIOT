@@ -43,6 +43,20 @@ def test_one_line_per_awake_period() -> None:
     ]
 
 
+def test_a_message_may_come_before_its_wake_up() -> None:
+    """The broker and QMP are two threads: the message of a period can be read
+    before the event of the wake-up that started it."""
+    view, lines = _periods()
+    view.sleep(1 * S, "deep-sleep")
+    view.mqtt(H + 2 * S, "bal/etat", "")  # its wake-up, at 1 h, is not read yet
+    view.wake(H, "timer")
+    view.sleep(H + 3 * S, "deep-sleep")
+    assert (
+        lines[1] == "t=3600s  wake      timer: awake 3.0 s, 1 MQTT message (bal/etat); deep-sleep"
+    )
+    assert len(lines) == 2
+
+
 def test_a_long_awake_period_is_shown_as_it_goes() -> None:
     view, lines = _periods()
     view.mqtt(1 * S, "a", "a 1")
