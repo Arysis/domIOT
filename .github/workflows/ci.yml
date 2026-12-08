@@ -200,7 +200,7 @@ jobs:
       # 2026-12-07: allow 15 s per simulated day (the phase 1 review's budget), so that
       # a slower sleep or idle shows up long before the promise breaks
       - name: The wake-ups and the mail every day, at their simulated times, in time
-        run: python3 tests/e2e/check_run.py run-a --max-seconds 105 || { head -n 60 run-a/serial.log; exit 1; }
+        run: python3 tests/e2e/check_run.py run-a --max-seconds 105 || { grep -E "\[domiot\] (wake|sleep|ntp)|MQTT" run-a/serial.log; exit 1; }
       - name: The same week again gives the same log (domiot compare-runs)
         timeout-minutes: 20
         run: |
