@@ -86,9 +86,12 @@ def _cmd_emulator(args: argparse.Namespace) -> int:
 
     if args.action == "install":
         try:
-            release.install(force=args.force)
+            installed = release.install(force=args.force)
         except release.InstallError as exc:
             print(f"Cannot install: {exc}", file=sys.stderr)
+            return 1
+        if sys.platform.startswith("linux") and (problem := release.start_problem(installed)):
+            print(f"The emulator is installed but does not start: {problem}", file=sys.stderr)
             return 1
         return 0
     binary = release.installed_binary()

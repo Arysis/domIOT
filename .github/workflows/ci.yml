@@ -234,11 +234,12 @@ jobs:
           python-version: "3.12"
       - name: Prerequisites
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get update
-            sudo apt-get install -y libslirp0 libpixman-1-0 libgcrypt20
-          fi
           pip install -e .
+          if [ "$RUNNER_OS" = Linux ]; then
+            # exactly the system libraries the README and domiot's own hint list
+            sudo apt-get update
+            sudo apt-get install -y $(python -c "from domiot.emulator_release import LINUX_PACKAGES as p; print(*p)")
+          fi
       - name: The pre-release pinned in src/domiot/data/emulator.json
         id: pin
         run: |

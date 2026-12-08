@@ -468,6 +468,26 @@ def test_qemu_messages_are_shown_when_it_does_not_start(
 
 
 @needs_port_1883
+def test_a_missing_library_comes_with_the_packages_to_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project, flash = _example(tmp_path)
+    monkeypatch.setenv(
+        "FAKE_QEMU_FAIL",
+        "qemu-system-riscv32: error while loading shared libraries: libSDL2-2.0.so.0: "
+        "cannot open shared object file: No such file or directory",
+    )
+    err = io.StringIO()
+    opts = Options(project=project, days=1, qemu=str(FAKE_QEMU), flash=flash, out=tmp_path / "l")
+    with contextlib.redirect_stderr(err):
+        assert run(opts, out=io.StringIO()) == 1
+    assert "| qemu-system-riscv32: error while loading shared libraries: libSDL2" in (
+        err.getvalue()
+    )
+    assert "sudo apt install libslirp0 libpixman-1-0 libgcrypt20 libsdl2-2.0-0" in err.getvalue()
+
+
+@needs_port_1883
 def test_a_crash_shows_qemu_messages_and_the_last_lines(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
