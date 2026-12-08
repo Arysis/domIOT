@@ -175,10 +175,12 @@ static bool publierDecouverte() {
 
 // L'heure, une fois par démarrage : elle tient ensuite pendant le deep sleep (horloge RTC).
 // Sans réponse, la puce compte depuis 1970 et l'envoi se fait quand même.
+// ESP-IDF 5 attend au hasard jusqu'à 5 s avant la première requête SNTP
+// (CONFIG_LWIP_SNTP_STARTUP_DELAY, figé dans le cœur Arduino) : on attend jusqu'à 10 s.
 static void mettreALHeure() {
   configTime(0, 0, NTP_HOST);
   struct tm t;
-  if (getLocalTime(&t, 3000)) {
+  if (getLocalTime(&t, 10000)) {
     char date[24];
     strftime(date, sizeof date, "%Y-%m-%dT%H:%M:%SZ", &t);
     Serial.printf("[domiot] ntp=%s\n", date);
