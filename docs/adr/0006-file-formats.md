@@ -1,7 +1,8 @@
 # 0006. File formats
 
 - Status: Accepted
-- Date: 2026-12-06, completed 2026-12-07 after the code review
+- Date: 2026-12-06, completed 2026-12-07 after the code review and 2026-12-08 after the
+  phase 1 review
 
 ## Decision
 
@@ -64,6 +65,31 @@
   warning.
 - **Home Assistant configuration** lives in the project folder: `services:
   home_assistant: {config: home-assistant}` points at a folder with `configuration.yaml`.
+
+### Added after the phase 1 review (2026-12-08)
+
+- **A named time zone.** `timezone: Europe/Paris` in a scenario reads its clock times
+  (`day 3 18:00`, `every day at 10:12`) in that zone, with its daylight saving time, as
+  Home Assistant does: `every day at 10:12` stays at 10:12 on the wall clock, and the
+  day of the change lasts 23 or 25 hours. A clock time that does not exist that day (the
+  hour skipped in spring) comes one hour later; one that comes twice (in autumn) is
+  taken the first time. With `timezone`, `start` may leave out its offset; if it gives
+  one, it must be the zone's on that date. Without `timezone`, the offset of `start`
+  holds for the whole run, as before. Windows has no time zone database: the `tzdata`
+  package comes with domiot there.
+- **The Wi-Fi network of the simulation.** `wifi: {ssid: MaBox, channel: 6}` in
+  `domiot.yaml` names the emulator's access point (the environment variables
+  `DOMIOT_WIFI_SSID` and `DOMIOT_WIFI_CHANNEL` of DomIOT-qemu), so that a firmware built
+  for that network finds it. The access point is open: `security: wpa2` is refused with
+  an explanation until the emulator handles WPA2's handshake. Without `wifi`, the
+  emulator's own open access points are there (Espressif, PICSimLabWifi, MasseyWifi).
+- **`open` and `close` are about what a switch watches.** For a reed switch,
+  `reed_trappe.open` is the flap opening, whatever the contact does. Its `normally`
+  says what the contact does while what it watches is closed (at rest): `open`, the
+  default, leaves the pin at its pull level until the flap opens; `closed` is the
+  opposite. It is not the NO or NC of the switch's datasheet, which is about the magnet:
+  a normally open (NO) reed switch whose magnet sits next to it while the door is closed
+  has its contact closed at rest, so it is written `normally: closed`.
 
 ## Consequences
 

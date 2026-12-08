@@ -9,9 +9,9 @@ permissions:
   contents: read
 
 env:
-  # DomIOT-qemu commit (branch domiot/main) whose
-  # emulator runs the end-to-end tests. Update it with the emulator.
-  QEMU_REF: 88fa58ef2d904f1a8cc7045ecbae7a6daff2004a
+  # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
+  # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
+  QEMU_REF: 24a2df826856d5cd22638c825bfd52ecbc2504ea
 
 jobs:
   python:
@@ -159,10 +159,17 @@ jobs:
             fw/flash.bin esp32c3.efuse
 
   run:
-    name: domiot run, the example's week twice (M1)
+    name: domiot run, the example's week twice (${{ matrix.env }})
     needs: [firmware, emulator]
-    if: ${{ !cancelled() && needs.emulator.result == 'success' && needs.firmware.result == 'success' }}
+    if: ${{ !cancelled() && needs.emulator.result == 'success' }}
     runs-on: ubuntu-24.04
+    # As for the end-to-end tests: the reference build blocks, the other versions are
+    # played and reported without blocking (phase 1 review, suggestion 29)
+    continue-on-error: ${{ matrix.env != 'esp32-c3' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [esp32-c3, esp32-c3-arduino2, esp32-c3-arduino4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -179,8 +186,9 @@ jobs:
           path: emulator
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: boite-aux-lettres-esp32-c3
+          name: boite-aux-lettres-${{ matrix.env }}
           path: fw
+      # domiot run fails when a check of the scenario fails (mqtt_message within 30s)
       - name: domiot run examples/boite-aux-lettres (7 days)
         timeout-minutes: 20
         run: |
@@ -195,16 +203,62 @@ jobs:
       - name: The same week again gives the same log (domiot compare-runs)
         timeout-minutes: 20
         run: |
-          domiot run examples/boite-aux-lettres \
+          domiot run examples/boite-aux-lettres --details \
             --qemu emulator/qemu-system-riscv32 --flash fw/flash.bin --out run-b > run-b.txt
           domiot compare-runs run-a run-b
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: domiot-run-log
+          name: domiot-run-log-${{ matrix.env }}
           path: |
             run-a/
             run-b/
+            run-b.txt
+
+  release:
+    name: The pinned emulator, installed (${{ matrix.os }})
+    needs: [firmware]
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Prerequisites
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update
+            sudo apt-get install -y libslirp0 libpixman-1-0 libgcrypt20
+          fi
+          pip install -e .
+      - name: The pre-release pinned in src/domiot/data/emulator.json
+        id: pin
+        run: |
+          python -c "import json; print('tag=' + (json.load(open('src/domiot/data/emulator.json'))['tag'] or ''))" >> "$GITHUB_OUTPUT"
+      - name: domiot emulator install
+        if: steps.pin.outputs.tag != ''
+        run: |
+          domiot emulator install
+          domiot emulator path
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.pin.outputs.tag != ''
+        with:
+          name: boite-aux-lettres-esp32-c3
+          path: fw
+      - name: domiot run with the installed emulator (1 day)
+        if: steps.pin.outputs.tag != ''
+        timeout-minutes: 15
+        run: |
+          domiot run examples/boite-aux-lettres --days 1 --flash fw/flash.bin --out run-log
+          python tests/e2e/check_run.py run-log
 
   windows:
     name: Windows (tests, domiot run with the stand-in emulator)

@@ -2,10 +2,13 @@
 
 Policy: [ADR 0013](adr/0013-compatibility.md). The test firmware is the mailbox example
 ([`examples/boite-aux-lettres/firmware`](../examples/boite-aux-lettres/firmware)), one
-PlatformIO environment per version. The end-to-end tests run in the CI of the
-[QEMU fork](https://github.com/Arysis/DomIOT-qemu): timer deep sleep skipped on the
-virtual clock, pause on sleep with an exact time gate, GPIO wake-up, mail kept while the
-broker is down, two closed runs with the same output.
+PlatformIO environment per version. The end-to-end tests run in the CI of this
+repository ([`tests/e2e`](../tests/e2e/README.md)), on the emulator of
+[DomIOT-qemu](https://github.com/Arysis/DomIOT-qemu) at the commit given by `QEMU_REF`:
+timer deep sleep skipped on the virtual clock, pause on sleep with an exact time gate,
+GPIO wake-up, mail kept while the broker is down, two closed runs with the same output.
+`domiot run` plays the example's week with each version as well (the CI job `run`; the
+versions other than the reference do not block).
 
 | Arduino core | ESP-IDF | PlatformIO platform | Environment | Builds | End-to-end tests | Status |
 |---|---|---|---|---|---|---|

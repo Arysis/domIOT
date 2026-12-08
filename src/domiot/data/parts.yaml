@@ -18,13 +18,16 @@
 format: 1
 parts:
   reed_switch:
-    description: Reed switch closed by a magnet (door, flap, window).
+    # The actions are about what the switch watches: reed_trappe.open is the flap
+    # opening, whatever the contact does. normally says what the contact does while
+    # it is closed (at rest). See ADR 0006.
+    description: Reed switch watching a door, flap or window; open and close are what it watches opening and closing.
     pin: required
     params:
       pull: {enum: [down, up], required: true, description: "Resistor that holds the pin while the switch is open."}
       pull_resistor: {unit: ohm, minimum: 1000, description: "External pull resistor, like 100 kohm. Omit for the internal one."}
       wake: {type: boolean, description: "The firmware wakes the chip up on this pin."}
-      normally: {enum: [open, closed], default: open, description: "Contact state with no magnet."}
+      normally: {enum: [open, closed], default: open, description: "The contact while what it watches is closed (at rest): open, the pin rests at its pull level and changes when it opens; closed, the opposite. Not the NO/NC of the datasheet, which is about the magnet."}
     actions: [open, close]
     quantities: {state: null}
   hall_sensor:

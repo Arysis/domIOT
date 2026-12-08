@@ -454,7 +454,7 @@
     },
     "part_reed_switch": {
       "type": "object",
-      "description": "Reed switch closed by a magnet (door, flap, window).",
+      "description": "Reed switch watching a door, flap or window; open and close are what it watches opening and closing.",
       "required": [
         "id",
         "type",
@@ -496,7 +496,7 @@
             "closed"
           ],
           "default": "open",
-          "description": "Contact state with no magnet."
+          "description": "The contact while what it watches is closed (at rest): open, the pin rests at its pull level and changes when it opens; closed, the opposite. Not the NO/NC of the datasheet, which is about the magnet."
         }
       },
       "additionalProperties": false
