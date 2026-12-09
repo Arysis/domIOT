@@ -50,5 +50,7 @@ python_version = "3.12"
 files = ["src/domiot", "tools/gen_schemas.py"]
 strict = true
 warn_unreachable = true
+# Home Assistant's custom component runs inside Home Assistant, with its types
+exclude = ["src/domiot/data/"]
 # dict and list without parameters are fine while the data comes from YAML
 disallow_any_generics = false
