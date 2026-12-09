@@ -150,7 +150,9 @@ is quiet (`--idle real` keeps it in real time); serial lines, wake-ups and messa
 carry the simulated time at which they happened ([the run's log](docs/run-log.md)). A
 scenario's `timezone: Europe/Paris` makes its clock times follow daylight saving time,
 and a `wifi: {ssid: ...}` section in `domiot.yaml` names the emulator's access point
-after your network (open networks only for now).
+after your network (open networks only for now). `--link bridge` drives the emulator
+over DomIOT-qemu's bridge ([ADR 0011](docs/adr/0011-bridge.md)) instead of QMP: the
+same log, plus the firmware's output pins and power states.
 
 `domiot build` alone builds the firmware into one 4 MB flash image, at the addresses
 PlatformIO's upload uses (`.domiot/build/<environment>/flash.bin`). `--flash` takes a

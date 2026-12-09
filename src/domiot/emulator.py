@@ -6,10 +6,16 @@ The emulator is ``qemu-system-riscv32`` built from DomIOT-qemu
 the serial lines and the wake-ups as QMP events (DOMIOT_SERIAL, DOMIOT_WAKE).
 ``domiot emulator install`` puts the tested pre-release in domIOT's data folder.
 
-QMP goes the other way round from QEMU's habit: domiot listens on a port of its
-own and QEMU connects to it (``-qmp tcp:127.0.0.1:PORT``). The port is held from
-the start, and QEMU listens on nothing that another program could use to drive it
-(phase 1 review, finding 21; ADR 0012).
+domiot drives the machine over one of two links (``--link``):
+
+- ``qmp``: QEMU's monitor protocol, polling QOM properties at each pause;
+- ``bridge``: DomIOT-qemu's ``domiot-bridge`` object (ADR 0011), one JSON object
+  per line; each pause comes with the machine's state, so domiot asks nothing.
+
+Both go the other way round from QEMU's habit: domiot listens on a port of its
+own and QEMU connects to it (``-qmp tcp:127.0.0.1:PORT``, or a socket chardev for
+the bridge). The port is held from the start, and QEMU listens on nothing that
+another program could use to drive it (phase 1 review, finding 21; ADR 0012).
 """
 
 from __future__ import annotations
@@ -50,6 +56,18 @@ NEEDED = {
         "wake-cause",
     ),
     "/machine/gpio": ("gpio0",),
+}
+
+
+LINKS = ("qmp", "bridge")
+BRIDGE_VERSION = 1
+BRIDGE_FEATURES = ("run_until", "sleep", "pins", "serial")
+# The bridge's stop message gives the RTC's state under these names
+BRIDGE_RTC = {
+    "sleep-state": "sleep",
+    "wake-deadline-ns": "wake_at",
+    "wake-gpio-high": "gpio_high",
+    "wake-gpio-low": "gpio_low",
 }
 
 
@@ -263,9 +281,11 @@ def describe_parts(parts: list[tuple[int, Path]]) -> str:
 
 
 class QmpListener:
-    """The port QEMU connects to for QMP, held by domiot from before QEMU starts."""
+    """The port QEMU connects to (QMP or the bridge), held by domiot from before
+    QEMU starts."""
 
-    def __init__(self) -> None:
+    def __init__(self, what: str = "QMP") -> None:
+        self.what = what
         self.sock = socket.socket()
         self.sock.bind(("127.0.0.1", 0))
         self.sock.listen(1)
@@ -287,7 +307,7 @@ class QmpListener:
                         raise SetupError("the emulator stopped at start-up") from None
                     if time.monotonic() > end:
                         raise SetupError(
-                            f"the emulator did not connect to QMP (port {self.port}) "
+                            f"the emulator did not connect to {self.what} (port {self.port}) "
                             f"within {timeout:g} s"
                         ) from None
         finally:
@@ -379,6 +399,116 @@ class Qmp:
             pass
 
 
+class BridgeError(RuntimeError):
+    """The emulator refused a message domiot sent over the bridge."""
+
+
+class Bridge:
+    """DomIOT-qemu's domiot-bridge (ADR 0011): one JSON object per line, both ways.
+
+    The machine's messages land in the inbox in the shape of the QMP events, so
+    that a run reads both links the same way: serial lines as DOMIOT_SERIAL, wake-ups
+    as DOMIOT_WAKE, pauses as STOP. A pause's state (clock, gates fired, the RTC)
+    comes with it and is kept in ``stopped`` until the machine resumes. Output pins
+    and power states come as ("bridge", message)."""
+
+    def __init__(self, sock: socket.socket, events: queue.Queue):
+        self.sock = sock
+        self.file = self.sock.makefile("rw", encoding="utf-8", newline="\n")
+        self.events = events
+        self.replies: queue.Queue = queue.Queue()
+        self.lock = threading.Lock()  # one query at a time
+        self.write_lock = threading.Lock()
+        self.last_id = 0
+        self.closed = threading.Event()
+        self.stopped: dict[str, Any] | None = None
+        self.sock.settimeout(30)
+        try:
+            hello = json.loads(self.file.readline() or "{}")
+        except (OSError, ValueError):
+            hello = {}
+        self.sock.settimeout(None)
+        if hello.get("msg") != "hello" or hello.get("bridge") != "domiot":
+            self.close()
+            raise SetupError("something that is not DomIOT-qemu connected to domiot's bridge port")
+        if hello.get("version") != BRIDGE_VERSION:
+            self.close()
+            raise SetupError(
+                f"this DomIOT-qemu speaks bridge version {hello.get('version')}, this domiot "
+                f"version {BRIDGE_VERSION}: take matching versions ({QEMU_SOURCE})"
+            )
+        missing = sorted(set(BRIDGE_FEATURES) - set(hello.get("features", [])))
+        if missing:
+            self.close()
+            raise SetupError(
+                f"this DomIOT-qemu's bridge lacks {', '.join(missing)}: take a newer build "
+                f"from {QEMU_SOURCE}"
+            )
+        self.hello = hello
+        threading.Thread(target=self._read, name="bridge", daemon=True).start()
+        self.send("hello", version=BRIDGE_VERSION)
+
+    def _read(self) -> None:
+        try:
+            for line in self.file:
+                self._take(json.loads(line))
+        except (OSError, ValueError):
+            pass
+        self.closed.set()
+        self.replies.put({"msg": "reply", "error": "the bridge closed"})
+
+    def _take(self, msg: dict[str, Any]) -> None:
+        kind = msg.get("msg")
+        if kind == "serial":
+            data = {"uart": msg["uart"], "clock-ns": msg["t"], "line": msg["line"],
+                    "eol": msg["eol"]}  # fmt: skip
+            self.events.put(("qmp", {"event": "DOMIOT_SERIAL", "data": data}))
+        elif kind == "wake":
+            data = {"cause": msg["cause"], "pins": msg["pins"], "deep": msg["deep"],
+                    "clock-ns": msg["t"]}  # fmt: skip
+            self.events.put(("qmp", {"event": "DOMIOT_WAKE", "data": data}))
+        elif kind == "stop":
+            self.stopped = msg  # before the STOP entry: the run reads it there
+            self.events.put(("qmp", {"event": "STOP", "data": {}}))
+        elif kind in ("pin", "power"):
+            self.events.put(("bridge", msg))
+        elif kind == "reply":
+            self.replies.put(msg)
+        elif kind == "error":
+            self.events.put(("bridge-error", str(msg.get("text"))))
+
+    def send(self, kind: str, **fields: Any) -> None:
+        with self.write_lock:
+            if self.closed.is_set():
+                raise RuntimeError(f"bridge {kind}: the bridge closed")
+            self.file.write(json.dumps({"msg": kind, **fields}) + "\n")
+            self.file.flush()
+
+    def query(self, what: str, timeout: float = 60) -> Any:
+        """Ask the machine (clock, net_time, fired) and wait for the answer. The late
+        answer to a query that timed out is recognised by its id and dropped."""
+        with self.lock:
+            self.last_id += 1
+            ident = self.last_id
+            self.send("query", id=ident, what=what)
+            end = time.monotonic() + timeout
+            while True:
+                try:
+                    reply = self.replies.get(timeout=max(0.0, end - time.monotonic()))
+                except queue.Empty:
+                    raise Unresponsive(f"bridge query {what}: no answer in {timeout:g} s") from None
+                if reply.get("id", ident) == ident:  # the closed bridge has no id
+                    break
+        if "error" in reply:
+            raise RuntimeError(f"bridge query {what}: {reply['error']}")
+        return reply.get("value")
+
+    def close(self) -> None:
+        for closing in (self.file, self.sock):  # the socket closes with its last file
+            with contextlib.suppress(OSError, ValueError):
+                closing.close()
+
+
 # --- The machine -----------------------------------------------------------------------
 
 
@@ -386,12 +516,14 @@ def qemu_command(
     qemu: Path,
     flash: Path,
     efuse: Path,
-    qmp_port: int,
+    port: int,
     seed: int | None = None,
     extra: list[str] | None = None,
     nic: str = "user,model=esp32c3_wifi,net=192.168.4.0/24,restrict=on",
+    link: str = "qmp",
 ) -> list[str]:
-    """QEMU's command line; it connects to domiot's QMP port (QmpListener)."""
+    """QEMU's command line; it connects to domiot's port (QmpListener), for QMP or
+    for the bridge."""
     cmd = [
         str(qemu),
         "-M",
@@ -419,15 +551,22 @@ def qemu_command(
         "driver=misc.esp32c3.rtc_cntl,property=sleep-mode,value=jump",
         "-global",
         "driver=misc.esp32c3.rtc_cntl,property=pause-on-sleep,value=on",
-        "-qmp",
-        # nodelay: QMP events go out at once. With Nagle's algorithm, the events that
-        # follow a reply wait for its delayed acknowledgement: 40 ms on Linux, up to
-        # 200 ms on Windows, at every pause of the machine
-        f"tcp:127.0.0.1:{qmp_port},nodelay=on",
         # A closed network by default; services.nic() adds the run's services
         "-nic",
         nic,
     ]
+    # nodelay: events go out at once. With Nagle's algorithm, the events that follow
+    # a reply wait for its delayed acknowledgement: 40 ms on Linux, up to 200 ms on
+    # Windows, at every pause of the machine
+    if link == "bridge":
+        cmd += [
+            "-chardev",
+            f"socket,id=domiot,host=127.0.0.1,port={port},nodelay=on",
+            "-object",
+            "domiot-bridge,id=bridge,chardev=domiot",
+        ]
+    else:
+        cmd += ["-qmp", f"tcp:127.0.0.1:{port},nodelay=on"]
     if (rom := rom_dir(qemu)) is not None:
         cmd += ["-L", str(rom)]
     if seed is not None:
@@ -436,9 +575,9 @@ def qemu_command(
 
 
 class Machine:
-    """QEMU running the firmware. QMP events (STOP, DOMIOT_SERIAL, DOMIOT_WAKE) land
-    in the inbox; QEMU's own messages go to a log file, and the last ones are kept for
-    errors."""
+    """QEMU running the firmware, over QMP or the bridge. Its events (STOP,
+    DOMIOT_SERIAL, DOMIOT_WAKE) land in the inbox in the same shape for both links;
+    QEMU's own messages go to a log file, and the last ones are kept for errors."""
 
     def __init__(
         self,
@@ -447,8 +586,12 @@ class Machine:
         listener: QmpListener,
         output: Path | None = None,
         env: dict[str, str] | None = None,
+        link: str = "qmp",
     ):
         self.cmd = cmd
+        self.link = link
+        self.bridge: Bridge | None = None
+        self.next_gate: int | None = None
         self.inbox = inbox
         self.output: collections.deque[str] = collections.deque(maxlen=40)
         self.output_file: IO[str] | None = (
@@ -474,8 +617,11 @@ class Machine:
         self.reader = threading.Thread(target=self._read, name="qemu-output", daemon=True)
         self.reader.start()
         try:
-            self.qmp = Qmp(listener.accept(self.alive), inbox)
-            self.check()
+            if link == "bridge":
+                self.bridge = Bridge(listener.accept(self.alive), inbox)
+            else:
+                self.qmp = Qmp(listener.accept(self.alive), inbox)
+                self.check()
         except SetupError as exc:
             self.close()
             raise SetupError(f"{exc}{self.messages()}") from None
@@ -531,36 +677,69 @@ class Machine:
     # The parts of the machine domIOT drives
     def setup(self, fast_idle: bool) -> None:
         """Serial lines as stamped events; idle time at once or in real time."""
+        if self.bridge is not None:
+            self.bridge.send("setup", fast_idle=fast_idle)
+            return
         self.qmp.set(GATE, "serial-events", True)
         self.qmp.set(GATE, "fast-idle", fast_idle)
 
     def clock(self, timeout: float = 60) -> int:
+        if self.bridge is not None:
+            if (stopped := self.bridge.stopped) is not None:
+                return int(stopped["t"])
+            return int(self.bridge.query("clock", timeout))
         value: int = self.qmp.command("qom-get", timeout, path=GATE, property="clock-ns")
         return value
 
     def net_time(self) -> int:
         """The virtual time of the guest's last network packet: when a message it
         sent left it (the clock may have jumped since, over idle time or a sleep)."""
-        value: int = self.qmp.get(GATE, "net-activity-ns")
+        if self.bridge is not None:
+            value = int(self.bridge.query("net_time"))
+        else:
+            value = self.qmp.get(GATE, "net-activity-ns")
         return value if value >= 0 else self.clock()
 
     def gate(self, deadline_ns: int) -> None:
+        if self.bridge is not None:
+            self.next_gate = deadline_ns  # sent with run_until
+            return
         self.qmp.set(GATE, "deadline-ns", deadline_ns)
 
     def gate_fired(self) -> int:
+        if self.bridge is not None:
+            if (stopped := self.bridge.stopped) is not None:
+                return int(stopped["gate"])
+            return int(self.bridge.query("fired"))
         value: int = self.qmp.get(GATE, "fired")
         return value
 
     def rtc(self, prop: str) -> Any:
+        if self.bridge is not None:
+            if self.bridge.stopped is None or prop not in BRIDGE_RTC:
+                raise RuntimeError(f"the bridge gives {prop} only at a pause")
+            return self.bridge.stopped[BRIDGE_RTC[prop]]
         return self.qmp.get("/machine/rtccntl", prop)
 
     def set_pin(self, pin: int, level: bool) -> None:
+        if self.bridge is not None:
+            self.bridge.send("pin_in", gpio=pin, level=int(level))
+            return
         self.qmp.set("/machine/gpio", f"gpio{pin}", level)
 
     def resume(self) -> None:
+        if self.bridge is not None:
+            gate, self.next_gate = self.next_gate, None
+            self.bridge.stopped = None
+            self.bridge.send("run_until", **({} if gate is None else {"t": gate}))
+            return
         self.qmp.command("cont")
 
     def close(self) -> None:
+        if self.bridge is not None:
+            with contextlib.suppress(Exception):  # already gone
+                self.bridge.send("quit")
+            self.bridge.close()
         if hasattr(self, "qmp"):
             with contextlib.suppress(Exception):  # already gone
                 self.qmp.command("quit", 5)

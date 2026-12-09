@@ -77,6 +77,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
             home_assistant=args.home_assistant,
             stall_s=args.stall,
             fast_idle=args.idle == "fast",
+            link=args.link,
             qemu_args=shlex.split(args.qemu_args or ""),
         )
     )
@@ -245,6 +246,14 @@ def build_parser() -> argparse.ArgumentParser:
         default="fast",
         help="idle firmware time passes at once while its network is quiet (fast, the "
         "default) or always in real time (real)",
+    )
+    run.add_argument(
+        "--link",
+        choices=("qmp", "bridge"),
+        default="qmp",
+        help="how domiot drives the emulator: QMP (the default) or DomIOT-qemu's bridge "
+        "(ADR 0011, one JSON line per message; needs an emulator that has it); both give "
+        "the same log",
     )
     run.add_argument(
         "--stall",
