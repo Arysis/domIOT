@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import shutil
 import socket
 import struct
@@ -399,10 +400,15 @@ def test_run_drives_the_machine_on_the_scenario(tmp_path: Path) -> None:
     assert [e["t_ns"] for e in events if e["kind"] == "mqtt"] == wakes
     assert "Done: 1 day(s) simulated" in text
     assert "wake-ups           7 (gpio 2, timer 5)" in text
-    # The scenario's checks (suggestion 28): the MQTT ones now, the others later
+    # The scenario's checks (suggestion 28): the MQTT ones; Home Assistant's needs
+    # Docker (M2b), the battery the energy model (M3b)
     assert "  ok      mqtt_message within 30s after reed_trappe.open: 1 of 1" in lines
-    assert "  later   ha_notification within 30s after reed_trappe.open: needs Home " in text
-    assert [(e["status"]) for e in events if e["kind"] == "check"] == ["ok", "ok", "later", "later"]
+    assert (
+        "  none    ha_notification within 30s after reed_trappe.open: "
+        "not evaluated without Home Assistant" in lines
+    )
+    assert "  HA        none: it needs Mosquitto in Docker" in text
+    assert [(e["status"]) for e in events if e["kind"] == "check"] == ["ok", "ok", "none", "later"]
 
 
 def test_a_broker_on_this_computer_sees_nothing(tmp_path: Path) -> None:
@@ -478,6 +484,7 @@ def test_mosquitto_in_docker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         flash=flash,
         out=tmp_path / "l",
         broker="mosquitto",
+        home_assistant="none",
     )
     assert run(opts, out=out) == 0, out.getvalue()
     assert "Mosquitto in Docker (domiot-" in out.getvalue()
@@ -485,6 +492,40 @@ def test_mosquitto_in_docker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert len(mqtt_events) == 2, out.getvalue()
     assert mqtt_events[0]["payload"] == '{"evenement": "demarrage", "reveils": 1}'
     # Every container and network of the run is gone
+    left = subprocess.run(
+        ["docker", "ps", "-a", "-q", "--filter", "label=domiot"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert left.stdout.strip() == ""
+
+
+@pytest.mark.skipif(
+    services.docker() is None or not (os.environ.get("DOMIOT_HA_IMAGE") or os.environ.get("CI")),
+    reason="Docker does not answer, or no Home Assistant image (DOMIOT_HA_IMAGE, or CI builds it)",
+)
+def test_home_assistant_on_the_simulated_clock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M2b: the run's Home Assistant, in Docker on the simulated clock, gets the
+    firmware's messages through the run's Mosquitto and notifies the new mail at the
+    simulated time of the flap."""
+    monkeypatch.undo()  # the real services.docker()
+    monkeypatch.setenv("FAKE_QEMU_MAILBOX", "1")  # the real firmware's messages
+    project, flash = _example(tmp_path)
+    out = io.StringIO()
+    opts = Options(project=project, days=0.5, qemu=str(FAKE_QEMU), flash=flash, out=tmp_path / "l")
+    assert run(opts, out=out) == 0, out.getvalue()
+    text = out.getvalue()
+    assert "  HA        2026.12.1 in Docker (domiot-" in text, text
+    assert "  ok      ha_notification within 30s after reed_trappe.open: 1 of 1" in text, text
+    notes = [e for e in _events(tmp_path / "l") if e["kind"] == "ha"]
+    assert [n["notification_id"] for n in notes] == ["domiot_nouveau_courrier"], notes
+    flap = 10 * 3600 + 12 * 60  # day 1 10:12, when the flap opens
+    assert flap * S <= notes[0]["t_ns"] < (flap + 3) * S, notes
+    assert notes[0]["message"] == "Du courrier vient d'arriver (1 en attente)."
+    assert (tmp_path / "l" / "home-assistant.log").exists()
     left = subprocess.run(
         ["docker", "ps", "-a", "-q", "--filter", "label=domiot"],
         capture_output=True,

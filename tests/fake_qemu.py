@@ -58,7 +58,37 @@ def redirects(nic):
     return out
 
 
-def publish(payload):
+def _packet(kind, body):
+    """An MQTT packet: its type byte, the remaining length (varint), the body."""
+    length, n = b"", len(body)
+    while True:
+        n, digit = divmod(n, 128)
+        length += bytes([digit | (0x80 if n else 0)])
+        if not n:
+            return bytes([kind]) + length + body
+
+
+# FAKE_QEMU_MAILBOX=1: the messages of the example's real firmware, for Home
+# Assistant (its MQTT discovery and the number of letters waiting)
+MAILBOX = os.environ.get("FAKE_QEMU_MAILBOX") == "1"
+STATE_TOPIC = "domiot/boite_aux_lettres/etat"
+DISCOVERY = (
+    "homeassistant/sensor/domiot_bal/courriers/config",
+    json.dumps(
+        {
+            "name": "Courriers",
+            "uniq_id": "domiot_bal_courriers",
+            "stat_t": STATE_TOPIC,
+            "val_tpl": "{{ value_json.courriers }}",
+            "dev": {"ids": ["domiot_bal"], "name": "Boîte aux lettres", "mdl": "ESP32-C3"},
+        }
+    ),
+)
+
+
+def publish(payload, messages=None):
+    """Publish payload on domiot/fake, or the (topic, payload) messages, retained."""
+    messages = messages or [("domiot/fake", payload)]
     if ("tcp", 1883) not in REDIRECTS:
         return False  # a closed network: nothing to connect to
     try:
@@ -66,11 +96,12 @@ def publish(payload):
             s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             client = b"fake"
             body = b"\x00\x04MQTT\x04\x02\x00\x3c" + struct.pack("!H", len(client)) + client
-            s.sendall(bytes([0x10, len(body)]) + body)
+            s.sendall(_packet(0x10, body))
             s.recv(4)  # CONNACK
-            topic = b"domiot/fake"
-            body = struct.pack("!H", len(topic)) + topic + payload.encode()
-            s.sendall(bytes([0x31, len(body)]) + body)  # retained, QoS 0
+            for topic, text in messages:
+                topic = topic.encode()
+                body = struct.pack("!H", len(topic)) + topic + text.encode()
+                s.sendall(_packet(0x31, body))  # retained, QoS 0
             # PINGREQ, and wait for the answer: the broker has handed the message
             # over by then, so the tests do not depend on its thread's timing
             s.sendall(b"\xc0\x00")
@@ -102,6 +133,7 @@ class Fake:
         self.wake_cause = "none"
         self.said_ssid = False
         self.ntp = None  # the socket of the NTP request, until its answer is read
+        self.letters = 0
 
     def say(self, line, eol=True):
         if self.serial_events:
@@ -128,7 +160,16 @@ class Fake:
             sys.stderr.flush()
             os._exit(3)
         self.say(f"[domiot] wake={self.cause}")
-        ok = publish(json.dumps({"evenement": self.cause, "reveils": self.wakes}))
+        if MAILBOX:
+            if self.pins[5] and self.wake_cause == "gpio":  # the flap: a letter
+                self.letters += 1
+            if self.pins[3] and self.wake_cause == "gpio":  # the door: collected
+                self.letters = 0
+            state = json.dumps({"courriers": self.letters, "evenement": self.cause})
+            messages = ([DISCOVERY] if self.wakes == 1 else []) + [(STATE_TOPIC, state)]
+            ok = publish("", messages)
+        else:
+            ok = publish(json.dumps({"evenement": self.cause, "reveils": self.wakes}))
         if ok:
             self.net_time = self.now
         self.say(f"[domiot] mqtt={'ok' if ok else 'echec broker'}")

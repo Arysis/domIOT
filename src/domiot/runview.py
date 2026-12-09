@@ -93,6 +93,14 @@ class Periods:
         else:
             self.items.append((t, "mqtt", text, topic))
 
+    def notification(self, t: int, text: str) -> None:
+        """Home Assistant's notifications come when domiot moves its clock, after the
+        line of their period: each on a line of its own."""
+        if self.awake and not self.streaming:
+            self.items.append((t, "ha", text, ""))
+        else:
+            self._line(t, "ha", text)
+
     def wake(self, t: int, cause: str) -> None:
         if self.awake:  # woken again without a pause at the sleep: end the period here
             self.sleep(t, "")
@@ -119,12 +127,15 @@ class Periods:
             self._line(t, "sleep", f"after {span(t - self.t)} awake" + (f"; {how}" if how else ""))
         else:
             actions = [text for _, kind, text, _ in self.items if kind == "scenario"]
+            notes = [(when, text) for when, kind, text, _ in self.items if kind == "ha"]
             topics = Counter(topic for _, kind, _, topic in self.items if kind == "mqtt")
             text = f"{self._cause()}: awake {span(t - self.t)}"
             if actions:
                 text += f", {', '.join(actions)}"
             text += f", {mqtt_text(topics)}" + (f"; {how}" if how else "")
             self._line(self.t, "wake", text)
+            for when, note in notes:
+                self._line(when, "ha", note)
         self.awake, self.slept_at = False, t
         self.items = []
 

@@ -4,7 +4,7 @@ Two runs of the same scenario are the same when
 
 - they play the same project and scenario over the same simulated span, to its end;
 - for each source of events (the firmware's lines, the scenario's actions, the chip's
-  sleeps and wake-ups, the MQTT messages, the checks) they have the same events in the
+  sleeps and wake-ups, the MQTT messages, Home Assistant's notifications, the checks) they have the same events in the
   same order;
 - each event happens at the same simulated time, within a tolerance (1 s by default).
 
@@ -35,6 +35,7 @@ SOURCES: dict[str, tuple[str, ...]] = {
     "mqtt": ("topic", "payload", "retain"),
     "wake": ("cause", "pins", "deep"),
     "check": ("check", "status", "detail"),
+    "ha": ("notification_id", "title", "message"),
 }
 TIMES: dict[str, tuple[str, ...]] = {"chip": ("wake_deadline_ns",)}
 HEAD = ("project", "scenario", "duration_ns")

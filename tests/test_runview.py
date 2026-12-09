@@ -94,7 +94,7 @@ def test_mqtt_checks() -> None:
         ("failed", "1 of 3, the first miss at t=10s"),
         ("none", "no porte.open in this run"),
         ("later", "soleil.sunny is played with M3b"),
-        ("later", "needs Home Assistant (M2b)"),
+        ("none", "not evaluated without Home Assistant"),
         ("later", "needs the energy model (M3b)"),
     ]
     assert results[1].line() == (
@@ -105,3 +105,24 @@ def test_mqtt_checks() -> None:
     assert (cut[0].status, cut[0].detail) == ("none", "the run ended within the window")
     unchecked = evaluate(checks[:1], applied, sent, 195 * S, False, _label)
     assert unchecked[0].status == "none" and "without a broker" in unchecked[0].detail
+
+
+def test_ha_notification_checks() -> None:
+    """M2b: Home Assistant's notifications, on its simulated clock, after the action."""
+    checks = ["ha_notification within 30s after trappe.open"]
+    applied = [(10 * S, "trappe.open"), (100 * S, "trappe.open")]
+    ok = evaluate(checks, applied, [], 195 * S, True, _label, ha_times=[10 * S, 101 * S])
+    assert (ok[0].status, ok[0].detail) == ("ok", "2 of 2")
+    # MQTT messages do not count for it, nor a notification before the action
+    late = evaluate(checks, applied, [11 * S], 195 * S, True, _label, ha_times=[9 * S, 131 * S])
+    assert (late[0].status, late[0].detail) == ("failed", "0 of 2, the first miss at t=10s")
+
+
+def test_home_assistant_notifications_in_the_view() -> None:
+    lines: list[str] = []
+    view = Periods(lines.append, _label)
+    view.notification(1 * S, "notification A")  # while awake: after the period's line
+    view.sleep(2 * S, "deep-sleep")
+    view.notification(3 * S, "notification B")  # Home Assistant alone: a line now
+    assert [line.split("  ")[1].strip() for line in lines] == ["wake", "ha", "ha"]
+    assert lines[1].endswith("notification A") and lines[2].endswith("notification B")
