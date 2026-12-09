@@ -39,7 +39,7 @@ MARKER = ".domiot-emulator.json"
 # The system libraries the Linux archive links to (readelf -d qemu-system-riscv32:
 # libslirp, libpixman-1, libgcrypt, libSDL2, besides the C library and zlib), as
 # Debian and Ubuntu packages. The Windows archive carries its own DLLs.
-LINUX_PACKAGES = ("libslirp0", "libpixman-1-0", "libgcrypt20", "libsdl2-2.0-0")
+LINUX_PACKAGES = ("libpixman-1-0", "libgcrypt20", "libsdl2-2.0-0")
 LINUX_HINT = (
     "The Linux emulator needs a few system libraries. On Debian or Ubuntu: "
     "sudo apt install " + " ".join(LINUX_PACKAGES)

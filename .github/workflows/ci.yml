@@ -11,7 +11,7 @@ permissions:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: 8d6b946f1df3ce450549d65538dd31a9a75aeda9
+  QEMU_REF: 828d1143330c40a93ac144e4b9f75cc7f283b055
 
 jobs:
   python:
@@ -137,7 +137,7 @@ jobs:
       - name: Prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y libslirp0 libpixman-1-0 libgcrypt20 mosquitto
+          sudo apt-get install -y libpixman-1-0 libgcrypt20 mosquitto
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: emulator
@@ -178,7 +178,7 @@ jobs:
       - name: Prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y libslirp0 libpixman-1-0 libgcrypt20
+          sudo apt-get install -y libpixman-1-0 libgcrypt20
           pip install -e .
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

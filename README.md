@@ -77,7 +77,7 @@ open at their scenario time, and every step goes to `events.jsonl` and `serial.l
 `domiot emulator install` downloads the emulator this domiot was tested with (a
 DomIOT-qemu pre-release for Linux and Windows, and macOS when its build succeeds,
 checked against its SHA-256). On Linux it needs a few system libraries:
-`sudo apt install libslirp0 libpixman-1-0 libgcrypt20 libsdl2-2.0-0` (Debian, Ubuntu).
+`sudo apt install libpixman-1-0 libgcrypt20 libsdl2-2.0-0` (Debian, Ubuntu).
 
 ```console
 $ pip install -e . platformio

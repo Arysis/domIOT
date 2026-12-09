@@ -545,7 +545,7 @@ def test_a_missing_library_comes_with_the_packages_to_install(
     assert "| qemu-system-riscv32: error while loading shared libraries: libSDL2" in (
         err.getvalue()
     )
-    assert "sudo apt install libslirp0 libpixman-1-0 libgcrypt20 libsdl2-2.0-0" in err.getvalue()
+    assert "sudo apt install libpixman-1-0 libgcrypt20 libsdl2-2.0-0" in err.getvalue()
 
 
 def test_a_crash_shows_qemu_messages_and_the_last_lines(
