@@ -1,11 +1,12 @@
 """The scenario's checks after ``domiot run`` (phase 1 review, suggestion 28).
 
-``mqtt_message within W after part.action`` is evaluated now, with the built-in
-broker: after each time the scenario did part.action, the firmware must send an
-MQTT message within W of simulated time. A window that the end of the run cuts
-short is not counted. The other checks wait for their milestone:
-``ha_notification`` for Home Assistant (M2b), quantities such as the battery voltage
-for the energy model (M3b). A failed check makes ``domiot run`` exit with code 1.
+``mqtt_message within W after part.action``: after each time the scenario did
+part.action, the firmware must send an MQTT message within W of simulated time.
+``ha_notification within W after part.action``: the run's Home Assistant must
+create (or update) a persistent notification within W, on its simulated clock (M2b).
+A window that the end of the run cuts short is not counted. Quantities such as the
+battery voltage wait for the energy model (M3b). A failed check makes
+``domiot run`` exit with code 1.
 """
 
 from __future__ import annotations
@@ -17,7 +18,6 @@ from dataclasses import dataclass
 from . import scenario as grammar
 
 LATER = {
-    "ha_notification": "needs Home Assistant (M2b)",
     "quantity": "needs the energy model (M3b)",
 }
 
@@ -43,12 +43,13 @@ def evaluate(
     broker: bool,
     label: Callable[[int], str],
     later: dict[str, str] | None = None,
+    ha_times: list[int] | None = None,
 ) -> list[CheckResult]:
     """applied: (time, 'part.action') of each scenario action the run played;
     mqtt_times: when each MQTT message left the firmware; later: the actions the
-    run does not play yet ('weather.overcast'), with what they need."""
+    run does not play yet ('weather.overcast'), with what they need; ha_times: when
+    Home Assistant created each notification, None when the run had none."""
     results = []
-    messages = sorted(mqtt_times)
     later = later or {}
     for text in checks:
         check = grammar.parse_check(text)
@@ -56,16 +57,17 @@ def evaluate(
         if isinstance(check, grammar.QuantityCheck):
             results.append(CheckResult(text, "later", LATER["quantity"]))
             continue
-        if check.event != "mqtt_message":
-            results.append(CheckResult(text, "later", LATER[check.event]))
-            continue
         ref = f"{check.after_part}.{check.after_action}"
         if ref in later:
             results.append(CheckResult(text, "later", f"{ref} is played with {later[ref]}"))
             continue
-        if not broker:
+        if check.event == "mqtt_message" and not broker:
             results.append(CheckResult(text, "none", "not evaluated without a broker"))
             continue
+        if check.event == "ha_notification" and ha_times is None:
+            results.append(CheckResult(text, "none", "not evaluated without Home Assistant"))
+            continue
+        messages = sorted(mqtt_times if check.event == "mqtt_message" else ha_times or [])
         passed, missed, cut = 0, [], 0
         for t, done in applied:
             if done != ref:

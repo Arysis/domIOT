@@ -11,10 +11,10 @@ a real Home Assistant — on one shared virtual clock.
 
 ## Status
 
-**Phase 1, milestone M2a** ([ADR 0003](docs/adr/0003-mvp.md)). Phase 0 is done
+**Phase 1, milestone M2b** ([ADR 0003](docs/adr/0003-mvp.md)). Phase 0 is done
 ([docs/phase0.md](docs/phase0.md)). `domiot run` plays a scenario on the real firmware
-in the emulator, on a closed network with its own Mosquitto, without Home Assistant yet
-(M2b) and without the energy model (M3).
+in the emulator, on a closed network with its own Mosquitto and its own Home Assistant
+on the simulated clock, without the energy model yet (M3).
 
 ## Why
 
@@ -110,6 +110,25 @@ Checks of the scenario:
 Event log: examples/boite-aux-lettres/.domiot/runs/semaine-YYYYMMDD-HHMMSS/events.jsonl
 ```
 
+With Docker (Docker Desktop on Windows and macOS), the run also has its own Home
+Assistant (M2b): the example's configuration (`services.home_assistant` in
+`domiot.yaml`), its MQTT integration on the run's Mosquitto, and a clock that follows
+the simulated one ([ADR 0014](docs/adr/0014-home-assistant-time.md)). Its notifications
+show at their simulated time, and the `ha_notification` checks are evaluated:
+
+```text
+day 1 10:12:00.000  wake      GPIO5 (reed_trappe.open): awake 2.3 s, 1 MQTT message (domiot/boite_aux_lettres/etat); deep-sleep, wakes in 10 min or when GPIO3 goes high
+day 1 10:12:00.016  ha        notification Boîte aux lettres: Du courrier vient d'arriver (1 en attente).
+...
+  ok      ha_notification within 30s after reed_trappe.open: 7 of 7
+```
+
+The first run builds domIOT's Home Assistant image (the official image plus
+libfaketime; Docker downloads about 700 MB once). Home Assistant's clock adds about
+10 s per simulated day. `--home-assistant none` runs without it, `--home-assistant
+docker` fails when it cannot start; its log is `home-assistant.log` in the run's
+folder.
+
 This output comes from the CI, on a GitHub Actions runner; the header, cut here, also
 names the emulator, the firmware, the Wi-Fi network and the broker. Each line is one
 awake period: what woke the chip (the timer, or a pin and the scenario action that
@@ -123,8 +142,8 @@ for a minute of real time, the run stops and shows what the emulator last did
 Each run has its own closed network: the firmware reaches only the run's services,
 never your PC, your network or the Internet. Its broker is at `192.168.4.2:1883`:
 Mosquitto in Docker when Docker runs (Docker Desktop on Windows and macOS), else a
-small broker built into domiot (`--broker mosquitto|builtin|none`). A broker or a Home
-Assistant on your PC gets nothing, and two runs at once never see each other's
+small broker built into domiot (`--broker mosquitto|builtin|none`; Home Assistant
+needs Mosquitto). A broker or a Home Assistant on your PC gets nothing, and two runs at once never see each other's
 messages. `192.168.4.2:123` answers NTP with the simulated date: the example sets its
 clock there at boot. Idle time passes at once while the firmware's network
 is quiet (`--idle real` keeps it in real time); serial lines, wake-ups and messages

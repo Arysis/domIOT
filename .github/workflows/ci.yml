@@ -188,7 +188,14 @@ jobs:
         with:
           name: boite-aux-lettres-${{ matrix.env }}
           path: fw
-      # domiot run fails when a check of the scenario fails (mqtt_message within 30s)
+      # Built once per PC by domiot run; here apart, so that its download (Home
+      # Assistant's image, about 700 MB) is not counted in the run's time
+      - name: domiot's Home Assistant image
+        timeout-minutes: 15
+        run: python3 -c "from domiot import homeassistant as h, services as s; print(h.HomeAssistant(s.docker(), 'ci', 'none').image())"
+      # domiot run fails when a check of the scenario fails (mqtt_message and
+      # ha_notification within 30s). M2b: Home Assistant runs, in Docker, on the
+      # simulated clock, and notifies the new mail every day
       - name: domiot run examples/boite-aux-lettres (7 days)
         timeout-minutes: 20
         run: |
@@ -197,10 +204,11 @@ jobs:
           domiot run examples/boite-aux-lettres --seed 1 \
             --qemu emulator/qemu-system-riscv32 --flash fw/flash.bin --out run-a
       # The MVP promises 7 simulated days in under 5 minutes. The week took 37 s on
-      # 2026-12-07: allow 15 s per simulated day (the phase 1 review's budget), so that
-      # a slower sleep or idle shows up long before the promise breaks
-      - name: The wake-ups and the mail every day, at their simulated times, in time
-        run: python3 tests/e2e/check_run.py run-a --max-seconds 105 || { grep -E "\[domiot\] (wake|sleep|ntp)|MQTT" run-a/serial.log; exit 1; }
+      # 2026-12-07, without Home Assistant: allow 15 s per simulated day for the
+      # firmware (the phase 1 review's budget) and as much for Home Assistant's clock
+      # (M2b), so that a slower sleep or idle shows up long before the promise breaks
+      - name: The wake-ups, the mail and its notification every day, at their simulated times, in time
+        run: python3 tests/e2e/check_run.py run-a --home-assistant --max-seconds 210 || { grep -E "\[domiot\] (wake|sleep|ntp)|MQTT" run-a/serial.log; exit 1; }
       - name: The same week again gives the same log (domiot compare-runs)
         timeout-minutes: 20
         run: |
@@ -225,9 +233,10 @@ jobs:
           for p in $PIDS; do wait $p || { cat run-c.txt run-d.txt; exit 1; }; done
           kill $SUB
           cat run-c.txt
-          python3 tests/e2e/check_run.py run-c
-          python3 tests/e2e/check_run.py run-d
+          python3 tests/e2e/check_run.py run-c --home-assistant
+          python3 tests/e2e/check_run.py run-d --home-assistant
           grep -q "Mosquitto in Docker" run-c.txt
+          grep -q "HA        2026" run-c.txt
           test ! -s pc-broker.txt || { echo "the PC's broker got:"; cat pc-broker.txt; exit 1; }
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

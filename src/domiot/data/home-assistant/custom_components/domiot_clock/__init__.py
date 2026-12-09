@@ -1,0 +1,281 @@
+"""domIOT: Home Assistant on the simulated clock (ADR 0014).
+
+Home Assistant runs under libfaketime, whose clock follows a file
+(``FAKETIME_TIMESTAMP_FILE``). This component writes that file itself, inside the
+container, so that the orchestrator only sends one request per move, also through
+Docker Desktop on Windows, where a shared file would be slow:
+
+- ``POST /api/domiot/advance {"to": unix_seconds, "sync": n}`` moves the clock to
+  ``to``, timer by timer: never past Home Assistant's next timer, and after each
+  move it lets Home Assistant run what became due. It never moves the clock back.
+  With ``sync``, it first waits until Home Assistant's MQTT client has received
+  domiot's n-th sync message: by then it has received every message that the
+  firmware sent before it, which it handles before the clock moves on.
+- ``POST /api/domiot/mqtt``: subscribe to domiot's sync messages, once MQTT is set up.
+- ``GET /api/domiot/clock``: the time now and of the next timer.
+- ``GET /api/domiot/notifications?since=N``: the persistent notifications created
+  or updated since the N-th one, with their simulated time.
+
+Between two moves the clock ticks at real speed ("@" timestamps of libfaketime),
+as it does while the chip is awake and talks to Home Assistant.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import time
+from collections import Counter
+from datetime import UTC, datetime
+from typing import Any
+
+from aiohttp import web
+from homeassistant.components import persistent_notification
+from homeassistant.components.http import HomeAssistantView
+from homeassistant.core import HomeAssistant, callback
+
+DOMAIN = "domiot_clock"
+SYNC_TOPIC = "domiot-run/sync"  # broker.Subscriber.SYNC_TOPIC
+SYNC_WAIT_S = 5.0
+_LOGGER = logging.getLogger(__name__)
+CLOCK_FILE = os.environ.get("FAKETIME_TIMESTAMP_FILE", "/tmp/domiot/faketime")
+# A move lets Home Assistant run at most this many loop turns before the next one
+SETTLE_TURNS = 50
+STUCK_TURNS = 200
+# Housekeeping timers that come back every few seconds and change nothing a
+# scenario can see: the clock does not stop for each of them, they run at the next
+# stop, at most LAZY_S (5 minutes) late. Any other timer stops the clock exactly (automations
+# with for:, time triggers, sun, delays, debouncers...). Without this list, 12
+# simulated hours take 57,000 stops instead of about 1,300.
+LAZY_S = float(os.environ.get("DOMIOT_HA_LAZY_S", "300"))
+LAZY = (
+    "Recorder commit",  # every commit_interval (5 s by default)
+    "DeviceTracker.async_update_stale",  # every 5 s
+    "AsyncEngine._async_cache_cleanup",  # zeroconf, every 10 s
+    "Store._async_schedule_callback_delayed_write",  # .storage files
+    "_StoreManager._async_cleanup",
+    "RequestHandler._process_keepalive",  # HTTP keep-alive of domiot's own requests
+    "Connector._cleanup",  # aiohttp's idle connections
+    "_async_misc",  # MQTT client housekeeping, every second (pings: Mosquitto runs on real time)
+    "Server._monitor_api",  # go2rtc, every 10 s
+    "EntityPlatform._async_handle_interval_callback",  # polled entities (scan_interval)
+    "Recorder queue watcher",  # every 5 min, like the four below
+    "Recorder._async_five_minute_tasks",
+    "update tokens",  # cameras and images
+    "BluetoothManager._async_check_unavailable",
+)
+
+
+def write_clock(unix_s: float) -> None:
+    """Move libfaketime's clock to unix_s; it ticks on from there."""
+    text = datetime.fromtimestamp(unix_s, UTC).strftime("@%Y-%m-%d %H:%M:%S.%f\n")
+    tmp = CLOCK_FILE + ".tmp"
+    with open(tmp, "w", encoding="ascii") as f:
+        f.write(text)
+    os.replace(tmp, CLOCK_FILE)  # never a half-written file for the other threads
+
+
+def _lazy(handle: asyncio.TimerHandle) -> bool:
+    text = repr(handle._callback) + " " + timer_name(handle)  # type: ignore[attr-defined]
+    return any(name in text for name in LAZY)
+
+
+def earliest(
+    loop: asyncio.AbstractEventLoop, lazy: bool = False
+) -> tuple[float, asyncio.TimerHandle] | None:
+    """Wall time (simulated) of the event loop's earliest timer, and the timer; with
+    lazy, a housekeeping timer counts LAZY_S later than it is due."""
+    # _scheduled is private to asyncio, unchanged for ten years: tested in domIOT's CI
+    now = loop.time()
+    pending = [
+        (h.when() + (LAZY_S if lazy and _lazy(h) else 0.0), h)
+        for h in loop._scheduled  # type: ignore[attr-defined]
+        if not h.cancelled()
+    ]
+    if not pending:
+        return None
+    when, handle = min(pending, key=lambda item: item[0])
+    return time.time() + (when - now), handle
+
+
+def next_timer(loop: asyncio.AbstractEventLoop) -> float | None:
+    found = earliest(loop)
+    return None if found is None else found[0]
+
+
+def timer_name(handle: asyncio.TimerHandle) -> str:
+    """What a timer runs, shortly: 'Recorder._async_five_minute_tasks'."""
+    callback = handle._callback  # type: ignore[attr-defined]
+    args = handle._args  # type: ignore[attr-defined]
+    name = getattr(callback, "__name__", "")
+    if name == "_set_result_unless_cancelled" and args:  # asyncio.sleep: who sleeps
+        for item in getattr(args[0], "_callbacks", None) or []:
+            task = getattr(item[0], "__self__", None)
+            if isinstance(task, asyncio.Task):
+                return "sleep in " + getattr(task.get_coro(), "__qualname__", "?")
+    if name == "_weakref_handle" and args:  # aiohttp: (weakref to an object, method name)
+        obj = args[0][0]() if args[0] else None
+        return f"{type(obj).__qualname__}.{args[0][1]}" if obj is not None else name
+    target = getattr(callback, "__self__", None)
+    if job_name := getattr(target, "job_name", None):  # track_time_interval
+        return str(job_name)
+    if hasattr(target, "job"):  # HA's time trackers wrap the job they run
+        target = target.job
+    func = getattr(target, "target", None) or getattr(callback, "__func__", callback)
+    return getattr(func, "__qualname__", None) or repr(callback)[:80]
+
+
+async def settle(loop: asyncio.AbstractEventLoop) -> None:
+    """Let the loop run what is ready or due, a few turns at most."""
+    for _ in range(SETTLE_TURNS):
+        await asyncio.sleep(0)
+        ready = len(loop._ready)  # type: ignore[attr-defined]
+        nxt = next_timer(loop)
+        if ready == 0 and (nxt is None or nxt > time.time()):
+            return
+
+
+class Clock:
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+        self.lock = asyncio.Lock()
+        self.notifications: list[dict[str, Any]] = []
+        self.sync_seen = 0
+        self.sync_event = asyncio.Event()
+        self.subscribed = False
+
+    async def subscribe(self) -> None:
+        if self.subscribed:
+            return
+        from homeassistant.components import mqtt  # loaded with its configuration entry
+
+        if not await mqtt.async_wait_for_mqtt_client(self.hass):
+            raise RuntimeError("MQTT is not available")
+        await mqtt.async_subscribe(self.hass, SYNC_TOPIC, self.on_sync)
+        self.subscribed = True
+
+    @callback
+    def on_sync(self, message: Any) -> None:
+        try:
+            self.sync_seen = max(self.sync_seen, int(message.payload or 0))
+        except ValueError:
+            return
+        self.sync_event.set()
+
+    async def wait_sync(self, n: int) -> bool:
+        end = time.monotonic() + SYNC_WAIT_S
+        while self.sync_seen < n:
+            self.sync_event.clear()
+            left = end - time.monotonic()
+            if left <= 0:
+                _LOGGER.warning("domiot_clock: sync message %s did not come", n)
+                return False
+            try:
+                await asyncio.wait_for(self.sync_event.wait(), left)
+            except TimeoutError:
+                pass
+        await settle(self.hass.loop)  # what came with it
+        return True
+
+    async def advance(self, to: float, sync: int = 0) -> dict[str, Any]:
+        loop = self.hass.loop
+        if sync and self.subscribed:
+            await self.wait_sync(sync)
+        steps = 0
+        stops: Counter[str] = Counter()
+        stuck: Counter[str] = Counter()
+        async with self.lock:
+            while (now := time.time()) < to:
+                found = earliest(loop, lazy=True)
+                step = to if found is None else min(max(found[0], now), to)
+                if step > now:
+                    write_clock(step)
+                    steps += 1
+                    stuck.clear()
+                    if found is not None and step < to:
+                        stops[timer_name(found[1])] += 1
+                elif found is not None:
+                    # A timer already due that the loop does not run: let it be
+                    # late rather than spin for ever
+                    name = timer_name(found[1])
+                    stuck[name] += 1
+                    if stuck[name] > STUCK_TURNS:
+                        _LOGGER.warning("domiot_clock: %s stays due, the clock moves on", name)
+                        write_clock(min(now + 1.0, to))
+                        stuck.clear()
+                await settle(loop)
+        # The timers that cost the most stops: what to add to LAZY when it is slow
+        return {"now": time.time(), "steps": steps, "stops": stops.most_common(5)}
+
+    @callback
+    def on_notifications(self, update_type: Any, notifications: dict[str, Any]) -> None:
+        if update_type not in ("added", "updated"):  # a StrEnum
+            return
+        for item in notifications.values():
+            created = item.get("created_at")
+            self.notifications.append(
+                {
+                    "notification_id": item.get("notification_id"),
+                    "title": item.get("title"),
+                    "message": item.get("message"),
+                    "created_at": created.isoformat() if created else None,
+                    "time": time.time(),
+                }
+            )
+
+
+class AdvanceView(HomeAssistantView):
+    url = "/api/domiot/advance"
+    name = "api:domiot:advance"
+
+    def __init__(self, clock: Clock) -> None:
+        self.clock = clock
+
+    async def post(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        return self.json(await self.clock.advance(float(body["to"]), int(body.get("sync", 0))))
+
+
+class MqttView(HomeAssistantView):
+    url = "/api/domiot/mqtt"
+    name = "api:domiot:mqtt"
+
+    def __init__(self, clock: Clock) -> None:
+        self.clock = clock
+
+    async def post(self, request: web.Request) -> web.Response:
+        await self.clock.subscribe()
+        return self.json({"topic": SYNC_TOPIC})
+
+
+class ClockView(HomeAssistantView):
+    url = "/api/domiot/clock"
+    name = "api:domiot:clock"
+
+    def __init__(self, clock: Clock) -> None:
+        self.clock = clock
+
+    async def get(self, request: web.Request) -> web.Response:
+        return self.json({"now": time.time(), "next": next_timer(self.clock.hass.loop)})
+
+
+class NotificationsView(HomeAssistantView):
+    url = "/api/domiot/notifications"
+    name = "api:domiot:notifications"
+
+    def __init__(self, clock: Clock) -> None:
+        self.clock = clock
+
+    async def get(self, request: web.Request) -> web.Response:
+        since = int(request.query.get("since", "0"))
+        return self.json(self.clock.notifications[since:])
+
+
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    clock = Clock(hass)
+    persistent_notification.async_register_callback(hass, clock.on_notifications)
+    for view in (AdvanceView(clock), MqttView(clock), ClockView(clock), NotificationsView(clock)):
+        hass.http.register_view(view)
+    hass.data[DOMAIN] = clock
+    return True

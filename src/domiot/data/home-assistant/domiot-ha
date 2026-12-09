@@ -1,0 +1,18 @@
+#!/bin/sh
+# domIOT's Home Assistant: the official image, on the simulated clock (ADR 0014).
+# DOMIOT_START: where the clock starts, like "2027-01-10 22:55:00" (UTC).
+set -e
+mkdir -p /tmp/domiot
+printf '@%s\n' "${DOMIOT_START:?DOMIOT_START is not set}" > /tmp/domiot/faketime
+for lib in /usr/lib/faketime/libfaketimeMT.so.1 /usr/local/lib/faketime/libfaketimeMT.so.1; do
+  [ -f "$lib" ] && LIBFAKETIME=$lib && break
+done
+[ -n "$LIBFAKETIME" ] || { echo "domiot-ha: libfaketime not found" >&2; exit 1; }
+mkdir -p /config/custom_components
+rm -rf /config/custom_components/domiot_clock
+cp -r /domiot/custom_components/domiot_clock /config/custom_components/
+# Only Home Assistant's process gets the fake clock, not the image's process supervisor.
+# NO_FAKE_STAT: file times stay real. Faked, a stat() in a worker thread and the
+# clock's own file in the event loop could lock each other for ever.
+export TZ=UTC FAKETIME_TIMESTAMP_FILE=/tmp/domiot/faketime FAKETIME_NO_CACHE=1 NO_FAKE_STAT=1
+exec env LD_PRELOAD="$LIBFAKETIME" python3 -m homeassistant --config /config

@@ -64,3 +64,48 @@ Option A.
   the first thing to measure in the phase 1 vertical slice.
 - macOS needs `DYLD_INSERT_LIBRARIES` instead of `LD_PRELOAD`; on Windows HA runs in
   Docker anyway.
+
+## As built (M2b, 2026-12-09)
+
+- **The image.** `src/domiot/data/home-assistant/`: the official image
+  (`homeassistant/home-assistant`, pinned by digest in `homeassistant.py`), plus
+  Alpine's `libfaketime` package and the `domiot_clock` component. domiot builds it on
+  the first run that needs it, tagged with Home Assistant's version and a hash of what
+  domiot adds. Home Assistant runs directly (`python3 -m homeassistant`), not under the
+  image's process supervisor, so only its process has the fake clock.
+- **One request per move.** `domiot_clock` writes libfaketime's time file itself,
+  inside the container, and moves the clock timer by timer in Home Assistant's own
+  event loop (`POST /api/domiot/advance`), so that a move is one HTTP request, also
+  through Docker Desktop, where a shared file would be slow. domiot talks to Home
+  Assistant over its REST API only (`urllib`): no new Python dependency.
+- **Where the clock goes.** At each pause of the machine, Home Assistant's clock goes
+  to the next moment the chip can act: now, or, when the chip falls asleep, its
+  wake-up (its alarm, or the next scenario action). Never past it. While the chip is
+  awake the clock ticks at real speed.
+- **Messages before time.** Before each move, domiot sends its sync message through
+  Mosquitto (the one `broker.Subscriber.sync` already uses) and Home Assistant waits
+  for it: Mosquitto keeps the order, so Home Assistant has every message the firmware
+  sent before the move, and handles it at the time it came, not hours later.
+- **Housekeeping timers do not stop the clock.** Home Assistant has timers every
+  second (the recorder's commit, MQTT's client loop, polled entities, zeroconf...):
+  stopping at each, a simulated week took about 20 minutes. `domiot_clock` lets a
+  listed set of them run up to 5 minutes late (`LAZY` in its code); any other timer
+  (`for:`, time and sun triggers, delays, debouncers) stops the clock exactly. Its
+  answer names the timers that cost the most stops, to grow the list.
+- **Measured** with the example's configuration (`default_config`): 12 simulated hours
+  in about 5 s, the example's week with Home Assistant in about 1 minute, of which Home
+  Assistant's clock takes about 60 s; the notification comes within 20 ms of the
+  firmware's message.
+- **What it changes in Home Assistant**, for a run only:
+  - `NO_FAKE_STAT`: file times stay real. Faked, a `stat()` in a worker thread and the
+    clock's file in the event loop locked each other for ever.
+  - The MQTT integration uses the longest keep-alive (65535 s). With 60 s, its client
+    gave up waiting for a ping's answer after each jump of its clock (Mosquitto runs at
+    real speed), reconnected, and the MQTT entities went unavailable and back, which
+    re-fired state automations.
+  - domiot asks for a new access token every 20 minutes of Home Assistant's clock:
+    one lasts 30, and a refused one leaves a "Login attempt failed" notification.
+  - go2rtc (camera streams, in `default_config`) runs on the real clock and Home
+    Assistant restarts it after jumps of its own: harmless, but its log fills.
+- **Its log** is `home-assistant.log` in the run's folder; its notifications are `ha`
+  events of the run's log ([run-log.md](../run-log.md)).

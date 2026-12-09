@@ -74,6 +74,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
             serial=args.serial,
             details=args.details,
             broker="none" if args.no_broker else args.broker,
+            home_assistant=args.home_assistant,
             stall_s=args.stall,
             fast_idle=args.idle == "fast",
             qemu_args=shlex.split(args.qemu_args or ""),
@@ -229,6 +230,15 @@ def build_parser() -> argparse.ArgumentParser:
         "the default), or none (the firmware's connections are refused)",
     )
     run.add_argument("--no-broker", action="store_true", help="same as --broker none")
+    run.add_argument(
+        "--home-assistant",
+        choices=("auto", "docker", "none"),
+        default="auto",
+        help="the run's Home Assistant, in Docker on the simulated clock, with the "
+        "configuration of services.home_assistant in domiot.yaml: when the project has "
+        "one and Mosquitto runs in Docker (auto, the default), always (docker: an error "
+        "when it cannot), or never (none)",
+    )
     run.add_argument(
         "--idle",
         choices=("fast", "real"),

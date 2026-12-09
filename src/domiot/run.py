@@ -40,6 +40,7 @@ from typing import IO, Any
 
 from . import broker as mqtt
 from . import catalogue, emulator, runchecks, runview, services
+from . import homeassistant as hass
 from . import scenario as grammar
 from .project import check_project
 from .timeline import PIN_ACTIONS, Action, Clock, expand, span
@@ -47,6 +48,7 @@ from .timeline import PIN_ACTIONS, Action, Clock, expand, span
 DOMIOT_PREFIX = "[domiot]"
 LOG_FORMAT = 1  # of events.jsonl; see docs/run-log.md
 BROKERS = ("auto", "mosquitto", "builtin", "none")
+HOME_ASSISTANTS = ("auto", "docker", "none")
 NO_DOCKER = (
     "--broker mosquitto needs Docker, and its engine does not answer. Start Docker "
     "Desktop (Windows, macOS) or the docker service (Linux), or run with --broker "
@@ -72,6 +74,7 @@ class Options:
     serial: bool = False
     details: bool = False
     broker: str = "auto"  # BROKERS
+    home_assistant: str = "auto"  # HOME_ASSISTANTS
     fast_idle: bool = True
     stall_s: float = 60
     qemu_args: list[str] = field(default_factory=list)
@@ -86,6 +89,10 @@ class PinAction:
 
 class RunError(Exception):
     pass
+
+
+class HomeAssistantGone(Exception):
+    """Home Assistant stopped answering during the run."""
 
 
 class Stalled(Exception):
@@ -299,7 +306,9 @@ class _Services:
     these and nothing else, never a broker or a Home Assistant of this computer
     (critical finding 2), and two runs at once never see each other."""
 
-    def __init__(self, opts: Options, inbox: queue.Queue, ntp_now: Any):
+    def __init__(
+        self, opts: Options, inbox: queue.Queue, ntp_now: Any, ha_setup: HaSetup | None = None
+    ):
         self.inbox = inbox
         self.redirects: list[services.Redirect] = []
         self.texts: dict[str, str] = {}
@@ -307,8 +316,11 @@ class _Services:
         self.subscriber: mqtt.Subscriber | None = None
         self.builtin: mqtt.Broker | None = None
         self.ntp: services.NtpServer | None = None
+        self.ha: hass.HomeAssistant | None = None
         try:
             self._mqtt(opts.broker)
+            if ha_setup is not None:
+                self._home_assistant(opts.home_assistant, ha_setup)
             self.ntp = services.NtpServer(ntp_now)
             self.redirects.append(services.Redirect("udp", services.NTP_PORT, self.ntp.port))
             self.texts["NTP"] = (
@@ -319,6 +331,8 @@ class _Services:
             raise
 
     def _on_message(self, message: mqtt.Message) -> None:
+        if self.ha is not None and message.topic in hass.OWN_TOPICS:
+            return  # Home Assistant's own messages: not the firmware's
         self.inbox.put(("mqtt", message))
 
     def _mqtt(self, choice: str) -> None:
@@ -346,14 +360,46 @@ class _Services:
         self.redirects.append(services.Redirect("tcp", services.MQTT_PORT, port))
         self.texts["MQTT"] = text
 
-    def sync(self) -> None:
+    def _home_assistant(self, choice: str, setup: HaSetup) -> None:
+        """The run's Home Assistant (M2b): in Docker, next to the run's Mosquitto."""
+        if choice == "none":
+            self.texts["HA"] = "none (--home-assistant none)"
+            return
+        why = setup.missing()
+        if why is None and self.mosquitto is None:
+            why = "it needs Mosquitto in Docker (--broker auto or mosquitto)"
+        if why is not None:
+            if choice == "docker":
+                raise emulator.SetupError(f"--home-assistant docker: {why}")
+            self.texts["HA"] = f"none: {why}"
+            return
+        assert self.mosquitto is not None and setup.config is not None
+        assert setup.start_unix is not None
+        self.ha = hass.HomeAssistant(
+            self.mosquitto.exe, self.mosquitto.name, self.mosquitto.network, setup.say
+        )
+        setup.say(f"Starting Home Assistant {hass.HA_VERSION} in Docker...")
+        try:
+            self.ha.start(setup.config, setup.start_unix)
+        except (services.ServiceError, OSError) as exc:
+            raise emulator.SetupError(f"Home Assistant did not start: {exc}") from None
+        self.texts["HA"] = (
+            f"{hass.HA_VERSION} in Docker ({self.ha.name}), on the simulated clock, "
+            f"configuration {setup.config}"
+        )
+
+    def sync(self) -> int:
         """Mosquitto hands over what it received before now (the built-in broker
-        hands each message over before acknowledging it)."""
-        if self.subscriber is not None:
-            self.subscriber.sync()
+        hands each message over before acknowledging it); the number of domiot's
+        last sync message, 0 without one."""
+        if self.subscriber is None:
+            return 0
+        self.subscriber.sync()
+        return self.subscriber.sync_sent
 
     def close(self) -> None:
         for close in (
+            self.ha and self.ha.close,
             self.subscriber and self.subscriber.close,
             self.mosquitto and self.mosquitto.close,
             self.builtin and self.builtin.close,
@@ -362,6 +408,32 @@ class _Services:
             if close:
                 with contextlib.suppress(Exception):
                     close()
+
+
+@dataclass
+class HaSetup:
+    """What the run's Home Assistant needs from the project and the scenario."""
+
+    config: Path | None  # services.home_assistant.config of domiot.yaml
+    start_unix: float | None  # the scenario's start
+    say: Any = print
+
+    def missing(self) -> str | None:
+        if self.config is None:
+            return "the project has no services.home_assistant in domiot.yaml"
+        if not self.config.is_dir():
+            return f"no folder {self.config}"
+        if self.start_unix is None:
+            return "the scenario has no start date"
+        return None
+
+
+def ha_setup(project: dict, folder: Path, start: datetime | None, say: Any) -> HaSetup:
+    ha = ((project.get("services") or {}).get("home_assistant")) or None
+    config = None
+    if isinstance(ha, dict) and ha.get("config"):
+        config = folder / str(ha["config"])
+    return HaSetup(config, None if start is None else start.timestamp(), say)
 
 
 def _connect_subscriber(on_message: Any, port: int, timeout: float = 30) -> mqtt.Subscriber:
@@ -380,14 +452,18 @@ def _run(opts: Options, the_plan: _Plan, log: Log) -> int:
     qemu = emulator.find_qemu(opts.qemu)
     inbox: queue.Queue = queue.Queue()
     player = _Player(opts, the_plan, log, inbox)
-    player.services = _Services(opts, inbox, player.ntp_now)
+    # The firmware first: a build error shows before Home Assistant's start-up
+    flash, firmware_text = _firmware(opts, the_plan.project, opts.project, log)
+    setup = ha_setup(the_plan.project, opts.project, log.clock.start, log.say)
+    player.services = _Services(opts, inbox, player.ntp_now, setup)
     try:
-        flash, firmware_text = _firmware(opts, the_plan.project, opts.project, log)
         efuse = log.folder / "esp32c3.efuse"
         emulator.make_efuse(efuse)
         player.header(qemu, firmware_text)
         return player.play(qemu, flash, efuse)
     finally:
+        if player.services.ha is not None:
+            player.services.ha.save_log(log.folder / "home-assistant.log")
         player.services.close()
 
 
@@ -408,6 +484,9 @@ class _Player:
         self.unfinished: dict[int, tuple[int, str]] = {}  # UART -> (time, start of a line)
         self.applied: list[tuple[int, str]] = []  # (time, part.action) played
         self.mqtt_times: list[int] = []
+        self.ha_times: list[int] = []  # Home Assistant's notifications
+        self.ha_steps = 0
+        self.ha_seconds = 0.0
         self.pending = list(the_plan.on_pins)
         self.deferred: list[tuple[str, Any]] = []  # inbox entries taken early (settle)
         self.fired = 0
@@ -567,7 +646,43 @@ class _Player:
             else:
                 self.deferred.append((kind, value))
 
-    def asleep(self, now: int) -> None:
+    def home_assistant(self, t: int) -> None:
+        """Move Home Assistant's clock to t, never past QEMU's next event: the caller
+        gives that one. Then log the notifications it created meanwhile."""
+        ha = self.services.ha if self.services is not None else None
+        if ha is None or self.start_unix_ns is None:
+            return
+        real = time.monotonic()
+        assert self.services is not None
+        # What the firmware sent before now reaches Home Assistant before its clock
+        # moves on (Mosquitto hands messages over in order)
+        sync = self.services.sync()
+        try:
+            self.ha_steps += ha.advance((self.start_unix_ns + t) / 1e9, sync)
+            notes = ha.notifications()
+        except (services.ServiceError, OSError) as exc:
+            raise HomeAssistantGone(str(exc)) from None
+        self.ha_seconds += time.monotonic() - real
+        self.moved = (self.moved[0], time.monotonic())  # Home Assistant's time is not a stall
+        for note in notes:
+            at = round(note.t_unix * 1e9) - self.start_unix_ns
+            early = at < 0  # Home Assistant's start-up, before the scenario
+            title = f"{note.title}: " if note.title else ""
+            text = _short(
+                f"notification {title}{' '.join(note.message.split())}"
+                + (" (at start-up)" if early else "")
+            )
+            at = max(0, at)
+            if not early:
+                self.ha_times.append(at)
+            self.log.event(
+                at, "ha", text, notification_id=note.notification_id,
+                title=note.title, message=note.message, start_up=early,
+            )  # fmt: skip
+            if self.view:
+                self.view.notification(at, text)
+
+    def asleep(self, now: int) -> int:
         """Pause-on-sleep: the chip is falling asleep."""
         self.finish_lines()
         machine, label = self.machine, self.log.clock.label
@@ -597,11 +712,14 @@ class _Player:
         )
         if self.view:
             self.view.sleep(now, f"{sleep_state}, wakes {' or '.join(short) or 'never'}")
+        return int(deadline)
 
-    def arm(self, now: int) -> None:
+    def arm(self, now: int) -> int:
+        """Arm the time gate at the next action or the end; that time."""
         target = min([p.action.t_ns for p in self.pending] + [self.duration])
         if target > now:
             self.machine.gate(target)
+        return target
 
     def watch(self) -> None:
         """Stop when the virtual clock has not moved for stall_s of real time."""
@@ -657,6 +775,9 @@ class _Player:
             return 130
         except Stalled as exc:
             return self.stuck(f"the virtual clock has not moved for {exc} s of real time")
+        except HomeAssistantGone as exc:
+            log.say(f"Home Assistant stopped answering at {log.clock.label(self.now)}: {exc}")
+            return 1
         except emulator.Unresponsive as exc:
             return self.stuck(f"the emulator stopped answering ({exc})")
         except (RuntimeError, OSError):  # QMP gone: QEMU stopped or crashed
@@ -678,6 +799,7 @@ class _Player:
             machine.set_pin(pin, level)
         self.fired = machine.gate_fired()
         self.arm(0)
+        self.home_assistant(0)
         machine.resume()
         self.moved = (-1, time.monotonic())
         while True:
@@ -697,15 +819,22 @@ class _Player:
             now = machine.clock()
             self.progressed(now)
             self.now = max(self.now, now)
+            # Home Assistant goes as far as the chip's next move: now, or while the
+            # chip sleeps, its wake-up (the timer, or the gate's next action)
+            wakes = now
             if machine.gate_fired() != self.fired:  # the gate: an action, or the end
                 self.fired = machine.gate_fired()
                 self.apply_actions(now)
                 if now >= self.duration:
                     self._drain()
+                    self.home_assistant(self.duration)
                     return True
+                gate = self.arm(now)
             else:
-                self.asleep(now)
-            self.arm(now)
+                deadline = self.asleep(now)
+                gate = self.arm(now)
+                wakes = min(gate, deadline) if deadline >= 0 else gate
+            self.home_assistant(max(now, wakes))
             machine.resume()
 
     def _drain(self) -> None:
@@ -760,6 +889,7 @@ class _Player:
             self.opts.broker != "none",
             log.clock.label,
             later,
+            ha_times=self.ha_times if self.services and self.services.ha else None,
         )
         for result in results:
             log.event(
@@ -784,6 +914,11 @@ class _Player:
             log.say(f"  wake-ups           {sum(self.wakes.values())} ({causes})")
         log.say(f"  scenario actions   {log.counts['scenario']}")
         log.say(f"  MQTT messages      {log.counts['mqtt']}")
+        if self.services is not None and self.services.ha is not None:
+            log.say(
+                f"  Home Assistant     {log.counts['ha']} notification(s); its clock: "
+                f"{self.ha_steps:,} stops, {_minutes(self.ha_seconds)}"
+            )
         if results:
             log.say("Checks of the scenario:")
             for result in results:

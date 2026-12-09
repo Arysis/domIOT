@@ -10,7 +10,10 @@ in real time (the MVP promises 7 simulated days in under 5 minutes).
 M2a adds: the firmware set its clock by NTP at boot, and got the simulated date (the
 scenario's start plus the virtual time of its request) from domiot's NTP server.
 
-Usage: check_run.py RUN_FOLDER [--max-seconds N]
+M2b adds, with --home-assistant: the run's Home Assistant notified "new mail" within
+30 s of simulated time after the flap opened, every day, and nothing else.
+
+Usage: check_run.py RUN_FOLDER [--max-seconds N] [--home-assistant]
 """
 
 import argparse
@@ -29,6 +32,9 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("folder", type=Path)
     parser.add_argument("--max-seconds", type=float, help="fail when the run took longer")
+    parser.add_argument(
+        "--home-assistant", action="store_true", help="the run had Home Assistant (M2b)"
+    )
     args = parser.parse_args()
     events = [
         json.loads(line) for line in (args.folder / "events.jsonl").read_text("utf-8").splitlines()
@@ -71,11 +77,23 @@ def main() -> None:
         door_at = midnight + 18 * H + 30 * MIN
         first("event=releve", door_at, MIN)
         assert (door_at, "gpio", 1 << 3) in wakes, f"no GPIO3 wake-up at {door_at / H:.3f} h"
+    notes = [e for e in events if e["kind"] == "ha"]
+    if args.home_assistant:
+        assert notes, "no notification from Home Assistant"
+        others = [n for n in notes if n["notification_id"] != "domiot_nouveau_courrier"]
+        assert not others, f"other notifications: {others}"
+        for day in range(days):
+            mail_at = day * DAY + 10 * H + 12 * MIN
+            assert any(mail_at <= n["t_ns"] <= mail_at + 30 * S for n in notes), (
+                f"no 'new mail' notification within 30 s of {mail_at / H:.3f} h"
+            )
     timer = sum(1 for _, cause, _ in wakes if cause == "timer")
     assert timer >= 3 * days, f"{timer} timer wake-ups in {days} day(s)"
     checks = {e["check"]: e["status"] for e in events if e["kind"] == "check"}
     for check, status in checks.items():
-        if check.startswith("mqtt_message"):
+        if check.startswith("mqtt_message") or (
+            args.home_assistant and check.startswith("ha_notification")
+        ):
             assert status == "ok", f"{check}: {status}"
     # Every message carries the battery voltage, so the 6 h battery report counts from
     # the last message sent: never more than 6 h (and the wake-up) without news
@@ -97,7 +115,8 @@ def main() -> None:
         f"clock set by NTP ({ntp_line.split('ntp=', 1)[1]}), "
         f"{len(reports)} battery reports, {len(sleeps)} deep sleeps, {len(messages)} MQTT "
         f"state messages, at most {longest / H:.2f} h between two; "
-        f"{real:.1f} s of real time ({real / days:.1f} s per simulated day)"
+        + (f"{len(notes)} Home Assistant notifications; " if args.home_assistant else "")
+        + f"{real:.1f} s of real time ({real / days:.1f} s per simulated day)"
     )
     if args.max_seconds is not None:
         assert real <= args.max_seconds, (
