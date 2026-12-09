@@ -73,7 +73,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
             seed=args.seed,
             serial=args.serial,
             details=args.details,
-            broker=not args.no_broker,
+            broker="none" if args.no_broker else args.broker,
             stall_s=args.stall,
             fast_idle=args.idle == "fast",
             qemu_args=shlex.split(args.qemu_args or ""),
@@ -221,10 +221,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="print every step and every serial line, not only [domiot] ones",
     )
     run.add_argument(
-        "--no-broker",
-        action="store_true",
-        help="no MQTT broker: port 1883 is held shut, the firmware's connections fail",
+        "--broker",
+        choices=("auto", "mosquitto", "builtin", "none"),
+        default="auto",
+        help="the run's MQTT broker: Mosquitto in Docker (mosquitto), domiot's small "
+        "built-in broker (builtin), Mosquitto when Docker answers else built-in (auto, "
+        "the default), or none (the firmware's connections are refused)",
     )
+    run.add_argument("--no-broker", action="store_true", help="same as --broker none")
     run.add_argument(
         "--idle",
         choices=("fast", "real"),

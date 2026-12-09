@@ -21,7 +21,7 @@ LOADER_ERROR = (
     "qemu-system-riscv32: error while loading shared libraries: libSDL2-2.0.so.0: "
     "cannot open shared object file: No such file or directory"
 )
-APT_LINE = "sudo apt install libslirp0 libpixman-1-0 libgcrypt20 libsdl2-2.0-0"
+APT_LINE = "sudo apt install libpixman-1-0 libgcrypt20 libsdl2-2.0-0"
 
 
 def _archive(

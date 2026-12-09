@@ -20,6 +20,8 @@
 #include <Arduino.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
+#include <WiFiUdp.h>
+#include <sys/time.h>
 #include <time.h>
 
 #include "esp_idf_version.h"
@@ -37,6 +39,10 @@
 #ifndef MQTT_USER
 #define MQTT_USER ""
 #define MQTT_PASSWORD ""
+#endif
+// Serveur de temps : celui du simulateur (date simulée), sinon le pool public
+#ifndef NTP_HOST
+#define NTP_HOST "pool.ntp.org"
 #endif
 static_assert(sizeof(WIFI_SSID) > 1 && sizeof(MQTT_HOST) > 1,
               "Réglages vides : copie secrets.example.ini en secrets.ini et remplis-le");
@@ -169,6 +175,48 @@ static bool publierDecouverte() {
   return ok;
 }
 
+// L'heure, une fois par démarrage : elle tient ensuite pendant le deep sleep (horloge RTC).
+// Sans réponse, la puce compte depuis 1970 et l'envoi se fait quand même.
+// Une requête SNTP faite ici plutôt que configTime() : le client SNTP d'ESP-IDF 5 attend
+// au hasard jusqu'à 5 s avant sa première requête (CONFIG_LWIP_SNTP_STARTUP_DELAY, figé dans
+// le cœur Arduino), ce qui coûte de la batterie et rend chaque démarrage différent.
+static void mettreALHeure() {
+  WiFiUDP udp;
+  uint8_t paquet[48] = {0x23};  // version 4, mode client
+  bool ok = false;
+  if (udp.begin(0)) {
+    for (int essai = 0; essai < 2 && !ok; essai++) {
+      udp.beginPacket(NTP_HOST, 123);
+      udp.write(paquet, sizeof paquet);
+      udp.endPacket();
+      const unsigned long t0 = millis();
+      while (millis() - t0 < 1500) {
+        if (udp.parsePacket() >= 48 && udp.read(paquet, sizeof paquet) == 48 &&
+            (paquet[0] & 7) == 4) {
+          const uint32_t s1900 = (uint32_t)paquet[40] << 24 | (uint32_t)paquet[41] << 16 |
+                                 (uint32_t)paquet[42] << 8 | paquet[43];
+          const uint32_t frac = (uint32_t)paquet[44] << 24 | (uint32_t)paquet[45] << 16;
+          struct timeval tv = {(time_t)(s1900 - 2208988800UL),
+                               (suseconds_t)(((uint64_t)frac * 1000000ULL) >> 32)};
+          settimeofday(&tv, nullptr);
+          ok = true;
+          break;
+        }
+        delay(10);
+      }
+    }
+    udp.stop();
+  }
+  if (ok) {
+    char date[24];
+    const time_t maintenant = time(nullptr);
+    strftime(date, sizeof date, "%Y-%m-%dT%H:%M:%SZ", gmtime(&maintenant));
+    Serial.printf("[domiot] ntp=%s\n", date);
+  } else {
+    Serial.println("[domiot] ntp=echec");
+  }
+}
+
 static bool envoyer(uint8_t evenements) {
   const float v = lireBatterie();
   Serial.printf("Batterie %.2f V | courriers %lu | réveils %lu\n", v, (unsigned long)nbCourriers,
@@ -177,6 +225,7 @@ static bool envoyer(uint8_t evenements) {
     Serial.println("[domiot] mqtt=echec wifi");
     return false;
   }
+  if (evenements & EV_DEMARRAGE) mettreALHeure();
   mqtt.setServer(MQTT_HOST, 1883);
   mqtt.setBufferSize(512);  // la découverte dépasse les 256 octets par défaut
   const bool connecte = sizeof(MQTT_USER) > 1 ? mqtt.connect("bal-c3", MQTT_USER, MQTT_PASSWORD)

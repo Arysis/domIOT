@@ -389,6 +389,7 @@ def qemu_command(
     qmp_port: int,
     seed: int | None = None,
     extra: list[str] | None = None,
+    nic: str = "user,model=esp32c3_wifi,net=192.168.4.0/24,restrict=on",
 ) -> list[str]:
     """QEMU's command line; it connects to domiot's QMP port (QmpListener)."""
     cmd = [
@@ -423,8 +424,9 @@ def qemu_command(
         # follow a reply wait for its delayed acknowledgement: 40 ms on Linux, up to
         # 200 ms on Windows, at every pause of the machine
         f"tcp:127.0.0.1:{qmp_port},nodelay=on",
+        # A closed network by default; services.nic() adds the run's services
         "-nic",
-        "user,model=esp32c3_wifi,net=192.168.4.0/24",
+        nic,
     ]
     if (rom := rom_dir(qemu)) is not None:
         cmd += ["-L", str(rom)]

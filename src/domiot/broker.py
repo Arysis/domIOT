@@ -240,3 +240,95 @@ class Broker:
                 session.sock.close()
             except OSError:
                 pass
+
+
+class Subscriber:
+    """An MQTT client of domiot on another broker (Mosquitto): it subscribes to
+    every topic and hands each message to on_message, like the built-in broker.
+
+    The publisher is not known through a subscription: Message.client is "".
+    ``sync()`` returns once the broker has handled everything it had received
+    before the call (two round trips of a message of domiot's own)."""
+
+    SYNC_TOPIC = "domiot-run/sync"  # domiot's own, never handed to on_message
+
+    def __init__(self, on_message: Callable[[Message], None], port: int, host: str = "127.0.0.1"):
+        self.on_message = on_message
+        self.sock = socket.create_connection((host, port), timeout=30)
+        self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.reader = _Session(None, self.sock)  # type: ignore[arg-type]  # reads packets
+        self.lock = threading.Lock()
+        self.synced = threading.Condition()
+        self.sync_seen = 0
+        self.sync_sent = 0
+        body = _mqtt_string("MQTT") + bytes([4, 0x02]) + struct.pack("!H", 0)
+        body += _mqtt_string("domiot")
+        self._send(packet(CONNECT, 0, body))
+        kind, _, ack = self.reader._read_packet()
+        if kind != CONNACK or len(ack) < 2 or ack[1] != 0:
+            self.sock.close()
+            raise ConnectionError(f"the broker refused domiot's connection ({ack.hex()})")
+        self._send(packet(SUBSCRIBE, 2, struct.pack("!H", 1) + _mqtt_string("#") + b"\x01"))
+        while True:  # retained messages may come before the SUBACK
+            kind, flags, body = self.reader._read_packet()
+            if kind == SUBACK:
+                break
+            if kind == PUBLISH:
+                self._publication(flags, body)
+        self.sock.settimeout(None)
+        threading.Thread(target=self._read, name="mqtt-subscriber", daemon=True).start()
+
+    def _send(self, data: bytes) -> None:
+        with self.lock:
+            self.sock.sendall(data)
+
+    def _publication(self, flags: int, body: bytes) -> None:
+        topic, pos = _string(body, 0)
+        qos = (flags >> 1) & 3
+        if qos:
+            self._send(packet(PUBACK, 0, body[pos : pos + 2]))
+            pos += 2
+        if topic == self.SYNC_TOPIC:
+            with self.synced:
+                self.sync_seen = max(self.sync_seen, int(body[pos:] or b"0"))
+                self.synced.notify_all()
+            return
+        self.on_message(Message("", topic, body[pos:], bool(flags & 1)))
+
+    def _read(self) -> None:
+        try:
+            while True:
+                kind, flags, body = self.reader._read_packet()
+                if kind == PUBLISH:
+                    self._publication(flags, body)
+        except (ConnectionError, OSError, IndexError, struct.error, ValueError):
+            pass
+        with self.synced:
+            self.sync_seen = 1 << 62  # nobody to wait for any more
+            self.synced.notify_all()
+
+    def sync(self, timeout: float = 5) -> bool:
+        for _ in range(2):
+            self.sync_sent += 1
+            if not self._wait_sync(self.sync_sent, timeout):
+                return False
+        return True
+
+    def _wait_sync(self, n: int, timeout: float) -> bool:
+        topic = _mqtt_string(self.SYNC_TOPIC)
+        with contextlib.suppress(OSError):
+            self._send(packet(PUBLISH, 0, topic + str(n).encode()))
+        with self.synced:
+            return self.synced.wait_for(lambda: self.sync_seen >= n, timeout)
+
+    def close(self) -> None:
+        with contextlib.suppress(OSError):
+            self._send(packet(DISCONNECT, 0, b""))
+        with contextlib.suppress(OSError):
+            self.sock.shutdown(socket.SHUT_RDWR)
+        self.sock.close()
+
+
+def _mqtt_string(text: str) -> bytes:
+    data = text.encode()
+    return struct.pack("!H", len(data)) + data

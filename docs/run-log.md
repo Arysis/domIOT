@@ -27,6 +27,7 @@ time zone, when it has a `start`) and `kind`:
 | `chip` | `state`, `wake_deadline_ns`, `wake_gpio_high`, `wake_gpio_low` | The chip falls asleep, and how it can wake up |
 | `wake` | `cause` (`timer` or `gpio`), `pins`, `deep` | The chip wakes up: what woke it, as the emulator saw it |
 | `mqtt` | `topic`, `payload`, `retain` | The firmware published a message |
+| `ntp` | | domiot's NTP server answered the firmware with the simulated date (`wall`) |
 | `check` | `check`, `status` (`ok`, `failed`, `later`, `none`), `detail` | A check of the scenario, at the end, before `end` |
 | `stall` | `why` | The simulated clock stopped moving (`--stall`): the run stops, without `end` |
 | `end` | `real_seconds` | Last line, at the end of the scenario |
@@ -65,7 +66,9 @@ The tolerance exists because a run is open ([ADR 0007](adr/0007-time.md)): while
 firmware waits for the MQTT broker, time follows real time, so each wake-up can last a
 few milliseconds more or less from one run to the next. The sources are compared one
 by one because their relative order within such milliseconds is not part of the
-simulation. Real time, folders and QEMU's messages are ignored.
+simulation. Real time, folders and QEMU's messages are ignored. Give both runs the
+same `--seed`: without it, the firmware's random numbers differ from one run to the
+next, and so does what depends on them (a random back-off before a retry, for example).
 
 The CI runs the example's week twice on every pull request and compares the two logs
 (job `run`). It also checks the real time: at most 15 s per simulated day, well inside

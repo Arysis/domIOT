@@ -9,6 +9,16 @@ Mosquitto, Home Assistant and ESPHome run unchanged in Docker containers, on an
 isolated network described by a generated Docker Compose file. The orchestrator reads
 Home Assistant's state through its WebSocket API to check results.
 
+### The run's network (M2a, built)
+
+QEMU's user network runs closed (`restrict=on`). The firmware reaches only the services
+that domiot redirects to it, each from its address and port on the simulated network
+to a port of 127.0.0.1 picked per run (DomIOT-qemu's `guestfwd=...-redirect:` rule):
+nothing of the PC, its network or the Internet, and nothing of another run. Mosquitto
+runs in a container of the run, published on 127.0.0.1 only, on a Docker network of the
+run where Home Assistant joins it in M2b; domiot reads the messages as an MQTT client.
+domiot answers NTP itself, with the simulated date.
+
 ### Inbound connections (phase 1 review, finding 27; built with ESPHome support)
 
 QEMU's user network only carries connections that the firmware opens: enough for MQTT,

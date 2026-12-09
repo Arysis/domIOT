@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from domiot import broker as mqtt
-from domiot import emulator
+from domiot import emulator, services
 from domiot.run import Options, _actions_text, later_by_need, plan, rest_levels, run
 from domiot.scenario import DAY, MIN, H, S
 from domiot.timeline import day_clock, expand, span
@@ -326,12 +326,13 @@ def _events(folder: Path) -> list[dict]:
     return [json.loads(line) for line in lines]
 
 
-needs_port_1883 = pytest.mark.skipif(
-    not _port_free(1883), reason="port 1883 is taken on this computer (an MQTT broker?)"
-)
+@pytest.fixture(autouse=True)
+def _no_docker(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The built-in broker in these tests, Docker or not (test_mosquitto_in_docker
+    is the one that uses it)."""
+    monkeypatch.setattr(services, "docker", lambda: None)
 
 
-@needs_port_1883
 def test_run_drives_the_machine_on_the_scenario(tmp_path: Path) -> None:
     project, flash = _example(tmp_path)
     out = io.StringIO()
@@ -404,34 +405,96 @@ def test_run_drives_the_machine_on_the_scenario(tmp_path: Path) -> None:
     assert [(e["status"]) for e in events if e["kind"] == "check"] == ["ok", "ok", "later", "later"]
 
 
-def test_run_refuses_when_port_1883_is_taken(tmp_path: Path) -> None:
+def test_a_broker_on_this_computer_sees_nothing(tmp_path: Path) -> None:
+    """Critical finding 2, now with a closed network (M2a): a broker on 1883 of this
+    computer (Mosquitto, Home Assistant...) no longer stops the run, and gets nothing."""
     project, flash = _example(tmp_path)
-    holder = None
-    if _port_free(1883):  # take it, as Mosquitto or another run would
-        holder = _bind(1883)
-        holder.listen()
+    seen: list[mqtt.Message] = []
+    pc_broker = mqtt.Broker(seen.append)
     try:
-        for broker in (True, False):
-            err = io.StringIO()
-            opts = Options(
-                project=project,
-                days=1,
-                qemu=str(FAKE_QEMU),
-                flash=flash,
-                out=tmp_path / "log",
-                broker=broker,
-            )
-            with contextlib.redirect_stderr(err):
-                assert run(opts, out=io.StringIO()) == 1
-            assert "port 1883 is already in use" in err.getvalue()
-            assert "real Home Assistant" in err.getvalue()
+        pc_broker.start(1883)
+    except OSError:
+        pytest.skip("port 1883 is taken on this computer")
+    try:
+        out = io.StringIO()
+        opts = Options(
+            project=project, days=0.3, qemu=str(FAKE_QEMU), flash=flash, out=tmp_path / "l"
+        )
+        assert run(opts, out=out) == 0, out.getvalue()
+        assert "domiot's built-in broker, Docker not found, at 192.168.4.2:1883" in out.getvalue()
+        assert sum(e["kind"] == "mqtt" for e in _events(tmp_path / "l")) == 2
+        assert seen == []
     finally:
-        if holder is not None:
-            holder.close()
+        pc_broker.close()
 
 
-@needs_port_1883
-def test_no_broker_holds_the_port_shut(tmp_path: Path) -> None:
+def test_two_runs_at_once_each_see_their_own_messages(tmp_path: Path) -> None:
+    import threading
+
+    results: dict[str, tuple[int, str]] = {}
+
+    def one(name: str) -> None:
+        project, flash = _example(tmp_path / name)
+        out = io.StringIO()
+        opts = Options(
+            project=project, days=0.3, qemu=str(FAKE_QEMU), flash=flash, out=tmp_path / name / "l"
+        )
+        results[name] = (run(opts, out=out), out.getvalue())
+
+    threads = [threading.Thread(target=one, args=(n,)) for n in ("a", "b")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(60)
+    for name in ("a", "b"):
+        code, text = results[name]
+        assert code == 0, text
+        mqtt_events = [e for e in _events(tmp_path / name / "l") if e["kind"] == "mqtt"]
+        assert len(mqtt_events) == 2, mqtt_events  # its own two wake-ups, not the other's
+
+
+def test_ntp_gives_the_simulated_date(tmp_path: Path) -> None:
+    project, flash = _example(tmp_path)
+    out = io.StringIO()
+    opts = Options(project=project, days=0.3, qemu=str(FAKE_QEMU), flash=flash, out=tmp_path / "l")
+    assert run(opts, out=out) == 0, out.getvalue()
+    assert "  NTP       192.168.4.2:123 answers with the simulated date" in out.getvalue()
+    events = _events(tmp_path / "l")
+    lines = [e["line"] for e in events if e["kind"] == "firmware"]
+    # The scenario starts on 2027-01-11 at midnight in Paris; the request left 2 s later
+    assert "[domiot] ntp=2027-01-10T23:00:02Z" in lines, lines
+    assert [e["t_ns"] for e in events if e["kind"] == "ntp"] == [2 * S]
+
+
+@pytest.mark.skipif(services.docker() is None, reason="Docker does not answer")
+def test_mosquitto_in_docker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.undo()  # the real services.docker()
+    project, flash = _example(tmp_path)
+    out = io.StringIO()
+    opts = Options(
+        project=project,
+        days=0.3,
+        qemu=str(FAKE_QEMU),
+        flash=flash,
+        out=tmp_path / "l",
+        broker="mosquitto",
+    )
+    assert run(opts, out=out) == 0, out.getvalue()
+    assert "Mosquitto in Docker (domiot-" in out.getvalue()
+    mqtt_events = [e for e in _events(tmp_path / "l") if e["kind"] == "mqtt"]
+    assert len(mqtt_events) == 2, out.getvalue()
+    assert mqtt_events[0]["payload"] == '{"evenement": "demarrage", "reveils": 1}'
+    # Every container and network of the run is gone
+    left = subprocess.run(
+        ["docker", "ps", "-a", "-q", "--filter", "label=domiot"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert left.stdout.strip() == ""
+
+
+def test_no_broker_refuses_the_connections(tmp_path: Path) -> None:
     project, flash = _example(tmp_path)
     out = io.StringIO()
     opts = Options(
@@ -440,15 +503,14 @@ def test_no_broker_holds_the_port_shut(tmp_path: Path) -> None:
         qemu=str(FAKE_QEMU),
         flash=flash,
         out=tmp_path / "log",
-        broker=False,
+        broker="none",
     )
     assert run(opts, out=out) == 0, out.getvalue()
     lines = [e["line"] for e in _events(tmp_path / "log") if e["kind"] == "firmware"]
     assert "[domiot] mqtt=echec broker" in lines and "[domiot] mqtt=ok" not in lines
-    assert "port 1883 held shut" in out.getvalue()
+    assert "connections to 192.168.4.2:1883 are refused" in out.getvalue()
 
 
-@needs_port_1883
 def test_qemu_messages_are_shown_when_it_does_not_start(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -467,7 +529,6 @@ def test_qemu_messages_are_shown_when_it_does_not_start(
     assert "unsupported machine type" in (tmp_path / "l" / "qemu.log").read_text("utf-8")
 
 
-@needs_port_1883
 def test_a_missing_library_comes_with_the_packages_to_install(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -484,10 +545,9 @@ def test_a_missing_library_comes_with_the_packages_to_install(
     assert "| qemu-system-riscv32: error while loading shared libraries: libSDL2" in (
         err.getvalue()
     )
-    assert "sudo apt install libslirp0 libpixman-1-0 libgcrypt20 libsdl2-2.0-0" in err.getvalue()
+    assert "sudo apt install libpixman-1-0 libgcrypt20 libsdl2-2.0-0" in err.getvalue()
 
 
-@needs_port_1883
 def test_a_crash_shows_qemu_messages_and_the_last_lines(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -502,7 +562,6 @@ def test_a_crash_shows_qemu_messages_and_the_last_lines(
     assert "Last serial lines:" in text and "| [domiot] deep sleep" in text
 
 
-@needs_port_1883
 def test_details_show_every_step(tmp_path: Path) -> None:
     project, flash = _example(tmp_path)
     out = io.StringIO()
@@ -518,7 +577,6 @@ def test_details_show_every_step(tmp_path: Path) -> None:
     assert "day 1 06:00:00.000  wake      timer, from deep sleep" in lines
 
 
-@needs_port_1883
 def test_a_stuck_emulator_is_stopped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The watchdog (finding 20): QEMU answers but its clock no longer moves."""
     project, flash = _example(tmp_path)
@@ -537,7 +595,6 @@ def test_a_stuck_emulator_is_stopped(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert len(stall) == 1 and stall[0]["time"] == "day 1 06:00:02.000"
 
 
-@needs_port_1883
 def test_the_project_network_names_the_access_point(tmp_path: Path) -> None:
     project, flash = _example(tmp_path)
     config = project / "domiot.yaml"
@@ -554,7 +611,6 @@ def test_the_project_network_names_the_access_point(tmp_path: Path) -> None:
     assert "[domiot] ssid=MaBox" in [e.get("line") for e in events]
 
 
-@needs_port_1883
 def test_a_failed_check_fails_the_run(tmp_path: Path) -> None:
     project, flash = _example(tmp_path)
     scenario = project / "scenarios" / "semaine.yaml"
