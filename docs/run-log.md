@@ -28,6 +28,7 @@ time zone, when it has a `start`) and `kind`:
 | `wake` | `cause` (`timer` or `gpio`), `pins`, `deep` | The chip wakes up: what woke it, as the emulator saw it |
 | `mqtt` | `topic`, `payload`, `retain` | The firmware published a message |
 | `ntp` | | domiot's NTP server answered the firmware with the simulated date (`wall`) |
+| `ha` | `notification_id`, `title`, `message`, `start_up` | The run's Home Assistant created or updated a persistent notification (M2b); `start_up` when it did so before the scenario started (logged at 0) |
 | `check` | `check`, `status` (`ok`, `failed`, `later`, `none`), `detail` | A check of the scenario, at the end, before `end` |
 | `stall` | `why` | The simulated clock stopped moving (`--stall`): the run stops, without `end` |
 | `end` | `real_seconds` | Last line, at the end of the scenario |
@@ -44,6 +45,9 @@ Where the times come from:
 - A scenario action and a sleep have the exact time at which the machine paused.
 - A wake-up has the time at which the RTC woke the chip (the `DOMIOT_WAKE` QMP event):
   its alarm, or the scenario action that moved a wake-up pin.
+- A Home Assistant notification has the time of Home Assistant's own clock when it
+  created it, which follows the simulated clock ([ADR 0014](adr/0014-home-assistant-time.md)):
+  within a few milliseconds of the message that caused it.
 
 `format` changes when a field changes meaning or disappears; new fields can appear
 without a new format.
@@ -55,7 +59,7 @@ without a new format.
 same when
 
 1. they play the same project and scenario over the same simulated span, to its end;
-2. for each source of events (`firmware`, `scenario`, `chip`, `wake`, `mqtt`, `check`)
+2. for each source of events (`firmware`, `scenario`, `chip`, `wake`, `mqtt`, `ha`, `check`)
    they have the same events in the same order: same line, same action and pin level,
    same sleep state and wake-up pins, same wake-up cause and pins, same topic, payload
    and retain flag, same check result;
