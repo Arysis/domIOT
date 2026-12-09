@@ -144,7 +144,7 @@ class HomeAssistant:
         if forced := os.environ.get("DOMIOT_HA_IMAGE"):  # an image built by hand
             return forced
         tag = image_tag()
-        if self._docker("image", "inspect", tag, check=False, timeout=60):
+        if self._docker("image", "inspect", "--format", "{{.Id}}", tag, check=False, timeout=60):
             return tag
         self.say(
             f"Building {tag} (once per PC; the first time Docker also downloads "
