@@ -216,11 +216,15 @@ jobs:
       # (M2b), so that a slower sleep or idle shows up long before the promise breaks
       - name: The wake-ups, the mail and its notification every day, at their simulated times, in time
         run: python3 tests/e2e/check_run.py run-a --home-assistant --energy --max-seconds 210 || { grep -E "\[domiot\] (wake|sleep|ntp)|MQTT" run-a/serial.log; exit 1; }
-      - name: The same week again gives the same log (domiot compare-runs)
+      # M4: a client drives the same week through the control API (each part action:
+      # run_until its time, trigger it), and gets the same log as the command line
+      - name: A scripted client drives the same week through the API, same log (M4)
         timeout-minutes: 20
         run: |
-          domiot run examples/boite-aux-lettres --details --seed 1 \
-            --qemu emulator/qemu-system-riscv32 --flash fw/flash.bin --out run-b > run-b.txt
+          python3 tests/e2e/api_drive.py run-b -- examples/boite-aux-lettres --details \
+            --seed 1 --qemu emulator/qemu-system-riscv32 --flash fw/flash.bin \
+            || { tail -40 run-b.txt; exit 1; }
+          grep "  api       ws://127.0.0.1:" run-b.txt
           domiot compare-runs run-a run-b
       # M3a gave the same log over QMP and over the bridge. Since M3b the bridge also
       # carries the power states and the battery's ADC reading (the energy model), so

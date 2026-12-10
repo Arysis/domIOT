@@ -11,11 +11,11 @@ a real Home Assistant — on one shared virtual clock.
 
 ## Status
 
-**Phase 1, milestone M3b** ([ADR 0003](docs/adr/0003-mvp.md)). Phase 0 is done
+**Phase 1, milestone M4** ([ADR 0003](docs/adr/0003-mvp.md)). Phase 0 is done
 ([docs/phase0.md](docs/phase0.md)). `domiot run` plays a scenario on the real firmware
 in the emulator, on a closed network with its own Mosquitto and its own Home Assistant
-on the simulated clock, and follows the battery with an energy model that the firmware
-reads through its ADC.
+on the simulated clock, follows the battery with an energy model that the firmware
+reads through its ADC, and can be driven through a local API (`domiot ctl`).
 
 ## Why
 
@@ -175,7 +175,31 @@ ready merged image instead (esptool or `idf.py merge-bin`, ESPHome's
 `firmware.factory.bin`), `--qemu` another emulator, `domiot run --help` lists the rest.
 `domiot compare-runs A B` tells whether two runs are the same. The CI job `run` plays
 the example's week twice on every pull request with Arduino 2, 3 and 4, checks it with
-`tests/e2e/check_run.py` (in under 5 minutes) and compares the two runs.
+`tests/e2e/check_run.py` (in under 5 minutes) and compares the two runs; the second one
+is driven through the control API.
+
+### Drive a run (control API)
+
+`domiot run --api` opens a local WebSocket API for the run (M4,
+[ADR 0012](docs/adr/0012-api-security.md)): on 127.0.0.1 only, with a token that only
+you can read, in `api.json` in the run's folder. From another terminal, `domiot ctl`
+drives the project's latest run:
+
+```console
+$ domiot run examples/boite-aux-lettres --api --paused
+$ domiot ctl state --project examples/boite-aux-lettres       # time, chip, battery, next actions
+$ domiot ctl run-until day 1 10:00 --wait --project examples/boite-aux-lettres
+paused at day 1 10:00:00.000
+$ domiot ctl trigger reed_trappe.open --project examples/boite-aux-lettres
+$ domiot ctl speed 60 --project examples/boite-aux-lettres    # a simulated minute per second
+$ domiot ctl resume --project examples/boite-aux-lettres
+```
+
+`domiot ctl events` follows the run's log, `pause` and `stop` do what they say. With
+`--actions api` the scenario's part actions wait for the client, which plays them
+itself (`tests/e2e/api_drive.py` is such a client). Scripts can use
+`domiot.api.Client`, or any WebSocket client: the messages are in
+[ADR 0003, M4 as built](docs/adr/0003-mvp.md#amended-on-2026-12-10-m4-as-built).
 
 ## Contributing
 

@@ -38,3 +38,22 @@ the run.
 
 A few lines of code when the API is written, tested from the start: a connection without
 the token, with a foreign `Origin` or a foreign `Host` is refused.
+
+## As built (M4, 2026-12-10)
+
+- `domiot run --api` opens the API: a WebSocket at `ws://127.0.0.1:PORT/api`, on a port
+  the system picks, served by `src/domiot/wsock.py` (the standard library: domIOT adds
+  no dependency for it). It listens on 127.0.0.1 only; ::1 and other addresses are not
+  offered yet.
+- The token (`secrets.token_urlsafe(32)`) is written with the URL to `api.json` in the
+  run's folder and in the project's `.domiot/`, created with mode 0600, and removed at
+  the end of the run. A client gives it as `Authorization: Bearer` (the command line)
+  or `?token=` (the web UI of M5). It is compared in constant time and never printed:
+  the header names the file.
+- The `Host` header must be `127.0.0.1:PORT` or `localhost:PORT`; an `Origin` header,
+  when there is one, must be `http://127.0.0.1:PORT` or `http://localhost:PORT` (the
+  UI will be served from the same port). A refused connection gets an HTTP 403 with
+  the reason. `tests/test_api.py` tries each case.
+- The commands only move the run: `state`, `pause`, `resume`, `run_until`, `speed`,
+  `trigger` (an action of a part on a pin) and `stop`. None reads a file or starts a
+  program.

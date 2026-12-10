@@ -1,0 +1,273 @@
+"""The control API of a run (M4, ADR 0012)."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import shutil
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from domiot import api, runcompare, services, wsock
+from domiot.cli import main
+from domiot.run import Options, run
+from domiot.scenario import DAY, MIN, H, S
+from domiot.timeline import Clock
+
+ROOT = Path(__file__).resolve().parent.parent
+EXAMPLE = ROOT / "examples" / "boite-aux-lettres"
+FAKE_QEMU = ROOT / "tests" / "fake_qemu.py"
+
+
+@pytest.fixture(autouse=True)
+def _no_docker(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(services, "docker", lambda: None)
+
+
+# --- The WebSocket and its guards ------------------------------------------------------
+
+
+def _echo_server(tmp_path: Path) -> tuple[api.Server, threading.Thread]:
+    import queue
+
+    inbox: queue.Queue = queue.Queue()
+    server = api.Server(inbox, [tmp_path / "api.json"])
+
+    def echo() -> None:
+        while True:
+            kind, value = inbox.get()
+            if kind == "quit":
+                return
+            if kind == "api":
+                conn, message = value
+                server.reply(conn, message.get("id"), echo=message)
+
+    thread = threading.Thread(target=echo, daemon=True)
+    thread.start()
+    return server, thread
+
+
+def test_a_client_with_the_token_talks_to_the_run(tmp_path: Path) -> None:
+    server, _ = _echo_server(tmp_path)
+    try:
+        info = json.loads((tmp_path / "api.json").read_text())
+        assert info["url"] == f"ws://127.0.0.1:{server.port}/api"
+        if os.name == "posix":
+            assert (tmp_path / "api.json").stat().st_mode & 0o777 == 0o600
+        client = api.Client(info["url"], info["token"])
+        big = "x" * 70_000  # a 64-bit length
+        reply = client.call("state", note=big)
+        assert reply["echo"]["note"] == big
+        server.broadcast({"msg": "paused", "t_ns": 5})
+        assert client.next() == {"msg": "paused", "t_ns": 5}
+        # The token in the URL works too (for the web UI, like Jupyter)
+        other = wsock.connect(f"{info['url']}?token={info['token']}")
+        other.send("not json")
+        assert json.loads(other.receive())["error"].startswith("bad JSON")
+        other.close()
+        client.close()
+    finally:
+        server.close()
+    assert not (tmp_path / "api.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("url_end", "headers", "why"),
+    [
+        ("", {}, "a valid token is needed"),
+        ("?token=wrong", {}, "a valid token is needed"),
+        ("?token={token}", {"Origin": "http://evil.example"}, "other origins"),
+        ("?token={token}", {"Origin": "null"}, "other origins"),
+    ],
+)
+def test_the_api_refuses_strangers(tmp_path: Path, url_end: str, headers: dict, why: str) -> None:
+    server, _ = _echo_server(tmp_path)
+    try:
+        url = f"ws://127.0.0.1:{server.port}/api" + url_end.format(token=server.token)
+        with pytest.raises(wsock.HandshakeError, match=why):
+            wsock.connect(url, headers)
+    finally:
+        server.close()
+
+
+def test_the_api_refuses_another_host_header_and_path(tmp_path: Path) -> None:
+    """DNS rebinding: a page of evil.example that resolves to 127.0.0.1."""
+    import socket
+
+    server, _ = _echo_server(tmp_path)
+    try:
+        for path, host, why in (
+            ("/api", "evil.example", b"Host header"),
+            ("/other", f"127.0.0.1:{server.port}", b"the API is at /api"),
+        ):
+            with socket.create_connection(("127.0.0.1", server.port)) as sock:
+                sock.sendall(
+                    f"GET {path}?token={server.token} HTTP/1.1\r\nHost: {host}\r\n"
+                    "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                    "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                    "Sec-WebSocket-Version: 13\r\n\r\n".encode()
+                )
+                answer = sock.recv(4096)
+            assert answer.startswith(b"HTTP/1.1 403"), answer
+            assert why in answer
+        # Its own origin is welcome: the web UI of M5
+        conn = wsock.connect(
+            f"ws://127.0.0.1:{server.port}/api?token={server.token}",
+            {"Origin": f"http://localhost:{server.port}"},
+        )
+        conn.close()
+    finally:
+        server.close()
+
+
+def test_times_of_the_api() -> None:
+    clock = Clock.of({"start": "2027-01-11T00:00:00+01:00", "timezone": "Europe/Paris"})
+    assert api.parse_time(5, clock, 0) == 5
+    assert api.parse_time("day 2 10:12", clock, 0) == DAY + 10 * H + 12 * MIN
+    assert api.parse_time("day 1 00:00:03.5", clock, 0) == 3 * S + 500_000_000
+    assert api.parse_time("+10min", clock, 7) == 7 + 10 * MIN
+    for bad in ("tomorrow", True, "+soon", 1.5):
+        with pytest.raises(api.ApiError):
+            api.parse_time(bad, clock, 0)
+
+
+# --- A run driven by a client ------------------------------------------------------------
+
+
+def _example(tmp_path: Path) -> tuple[Path, Path]:
+    project = tmp_path / "boite"
+    shutil.copytree(EXAMPLE, project, ignore=shutil.ignore_patterns("firmware", ".domiot"))
+    (project / "firmware").mkdir()
+    flash = tmp_path / "flash.bin"
+    flash.write_bytes(b"\xff" * 4 * 1024 * 1024)
+    return project, flash
+
+
+class _Run:
+    """domiot run on a thread, with the API."""
+
+    def __init__(self, project: Path, flash: Path, out: Path, **opts: object):
+        self.out = io.StringIO()
+        self.code: int | None = None
+        options = Options(
+            project=project, days=2, qemu=str(FAKE_QEMU), flash=flash, out=out, seed=1, **opts
+        )  # type: ignore[arg-type]
+        self.thread = threading.Thread(target=self._run, args=(options,), daemon=True)
+        self.thread.start()
+        deadline = time.monotonic() + 30
+        while not (out / api.FILE).exists():
+            assert time.monotonic() < deadline, self.out.getvalue()
+            assert self.thread.is_alive(), self.out.getvalue()
+            time.sleep(0.05)
+        self.client = api.Client.from_file(out / api.FILE)
+
+    def _run(self, options: Options) -> None:
+        self.code = run(options, out=self.out)
+
+    def join(self) -> int:
+        self.thread.join(60)
+        assert not self.thread.is_alive()
+        assert self.code is not None
+        return self.code
+
+
+def test_a_scripted_client_gets_the_same_log_as_the_command_line(tmp_path: Path) -> None:
+    """The criterion of M4, on the stand-in emulator (the CI does it on the firmware)."""
+    project, flash = _example(tmp_path)
+    assert run(
+        Options(project=project, days=2, qemu=str(FAKE_QEMU), flash=flash,
+                out=tmp_path / "cli", seed=1),
+        out=io.StringIO(),
+    ) == 0  # fmt: skip
+    the_run = _Run(project, flash, tmp_path / "api", api=True, paused=True, actions="api")
+    client = the_run.client
+    hello = client.wait("hello")
+    assert hello["msg"] == "hello" and hello["paused"] and hello["t_ns"] == 0
+    todo = hello["next_actions"]
+    assert [a["action"] for a in todo[:2]] == ["reed_trappe.open", "reed_trappe.close"]
+    assert todo[0]["time"] == "day 1 10:12:00.000" and len(todo) == 8
+    assert (project / ".domiot" / api.FILE).exists()
+    for action in todo:
+        client.call("run_until", t=action["t_ns"])
+        assert client.wait("paused")["t_ns"] == action["t_ns"]
+        client.call("trigger", action=action["action"])
+    state = client.call("state")["state"]
+    assert state["played"] == 8 and state["battery"]["soc_pct"] > 99
+    client.call("resume")
+    assert client.wait("end")["code"] == 0
+    assert the_run.join() == 0
+    same = runcompare.compare(runcompare.load(tmp_path / "cli"), runcompare.load(tmp_path / "api"))
+    assert same.same, same
+    assert not (project / ".domiot" / api.FILE).exists()
+
+
+def test_pause_speed_and_stop(tmp_path: Path) -> None:
+    project, flash = _example(tmp_path)
+    the_run = _Run(project, flash, tmp_path / "api", api=True, paused=True)
+    client = the_run.client
+    client.wait("hello")
+    with pytest.raises(api.ApiError, match="not an action of a part on a pin"):
+        client.call("trigger", action="weather.sunny")
+    with pytest.raises(api.ApiError, match="after the end"):
+        client.call("run_until", t="day 3 00:00:01")
+    with pytest.raises(api.ApiError, match="unknown command"):
+        client.call("fly")
+    # An hour per real second: about 2 s to day 1 02:00
+    client.call("speed", x=3600)
+    client.call("run_until", t="day 1 02:00")
+    started = time.monotonic()
+    assert client.wait("paused")["time"] == "day 1 02:00:00.000"
+    assert 1.0 < time.monotonic() - started < 6
+    # A part pressed at a pause plays at once; then at full speed to the next mail
+    client.call("trigger", action="reed_porte.open")
+    client.call("speed", x=None)
+    client.call("run_until", t="day 1 10:12:01")
+    assert client.wait("paused")["time"] == "day 1 10:12:01.000"
+    state = client.call("state")["state"]
+    assert state["played"] == 2  # the door, and the mail at 10:12 from the scenario
+    assert state["next_actions"][0]["action"] == "reed_trappe.close"
+    client.call("stop")
+    assert client.wait("end")["code"] == 130
+    assert the_run.join() == 130
+    assert "Stopped by the API at day 1 10:12:01.000" in the_run.out.getvalue()
+    events = [json.loads(x) for x in (tmp_path / "api" / "events.jsonl").read_text().splitlines()]
+    played = [(e["time"], e["action"]) for e in events if e["kind"] == "scenario"]
+    assert played == [
+        ("day 1 02:00:00.000", "reed_porte.open"),
+        ("day 1 10:12:00.000", "reed_trappe.open"),
+    ]
+
+
+def test_domiot_ctl(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    project, flash = _example(tmp_path)
+    the_run = _Run(project, flash, tmp_path / "api", api=True, paused=True)
+    the_run.client.close()
+    assert main(["ctl", "state", "--project", str(project)]) == 0
+    state = json.loads(capsys.readouterr().out)
+    assert state["paused"] is True and state["scenario"] == "semaine"
+    assert (
+        main(["ctl", "run-until", "day", "1", "06:00", "--wait", "--run", str(tmp_path / "api")])
+        == 0
+    )
+    assert capsys.readouterr().out == "paused at day 1 06:00:00.000\n"
+    assert main(["ctl", "trigger", "nothing.here", "--project", str(project)]) == 1
+    assert "Refused" in capsys.readouterr().err
+    assert main(["ctl", "stop", "--project", str(project)]) == 0
+    assert the_run.join() == 130
+    assert main(["ctl", "state", "--project", str(project)]) == 1
+    assert "domiot run --api" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the same code, one system is enough")
+def test_a_run_without_the_api_writes_no_token(tmp_path: Path) -> None:
+    project, flash = _example(tmp_path)
+    out = io.StringIO()
+    assert run(Options(project=project, days=1, qemu=str(FAKE_QEMU), flash=flash,
+                       out=tmp_path / "log"), out=out) == 0  # fmt: skip
+    assert "  api " not in out.getvalue()
+    assert not (tmp_path / "log" / api.FILE).exists()
