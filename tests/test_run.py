@@ -468,7 +468,7 @@ def _pvgis(folder: Path) -> None:
         for hour in range(24):
             g = 600.0 if 8 <= hour < 16 else 0.0
             rows.append(f"{date:%Y%m%d}:{hour:02d}10,{g},10.0,5.0,2.0,0.0")
-    (folder / "weather").mkdir()
+    (folder / "weather").mkdir(exist_ok=True)
     (folder / "weather" / "pvgis.csv").write_text(PVGIS_CSV.format(rows="\n".join(rows)))
 
 
