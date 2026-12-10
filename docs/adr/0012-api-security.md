@@ -57,3 +57,14 @@ the token, with a foreign `Origin` or a foreign `Host` is refused.
 - The commands only move the run: `state`, `pause`, `resume`, `run_until`, `speed`,
   `trigger` (an action of a part on a pin) and `stop`. None reads a file or starts a
   program.
+
+### The web UI (M5, 2026-12-10)
+
+With `domiot run --ui` the API's port also answers plain HTTP for the UI's three static
+files (`/`, `/app.js`, `/style.css`), with the same `Host` check, a strict
+Content-Security-Policy (scripts and styles of the page only, WebSocket to the API's
+port only, no frames) and `no-store`. The files hold no data. The browser opens
+`http://127.0.0.1:PORT/#token=...`: the token is in the fragment, which the browser
+never sends to a server; the page keeps it in the tab's sessionStorage, takes it out of
+the address bar and gives it to the WebSocket as `?token=`. The console only shows the
+address without the token; `domiot ctl ui` prints the whole link, read from `api.json`.

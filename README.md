@@ -11,11 +11,12 @@ a real Home Assistant — on one shared virtual clock.
 
 ## Status
 
-**Phase 1, milestone M4** ([ADR 0003](docs/adr/0003-mvp.md)). Phase 0 is done
+**Phase 1, milestone M5** ([ADR 0003](docs/adr/0003-mvp.md)). Phase 0 is done
 ([docs/phase0.md](docs/phase0.md)). `domiot run` plays a scenario on the real firmware
 in the emulator, on a closed network with its own Mosquitto and its own Home Assistant
 on the simulated clock, follows the battery with an energy model that the firmware
-reads through its ADC, and can be driven through a local API (`domiot ctl`).
+reads through its ADC, and can be watched and driven from your browser (`domiot run --ui`) or a local API
+(`domiot ctl`).
 
 ## Why
 
@@ -177,6 +178,21 @@ ready merged image instead (esptool or `idf.py merge-bin`, ESPHome's
 the example's week twice on every pull request with Arduino 2, 3 and 4, checks it with
 `tests/e2e/check_run.py` (in under 5 minutes) and compares the two runs; the second one
 is driven through the control API.
+
+### Watch and drive a run in your browser (web UI)
+
+```console
+$ domiot run examples/boite-aux-lettres --ui
+```
+
+The run opens in your browser, paused: press **Play**. The page shows the simulated
+time, the parts (click **open** on `reed_trappe` to post a letter at that moment), the
+battery's curve, the timeline of wake-ups, MQTT messages and Home Assistant
+notifications, the serial console, and the checks at the end. Pause, the speed
+(real time, a minute or an hour per second, as fast as possible) and "Run until
+day 2 10:00" are at the top. The page only talks to the run, on 127.0.0.1, with the
+run's token (M5, [ADR 0012](docs/adr/0012-api-security.md)); `domiot ctl ui` prints its
+link again, `--no-browser` does not open it.
 
 ### Drive a run (control API)
 

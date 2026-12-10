@@ -148,6 +148,21 @@ def _refuse(sock: socket.socket, status: str, why: str) -> None:
     sock.close()
 
 
+# A plain HTTP answer: status ("200 OK"), headers, body
+Page = tuple[str, dict[str, str], bytes]
+
+
+def _answer(sock: socket.socket, status: str, headers: dict[str, str], body: bytes) -> None:
+    head = "".join(f"{k}: {v}\r\n" for k, v in headers.items())
+    with contextlib.suppress(OSError):
+        sock.sendall(
+            f"HTTP/1.1 {status}\r\n{head}Content-Length: {len(body)}\r\n"
+            "Connection: close\r\n\r\n".encode()
+            + body
+        )
+    sock.close()
+
+
 class Server:
     """Listens on 127.0.0.1 only (ADR 0012). accept(path, query, headers) returns why
     a connection is refused, or None; then on_message(connection, text) is called on
@@ -160,7 +175,9 @@ class Server:
         on_open: Callable[[Connection], None] | None = None,
         on_close: Callable[[Connection], None] | None = None,
         port: int = 0,
+        http: Callable[[str, str, dict[str, str]], Page | None] | None = None,
     ):
+        self.http = http
         self.accept = accept
         self.on_message = on_message
         self.on_open = on_open
@@ -195,7 +212,11 @@ class Server:
         target = rest.rpartition(" ")[0]
         url = urllib.parse.urlsplit(target)
         if method != "GET" or headers.get("upgrade", "").lower() != "websocket":
-            _refuse(sock, "426 Upgrade Required", "this port speaks WebSocket only")
+            page = self.http(method, url.path, headers) if self.http is not None else None
+            if page is None:
+                _refuse(sock, "426 Upgrade Required", "this port speaks WebSocket only")
+            else:
+                _answer(sock, *page)
             return
         why = self.accept(url.path, urllib.parse.parse_qs(url.query), headers)
         if why is not None:

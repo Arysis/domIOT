@@ -79,9 +79,11 @@ def _cmd_run(args: argparse.Namespace) -> int:
             fast_idle=args.idle == "fast",
             link=args.link,
             qemu_args=shlex.split(args.qemu_args or ""),
-            api=args.api or args.paused or args.actions == "api",
-            paused=args.paused,
+            api=args.api or args.paused or args.actions == "api" or args.ui,
+            paused=args.paused or args.ui,
             actions=args.actions,
+            ui=args.ui,
+            browser=not args.no_browser,
         )
     )
 
@@ -98,6 +100,13 @@ def _cmd_ctl(args: argparse.Namespace) -> int:
 
     try:
         path = api.find_file(Path(args.project), Path(args.run) if args.run else None)
+        if args.command == "ui":
+            link = json.loads(path.read_text(encoding="utf-8")).get("ui")
+            if not link:
+                print("This run has no web UI: start it with domiot run --ui", file=sys.stderr)
+                return 1
+            print(link)
+            return 0
         client = api.Client.from_file(path)
     except (api.ApiError, OSError, wsock.HandshakeError, ValueError) as exc:
         print(f"Cannot reach the run: {exc}", file=sys.stderr)
@@ -350,6 +359,17 @@ def build_parser() -> argparse.ArgumentParser:
         "API's client (domiot ctl trigger); implies --api",
     )
     run.set_defaults(func=_cmd_run)
+    run.add_argument(
+        "--ui",
+        action="store_true",
+        help="the web UI (M5): open the run in your browser, paused until you press "
+        "Play; implies --api",
+    )
+    run.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="with --ui: do not open the browser (domiot ctl ui prints the link)",
+    )
     ctl = sub.add_parser(
         "ctl",
         help="drive a run started with --api: state, pause, resume, run-until, speed, "
@@ -359,10 +379,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ctl.add_argument(
         "command",
-        choices=("state", "pause", "resume", "run-until", "speed", "trigger", "stop", "events"),
+        choices=(
+            "state",
+            "pause",
+            "resume",
+            "run-until",
+            "speed",
+            "trigger",
+            "stop",
+            "events",
+            "ui",
+        ),
         help="state: the run's time, chip, battery and next actions; run-until TIME "
         "('day 2 10:12', '+10min' or ns) then pause; speed X (simulated seconds per real "
-        "second, or max); trigger PART.ACTION (reed_trappe.open); events: follow the log",
+        "second, or max); trigger PART.ACTION (reed_trappe.open); events: follow the log; "
+        "ui: the web UI's link, with its token",
     )
     ctl.add_argument("value", nargs="*", help="the command's value")
     ctl.add_argument("--project", default=".", help="project folder (default: .)")

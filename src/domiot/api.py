@@ -31,6 +31,12 @@ from .timeline import Clock
 VERSION = 1
 PATH = "/api"
 FILE = "api.json"
+UI_FOLDER = Path(__file__).parent / "data" / "ui"
+UI_FILES = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/style.css": ("style.css", "text/css; charset=utf-8"),
+}
 COMMANDS = ("hello", "state", "pause", "resume", "run_until", "speed", "trigger", "stop")
 
 
@@ -52,27 +58,62 @@ class Server:
     """The run's side. Commands go to the inbox as ("api", (connection, message));
     a new connection as ("api-open", connection)."""
 
-    def __init__(self, inbox: queue.Queue, files: list[Path], port: int = 0):
+    def __init__(self, inbox: queue.Queue, files: list[Path], port: int = 0, ui: bool = False):
         self.inbox = inbox
         self.token = secrets.token_urlsafe(32)
-        self.ws = wsock.Server(self._accept, self._message, self._open, port=port)
+        self.ws = wsock.Server(
+            self._accept, self._message, self._open, port=port, http=self._page if ui else None
+        )
         self.port = self.ws.port
         self.url = f"ws://127.0.0.1:{self.port}{PATH}"
+        # The web UI (M5): the token in the fragment, which the browser never sends
+        self.ui_url = f"http://127.0.0.1:{self.port}/#token={self.token}" if ui else None
         self.files = files
-        info = json.dumps({"url": self.url, "token": self.token, "pid": os.getpid()}, indent=2)
+        info: dict[str, Any] = {"url": self.url, "token": self.token, "pid": os.getpid()}
+        if self.ui_url:
+            info["ui"] = self.ui_url
+        text = json.dumps(info, indent=2)
         for path in files:
-            write_private(path, info + "\n")
+            write_private(path, text + "\n")
 
     # --- Connections (on their own threads) -----------------------------------------
+
+    def _host_ok(self, headers: dict[str, str]) -> bool:
+        hosts = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
+        return headers.get("host", "").lower() in hosts
+
+    def _page(self, method: str, path: str, headers: dict[str, str]) -> wsock.Page | None:
+        """The web UI's static files: no data in them, the page asks the API."""
+        if not self._host_ok(headers):
+            return ("403 Forbidden", {"Content-Type": "text/plain"}, b"bad Host header\n")
+        if method != "GET" or path not in UI_FILES:
+            return ("404 Not Found", {"Content-Type": "text/plain"}, b"not found\n")
+        name, kind = UI_FILES[path]
+        body = (UI_FOLDER / name).read_bytes()
+        origins = f"ws://127.0.0.1:{self.port} ws://localhost:{self.port}"
+        return (
+            "200 OK",
+            {
+                "Content-Type": kind,
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Referrer-Policy": "no-referrer",
+                "Content-Security-Policy": (
+                    f"default-src 'self'; connect-src {origins}; img-src 'self' data:; "
+                    "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+                ),
+            },
+            body,
+        )
 
     def _accept(
         self, path: str, query: dict[str, list[str]], headers: dict[str, str]
     ) -> str | None:
         if path != PATH:
             return f"the API is at {PATH}"
-        hosts = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
-        if headers.get("host", "").lower() not in hosts:
+        if not self._host_ok(headers):
             return "the Host header must be 127.0.0.1 or localhost on the API's port"
+        hosts = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
         origin = headers.get("origin")
         if origin is not None and origin.lower() not in {f"http://{h}" for h in hosts}:
             return "connections from web pages of other origins are refused"

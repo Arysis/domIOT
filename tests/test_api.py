@@ -272,3 +272,74 @@ def test_a_run_without_the_api_writes_no_token(tmp_path: Path) -> None:
                        out=tmp_path / "log"), out=out) == 0  # fmt: skip
     assert "  api " not in out.getvalue()
     assert not (tmp_path / "log" / api.FILE).exists()
+
+
+# --- The web UI (M5) ------------------------------------------------------------------------
+
+
+def _get(port: int, path: str, host: str | None = None) -> tuple[str, dict[str, str], bytes]:
+    import socket
+
+    with socket.create_connection(("127.0.0.1", port)) as sock:
+        sock.sendall(f"GET {path} HTTP/1.1\r\nHost: {host or f'127.0.0.1:{port}'}\r\n\r\n".encode())
+        data = b""
+        while chunk := sock.recv(65536):
+            data += chunk
+    head, _, body = data.partition(b"\r\n\r\n")
+    lines = head.decode("latin-1").split("\r\n")
+    headers = {k.lower(): v.strip() for k, _, v in (x.partition(":") for x in lines[1:])}
+    return lines[0], headers, body
+
+
+def test_the_run_serves_its_web_ui(tmp_path: Path) -> None:
+    import queue
+
+    server = api.Server(queue.Queue(), [tmp_path / "api.json"], ui=True)
+    try:
+        info = json.loads((tmp_path / "api.json").read_text())
+        assert info["ui"] == f"http://127.0.0.1:{server.port}/#token={server.token}"
+        status, headers, body = _get(server.port, "/")
+        assert status == "HTTP/1.1 200 OK" and b'<script src="/app.js"' in body
+        csp = headers["content-security-policy"]
+        assert "default-src 'self'" in csp and f"ws://127.0.0.1:{server.port}" in csp
+        assert headers["x-content-type-options"] == "nosniff"
+        for path, kind in (("/app.js", "text/javascript"), ("/style.css", "text/css")):
+            status, headers, body = _get(server.port, path)
+            assert status.endswith("200 OK") and headers["content-type"].startswith(kind)
+            assert server.token.encode() not in body
+        assert _get(server.port, "/api.json")[0].endswith("404 Not Found")
+        assert _get(server.port, "/../api.json")[0].endswith("404 Not Found")
+        assert _get(server.port, "/", host="evil.example")[0].endswith("403 Forbidden")
+    finally:
+        server.close()
+    plain = api.Server(queue.Queue(), [tmp_path / "plain.json"])  # no UI: WebSocket only
+    try:
+        assert _get(plain.port, "/")[0].endswith("426 Upgrade Required")
+        assert "ui" not in json.loads((tmp_path / "plain.json").read_text())
+    finally:
+        plain.close()
+
+
+def test_the_ui_gets_the_parts_and_the_battery_curve(tmp_path: Path) -> None:
+    project, flash = _example(tmp_path)
+    the_run = _Run(project, flash, tmp_path / "api", ui=True, browser=False, api=True, paused=True)
+    client = the_run.client
+    hello = client.wait("hello")
+    assert [(p["id"], p["pin"], p["actions"], p["state"]) for p in hello["parts"]] == [
+        ("reed_trappe", 5, ["open", "close"], "close"),
+        ("reed_porte", 3, ["open", "close"], "close"),
+    ]
+    assert hello["battery"]["soc_pct"] == 100.0
+    client.call("trigger", action="reed_trappe.open")
+    flap = client.call("state")["state"]["parts"][0]
+    assert (flap["state"], flap["level"]) == ("open", 1)
+    client.call("trigger", action="reed_trappe.close")
+    client.call("resume")
+    curve: list[list[float]] = []
+    while (message := client.next())["msg"] != "end":
+        if message["msg"] == "battery":
+            assert message["from"] == len(curve)
+            curve += message["samples"]
+    assert the_run.join() == 0
+    assert len(curve) == 2 * 24 + 1 and curve[-1][0] == 2 * DAY
+    assert "  ui        http://127.0.0.1:" in the_run.out.getvalue()
