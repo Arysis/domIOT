@@ -21,12 +21,14 @@ time zone, when it has a `start`) and `kind`:
 
 | kind | Fields | When |
 |---|---|---|
-| `start` | `format` (1), `project`, `scenario`, `duration_ns`, `fast_idle`, `timezone`, `wifi_ssid` | First line |
+| `start` | `format` (1), `project`, `scenario`, `duration_ns`, `fast_idle`, `link`, `timezone`, `wifi_ssid` | First line |
 | `firmware` | `line` | A `[domiot]` line of the firmware (every line with `--serial`) |
 | `scenario` | `action`, `pin`, `level` | The scenario changed a pin |
 | `chip` | `state`, `wake_deadline_ns`, `wake_gpio_high`, `wake_gpio_low` | The chip falls asleep, and how it can wake up |
 | `wake` | `cause` (`timer` or `gpio`), `pins`, `deep` | The chip wakes up: what woke it, as the emulator saw it |
 | `mqtt` | `topic`, `payload`, `retain` | The firmware published a message |
+| `pin` | `gpio`, `level` | An output pin the firmware drives changed (`--link bridge` only; not shown) |
+| `power` | `cpu` (`run`, `sleep`), `radio` (`on`, `off`) | A power state changed (`--link bridge` only; not shown; the energy model's input, M3b) |
 | `ntp` | | domiot's NTP server answered the firmware with the simulated date (`wall`) |
 | `ha` | `notification_id`, `title`, `message`, `start_up` | The run's Home Assistant created or updated a persistent notification (M2b); `start_up` when it did so before the scenario started (logged at 0) |
 | `check` | `check`, `status` (`ok`, `failed`, `later`, `none`), `detail` | A check of the scenario, at the end, before `end` |

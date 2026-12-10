@@ -76,6 +76,7 @@ class Options:
     broker: str = "auto"  # BROKERS
     home_assistant: str = "auto"  # HOME_ASSISTANTS
     fast_idle: bool = True
+    link: str = "bridge"  # emulator.LINKS
     stall_s: float = 60
     qemu_args: list[str] = field(default_factory=list)
 
@@ -536,6 +537,7 @@ class _Player:
         for need, actions in later_by_need(the_plan.project, the_plan.later).items():
             log.say(f"            later, with {need}: {_actions_text(actions)}")
         log.say(f"  idle time {'at once' if self.opts.fast_idle else 'in real time'} (--idle)")
+        log.say(f"  link      {self.opts.link} (--link)")
         log.say(f"  log       {log.folder}")
         log.say()
 
@@ -588,6 +590,19 @@ class _Player:
         if self.view:
             self.view.wake(t, what)
 
+    def bridge_event(self, msg: dict[str, Any]) -> None:
+        """What only the bridge tells: output pins and power states, kept in the log
+        (for the energy model) but not shown."""
+        t = int(msg["t"])
+        if msg["msg"] == "pin":
+            gpio, level = int(msg["gpio"]), int(msg["level"])
+            text = f"GPIO{gpio} {'high' if level else 'low'}"
+            self.log.event(t, "pin", text, show=False, gpio=gpio, level=level)
+        elif msg["msg"] == "power":
+            cpu, radio = str(msg["cpu"]), str(msg["radio"])
+            text = f"CPU {cpu}, radio {radio}"
+            self.log.event(t, "power", text, show=False, cpu=cpu, radio=radio)
+
     def mqtt_message(self, message: mqtt.Message) -> None:
         payload = message.payload.decode("utf-8", "replace")
         retained = " (retained)" if message.retain else ""
@@ -608,6 +623,11 @@ class _Player:
         if kind == "ntp":
             self.log.event(value, "ntp", "answered with the simulated date")
             return None
+        if kind == "bridge":
+            self.bridge_event(value)
+            return None
+        if kind == "bridge-error":
+            raise emulator.BridgeError(value)
         name = value.get("event")
         if name == "DOMIOT_SERIAL":
             self.serial_event(value["data"])
@@ -739,7 +759,7 @@ class _Player:
 
     def play(self, qemu: Path, flash: Path, efuse: Path) -> int:
         opts, log = self.opts, self.log
-        listener = emulator.QmpListener()
+        listener = emulator.QmpListener("the bridge" if opts.link == "bridge" else "QMP")
         assert self.services is not None
         cmd = emulator.qemu_command(
             qemu,
@@ -749,6 +769,7 @@ class _Player:
             opts.seed,
             opts.qemu_args,
             nic=services.nic(self.services.redirects),
+            link=opts.link,
         )
         (log.folder / "qemu-command.txt").write_text(" ".join(cmd) + "\n", encoding="utf-8")
         log.event(
@@ -761,11 +782,12 @@ class _Player:
             scenario=self.plan.name,
             duration_ns=self.duration,
             fast_idle=opts.fast_idle,
+            link=opts.link,
             timezone=self.plan.scenario.get("timezone"),
             wifi_ssid=self.wifi_env.get("DOMIOT_WIFI_SSID"),
         )
         self.machine = emulator.Machine(
-            cmd, self.inbox, listener, log.folder / "qemu.log", env=self.wifi_env
+            cmd, self.inbox, listener, log.folder / "qemu.log", env=self.wifi_env, link=opts.link
         )
         self.started = time.monotonic()
         try:
@@ -780,6 +802,11 @@ class _Player:
             return 1
         except emulator.Unresponsive as exc:
             return self.stuck(f"the emulator stopped answering ({exc})")
+        except emulator.BridgeError as exc:
+            log.say(
+                f"The emulator refused a message from domiot at {log.clock.label(self.now)}: {exc}"
+            )
+            return 1
         except (RuntimeError, OSError):  # QMP gone: QEMU stopped or crashed
             with contextlib.suppress(subprocess.TimeoutExpired):
                 self.machine.proc.wait(timeout=5)

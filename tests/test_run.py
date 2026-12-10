@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from domiot import broker as mqtt
-from domiot import emulator, services
+from domiot import emulator, runcompare, services
 from domiot.run import Options, _actions_text, later_by_need, plan, rest_levels, run
 from domiot.scenario import DAY, MIN, H, S
 from domiot.timeline import day_clock, expand, span
@@ -409,6 +409,47 @@ def test_run_drives_the_machine_on_the_scenario(tmp_path: Path) -> None:
     )
     assert "  HA        none: it needs Mosquitto in Docker" in text
     assert [(e["status"]) for e in events if e["kind"] == "check"] == ["ok", "ok", "none", "later"]
+
+
+def test_the_bridge_gives_the_same_log_as_qmp(tmp_path: Path) -> None:
+    """M3a's criterion on the fake: the same day over QMP and over the bridge."""
+    project, flash = _example(tmp_path)
+    texts = {}
+    for link in ("qmp", "bridge"):
+        out = io.StringIO()
+        opts = Options(project=project, days=1, qemu=str(FAKE_QEMU), flash=flash,
+                       out=tmp_path / link, link=link)  # fmt: skip
+        assert run(opts, out=out) == 0, out.getvalue()
+        texts[link] = out.getvalue()
+    result = runcompare.compare(
+        runcompare.load(tmp_path / "qmp"), runcompare.load(tmp_path / "bridge")
+    )
+    assert result.same, "\n".join(str(d) for d in result.differences)
+    assert result.largest_ns == 0
+    assert "  link      bridge (--link)" in texts["bridge"]
+    events = _events(tmp_path / "bridge")
+    assert events[0]["link"] == "bridge"
+    # Power states come only over the bridge, in the log but not on screen
+    power = [(e["time"], e["cpu"]) for e in events if e["kind"] == "power"]
+    assert power[:3] == [
+        ("day 1 00:00:02.000", "sleep"),
+        ("day 1 06:00:00.000", "run"),
+        ("day 1 06:00:02.000", "sleep"),
+    ], power
+    assert "CPU sleep" not in texts["bridge"]
+    assert not [e for e in _events(tmp_path / "qmp") if e["kind"] == "power"]
+
+
+def test_a_stuck_emulator_is_stopped_over_the_bridge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project, flash = _example(tmp_path)
+    monkeypatch.setenv("FAKE_QEMU_STALL", "3")
+    out = io.StringIO()
+    opts = Options(project=project, days=1, qemu=str(FAKE_QEMU), flash=flash,
+                   out=tmp_path / "l", link="bridge", stall_s=1.0)  # fmt: skip
+    assert run(opts, out=out) == 1
+    assert "The simulation is stuck at day 1 06:00:02.000" in out.getvalue()
 
 
 def test_a_broker_on_this_computer_sees_nothing(tmp_path: Path) -> None:

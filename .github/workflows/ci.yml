@@ -11,7 +11,7 @@ permissions:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: 828d1143330c40a93ac144e4b9f75cc7f283b055
+  QEMU_REF: aeecefef280bffcb44cb961869e2db65bf7a60bb
 
 jobs:
   python:
@@ -215,6 +215,17 @@ jobs:
           domiot run examples/boite-aux-lettres --details --seed 1 \
             --qemu emulator/qemu-system-riscv32 --flash fw/flash.bin --out run-b > run-b.txt
           domiot compare-runs run-a run-b
+      # M3a is done when the week driven over the bridge (ADR 0011, the default link)
+      # gives the same log as over QMP
+      - name: The same week over QMP gives the same log as over the bridge (M3a)
+        timeout-minutes: 20
+        run: |
+          grep -c '"kind": "power"' run-a/events.jsonl
+          domiot run examples/boite-aux-lettres --seed 1 --link qmp \
+            --qemu emulator/qemu-system-riscv32 --flash fw/flash.bin --out run-e > run-e.txt
+          grep -q "link      qmp" run-e.txt
+          python3 tests/e2e/check_run.py run-e --home-assistant --max-seconds 210
+          domiot compare-runs run-a run-e
       # M2a is done when two runs at once on a PC where Mosquitto runs each see only
       # their own messages, and the PC's broker none
       - name: Two runs at once, next to the PC's own Mosquitto (1 day each)
@@ -246,6 +257,8 @@ jobs:
             run-a/
             run-b/
             run-b.txt
+            run-e/
+            run-e.txt
             run-c/
             run-d/
             run-c.txt

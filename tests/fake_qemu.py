@@ -17,7 +17,11 @@ The network follows -nic like DomIOT-qemu's closed network: only the guestfwd
 an NTP request to 192.168.4.2:123 and, at the next wake-up, prints the answer as
 "[domiot] ntp=YYYY-MM-DDTHH:MM:SSZ" (the fake reads it then: QMP stays free meanwhile).
 
-Usage: the QEMU command line built by domiot.emulator.qemu_command; -qmp and -nic matter.
+With "-object domiot-bridge" it speaks the bridge instead (ADR 0011): hello, setup,
+run_until, pin_in, query and quit; serial, wake, power and stop messages.
+
+Usage: the QEMU command line built by domiot.emulator.qemu_command; -qmp (or -chardev
+and -object for the bridge) and -nic matter.
 Environment: FAKE_QEMU_FAIL=text prints text and exits with code 1 at start-up;
 FAKE_QEMU_CRASH=n exits with code 3 at the n-th wake-up; FAKE_QEMU_STALL=n stops the
 clock at the n-th "cont" (QMP still answers, nothing runs); DOMIOT_WIFI_SSID is
@@ -26,9 +30,11 @@ printed at power-on, as the firmware would see the access point.
 
 import json
 import os
+import queue
 import socket
 import struct
 import sys
+import threading
 import time
 
 S = 10**9
@@ -38,12 +44,23 @@ RECHECK_NS = 600 * S
 PINS = (3, 5)  # door, flap
 
 
-EMIT = []  # the QMP channel, set by main()
+EMIT = []  # the QMP channel or the bridge, set by main()
+BRIDGE = []  # [True] when the fake speaks the bridge
 REDIRECTS = {}  # ("tcp", 1883) -> host port, from -nic
 
 
 def event(name, data=None):
-    EMIT[0]({"event": name, "data": data or {}})
+    data = data or {}
+    if not BRIDGE:
+        EMIT[0]({"event": name, "data": data})
+    elif name == "DOMIOT_SERIAL":
+        EMIT[0]({"msg": "serial", "t": data["clock-ns"], "uart": data["uart"],
+                 "line": data["line"], "eol": data["eol"]})  # fmt: skip
+    elif name == "DOMIOT_WAKE":
+        EMIT[0]({"msg": "wake", "t": data["clock-ns"], "cause": data["cause"],
+                 "pins": data["pins"], "deep": data["deep"]})  # fmt: skip
+    elif name == "POWER":
+        EMIT[0]({"msg": "power", **data})
 
 
 def redirects(nic):
@@ -145,6 +162,7 @@ class Fake:
         self.cause = "minuterie" if cause == "timer" else "gpio"
         self.wake_cause = cause
         event("DOMIOT_WAKE", {"cause": cause, "pins": pins, "deep": True, "clock-ns": self.now})
+        event("POWER", {"t": self.now, "cpu": "run", "radio": "off"})
 
     # The firmware, once its 2 s of work are done
     def finish_wake(self):
@@ -160,6 +178,8 @@ class Fake:
             sys.stderr.flush()
             os._exit(3)
         self.say(f"[domiot] wake={self.cause}")
+        if ("tcp", 1883) in REDIRECTS:
+            self.net_time = self.now  # the packets leave now, before the broker has them
         if MAILBOX:
             if self.pins[5] and self.wake_cause == "gpio":  # the flap: a letter
                 self.letters += 1
@@ -170,8 +190,6 @@ class Fake:
             ok = publish("", messages)
         else:
             ok = publish(json.dumps({"evenement": self.cause, "reveils": self.wakes}))
-        if ok:
-            self.net_time = self.now
         self.say(f"[domiot] mqtt={'ok' if ok else 'echec broker'}")
         if self.now + 60 * S >= self.next_report:
             self.next_report = self.now + REPORT_NS
@@ -184,6 +202,7 @@ class Fake:
         self.say("sleep")
         self.asleep = True
         self.deadline = self.now + wait
+        event("POWER", {"t": self.now, "cpu": "sleep", "radio": "off"})
 
     def ask_ntp(self):
         if ("udp", 123) not in REDIRECTS:
@@ -286,6 +305,90 @@ PROPERTIES = {
 }
 
 
+def connect(chardev):
+    """Connect like QEMU's socket chardev: domiot listens."""
+    address, *options = chardev.split(",")
+    conn = socket.create_connection(("127.0.0.1", int(address.rsplit(":", 1)[1])))
+    if "nodelay=on" in options:
+        conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    f = conn.makefile("rw")
+
+    lock = threading.Lock()
+
+    def send(obj):
+        with lock:
+            f.write(json.dumps(obj) + "\n")
+            f.flush()
+
+    return f, send
+
+
+def stop_message(fake):
+    return {
+        "msg": "stop",
+        "t": fake.now,
+        "gate": fake.fired,
+        "sleep": fake.get("/machine/rtccntl", "sleep-state"),
+        "wake_at": fake.get("/machine/rtccntl", "wake-deadline-ns"),
+        "gpio_high": fake.get("/machine/rtccntl", "wake-gpio-high"),
+        "gpio_low": 0,
+    }
+
+
+def bridge(args):
+    """The bridge: -chardev socket,id=domiot,host=127.0.0.1,port=P and -object."""
+    chardev = next(a for a in args if a.startswith("socket,id=domiot,"))
+    options = dict(o.split("=", 1) for o in chardev.split(",")[1:] if "=" in o)
+    f, send = connect(f"tcp:127.0.0.1:{options['port']},nodelay={options.get('nodelay', 'off')}")
+    BRIDGE.append(True)
+    EMIT.append(send)
+    send({"msg": "hello", "bridge": "domiot", "version": 1, "machine": "esp32c3-picsimlab",
+          "features": ["run_until", "sleep", "pins", "serial", "power", "adc"]})  # fmt: skip
+    fake = Fake()
+    queries = {"clock": lambda: fake.now, "net_time": lambda: fake.net_time,
+               "fired": lambda: fake.fired}  # fmt: skip
+    # Like QEMU's main loop, queries are answered while the machine runs (the NTP
+    # server asks for net_time while the firmware waits for its answer)
+    inbox = queue.Queue()
+
+    def read():
+        for line in f:
+            msg = json.loads(line)
+            if msg.get("msg") == "query":
+                value = queries.get(msg.get("what"), lambda: None)()
+                send({"msg": "reply", "id": msg["id"], "value": value})
+            else:
+                inbox.put(msg)
+        inbox.put({"msg": "quit"})
+
+    threading.Thread(target=read, daemon=True).start()
+    while True:
+        msg = inbox.get()
+        kind = msg.get("msg")
+        error = None
+        try:
+            if kind == "setup":
+                fake.serial_events = True
+            elif kind == "pin_in":
+                fake.set_pin(int(msg["gpio"]), bool(msg["level"]))
+            elif kind == "run_until":
+                if msg.get("t") is not None:
+                    fake.set("/machine/timegate", "deadline-ns", msg["t"])
+                fake.conts += 1
+                if fake.conts == fake.stall_at:
+                    continue  # stuck: the clock stays, no stop ever comes
+                if fake.run():
+                    send(stop_message(fake))
+            elif kind == "quit":
+                break
+            elif kind not in ("hello", "adc_in"):
+                error = f'unknown message "{kind}"'
+        except (KeyError, ValueError) as exc:
+            error = f"{type(exc).__name__}: {exc}"
+        if error is not None:
+            send({"msg": "error", "text": error})
+
+
 def main():
     if failure := os.environ.get("FAKE_QEMU_FAIL"):
         sys.stderr.write(failure + "\n")
@@ -293,6 +396,9 @@ def main():
     args = sys.argv[1:]
     if "-nic" in args:
         REDIRECTS.update(redirects(args[args.index("-nic") + 1]))
+    if "domiot-bridge,id=bridge,chardev=domiot" in args:
+        bridge(args)
+        return
     qmp = args[args.index("-qmp") + 1]  # tcp:127.0.0.1:PORT, QEMU connects to domiot
     if "server" in qmp:
         sys.exit(f"fake QEMU: domiot must listen for QMP, got -qmp {qmp}")

@@ -1,6 +1,6 @@
 # 0011. Bridge between QEMU and the orchestrator
 
-- Status: Accepted; the message list is versioned with the first implementation
+- Status: Accepted; version 1 built in M3a (see "As built")
 - Date: 2026-12-07
 
 ## Context
@@ -53,3 +53,51 @@ GPL-2.0 emulator).
   tests.
 - Order of implementation in phase 1: handshake, time, sleep, pins and UART first; then
   ADC, I2C, SPI and power states.
+
+## As built (M3a, version 1)
+
+DomIOT-qemu's `domiot-bridge` object (`hw/misc/domiot_bridge.c`, fork PR 10), used by
+`domiot run` (the default link since v9.2.2-domiot.3; `--link qmp` keeps QMP). QEMU is started with
+`-chardev socket,id=domiot,host=127.0.0.1,port=P,nodelay=on -object domiot-bridge,id=bridge,chardev=domiot`
+and connects to the port domiot holds, as for QMP ([ADR 0012](0012-api-security.md)).
+Every message is one JSON object on one line with a `msg` field; `t` is the virtual
+clock in nanoseconds.
+
+| From | `msg` | Fields | Meaning |
+|---|---|---|---|
+| QEMU | `hello` | `bridge` ("domiot"), `version` (1), `machine`, `features` | First message; domiot checks the version and the features it needs |
+| domiot | `hello` | `version` | domiot's answer |
+| domiot | `setup` | `fast_idle` | Serial lines go to the bridge; idle time at once or in real time |
+| domiot | `run_until` | `t` (optional) | Arm the time gate at `t` (left out: keep it), then resume |
+| domiot | `pin_in` | `gpio`, `level` | Drive an input pin |
+| domiot | `adc_in` | `channel` (0–4), `raw` (0–4095) | An ADC1 channel's reading |
+| domiot | `query` | `id`, `what` (`clock`, `net_time`, `fired`) | Answered by `reply {id, value}` or `reply {id, error}`, also while the machine runs |
+| domiot | `quit` | | End QEMU; closing the socket does too |
+| QEMU | `serial` | `t`, `uart`, `line`, `eol` | A line the firmware wrote (`eol` false: unfinished at a pause) |
+| QEMU | `wake` | `t`, `cause` (`timer`, `gpio`), `pins`, `deep` | The RTC woke the chip |
+| QEMU | `pin` | `t`, `gpio`, `level` | An output pin changed |
+| QEMU | `power` | `t`, `cpu` (`run`, `sleep`), `radio` (`on`, `off`) | A power state changed |
+| QEMU | `stop` | `t`, `gate`, `sleep`, `wake_at`, `gpio_high`, `gpio_low` | The machine paused, at a time gate (`gate` counts the gates fired) or as the chip fell asleep; every message before the pause comes before it |
+| QEMU | `error` | `text` | A message without an `id` failed; the run stops with it |
+
+Differences from the decision above, for now:
+
+- **Sleep.** QEMU does not wait for an answer to a sleep: it pauses (pause-on-sleep)
+  and sends `stop` with the sleep state, and domiot resumes it with `run_until`, as
+  over QMP. The time gate and the RTC's jump do the rest
+  ([ADR 0007](0007-time.md)). M3b integrates the energy at that pause.
+- **ADC.** `adc_in` takes the raw 12-bit reading, not millivolts: the conversion
+  (attenuation, calibration) belongs to the part's model in domiot.
+- **Power.** No `mhz` and no `tx_dbm` yet: the clock tree and the transmit power are
+  not modelled. The radio counts as on from the first Wi-Fi register write after a
+  wake-up until the next sleep. Both are approximations for M3b to calibrate.
+- **Pins.** Without PICSimLab, every GPIO output (0–21) goes to the bridge, sent when
+  its level changes.
+- **I2C, SPI, network through the orchestrator**: later milestones; the `features` of
+  `hello` will name them.
+- QMP stays available beside the bridge (`--qemu-args "-qmp ..."`) for debugging.
+
+The run's log is the same over both links: the CI plays the example's week over QMP
+and over the bridge and compares them with `domiot compare-runs` (M3a's criterion).
+The bridge adds `pin` and `power` events to `events.jsonl`, which the comparison
+ignores ([the run's log](../run-log.md)).
