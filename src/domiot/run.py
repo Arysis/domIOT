@@ -76,7 +76,7 @@ class Options:
     broker: str = "auto"  # BROKERS
     home_assistant: str = "auto"  # HOME_ASSISTANTS
     fast_idle: bool = True
-    link: str = "qmp"  # emulator.LINKS
+    link: str = "bridge"  # emulator.LINKS
     stall_s: float = 60
     qemu_args: list[str] = field(default_factory=list)
 

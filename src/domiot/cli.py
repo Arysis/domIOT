@@ -250,10 +250,10 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--link",
         choices=("qmp", "bridge"),
-        default="qmp",
-        help="how domiot drives the emulator: QMP (the default) or DomIOT-qemu's bridge "
-        "(ADR 0011, one JSON line per message; needs an emulator that has it); both give "
-        "the same log",
+        default="bridge",
+        help="how domiot drives the emulator: DomIOT-qemu's bridge (the default; ADR "
+        "0011, one JSON line per message) or QMP (for an emulator older than "
+        "v9.2.2-domiot.3); both give the same log",
     )
     run.add_argument(
         "--stall",

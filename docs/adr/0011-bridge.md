@@ -57,7 +57,7 @@ GPL-2.0 emulator).
 ## As built (M3a, version 1)
 
 DomIOT-qemu's `domiot-bridge` object (`hw/misc/domiot_bridge.c`, fork PR 10), used by
-`domiot run --link bridge`. QEMU is started with
+`domiot run` (the default link since v9.2.2-domiot.3; `--link qmp` keeps QMP). QEMU is started with
 `-chardev socket,id=domiot,host=127.0.0.1,port=P,nodelay=on -object domiot-bridge,id=bridge,chardev=domiot`
 and connects to the port domiot holds, as for QMP ([ADR 0012](0012-api-security.md)).
 Every message is one JSON object on one line with a `msg` field; `t` is the virtual
