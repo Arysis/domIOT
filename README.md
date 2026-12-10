@@ -11,10 +11,11 @@ a real Home Assistant — on one shared virtual clock.
 
 ## Status
 
-**Phase 1, milestone M2b** ([ADR 0003](docs/adr/0003-mvp.md)). Phase 0 is done
+**Phase 1, milestone M3b** ([ADR 0003](docs/adr/0003-mvp.md)). Phase 0 is done
 ([docs/phase0.md](docs/phase0.md)). `domiot run` plays a scenario on the real firmware
 in the emulator, on a closed network with its own Mosquitto and its own Home Assistant
-on the simulated clock, without the energy model yet (M3).
+on the simulated clock, and follows the battery with an energy model that the firmware
+reads through its ADC.
 
 ## Why
 
@@ -97,16 +98,20 @@ day 1 18:40:02.251  wake      timer: awake 0.1 s, no MQTT message; deep-sleep, w
 day 2 00:30:00.308  wake      timer: awake 0.3 s, 1 MQTT message (domiot/boite_aux_lettres/etat); deep-sleep, wakes in 6 h or when GPIO3/GPIO5 goes high
 ...
 
-Done: 7 day(s) simulated in 36 s (x16,941 faster than real time).
+Done: 7 day(s) simulated in 1 min 37 s (x6,203 faster than real time).
   deep sleeps        49
   wake-ups           48 (gpio 14, timer 34)
   scenario actions   28
   MQTT messages      37
+  battery            batterie: 100.0 % -> 99.9 %, lowest 4.194 V at day 7 18:30:00.071
+  energy per wake-up 61.4 mA·s at 3.3 V (wake-up 1.6, Wi-Fi and MQTT 59.8)
+                     not calibrated: datasheet currents, the board was not measured on the bench (docs/bench.md)
+  battery curve      examples/boite-aux-lettres/.domiot/runs/semaine-YYYYMMDD-HHMMSS/energy.csv
 Checks of the scenario:
   ok      mqtt_message within 30s after reed_trappe.open: 7 of 7
   ok      mqtt_message within 30s after reed_porte.open: 7 of 7
-  later   ha_notification within 30s after reed_trappe.open: needs Home Assistant (M2b)
-  later   batterie.voltage > 3.3 V always: needs the energy model (M3b)
+  ok      ha_notification within 30s after reed_trappe.open: 7 of 7
+  ok      batterie.voltage > 3.3 V always: lowest 4.194 V
 Event log: examples/boite-aux-lettres/.domiot/runs/semaine-YYYYMMDD-HHMMSS/events.jsonl
 ```
 
@@ -129,12 +134,21 @@ libfaketime; Docker downloads about 700 MB once). Home Assistant's clock adds ab
 docker` fails when it cannot start; its log is `home-assistant.log` in the run's
 folder.
 
+The energy model (M3b) follows the battery of the board file through the run: the
+chip's power states come over the emulator's bridge (the default `--link bridge`), the
+panel charges with the hourly sunshine of a PVGIS file in the project's `weather/`
+folder (`python tools/fetch_pvgis.py examples/boite-aux-lettres` downloads it; the
+scenario's `weather` actions dim it), and the firmware reads the battery's voltage on
+its ADC pin. `energy.csv` in the run's folder has one line per simulated hour. The
+currents come from datasheets until the board is measured on the bench
+([docs/bench.md](docs/bench.md)), so the run says "not calibrated".
+
 This output comes from the CI, on a GitHub Actions runner; the header, cut here, also
 names the emulator, the firmware, the Wi-Fi network and the broker. Each line is one
 awake period: what woke the chip (the timer, or a pin and the scenario action that
 moved it), how long it stayed awake, what it sent and how it went back to sleep.
 `--details` prints every step instead, `--serial` every serial line too.
-The scenario's MQTT checks are evaluated now, the others when their milestone comes; a
+The scenario's checks are evaluated at the end of the run; a
 failed check makes `domiot run` exit with code 1. If the simulated clock stops moving
 for a minute of real time, the run stops and shows what the emulator last did
 (`--stall`).
