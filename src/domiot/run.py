@@ -38,8 +38,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import IO, Any
 
+from . import api as control
 from . import broker as mqtt
-from . import catalogue, emulator, energy, runchecks, runview, services
+from . import catalogue, emulator, energy, runchecks, runview, services, wsock
 from . import homeassistant as hass
 from . import scenario as grammar
 from .project import check_project
@@ -79,6 +80,16 @@ class Options:
     link: str = "bridge"  # emulator.LINKS
     stall_s: float = 60
     qemu_args: list[str] = field(default_factory=list)
+    api: bool = False  # the control API (M4, ADR 0012)
+    paused: bool = False  # wait for the API's resume before the first step
+    actions: str = "scenario"  # ACTION_SOURCES: who plays the scenario's part actions
+
+
+ACTION_SOURCES = ("scenario", "api")
+# With the API, the machine stops at least once per simulated second while the chip is
+# awake, so that a pause or an action from the API takes effect within that second
+API_SLICE_NS = 1_000_000_000
+PACE_REAL_S = 0.2  # with a speed, the machine stops at least this often in real time
 
 
 @dataclass(frozen=True)
@@ -98,6 +109,10 @@ class HomeAssistantGone(Exception):
 
 class Stalled(Exception):
     """The virtual clock stopped moving while the machine was running."""
+
+
+class StoppedByApi(Exception):
+    """A client of the API asked the run to stop."""
 
 
 def _gpio(pin: str) -> int:
@@ -203,6 +218,7 @@ class Log:
         self.events = (folder / "events.jsonl").open("w", encoding="utf-8")
         self.serial = (folder / "serial.log").open("w", encoding="utf-8")
         self.counts: Counter[str] = Counter()
+        self.listeners: list[Any] = []  # the API's broadcast: each record as it is logged
 
     @property
     def start(self) -> datetime | None:
@@ -218,6 +234,8 @@ class Log:
         record.update(kind=kind, **data)
         self.events.write(json.dumps(record, ensure_ascii=False) + "\n")
         self.counts[kind] += 1
+        for listener in self.listeners:
+            listener(record)
         if show and text is not None and self.details:
             self.say(f"{self.clock.label(t_ns)}  {kind:<8}  {text}")
 
@@ -459,12 +477,22 @@ def _run(opts: Options, the_plan: _Plan, log: Log) -> int:
     flash, firmware_text = _firmware(opts, the_plan.project, opts.project, log)
     setup = ha_setup(the_plan.project, opts.project, log.clock.start, log.say)
     player.services = _Services(opts, inbox, player.ntp_now, setup)
+    if opts.api:
+        player.api = control.Server(
+            inbox, [log.folder / control.FILE, opts.project / ".domiot" / control.FILE]
+        )
+        log.listeners.append(player.api.event)
     try:
         efuse = log.folder / "esp32c3.efuse"
         emulator.make_efuse(efuse)
         player.header(qemu, firmware_text)
-        return player.play(qemu, flash, efuse)
+        code = player.play(qemu, flash, efuse)
+        if player.api is not None:
+            player.api.broadcast({"msg": "end", "code": code, "t_ns": player.now})
+        return code
     finally:
+        if player.api is not None:
+            player.api.close()
         if player.services.ha is not None:
             player.services.ha.save_log(log.folder / "home-assistant.log")
         player.services.close()
@@ -490,7 +518,21 @@ class _Player:
         self.ha_times: list[int] = []  # Home Assistant's notifications
         self.ha_steps = 0
         self.ha_seconds = 0.0
-        self.pending = list(the_plan.on_pins)
+        # With --actions api, the scenario's part actions wait for the API's client
+        self.expected = list(the_plan.on_pins) if opts.actions == "api" else []
+        self.pending = [] if opts.actions == "api" else list(the_plan.on_pins)
+        # The control API (M4)
+        self.api: control.Server | None = None
+        self.paused = opts.paused  # held between two steps, until a resume
+        self.pause_asked = False  # a pause at the next stop
+        self.stop_asked = False
+        self.hold: int | None = None  # run_until: pause there
+        self.speed: float | None = None  # simulated seconds per real second; None: at once
+        self.pace = (0, time.monotonic())  # (virtual ns, real s) the speed counts from
+        self.injected: list[PinAction] = []  # the API's actions, for the next stop
+        self.kicked = False  # a pin moved at this stop: the chip may wake at once
+        self.chip = "awake"
+        self.paused_at: int | None = None  # the time of the pause the API sees
         self.deferred: list[tuple[str, Any]] = []  # inbox entries taken early (settle)
         self.fired = 0
         # The watchdog (finding 20): the last time the virtual clock moved
@@ -575,6 +617,14 @@ class _Player:
         log.say(f"  link      {self.opts.link} (--link)")
         if self.energy_text is not None:
             log.say(f"  energy    {self.energy_text}")
+        if self.api is not None:
+            how = []
+            if self.opts.paused:
+                how.append("paused until a client resumes")
+            if self.opts.actions == "api":
+                how.append(f"{len(self.expected)} part action(s) left to the client")
+            more = f"; {', '.join(how)}" if how else ""
+            log.say(f"  api       {self.api.url} (token in {log.folder / control.FILE}){more}")
         log.say(f"  log       {log.folder}")
         log.say()
 
@@ -621,6 +671,7 @@ class _Player:
         self.progressed(t)
         self.now = max(self.now, t)
         self.wakes[cause] += 1
+        self.chip = "awake"
         what = "timer" if cause == "timer" else runview.pins_text(pins) or cause
         sleep = "deep sleep" if deep else "light sleep"
         self.log.event(t, "wake", f"{what}, from {sleep}", cause=cause, pins=pins, deep=deep)
@@ -667,6 +718,12 @@ class _Player:
             return None
         if kind == "bridge-error":
             raise emulator.BridgeError(value)
+        if kind == "api-open":
+            self.hello(value)
+            return None
+        if kind == "api":
+            self.command(*value)
+            return None
         name = value.get("event")
         if name == "DOMIOT_SERIAL":
             self.serial_event(value["data"])
@@ -680,17 +737,18 @@ class _Player:
 
     def apply_actions(self, now: int) -> None:
         while self.pending and self.pending[0].action.t_ns <= now:
-            p = self.pending.pop(0)
-            self.machine.set_pin(p.pin, p.level)
-            if self.energy is not None:
-                self.energy.pin(now, p.pin, p.level)
-            text = f"{p.action.ref} (GPIO{p.pin} {'high' if p.level else 'low'})"
-            self.applied.append((now, p.action.ref))
-            self.log.event(
-                now, "scenario", text, action=p.action.ref, pin=p.pin, level=int(p.level)
-            )
-            if self.view:
-                self.view.scenario(now, p.action.ref)
+            self.play_pin(now, self.pending.pop(0))
+
+    def play_pin(self, now: int, p: PinAction) -> None:
+        self.kicked = True
+        self.machine.set_pin(p.pin, p.level)
+        if self.energy is not None:
+            self.energy.pin(now, p.pin, p.level)
+        text = f"{p.action.ref} (GPIO{p.pin} {'high' if p.level else 'low'})"
+        self.applied.append((now, p.action.ref))
+        self.log.event(now, "scenario", text, action=p.action.ref, pin=p.pin, level=int(p.level))
+        if self.view:
+            self.view.scenario(now, p.action.ref)
 
     def settle(self) -> None:
         """While the machine is paused, only MQTT messages can still come: the broker
@@ -748,6 +806,7 @@ class _Player:
         self.finish_lines()
         machine, label = self.machine, self.log.clock.label
         sleep_state = machine.rtc("sleep-state")
+        self.chip = str(sleep_state)
         deadline = machine.rtc("wake-deadline-ns")
         high, low = machine.rtc("wake-gpio-high"), machine.rtc("wake-gpio-low")
         if self.services is not None:
@@ -776,11 +835,28 @@ class _Player:
         return int(deadline)
 
     def arm(self, now: int) -> int:
-        """Arm the time gate at the next action or the end; that time."""
+        """Arm the time gate at the next action or the end (or the API's next stop);
+        that time."""
         target = min([p.action.t_ns for p in self.pending] + [self.duration])
+        if self.hold is not None and self.hold > now:
+            target = min(target, self.hold)
+        if self.api is not None:
+            target = min(target, self.check_in(now))
         if target > now:
             self.machine.gate(target)
         return target
+
+    def check_in(self, now: int) -> int:
+        """With the API: the next stop for its commands and its speed."""
+        nxt = 1 << 62
+        if self.speed is not None:
+            nxt = now + max(1, round(self.speed * PACE_REAL_S * 1e9))
+        if self.kicked or self.chip == "awake":
+            return min(nxt, now + API_SLICE_NS)
+        deadline = int(self.machine.rtc("wake-deadline-ns"))
+        if deadline >= now:  # a second after the timer wakes it
+            nxt = min(nxt, deadline + API_SLICE_NS)
+        return nxt
 
     def watch(self) -> None:
         """Stop when the virtual clock has not moved for stall_s of real time."""
@@ -836,6 +912,9 @@ class _Player:
         except KeyboardInterrupt:
             log.say(f"Interrupted at {log.clock.label(self.now)}.")
             return 130
+        except StoppedByApi:
+            log.say(f"Stopped by the API at {log.clock.label(self.now)}.")
+            return 130
         except Stalled as exc:
             return self.stuck(f"the virtual clock has not moved for {exc} s of real time")
         except HomeAssistantGone as exc:
@@ -868,11 +947,11 @@ class _Player:
             if self.energy is not None:
                 self.energy.pins[pin] = level
         self.fired = machine.gate_fired()
+        self.between(0)
         self.arm(0)
         self.home_assistant(0)
         self.feed_adc()
-        machine.resume()
-        self.moved = (-1, time.monotonic())
+        self.go()
         while True:
             try:
                 kind, value = self.deferred.pop(0) if self.deferred else self.inbox.get(timeout=0.5)
@@ -890,24 +969,183 @@ class _Player:
             now = machine.clock()
             self.progressed(now)
             self.now = max(self.now, now)
-            # Home Assistant goes as far as the chip's next move: now, or while the
-            # chip sleeps, its wake-up (the timer, or the gate's next action)
-            wakes = now
-            if machine.gate_fired() != self.fired:  # the gate: an action, or the end
+            self.kicked = False
+            deadline = None
+            if machine.gate_fired() != self.fired:  # the gate: an action, the end, the API
                 self.fired = machine.gate_fired()
                 self.apply_actions(now)
                 if now >= self.duration:
                     self._drain()
                     self.home_assistant(self.duration)
                     return True
-                gate = self.arm(now)
+                if self.api is not None:
+                    self.chip = str(machine.rtc("sleep-state"))
             else:
                 deadline = self.asleep(now)
-                gate = self.arm(now)
+            self.between(now)
+            gate = self.arm(now)
+            # Home Assistant goes as far as the chip's next move: now, or while the
+            # chip sleeps, its wake-up (the timer, or the gate's next action)
+            wakes = now
+            if not self.kicked and self.chip != "awake":
+                if deadline is None:
+                    deadline = int(machine.rtc("wake-deadline-ns"))
                 wakes = min(gate, deadline) if deadline >= 0 else gate
             self.home_assistant(max(now, wakes))
             self.feed_adc()
-            machine.resume()
+            self.go()
+
+    def go(self) -> None:
+        if self.api is not None and self.paused_at is not None:
+            self.paused_at = None
+            self.api.broadcast({"msg": "resumed", "t_ns": self.now})
+        self.moved = (self.moved[0], time.monotonic())  # a pause is not a stall
+        self.machine.resume()
+
+    # --- The control API (M4) --------------------------------------------------------
+
+    def between(self, now: int) -> None:
+        """At a stop: the API's actions, its pauses and its speed."""
+        if self.api is None:
+            return
+        for p in self.injected:
+            self.play_pin(now, p)
+        self.injected.clear()
+        if self.stop_asked:
+            raise StoppedByApi
+        if self.hold is not None and now >= self.hold:
+            self.hold = None
+            self.paused = True
+        if self.pause_asked:
+            self.pause_asked = False
+            self.paused = True
+        while True:
+            if self.paused and self.paused_at is None:
+                self.paused_at = now
+                self.api.broadcast(
+                    {"msg": "paused", "t_ns": now, "time": self.log.clock.label(now)}
+                )
+            wait = self.pace_wait(now)
+            if not self.paused and wait <= 0:
+                break
+            try:
+                kind, value = self.inbox.get(timeout=0.5 if self.paused else min(0.5, wait))
+            except queue.Empty:
+                continue
+            if kind in ("api", "api-open"):
+                self.take(kind, value)
+                for p in self.injected:  # at once: the machine is stopped
+                    self.play_pin(now, p)
+                self.injected.clear()
+                if self.stop_asked:
+                    raise StoppedByApi
+            elif kind == "mqtt":
+                self.mqtt_message(value)
+            else:
+                self.deferred.append((kind, value))
+        if self.paused_at is not None and self.speed is not None:
+            self.pace = (now, time.monotonic())
+
+    def pace_wait(self, now: int) -> float:
+        """Real seconds to wait before the machine may go on at the API's speed."""
+        if self.speed is None:
+            return 0.0
+        since, real = self.pace
+        return (now - since) / 1e9 / self.speed - (time.monotonic() - real)
+
+    def state(self) -> dict[str, Any]:
+        label = self.log.clock.label
+        scenario = self.expected if self.opts.actions == "api" else self.pending
+        state: dict[str, Any] = {
+            "api": control.VERSION,
+            "project": self.plan.project.get("name"),
+            "scenario": self.plan.name,
+            "duration_ns": self.duration,
+            "t_ns": self.now,
+            "time": label(self.now),
+            "paused": self.paused_at is not None,
+            "speed": self.speed,
+            "hold_ns": self.hold,
+            "actions": self.opts.actions,
+            "chip": self.chip,
+            "next_actions": [
+                {"t_ns": p.action.t_ns, "time": label(p.action.t_ns), "action": p.action.ref}
+                for p in scenario
+            ],
+            "played": len(self.applied),
+            "counts": dict(self.log.counts),
+        }
+        if self.energy is not None:
+            model = self.energy
+            state["battery"] = {
+                "part": model.battery_id,
+                "soc_pct": round(model.soc(), 3),
+                "voltage_v": round(model.voltage(), 4),
+            }
+        return state
+
+    def hello(self, conn: wsock.Connection) -> None:
+        assert self.api is not None
+        self.api.send(conn, {"msg": "hello", **self.state()})
+
+    def command(self, conn: wsock.Connection, message: dict[str, Any]) -> None:
+        assert self.api is not None
+        mid, cmd = message.get("id"), message.get("cmd")
+        try:
+            data = self.do(cmd, message)
+        except control.ApiError as exc:
+            self.api.refuse(conn, mid, str(exc))
+            return
+        self.api.reply(conn, mid, **data)
+
+    def do(self, cmd: Any, message: dict[str, Any]) -> dict[str, Any]:
+        label = self.log.clock.label
+        if cmd in ("hello", "state"):
+            return {"state": self.state()}
+        if cmd == "pause":
+            if self.paused_at is None:
+                self.paused = self.pause_asked = True
+            return {}
+        if cmd == "resume":
+            self.paused = self.pause_asked = False
+            self.hold = None
+            return {}
+        if cmd == "run_until":
+            t = control.parse_time(message.get("t"), self.log.clock, self.now)
+            if t <= self.now:
+                raise control.ApiError(
+                    f"{label(t)} is not after the run's time ({label(self.now)})"
+                )
+            if t > self.duration:
+                raise control.ApiError(f"{label(t)} is after the end ({label(self.duration)})")
+            self.hold = t
+            self.paused = self.pause_asked = False
+            return {"t_ns": t, "time": label(t)}
+        if cmd == "speed":
+            x = message.get("x")
+            if x in (None, "max"):
+                self.speed = None
+            elif isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0:
+                self.speed = float(x)
+                self.pace = (self.now, time.monotonic())
+            else:
+                raise control.ApiError("speed: x is a number above 0, or null for at once")
+            return {"speed": self.speed}
+        if cmd == "trigger":
+            ref = str(message.get("action") or "")
+            target, _, name = ref.partition(".")
+            action = Action(self.now, 0, target, name, -1)
+            on_pins, _later = plan(self.plan.project, [action])
+            if not target or not name or not on_pins:
+                raise control.ApiError(
+                    f"{ref!r} is not an action of a part on a pin (for example reed_trappe.open)"
+                )
+            self.injected.append(on_pins[0])
+            return {"action": ref}
+        if cmd == "stop":
+            self.stop_asked = True
+            return {}
+        raise control.ApiError(f"unknown command {cmd!r} ({', '.join(control.COMMANDS)})")
 
     def _drain(self) -> None:
         """What was already received before the end."""

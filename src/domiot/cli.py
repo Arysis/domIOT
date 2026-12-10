@@ -79,8 +79,75 @@ def _cmd_run(args: argparse.Namespace) -> int:
             fast_idle=args.idle == "fast",
             link=args.link,
             qemu_args=shlex.split(args.qemu_args or ""),
+            api=args.api or args.paused or args.actions == "api",
+            paused=args.paused,
+            actions=args.actions,
         )
     )
+
+
+def _ctl_time(text: str) -> int | str:
+    return int(text) if text.isdigit() else text
+
+
+def _cmd_ctl(args: argparse.Namespace) -> int:
+    """Drive a run that has the API (domiot run --api)."""
+    import json
+
+    from . import api, wsock
+
+    try:
+        path = api.find_file(Path(args.project), Path(args.run) if args.run else None)
+        client = api.Client.from_file(path)
+    except (api.ApiError, OSError, wsock.HandshakeError, ValueError) as exc:
+        print(f"Cannot reach the run: {exc}", file=sys.stderr)
+        return 1
+    try:
+        if args.command == "events":
+            while True:
+                message = client.next()
+                if message.get("msg") == "event":
+                    event = message["event"]
+                    rest = {
+                        k: v for k, v in event.items() if k not in ("t_ns", "time", "wall", "kind")
+                    }
+                    print(
+                        f"{event['time']}  {event['kind']:<8}  {json.dumps(rest, ensure_ascii=False)}"
+                    )
+                elif message.get("msg") == "end":
+                    print(f"end, code {message.get('code')}")
+                    return 0
+                elif message.get("msg") in ("paused", "resumed"):
+                    print(f"{message.get('time', '')}  {message['msg']}".strip())
+        value = args.value or []
+        if args.command == "run-until":
+            argv: dict[str, object] = {"t": _ctl_time(" ".join(value))}
+        elif args.command == "speed":
+            argv = {"x": None if value in ([], ["max"]) else float(value[0])}
+        elif args.command == "trigger":
+            argv = {"action": value[0] if value else ""}
+        else:
+            argv = {}
+        reply = client.call(args.command.replace("-", "_"), **argv)
+        if args.command == "run-until" and args.wait:
+            paused = client.wait("paused")
+            print(f"paused at {paused['time']}")
+            return 0
+        for key in ("msg", "id", "ok"):
+            reply.pop(key, None)
+        print(json.dumps(reply.get("state", reply), indent=2, ensure_ascii=False))
+        return 0
+    except api.ApiError as exc:
+        print(f"Refused: {exc}", file=sys.stderr)
+        return 1
+    except (wsock.Closed, OSError):
+        print("The run ended.", file=sys.stderr)
+        return 1
+    except ValueError as exc:
+        print(f"Bad value: {exc}", file=sys.stderr)
+        return 2
+    finally:
+        client.close()
 
 
 def _cmd_emulator(args: argparse.Namespace) -> int:
@@ -264,7 +331,46 @@ def build_parser() -> argparse.ArgumentParser:
         "(default: 60; 0 waits for ever)",
     )
     run.add_argument("--qemu-args", metavar="ARGS", help="extra QEMU arguments, in one string")
+    run.add_argument(
+        "--api",
+        action="store_true",
+        help="open the run's control API (a WebSocket on 127.0.0.1; ADR 0012) for "
+        "domiot ctl and scripts",
+    )
+    run.add_argument(
+        "--paused",
+        action="store_true",
+        help="with the API: wait for a client before the first step",
+    )
+    run.add_argument(
+        "--actions",
+        choices=("scenario", "api"),
+        default="scenario",
+        help="who plays the scenario's part actions: the scenario (the default) or the "
+        "API's client (domiot ctl trigger); implies --api",
+    )
     run.set_defaults(func=_cmd_run)
+    ctl = sub.add_parser(
+        "ctl",
+        help="drive a run started with --api: state, pause, resume, run-until, speed, "
+        "trigger, stop, events",
+        description="Drive a run that has its control API (domiot run --api): the "
+        "project's latest one, or the one in --run DIR.",
+    )
+    ctl.add_argument(
+        "command",
+        choices=("state", "pause", "resume", "run-until", "speed", "trigger", "stop", "events"),
+        help="state: the run's time, chip, battery and next actions; run-until TIME "
+        "('day 2 10:12', '+10min' or ns) then pause; speed X (simulated seconds per real "
+        "second, or max); trigger PART.ACTION (reed_trappe.open); events: follow the log",
+    )
+    ctl.add_argument("value", nargs="*", help="the command's value")
+    ctl.add_argument("--project", default=".", help="project folder (default: .)")
+    ctl.add_argument("--run", metavar="DIR", help="the run's folder instead of the latest")
+    ctl.add_argument(
+        "--wait", action="store_true", help="run-until: return once the run has paused there"
+    )
+    ctl.set_defaults(func=_cmd_ctl)
     emulator = sub.add_parser(
         "emulator",
         help="install the emulator this domiot was tested with",
