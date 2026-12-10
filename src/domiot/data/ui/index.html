@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>domIOT</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="title">
+    <strong>domIOT</strong>
+    <span id="project">connecting…</span>
+  </div>
+  <div class="clock">
+    <span id="time" aria-live="off">day 1 00:00:00</span>
+    <span id="status" class="pill">connecting</span>
+  </div>
+</header>
+
+<nav class="controls" aria-label="Run controls">
+  <button id="play" class="primary" disabled>▶ Play</button>
+  <button id="pause" disabled>⏸ Pause</button>
+  <label>Speed
+    <select id="speed" disabled>
+      <option value="max" selected>as fast as possible</option>
+      <option value="1">real time</option>
+      <option value="60">1 min per second</option>
+      <option value="3600">1 hour per second</option>
+      <option value="86400">1 day per second</option>
+    </select>
+  </label>
+  <form id="goto">
+    <label>Run until <input id="goto-time" placeholder="day 1 10:00" size="12" disabled></label>
+    <button id="goto-button" disabled>Go</button>
+  </form>
+  <button id="stop" class="danger" disabled>Stop</button>
+  <span id="message" role="status"></span>
+</nav>
+
+<p id="help" class="help">The run waits for you. Press <b>Play</b> to start the scenario;
+click a part's buttons to act on it at the run's time (a letter in the flap, the door opened).</p>
+
+<main>
+  <section class="side">
+    <div class="card">
+      <h2>Parts</h2>
+      <div id="parts"></div>
+      <p class="next" id="next"></p>
+    </div>
+    <div class="card">
+      <h2>Battery</h2>
+      <div id="battery-figures" class="figures">no battery to follow</div>
+      <svg id="battery-chart" viewBox="0 0 320 140" role="img" aria-label="Battery voltage over the run"></svg>
+    </div>
+    <div class="card">
+      <h2>Chip</h2>
+      <p id="chip">–</p>
+    </div>
+    <div class="card" id="checks-card" hidden>
+      <h2>Checks</h2>
+      <ul id="checks"></ul>
+    </div>
+  </section>
+  <section class="wide">
+    <div class="card">
+      <h2>Timeline
+        <span class="filters" id="filters"></span>
+      </h2>
+      <ol id="timeline" class="log"></ol>
+    </div>
+    <div class="card">
+      <h2>Serial console</h2>
+      <pre id="console" class="log"></pre>
+    </div>
+  </section>
+</main>
+</body>
+</html>

@@ -83,6 +83,8 @@ class Options:
     api: bool = False  # the control API (M4, ADR 0012)
     paused: bool = False  # wait for the API's resume before the first step
     actions: str = "scenario"  # ACTION_SOURCES: who plays the scenario's part actions
+    ui: bool = False  # the web UI (M5): served with the API, opened in the browser
+    browser: bool = True  # open it in the browser
 
 
 ACTION_SOURCES = ("scenario", "api")
@@ -479,7 +481,7 @@ def _run(opts: Options, the_plan: _Plan, log: Log) -> int:
     player.services = _Services(opts, inbox, player.ntp_now, setup)
     if opts.api:
         player.api = control.Server(
-            inbox, [log.folder / control.FILE, opts.project / ".domiot" / control.FILE]
+            inbox, [log.folder / control.FILE, opts.project / ".domiot" / control.FILE], ui=opts.ui
         )
         log.listeners.append(player.api.event)
     try:
@@ -532,6 +534,8 @@ class _Player:
         self.injected: list[PinAction] = []  # the API's actions, for the next stop
         self.kicked = False  # a pin moved at this stop: the chip may wake at once
         self.chip = "awake"
+        self.levels: dict[int, bool] = {}  # the input pins the run drives
+        self.samples_sent = 0  # the battery samples sent to the API's clients
         self.paused_at: int | None = None  # the time of the pause the API sees
         self.deferred: list[tuple[str, Any]] = []  # inbox entries taken early (settle)
         self.fired = 0
@@ -625,6 +629,10 @@ class _Player:
                 how.append(f"{len(self.expected)} part action(s) left to the client")
             more = f"; {', '.join(how)}" if how else ""
             log.say(f"  api       {self.api.url} (token in {log.folder / control.FILE}){more}")
+            if self.api.ui_url is not None:
+                opened = self.opts.browser and _open_browser(self.api.ui_url)
+                where = "opened in your browser" if opened else "domiot ctl ui prints its link"
+                log.say(f"  ui        http://127.0.0.1:{self.api.port}/ ({where})")
         log.say(f"  log       {log.folder}")
         log.say()
 
@@ -742,6 +750,7 @@ class _Player:
     def play_pin(self, now: int, p: PinAction) -> None:
         self.kicked = True
         self.machine.set_pin(p.pin, p.level)
+        self.levels[p.pin] = p.level
         if self.energy is not None:
             self.energy.pin(now, p.pin, p.level)
         text = f"{p.action.ref} (GPIO{p.pin} {'high' if p.level else 'low'})"
@@ -944,6 +953,7 @@ class _Player:
         machine.setup(self.opts.fast_idle)
         for pin, level in rest_levels(self.plan.project).items():
             machine.set_pin(pin, level)
+            self.levels[pin] = level
             if self.energy is not None:
                 self.energy.pins[pin] = level
         self.fired = machine.gate_fired()
@@ -995,7 +1005,20 @@ class _Player:
             self.feed_adc()
             self.go()
 
+    def send_samples(self) -> None:
+        """The battery's new hourly samples, to the API's clients (the UI's curve)."""
+        model = self.energy
+        if self.api is None or model is None or len(model.samples) <= self.samples_sent:
+            return
+        new = model.samples[self.samples_sent :]
+        self.api.broadcast({
+            "msg": "battery", "from": self.samples_sent,
+            "samples": [[x.t_ns, round(x.soc, 3), round(x.voltage, 4)] for x in new],
+        })  # fmt: skip
+        self.samples_sent = len(model.samples)
+
     def go(self) -> None:
+        self.send_samples()
         if self.api is not None and self.paused_at is not None:
             self.paused_at = None
             self.api.broadcast({"msg": "resumed", "t_ns": self.now})
@@ -1053,7 +1076,25 @@ class _Player:
         since, real = self.pace
         return (now - since) / 1e9 / self.speed - (time.monotonic() - real)
 
-    def state(self) -> dict[str, Any]:
+    def parts(self) -> list[dict[str, Any]]:
+        """The parts on a pin the run drives, their actions and their state now."""
+        parts = []
+        for part in self.plan.project.get("parts") or []:
+            names = list(PIN_ACTIONS.get(str(part.get("type")), {}))
+            if not names or "pin" not in part:
+                continue
+            actions = [Action(0, 0, str(part["id"]), name, -1) for name in names]
+            on_pins, _ = plan(self.plan.project, actions)
+            pin = _gpio(str(part["pin"]))
+            level = self.levels.get(pin)
+            now = next((p.action.action for p in on_pins if p.level == level), None)
+            parts.append({
+                "id": part["id"], "type": part["type"], "pin": pin, "actions": names,
+                "level": None if level is None else int(level), "state": now,
+            })  # fmt: skip
+        return parts
+
+    def state(self, samples_from: int = 0) -> dict[str, Any]:
         label = self.log.clock.label
         scenario = self.expected if self.opts.actions == "api" else self.pending
         state: dict[str, Any] = {
@@ -1074,6 +1115,7 @@ class _Player:
             ],
             "played": len(self.applied),
             "counts": dict(self.log.counts),
+            "parts": self.parts(),
         }
         if self.energy is not None:
             model = self.energy
@@ -1081,6 +1123,12 @@ class _Player:
                 "part": model.battery_id,
                 "soc_pct": round(model.soc(), 3),
                 "voltage_v": round(model.voltage(), 4),
+                "samples_from": samples_from,
+                # (t_ns, state of charge %, voltage V) once per simulated hour
+                "samples": [
+                    [x.t_ns, round(x.soc, 3), round(x.voltage, 4)]
+                    for x in model.samples[max(0, samples_from) :]
+                ],
             }
         return state
 
@@ -1101,7 +1149,8 @@ class _Player:
     def do(self, cmd: Any, message: dict[str, Any]) -> dict[str, Any]:
         label = self.log.clock.label
         if cmd in ("hello", "state"):
-            return {"state": self.state()}
+            since = message.get("samples_from", 0)
+            return {"state": self.state(since if isinstance(since, int) else 0)}
         if cmd == "pause":
             if self.paused_at is None:
                 self.paused = self.pause_asked = True
@@ -1195,6 +1244,7 @@ class _Player:
         if model is not None:
             model.finish(duration)
             model.write_csv(log.folder / "energy.csv", log.clock.label)
+            self.send_samples()
             mean = sum(w.charge_mas for w in model.wakes) / max(1, len(model.wakes))
             log.event(
                 duration, "energy", None, show=False, battery=model.battery_id,
@@ -1257,6 +1307,15 @@ class _Player:
             log.say(f"{failed} check{'s' if failed > 1 else ''} failed.")
             return 1
         return 0
+
+
+def _open_browser(url: str) -> bool:
+    import webbrowser
+
+    try:
+        return webbrowser.open(url)
+    except webbrowser.Error:
+        return False
 
 
 def _minutes(seconds: float) -> str:

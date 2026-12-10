@@ -238,6 +238,20 @@ jobs:
           grep -q "link      qmp" run-e.txt
           grep -q "energy    none: the power states come over the bridge" run-e.txt
           python3 tests/e2e/check_run.py run-e --home-assistant --max-seconds 210
+      # M5: a day of the mailbox played from the web UI in a headless browser: the
+      # page as a newcomer sees it, a letter posted by hand at a pause, Play, the checks
+      - name: The web UI plays a day in a browser (M5)
+        if: matrix.env == 'esp32-c3'
+        timeout-minutes: 15
+        run: |
+          pip install playwright
+          python3 -m playwright install --with-deps chromium
+          domiot run examples/boite-aux-lettres --days 1 --seed 1 --ui --no-browser \
+            --qemu emulator/qemu-system-riscv32 --flash fw/flash.bin --out run-ui > run-ui.txt 2>&1 &
+          python3 tests/e2e/ui_check.py run-ui --post-a-letter "day 1 09:00" \
+            --screenshot run-ui/ui.png || { tail -40 run-ui.txt; exit 1; }
+          wait
+          grep "  ui        http://127.0.0.1:" run-ui.txt
       # M2a is done when two runs at once on a PC where Mosquitto runs each see only
       # their own messages, and the PC's broker none
       - name: Two runs at once, next to the PC's own Mosquitto (1 day each)
@@ -271,6 +285,8 @@ jobs:
             run-b.txt
             run-e/
             run-e.txt
+            run-ui/
+            run-ui.txt
             run-c/
             run-d/
             run-c.txt

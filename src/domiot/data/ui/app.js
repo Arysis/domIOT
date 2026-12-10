@@ -1,0 +1,317 @@
+// domIOT's web UI (M5): it only talks to the run's control API (M4, ADR 0012).
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const KINDS = ["wake", "scenario", "chip", "mqtt", "ha", "check"];
+const SHOWN = new Set(["wake", "scenario", "mqtt", "ha", "check"]);
+const MAX_LINES = 3000;
+const NS_PER_H = 3600e9;
+
+let socket = null;
+let ids = 0;
+const waiting = new Map();
+let run = null;           // the last state
+let samples = [];         // [t_ns, soc %, V]
+let ended = false;
+let paused = true;
+let polling = null;
+const mine = [];          // actions this page triggered, to tell them apart
+
+// --- Connection ------------------------------------------------------------------------
+
+function connect() {
+  const token = new URLSearchParams(location.hash.slice(1)).get("token")
+    || sessionStorage.getItem("domiot-token");
+  if (!token) {
+    fail("This page needs the run's link with its token: domiot ctl ui prints it.");
+    return;
+  }
+  sessionStorage.setItem("domiot-token", token);
+  history.replaceState(null, "", location.pathname);  // the token leaves the address bar
+  socket = new WebSocket(`ws://${location.host}/api?token=${encodeURIComponent(token)}`);
+  socket.onmessage = (e) => receive(JSON.parse(e.data));
+  socket.onclose = () => {
+    if (!ended) setStatus("disconnected", "failed");
+    enable(false);
+    clearInterval(polling);
+  };
+}
+
+function call(cmd, args = {}) {
+  const id = ++ids;
+  socket.send(JSON.stringify({ id, cmd, ...args }));
+  return new Promise((resolve, reject) => waiting.set(id, { resolve, reject }));
+}
+
+function act(cmd, args) {
+  $("message").textContent = "";
+  return call(cmd, args).catch((err) => { $("message").textContent = err.message; });
+}
+
+function receive(msg) {
+  switch (msg.msg) {
+    case "reply": {
+      const w = waiting.get(msg.id);
+      if (!w) { if (!msg.ok) $("message").textContent = msg.error; return; }
+      waiting.delete(msg.id);
+      msg.ok ? w.resolve(msg) : w.reject(new Error(msg.error));
+      return;
+    }
+    case "hello":
+      showState(msg);
+      enable(true);
+      setPaused(msg.paused);
+      polling = setInterval(poll, 700);
+      return;
+    case "event": return event(msg.event);
+    case "paused": setPaused(true); setTime(msg.t_ns, msg.time); poll(); return;
+    case "resumed": setPaused(false); return;
+    case "battery":
+      if (msg.from <= samples.length) {
+        samples = samples.slice(0, msg.from).concat(msg.samples);
+        if (run) chart(run);
+      }
+      return;
+    case "end": return finish(msg.code);
+  }
+}
+
+function poll() {
+  if (!socket || socket.readyState !== WebSocket.OPEN || ended) return;
+  call("state", { samples_from: samples.length }).then((r) => showState(r.state), () => {});
+}
+
+// --- Controls ----------------------------------------------------------------------------
+
+function enable(on) {
+  for (const id of ["play", "pause", "speed", "goto-time", "goto-button", "stop"]) {
+    $(id).disabled = !on || ended;
+  }
+  for (const b of document.querySelectorAll(".part button")) b.disabled = !on || ended;
+}
+
+function setPaused(value) {
+  paused = value;
+  if (!ended) setStatus(paused ? "paused" : "running", paused ? "paused" : "running");
+  $("play").disabled = ended || !paused;
+  $("pause").disabled = ended || paused;
+}
+
+function setStatus(text, cls) {
+  const s = $("status");
+  s.textContent = text;
+  s.className = `pill ${cls || ""}`;
+}
+
+$("play").onclick = () => { $("help").hidden = true; act("resume"); };
+$("pause").onclick = () => act("pause");
+$("stop").onclick = () => act("stop");
+$("speed").onchange = (e) => {
+  const v = e.target.value;
+  act("speed", { x: v === "max" ? null : Number(v) });
+};
+$("goto").onsubmit = (e) => {
+  e.preventDefault();
+  const t = $("goto-time").value.trim();
+  if (t) { $("help").hidden = true; act("run_until", { t }); }
+};
+
+// --- What the run shows ----------------------------------------------------------------
+
+function showState(state) {
+  run = state;
+  $("project").textContent = `${state.project} · scenario ${state.scenario}`;
+  document.title = `domIOT · ${state.project}`;
+  setTime(state.t_ns, state.time);
+  $("chip").textContent = state.chip;
+  showParts(state.parts || []);
+  const next = state.next_actions || [];
+  $("next").textContent = next.length
+    ? `Next in the scenario: ${next[0].action} at ${next[0].time}`
+    : (state.actions === "api" ? "The scenario's actions are left to you." : "");
+  if (state.battery) {
+    const b = state.battery;
+    if (b.samples_from <= samples.length) {
+      samples = samples.slice(0, b.samples_from).concat(b.samples);
+    }
+    $("battery-figures").innerHTML =
+      `<span><b>${b.soc_pct.toFixed(1)} %</b> charge</span><span><b>${b.voltage_v.toFixed(3)} V</b></span>`;
+    chart(state);
+  }
+}
+
+function setTime(t_ns, label) {
+  if (label) $("time").textContent = label.replace(/\.\d+$/, "");
+}
+
+function showParts(parts) {
+  const box = $("parts");
+  if (!parts.length) { box.textContent = "No part on a pin to act on."; return; }
+  const key = parts.map((p) => `${p.id}:${p.state}`).join(",");
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.textContent = "";
+  for (const p of parts) {
+    const row = document.createElement("div");
+    row.className = "part";
+    const active = p.state && p.state !== p.actions[p.actions.length - 1];
+    row.innerHTML = `<span class="name"></span><span class="state${active ? " active" : ""}"></span>
+      <span class="meta"></span><span class="buttons"></span>`;
+    row.querySelector(".name").textContent = p.id;
+    row.querySelector(".state").textContent = stateWord(p.state) || "?";
+    row.querySelector(".meta").textContent = `${p.type.replace("_", " ")} on GPIO${p.pin}`;
+    for (const name of p.actions) {
+      const b = document.createElement("button");
+      b.textContent = name.replace("_", " ");
+      b.disabled = ended || !socket || p.state === name;
+      b.onclick = () => {
+        mine.push(`${p.id}.${name}`);
+        act("trigger", { action: `${p.id}.${name}` }).then(poll);
+      };
+      row.querySelector(".buttons").append(b);
+    }
+    box.append(row);
+  }
+}
+
+function stateWord(action) {
+  return { open: "open", close: "closed", press: "pressed", release: "released",
+           magnet_near: "magnet near", magnet_away: "magnet away" }[action] || action;
+}
+
+function chart(state) {
+  const svg = $("battery-chart");
+  const W = 320, H = 140, L = 34, R = 6, T = 8, B = 20;
+  const end = state.duration_ns || 1;
+  const lo = 3.0, hi = 4.3;
+  const x = (t) => L + (W - L - R) * Math.min(1, t / end);
+  const y = (v) => T + (H - T - B) * (1 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo));
+  const points = samples.map((s) => `${x(s[0]).toFixed(1)},${y(s[2]).toFixed(1)}`).join(" ");
+  const days = Math.max(1, Math.round(end / (24 * NS_PER_H)));
+  let ticks = "";
+  for (let d = 0; d <= days; d++) {
+    const tx = x(d * 24 * NS_PER_H);
+    ticks += `<line class="axis" x1="${tx}" x2="${tx}" y1="${H - B}" y2="${H - B + 3}"/>`;
+    if (d < days) ticks += `<text x="${tx + 2}" y="${H - 6}">day ${d + 1}</text>`;
+  }
+  for (const v of [3.3, 3.7, 4.2]) {
+    ticks += `<line class="axis" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>`
+      + `<text x="2" y="${y(v) + 3}">${v.toFixed(1)} V</text>`;
+  }
+  const now = ended ? end : Math.max(state.t_ns, samples.length ? samples[samples.length - 1][0] : 0);
+  svg.innerHTML = `${ticks}<line class="now" x1="${x(now)}" x2="${x(now)}" y1="${T}" y2="${H - B}"/>`
+    + `<polyline class="curve" points="${points}"/>`;
+}
+
+// --- Events ------------------------------------------------------------------------------
+
+const pinNames = () => Object.fromEntries((run?.parts || []).map((p) => [p.pin, p.id]));
+
+function pins(mask) {
+  const names = pinNames();
+  const out = [];
+  for (let i = 0; i < 32; i++) if (mask & (1 << i)) out.push(names[i] ? `${names[i]} (GPIO${i})` : `GPIO${i}`);
+  return out.join(", ");
+}
+
+function describe(e) {
+  switch (e.kind) {
+    case "wake": return e.cause === "timer" ? "woke up: timer" : `woke up: ${pins(e.pins) || e.cause}`;
+    case "scenario": return e.action;
+    case "chip": {
+      const ways = [];
+      if (e.wake_deadline_ns >= 0) ways.push(`in ${span(e.wake_deadline_ns - e.t_ns)}`);
+      if (e.wake_gpio_high) ways.push(`when ${pins(e.wake_gpio_high)} goes high`);
+      if (e.wake_gpio_low) ways.push(`when ${pins(e.wake_gpio_low)} goes low`);
+      return `${e.state}, wakes ${ways.join(" or ") || "never"}`;
+    }
+    case "mqtt": return `${e.topic}${e.retain ? " (retained)" : ""} ${e.payload}`;
+    case "ha": return `notification: ${e.title ? e.title + ": " : ""}${e.message}`;
+    case "check": return `${e.status}: ${e.check}${e.detail ? " (" + e.detail + ")" : ""}`;
+    default: return "";
+  }
+}
+
+function span(ns) {
+  const s = ns / 1e9;
+  if (s < 60) return `${s.toFixed(1)} s`;
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? " " + (m % 60) + " min" : ""}`;
+}
+
+function event(e) {
+  setTime(e.t_ns, e.time);
+  if (e.kind === "firmware") return line($("console"), `${e.time}  ${e.line}`);
+  if (!KINDS.includes(e.kind)) return;
+  let kind = e.kind;
+  if (kind === "scenario" && mine.length && mine[0] === e.action) { mine.shift(); kind = "you"; }
+  const li = document.createElement("li");
+  li.dataset.kind = e.kind;
+  li.hidden = !SHOWN.has(e.kind);
+  li.innerHTML = `<span class="t"></span><span class="k"></span><span class="x"></span>`;
+  li.querySelector(".t").textContent = e.time;
+  const k = li.querySelector(".k");
+  k.textContent = kind;
+  k.className = `k k-${kind} ${e.status || ""}`;
+  li.querySelector(".x").textContent = describe(e);
+  append($("timeline"), li);
+  if (e.kind === "check") check(e);
+}
+
+function check(e) {
+  $("checks-card").hidden = false;
+  const li = document.createElement("li");
+  li.className = e.status;
+  li.textContent = `${e.status}: ${e.check}${e.detail ? " (" + e.detail + ")" : ""}`;
+  $("checks").append(li);
+}
+
+function line(box, text) {
+  append(box, document.createTextNode(text + "\n"));
+}
+
+function append(box, node) {
+  const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+  box.append(node);
+  while (box.childNodes.length > MAX_LINES) box.firstChild.remove();
+  if (atEnd) box.scrollTop = box.scrollHeight;
+}
+
+function finish(code) {
+  ended = true;
+  $("next").textContent = "";
+  if (run) chart(run);
+  clearInterval(polling);
+  const failed = document.querySelectorAll("#checks .failed").length;
+  if (code === 0) setStatus("done: all checks passed", "ended");
+  else if (code === 130) setStatus("stopped", "paused");
+  else setStatus(failed ? `done: ${failed} check(s) failed` : `ended (code ${code})`, "failed");
+  enable(false);
+  $("help").hidden = false;
+  $("help").textContent = "The run is over. Its log and battery curve are in the run's folder "
+    + "(events.jsonl, energy.csv).";
+}
+
+function fail(text) {
+  setStatus("no connection", "failed");
+  $("message").textContent = text;
+}
+
+function filters() {
+  const box = $("filters");
+  for (const kind of KINDS) {
+    const label = document.createElement("label");
+    const box_ = document.createElement("input");
+    box_.type = "checkbox";
+    box_.checked = SHOWN.has(kind);
+    box_.onchange = () => {
+      box_.checked ? SHOWN.add(kind) : SHOWN.delete(kind);
+      for (const li of $("timeline").children) li.hidden = !SHOWN.has(li.dataset.kind);
+    };
+    label.append(box_, " " + kind);
+    box.append(label);
+  }
+}
+
+filters();
+connect();
