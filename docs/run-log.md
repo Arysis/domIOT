@@ -7,6 +7,7 @@
 | `events.jsonl` | Every step of the run, one JSON object per line (below) |
 | `serial.log` | Every line the firmware wrote on its UARTs, with its simulated time |
 | `qemu.log` | QEMU's own messages (warnings, errors); the serial lines are not in it |
+| `energy.csv` | The energy model's battery curve (M3b): at the start, then every simulated hour, `t_ns`, `time`, `soc_pct`, `voltage_v` (under load), `load_ma` (what the cell gives), `charge_ma` (what the charger puts in) and `irradiance_wm2` (on the panel, over the hour before, times the scenario's weather). Only with a battery and `--link bridge` |
 | `qemu-command.txt` | The QEMU command line, to start the same machine by hand |
 | `esp32c3.efuse` | The eFuse file of the run |
 
@@ -31,6 +32,7 @@ time zone, when it has a `start`) and `kind`:
 | `power` | `cpu` (`run`, `sleep`), `radio` (`on`, `off`) | A power state changed (`--link bridge` only; not shown; the energy model's input, M3b) |
 | `ntp` | | domiot's NTP server answered the firmware with the simulated date (`wall`) |
 | `ha` | `notification_id`, `title`, `message`, `start_up` | The run's Home Assistant created or updated a persistent notification (M2b); `start_up` when it did so before the scenario started (logged at 0) |
+| `energy` | `battery`, `soc_start`, `soc_end`, `min_voltage`, `min_voltage_ns`, `wake_charge_mas`, `wakes`, `calibrated` | The energy model's summary (M3b), at the end, before the checks: the cell's charge, its lowest voltage under load, the mean charge of a wake-up at the 3.3 V rail (mA·s), and whether the board's currents were measured on the bench |
 | `check` | `check`, `status` (`ok`, `failed`, `later`, `none`), `detail` | A check of the scenario, at the end, before `end` |
 | `stall` | `why` | The simulated clock stopped moving (`--stall`): the run stops, without `end` |
 | `end` | `real_seconds` | Last line, at the end of the scenario |

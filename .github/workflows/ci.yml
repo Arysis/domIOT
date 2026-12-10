@@ -193,6 +193,11 @@ jobs:
       - name: domiot's Home Assistant image
         timeout-minutes: 15
         run: python3 -c "from domiot import homeassistant as h, services as s; print(h.HomeAssistant(s.docker(), 'ci', 'none').image())"
+      # M3b: what the firmware reads for each raw ADC value, against the transfer
+      # that the energy model uses to put the battery's voltage on GPIO4
+      - name: The ADC transfer of the emulated chip (M3b)
+        timeout-minutes: 10
+        run: python3 tests/e2e/adc_transfer.py emulator/qemu-system-riscv32 fw/flash.bin
       # domiot run fails when a check of the scenario fails (mqtt_message and
       # ha_notification within 30s). M2b: Home Assistant runs, in Docker, on the
       # simulated clock, and notifies the new mail every day
@@ -227,11 +232,6 @@ jobs:
           grep -q "link      qmp" run-e.txt
           grep -q "energy    none: the power states come over the bridge" run-e.txt
           python3 tests/e2e/check_run.py run-e --home-assistant --max-seconds 210
-      # M3b: what the firmware reads for each raw ADC value, against the transfer
-      # that the energy model uses to put the battery's voltage on GPIO4
-      - name: The ADC transfer of the emulated chip (M3b)
-        timeout-minutes: 10
-        run: python3 tests/e2e/adc_transfer.py emulator/qemu-system-riscv32 fw/flash.bin
       # M2a is done when two runs at once on a PC where Mosquitto runs each see only
       # their own messages, and the PC's broker none
       - name: Two runs at once, next to the PC's own Mosquitto (1 day each)
