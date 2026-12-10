@@ -13,7 +13,7 @@ import struct
 import subprocess
 import sys
 import time
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -408,7 +408,8 @@ def test_run_drives_the_machine_on_the_scenario(tmp_path: Path) -> None:
         "not evaluated without Home Assistant" in lines
     )
     assert "  HA        none: it needs Mosquitto in Docker" in text
-    assert [(e["status"]) for e in events if e["kind"] == "check"] == ["ok", "ok", "none", "later"]
+    # The battery: the energy model (M3b), over the bridge
+    assert [(e["status"]) for e in events if e["kind"] == "check"] == ["ok", "ok", "none", "ok"]
 
 
 def test_the_bridge_gives_the_same_log_as_qmp(tmp_path: Path) -> None:
@@ -421,8 +422,17 @@ def test_the_bridge_gives_the_same_log_as_qmp(tmp_path: Path) -> None:
                        out=tmp_path / link, link=link)  # fmt: skip
         assert run(opts, out=out) == 0, out.getvalue()
         texts[link] = out.getvalue()
+
+    # The energy model needs the bridge's power states: its battery check is only
+    # evaluated there (M3b); everything else is the same
+    def without_energy(folder: Path) -> list[dict]:
+        return [
+            e for e in runcompare.load(folder)
+            if not (e["kind"] == "check" and e["check"].startswith("batterie."))
+        ]  # fmt: skip
+
     result = runcompare.compare(
-        runcompare.load(tmp_path / "qmp"), runcompare.load(tmp_path / "bridge")
+        without_energy(tmp_path / "qmp"), without_energy(tmp_path / "bridge")
     )
     assert result.same, "\n".join(str(d) for d in result.differences)
     assert result.largest_ns == 0
@@ -438,6 +448,61 @@ def test_the_bridge_gives_the_same_log_as_qmp(tmp_path: Path) -> None:
     ], power
     assert "CPU sleep" not in texts["bridge"]
     assert not [e for e in _events(tmp_path / "qmp") if e["kind"] == "power"]
+
+
+PVGIS_CSV = """Latitude (decimal degrees):\t45.000
+Longitude (decimal degrees):\t0.500
+Slope: 30 deg. 
+Azimuth: 0 deg. 
+time,G(i),H_sun,T2m,WS10m,Int
+{rows}
+ G(i): Global irradiance on the inclined plane (plane of the array) (W/m2)
+"""
+
+
+def _pvgis(folder: Path) -> None:
+    """A year of hours: 600 W/m² from 08:00 to 16:00 UTC, night otherwise."""
+    rows = []
+    for day in range(366):
+        date = datetime(2020, 1, 1, tzinfo=UTC) + timedelta(days=day)
+        for hour in range(24):
+            g = 600.0 if 8 <= hour < 16 else 0.0
+            rows.append(f"{date:%Y%m%d}:{hour:02d}10,{g},10.0,5.0,2.0,0.0")
+    (folder / "weather").mkdir(exist_ok=True)
+    (folder / "weather" / "pvgis.csv").write_text(PVGIS_CSV.format(rows="\n".join(rows)))
+
+
+def test_the_energy_model_follows_the_battery(tmp_path: Path) -> None:
+    """M3b on the fake: the power states, the panel and the weather make the battery
+    curve; the firmware reads the battery through the bridge's ADC."""
+    project, flash = _example(tmp_path)
+    _pvgis(project)
+    out = io.StringIO()
+    opts = Options(project=project, days=4, qemu=str(FAKE_QEMU), flash=flash,
+                   out=tmp_path / "log", serial=True)  # fmt: skip
+    assert run(opts, out=out) == 0, out.getvalue()
+    text = out.getvalue()
+    assert "  energy    batterie 100 %, panel 1 W (pvgis.csv), not calibrated" in text
+    assert "  ok      batterie.voltage > 3.3 V always: lowest " in text
+    assert "not calibrated: datasheet currents" in text
+    curve = (tmp_path / "log" / "energy.csv").read_text().splitlines()
+    assert curve[0].startswith("t_ns,time,soc_pct,voltage_v")
+    assert len(curve) == 1 + 1 + 4 * 24  # the start, then hour by hour
+    rows = [line.split(",") for line in curve[1:]]
+    sun = {r[1][6:8]: float(r[6]) for r in rows if r[1].startswith("day 1 1")}
+    assert sun["10"] == 600.0  # 09:00 UTC, before the overcast days
+    # Overcast from day 3 00:00 (Paris) for 72 h: 15 % of the sunshine
+    day3 = [float(r[6]) for r in rows if r[1].startswith("day 3 1")]
+    assert max(day3) == 90.0
+    events = _events(tmp_path / "log")
+    summary = next(e for e in events if e["kind"] == "energy")
+    assert summary["wakes"] >= 20 and summary["calibrated"] is False
+    assert 3.9 < summary["min_voltage"] < 4.2
+    # The firmware's reading (the fake prints it at each wake-up) is the cell's voltage
+    batteries = [float(e["line"].split()[1]) for e in events
+                 if e["kind"] == "firmware" and e["line"].startswith("Batterie")]  # fmt: skip
+    assert batteries and all(abs(v - 4.2) < 0.06 for v in batteries), batteries
+    assert not any("weather.overcast" in line for line in text.splitlines() if "later" in line)
 
 
 def test_a_stuck_emulator_is_stopped_over_the_bridge(

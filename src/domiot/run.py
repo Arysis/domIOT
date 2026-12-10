@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import IO, Any
 
 from . import broker as mqtt
-from . import catalogue, emulator, runchecks, runview, services
+from . import catalogue, emulator, energy, runchecks, runview, services
 from . import homeassistant as hass
 from . import scenario as grammar
 from .project import check_project
@@ -263,6 +263,7 @@ class _Plan:
     duration: int
     on_pins: list[PinAction]
     later: list[Action]
+    folder: Path = Path(".")
 
 
 def run(opts: Options, out: IO[str] = sys.stdout) -> int:
@@ -294,7 +295,8 @@ def run(opts: Options, out: IO[str] = sys.stdout) -> int:
     folder_out = opts.out or folder / ".domiot" / "runs" / f"{name}-{stamp}"
     log = Log(folder_out, Clock.of(scenario), out, details=opts.details or opts.serial)
     try:
-        return _run(opts, _Plan(project, name, scenario, duration, on_pins, later), log)
+        the_plan = _Plan(project, name, scenario, duration, on_pins, later, folder)
+        return _run(opts, the_plan, log)
     except emulator.SetupError as exc:
         print(f"Cannot start: {exc}", file=sys.stderr)
         return 1
@@ -496,10 +498,43 @@ class _Player:
         self.moved = (-1, time.monotonic())  # (virtual ns, real s)
         self.next_probe = 0.0
         self.services: _Services | None = None
+        self.energy, self.energy_text = self._energy(opts, the_plan, log)
         start = log.clock.start
         self.start_unix_ns = (
             None if start is None else round(start.timestamp()) * 10**9 + (start.microsecond * 1000)
         )
+
+    def _energy(
+        self, opts: Options, the_plan: _Plan, log: Log
+    ) -> tuple[energy.Model | None, str | None]:
+        """The energy model (M3b) and the header's line about it; it plays the
+        scenario's weather, which then no longer waits for a later milestone."""
+        try:
+            model = energy.build(the_plan.project, the_plan.folder, the_plan.scenario,
+                                 log.clock.start)  # fmt: skip
+        except energy.EnergyError as exc:
+            return None, f"none: {exc}"
+        if model is None:
+            return None, None
+        if opts.link != "bridge":
+            return None, "none: the power states come over the bridge (--link bridge)"
+        weather = [a for a in the_plan.later if a.target == "weather"]
+        model.schedule_weather((a.t_ns, a.action, a.length_ns) for a in weather)
+        the_plan.later = [a for a in the_plan.later if a.target != "weather"]
+        parts = [f"{model.battery_id} {model.soc():.0f} %"]
+        if model.panel_w:
+            source = Path(model.weather.source).name if model.weather else "no weather data"
+            parts.append(f"panel {model.panel_w:g} W ({source})")
+        parts.append("calibrated" if model.calibrated else "not calibrated")
+        return model, ", ".join(parts)
+
+    def feed_adc(self) -> None:
+        """The dividers' voltages on their ADC pins, before the machine runs on."""
+        if self.energy is None:
+            return
+        self.energy.advance(self.now)
+        for channel, raw in self.energy.adc_inputs():
+            self.machine.set_adc(channel, raw)
 
     def ntp_now(self) -> int | None:
         """NTP's answer, on the NTP thread: the simulated date of the request (the
@@ -538,6 +573,8 @@ class _Player:
             log.say(f"            later, with {need}: {_actions_text(actions)}")
         log.say(f"  idle time {'at once' if self.opts.fast_idle else 'in real time'} (--idle)")
         log.say(f"  link      {self.opts.link} (--link)")
+        if self.energy_text is not None:
+            log.say(f"  energy    {self.energy_text}")
         log.say(f"  log       {log.folder}")
         log.say()
 
@@ -602,6 +639,8 @@ class _Player:
             cpu, radio = str(msg["cpu"]), str(msg["radio"])
             text = f"CPU {cpu}, radio {radio}"
             self.log.event(t, "power", text, show=False, cpu=cpu, radio=radio)
+            if self.energy is not None:
+                self.energy.power(t, cpu, radio)
 
     def mqtt_message(self, message: mqtt.Message) -> None:
         payload = message.payload.decode("utf-8", "replace")
@@ -643,6 +682,8 @@ class _Player:
         while self.pending and self.pending[0].action.t_ns <= now:
             p = self.pending.pop(0)
             self.machine.set_pin(p.pin, p.level)
+            if self.energy is not None:
+                self.energy.pin(now, p.pin, p.level)
             text = f"{p.action.ref} (GPIO{p.pin} {'high' if p.level else 'low'})"
             self.applied.append((now, p.action.ref))
             self.log.event(
@@ -824,9 +865,12 @@ class _Player:
         machine.setup(self.opts.fast_idle)
         for pin, level in rest_levels(self.plan.project).items():
             machine.set_pin(pin, level)
+            if self.energy is not None:
+                self.energy.pins[pin] = level
         self.fired = machine.gate_fired()
         self.arm(0)
         self.home_assistant(0)
+        self.feed_adc()
         machine.resume()
         self.moved = (-1, time.monotonic())
         while True:
@@ -862,6 +906,7 @@ class _Player:
                 gate = self.arm(now)
                 wakes = min(gate, deadline) if deadline >= 0 else gate
             self.home_assistant(max(now, wakes))
+            self.feed_adc()
             machine.resume()
 
     def _drain(self) -> None:
@@ -908,6 +953,18 @@ class _Player:
             self.view.end(duration)
         elapsed = time.monotonic() - self.started
         later = {a.ref: waits_for(self.plan.project, a) for a in self.plan.later}
+        model = self.energy
+        if model is not None:
+            model.finish(duration)
+            model.write_csv(log.folder / "energy.csv", log.clock.label)
+            mean = sum(w.charge_mas for w in model.wakes) / max(1, len(model.wakes))
+            log.event(
+                duration, "energy", None, show=False, battery=model.battery_id,
+                soc_start=round(model.samples[0].soc, 3), soc_end=round(model.soc(), 3),
+                min_voltage=round(model.min_voltage, 4), min_voltage_ns=model.min_voltage_ns,
+                wake_charge_mas=round(mean, 3), wakes=len(model.wakes),
+                calibrated=model.calibrated,
+            )  # fmt: skip
         results = runchecks.evaluate(
             [str(c) for c in self.plan.scenario.get("checks") or []],
             self.applied,
@@ -917,6 +974,8 @@ class _Player:
             log.clock.label,
             later,
             ha_times=self.ha_times if self.services and self.services.ha else None,
+            quantity=model.quantity if model is not None else None,
+            no_quantity=(self.energy_text or "").removeprefix("none: ") or None,
         )
         for result in results:
             log.event(
@@ -946,6 +1005,10 @@ class _Player:
                 f"  Home Assistant     {log.counts['ha']} notification(s); its clock: "
                 f"{self.ha_steps:,} stops, {_minutes(self.ha_seconds)}"
             )
+        if model is not None:
+            for line in energy.summary_lines(model, log.clock.label):
+                log.say(f"  {line}")
+            log.say(f"  battery curve      {log.folder / 'energy.csv'}")
         if results:
             log.say("Checks of the scenario:")
             for result in results:

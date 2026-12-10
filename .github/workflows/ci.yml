@@ -193,6 +193,13 @@ jobs:
       - name: domiot's Home Assistant image
         timeout-minutes: 15
         run: python3 -c "from domiot import homeassistant as h, services as s; print(h.HomeAssistant(s.docker(), 'ci', 'none').image())"
+      # M3b: what the firmware reads for each raw ADC value, against the transfer
+      # that the energy model uses to put the battery's voltage on GPIO4
+      - name: The ADC transfer of the emulated chip (M3b)
+        timeout-minutes: 10
+        run: |
+          chmod +x emulator/qemu-system-riscv32
+          python3 tests/e2e/adc_transfer.py emulator/qemu-system-riscv32 fw/flash.bin --check 300 1000 1800 2900 3900
       # domiot run fails when a check of the scenario fails (mqtt_message and
       # ha_notification within 30s). M2b: Home Assistant runs, in Docker, on the
       # simulated clock, and notifies the new mail every day
@@ -208,24 +215,25 @@ jobs:
       # firmware (the phase 1 review's budget) and as much for Home Assistant's clock
       # (M2b), so that a slower sleep or idle shows up long before the promise breaks
       - name: The wake-ups, the mail and its notification every day, at their simulated times, in time
-        run: python3 tests/e2e/check_run.py run-a --home-assistant --max-seconds 210 || { grep -E "\[domiot\] (wake|sleep|ntp)|MQTT" run-a/serial.log; exit 1; }
+        run: python3 tests/e2e/check_run.py run-a --home-assistant --energy --max-seconds 210 || { grep -E "\[domiot\] (wake|sleep|ntp)|MQTT" run-a/serial.log; exit 1; }
       - name: The same week again gives the same log (domiot compare-runs)
         timeout-minutes: 20
         run: |
           domiot run examples/boite-aux-lettres --details --seed 1 \
             --qemu emulator/qemu-system-riscv32 --flash fw/flash.bin --out run-b > run-b.txt
           domiot compare-runs run-a run-b
-      # M3a is done when the week driven over the bridge (ADR 0011, the default link)
-      # gives the same log as over QMP
-      - name: The same week over QMP gives the same log as over the bridge (M3a)
+      # M3a gave the same log over QMP and over the bridge. Since M3b the bridge also
+      # carries the power states and the battery's ADC reading (the energy model), so
+      # a run over QMP only has to work: its messages read no battery
+      - name: The same week over QMP still works
         timeout-minutes: 20
         run: |
           grep -c '"kind": "power"' run-a/events.jsonl
           domiot run examples/boite-aux-lettres --seed 1 --link qmp \
             --qemu emulator/qemu-system-riscv32 --flash fw/flash.bin --out run-e > run-e.txt
           grep -q "link      qmp" run-e.txt
+          grep -q "energy    none: the power states come over the bridge" run-e.txt
           python3 tests/e2e/check_run.py run-e --home-assistant --max-seconds 210
-          domiot compare-runs run-a run-e
       # M2a is done when two runs at once on a PC where Mosquitto runs each see only
       # their own messages, and the PC's broker none
       - name: Two runs at once, next to the PC's own Mosquitto (1 day each)

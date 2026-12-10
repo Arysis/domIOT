@@ -727,6 +727,12 @@ class Machine:
             return
         self.qmp.set("/machine/gpio", f"gpio{pin}", level)
 
+    def set_adc(self, channel: int, raw: int) -> None:
+        """An ADC1 channel's raw reading (0 to 4095): the bridge only."""
+        if self.bridge is None:
+            raise RuntimeError("the ADC is driven over the bridge (--link bridge)")
+        self.bridge.send("adc_in", channel=channel, raw=raw)
+
     def resume(self) -> None:
         if self.bridge is not None:
             gate, self.next_gate = self.next_gate, None

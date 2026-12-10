@@ -13,10 +13,16 @@ scenario's start plus the virtual time of its request) from domiot's NTP server.
 M2b adds, with --home-assistant: the run's Home Assistant notified "new mail" within
 30 s of simulated time after the flap opened, every day, and nothing else.
 
-Usage: check_run.py RUN_FOLDER [--max-seconds N] [--home-assistant]
+M3b adds, with --energy: the battery curve (energy.csv, hour by hour), the
+battery check of the scenario passed, and the voltage the firmware read through the
+bridge's ADC (batterie_v in its messages) within --battery-tolerance of the model's.
+
+Usage: check_run.py RUN_FOLDER [--max-seconds N] [--home-assistant] [--energy]
 """
 
 import argparse
+import bisect
+import csv
 import itertools
 import json
 from datetime import datetime
@@ -35,6 +41,11 @@ def main() -> None:
     parser.add_argument(
         "--home-assistant", action="store_true", help="the run had Home Assistant (M2b)"
     )
+    parser.add_argument("--energy", action="store_true", help="the energy model ran (M3b)")
+    parser.add_argument(
+        "--battery-tolerance", type=float, default=0.1, metavar="V",
+        help="largest difference between the firmware's battery reading and the model",
+    )  # fmt: skip
     args = parser.parse_args()
     events = [
         json.loads(line) for line in (args.folder / "events.jsonl").read_text("utf-8").splitlines()
@@ -108,6 +119,9 @@ def main() -> None:
     sent = [m["t_ns"] for m in messages] + [duration]
     longest = max(b - a for a, b in itertools.pairwise(sent))
     assert longest <= 6 * H + MIN, f"{longest / H:.2f} h without a message"
+    energy_text = ""
+    if args.energy:
+        energy_text = check_energy(args, events, messages, duration) + "; "
     real = events[-1]["real_seconds"]
     print(
         f"OK: {days} day(s): boot, mail at 10:12 and collection at 18:30 every day, "
@@ -116,12 +130,47 @@ def main() -> None:
         f"{len(reports)} battery reports, {len(sleeps)} deep sleeps, {len(messages)} MQTT "
         f"state messages, at most {longest / H:.2f} h between two; "
         + (f"{len(notes)} Home Assistant notifications; " if args.home_assistant else "")
+        + energy_text
         + f"{real:.1f} s of real time ({real / days:.1f} s per simulated day)"
     )
     if args.max_seconds is not None:
         assert real <= args.max_seconds, (
             f"{days} day(s) took {real:.1f} s, more than the {args.max_seconds:g} s allowed"
         )
+
+
+def check_energy(args, events, messages, duration) -> str:
+    """The battery curve, its check, and what the firmware read on its ADC."""
+    summary = next((e for e in events if e["kind"] == "energy"), None)
+    assert summary is not None, "no energy event: the energy model did not run"
+    with (args.folder / "energy.csv").open(encoding="utf-8") as f:
+        curve = list(csv.DictReader(f))
+    assert len(curve) >= duration // H + 1, f"{len(curve)} points for {duration / H:g} h"
+    checks = {e["check"]: e for e in events if e["kind"] == "check"}
+    battery = [c for name, c in checks.items() if name.startswith("batterie.")]
+    assert battery and all(c["status"] == "ok" for c in battery), battery
+    times = [int(r["t_ns"]) for r in curve]
+    worst = 0.0
+    readings = 0
+    for m in messages:
+        payload = json.loads(m["payload"])
+        if "batterie_v" not in payload:
+            continue
+        i = max(0, bisect.bisect_right(times, m["t_ns"]) - 1)
+        model = float(curve[i]["voltage_v"])
+        worst = max(worst, abs(payload["batterie_v"] - model))
+        readings += 1
+    assert readings, "no battery reading in the firmware's messages"
+    print(
+        f"   battery read by the firmware: within {worst:.3f} V of the model ({readings} messages)"
+    )
+    assert worst <= args.battery_tolerance, (
+        f"the firmware read the battery {worst:.3f} V away from the model"
+    )
+    return (
+        f"battery {summary['soc_start']:.1f} % -> {summary['soc_end']:.1f} %, lowest "
+        f"{summary['min_voltage']:.3f} V, read by the firmware within {worst:.3f} V"
+    )
 
 
 if __name__ == "__main__":
