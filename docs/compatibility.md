@@ -18,4 +18,11 @@ versions other than the reference do not block).
 | ESP-IDF without Arduino | | | | not yet | | Planned |
 | ESPHome | | | | not yet | | Planned |
 
-Last update: 2026-12-07 (DomIOT-qemu pull request 2).
+Host systems: the CI runs the README's quick start, from the wheel to the example's
+week, on Ubuntu 24.04 and Windows Server 2025 (job `new-user`). macOS has an emulator
+build but no end-to-end run yet.
+
+The Arduino 4 build sometimes misses one MQTT send in a week (see the
+[changelog](../CHANGELOG.md)); its job does not block.
+
+Last update: 2026-12-10 (domIOT 0.1.0, emulator v9.2.2-domiot.3).
