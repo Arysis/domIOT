@@ -65,6 +65,10 @@ def main() -> int:
             flap.get_by_role("button", name="close").click()
             print(f"posted a letter by hand at {page.text_content('#time')}")
         page.click("#play")
+        # The end of the scenario is a pause: the page offers more days, or the end
+        page.wait_for_selector("#at-end:not([hidden])", timeout=args.timeout * 1000)
+        print(f"end of the scenario at {page.text_content('#time')}")
+        page.click("#finish")
         page.wait_for_selector("#status.ended, #status.failed", timeout=args.timeout * 1000)
         status = page.text_content("#status")
         checks = page.locator("#checks li").all_text_contents()

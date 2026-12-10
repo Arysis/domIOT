@@ -2,8 +2,8 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const KINDS = ["wake", "scenario", "chip", "mqtt", "ha", "check"];
-const SHOWN = new Set(["wake", "scenario", "mqtt", "ha", "check"]);
+const KINDS = ["wake", "scenario", "chip", "mqtt", "ha", "check", "extend"];
+const SHOWN = new Set(["wake", "scenario", "mqtt", "ha", "check", "extend"]);
 const MAX_LINES = 3000;
 const NS_PER_H = 3600e9;
 
@@ -60,11 +60,15 @@ function receive(msg) {
     case "hello":
       showState(msg);
       enable(true);
-      setPaused(msg.paused);
+      setPaused(msg.paused, msg.at_end);
       polling = setInterval(poll, 700);
       return;
     case "event": return event(msg.event);
-    case "paused": setPaused(true); setTime(msg.t_ns, msg.time); poll(); return;
+    case "paused":
+      setPaused(true, msg.at_end);
+      setTime(msg.t_ns, msg.time);
+      poll();
+      return;
     case "resumed": setPaused(false); return;
     case "battery":
       if (msg.from <= samples.length) {
@@ -90,11 +94,20 @@ function enable(on) {
   for (const b of document.querySelectorAll(".part button")) b.disabled = !on || ended;
 }
 
-function setPaused(value) {
+function setPaused(value, atEnd = false) {
   paused = value;
-  if (!ended) setStatus(paused ? "paused" : "running", paused ? "paused" : "running");
-  $("play").disabled = ended || !paused;
+  if (!ended) {
+    setStatus(atEnd ? "end of the scenario" : paused ? "paused" : "running",
+      paused ? "paused" : "running");
+  }
+  $("play").disabled = ended || !paused || atEnd;
   $("pause").disabled = ended || paused;
+  $("goto-time").disabled = $("goto-button").disabled = ended || atEnd;
+  $("at-end").hidden = !atEnd || ended;
+  if (atEnd && run) {
+    const days = Math.round(run.duration_ns / (24 * NS_PER_H));
+    $("at-end-days").textContent = `${days} day${days > 1 ? "s" : ""}`;
+  }
 }
 
 function setStatus(text, cls) {
@@ -105,6 +118,10 @@ function setStatus(text, cls) {
 
 $("play").onclick = () => { $("help").hidden = true; act("resume"); };
 $("pause").onclick = () => act("pause");
+const more = (days) => { $("at-end").hidden = true; act("extend", { days }).then(poll); };
+$("more-1").onclick = () => more(1);
+$("more-7").onclick = () => more(7);
+$("finish").onclick = () => { $("at-end").hidden = true; act("finish"); };
 $("stop").onclick = () => act("stop");
 $("speed").onchange = (e) => {
   const v = e.target.value;
@@ -227,6 +244,7 @@ function describe(e) {
     }
     case "mqtt": return `${e.topic}${e.retain ? " (retained)" : ""} ${e.payload}`;
     case "ha": return `notification: ${e.title ? e.title + ": " : ""}${e.message}`;
+    case "extend": return `${e.days} more day${e.days > 1 ? "s" : ""}`;
     case "check": return `${e.status}: ${e.check}${e.detail ? " (" + e.detail + ")" : ""}`;
     default: return "";
   }

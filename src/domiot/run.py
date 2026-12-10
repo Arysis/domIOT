@@ -536,6 +536,7 @@ class _Player:
         self.chip = "awake"
         self.levels: dict[int, bool] = {}  # the input pins the run drives
         self.samples_sent = 0  # the battery samples sent to the API's clients
+        self.at_end = False  # paused at the end of the scenario (--ui)
         self.paused_at: int | None = None  # the time of the pause the API sees
         self.deferred: list[tuple[str, Any]] = []  # inbox entries taken early (settle)
         self.fired = 0
@@ -984,6 +985,13 @@ class _Player:
             if machine.gate_fired() != self.fired:  # the gate: an action, the end, the API
                 self.fired = machine.gate_fired()
                 self.apply_actions(now)
+                if now >= self.duration and self.opts.ui and self.api is not None:
+                    # The UI: the end of the scenario is a pause; the page offers more
+                    # days (extend) or the end of the run (resume)
+                    self.home_assistant(self.duration)
+                    self.at_end = self.paused = True
+                    self.between(now)
+                    self.at_end = False
                 if now >= self.duration:
                     self._drain()
                     self.home_assistant(self.duration)
@@ -1045,9 +1053,10 @@ class _Player:
         while True:
             if self.paused and self.paused_at is None:
                 self.paused_at = now
-                self.api.broadcast(
-                    {"msg": "paused", "t_ns": now, "time": self.log.clock.label(now)}
-                )
+                self.api.broadcast({
+                    "msg": "paused", "t_ns": now, "time": self.log.clock.label(now),
+                    "at_end": self.at_end,
+                })  # fmt: skip
             wait = self.pace_wait(now)
             if not self.paused and wait <= 0:
                 break
@@ -1068,6 +1077,30 @@ class _Player:
                 self.deferred.append((kind, value))
         if self.paused_at is not None and self.speed is not None:
             self.pace = (now, time.monotonic())
+
+    def extend(self, days: Any) -> dict[str, Any]:
+        """More days after the scenario's end: its repeated events go on ("every day at
+        10:12"), its one-off ones do not come back."""
+        if not isinstance(days, (int, float)) or isinstance(days, bool) or not 0 < days <= 365:
+            raise control.ApiError("extend: days is a number above 0, up to 365")
+        old = self.duration
+        new = old + round(days * grammar.DAY)
+        on_pins, later = plan(self.plan.project, expand(self.plan.scenario, new))
+        self.pending += [p for p in on_pins if p.action.t_ns >= old]
+        self.pending.sort(key=lambda p: p.action)
+        more = [a for a in later if a.t_ns >= old]
+        if self.energy is not None:
+            weather = [a for a in more if a.target == "weather"]
+            self.energy.schedule_weather((a.t_ns, a.action, a.length_ns) for a in weather)
+            more = [a for a in more if a.target != "weather"]
+        self.plan.later += more
+        self.duration = self.plan.duration = new
+        self.log.event(self.now, "extend", None, show=False, duration_ns=new, days=days)
+        self.log.say(f"{self.log.clock.label(self.now)}  run       {days:g} more day(s), "
+                     f"to {self.log.clock.label(new)}")  # fmt: skip
+        if self.at_end:
+            self.paused = self.pause_asked = False
+        return {"duration_ns": new, "time": self.log.clock.label(new)}
 
     def pace_wait(self, now: int) -> float:
         """Real seconds to wait before the machine may go on at the API's speed."""
@@ -1105,6 +1138,7 @@ class _Player:
             "t_ns": self.now,
             "time": label(self.now),
             "paused": self.paused_at is not None,
+            "at_end": self.at_end,
             "speed": self.speed,
             "hold_ns": self.hold,
             "actions": self.opts.actions,
@@ -1155,10 +1189,12 @@ class _Player:
             if self.paused_at is None:
                 self.paused = self.pause_asked = True
             return {}
-        if cmd == "resume":
+        if cmd in ("resume", "finish"):  # at the end of the scenario: the run ends
             self.paused = self.pause_asked = False
             self.hold = None
             return {}
+        if cmd == "extend":
+            return self.extend(message.get("days"))
         if cmd == "run_until":
             t = control.parse_time(message.get("t"), self.log.clock, self.now)
             if t <= self.now:

@@ -69,3 +69,6 @@ svg .now { stroke: var(--muted); stroke-dasharray: 2 3; }
 #checks .ok { color: var(--ok); }
 #checks .failed { color: var(--bad); }
 #checks .none { color: var(--muted); }
+.at-end { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: 0 1.2rem .8rem;
+          padding: .7rem 1rem; border: 1px solid var(--warn); border-radius: .6rem; background: var(--card); }
+.at-end[hidden] { display: none; }

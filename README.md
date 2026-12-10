@@ -190,7 +190,8 @@ time, the parts (click **open** on `reed_trappe` to post a letter at that moment
 battery's curve, the timeline of wake-ups, MQTT messages and Home Assistant
 notifications, the serial console, and the checks at the end. Pause, the speed
 (real time, a minute or an hour per second, as fast as possible) and "Run until
-day 2 10:00" are at the top. The page only talks to the run, on 127.0.0.1, with the
+day 2 10:00" are at the top. At the end of the scenario the page pauses and offers more
+days (its daily events go on) or the end of the run. The page only talks to the run, on 127.0.0.1, with the
 run's token (M5, [ADR 0012](docs/adr/0012-api-security.md)); `domiot ctl ui` prints its
 link again, `--no-browser` does not open it.
 
