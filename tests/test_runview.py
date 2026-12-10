@@ -95,7 +95,7 @@ def test_mqtt_checks() -> None:
         ("none", "no porte.open in this run"),
         ("later", "soleil.sunny is played with M3b"),
         ("none", "not evaluated without Home Assistant"),
-        ("later", "needs the energy model (M3b)"),
+        ("none", "not evaluated: the project has no battery to follow"),
     ]
     assert results[1].line() == (
         "  FAILED  mqtt_message within 1s after trappe.open: 1 of 3, the first miss at t=10s"

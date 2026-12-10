@@ -151,6 +151,7 @@ class Fake:
         self.said_ssid = False
         self.ntp = None  # the socket of the NTP request, until its answer is read
         self.letters = 0
+        self.adc = {}  # ADC1 channel -> raw, over the bridge
 
     def say(self, line, eol=True):
         if self.serial_events:
@@ -178,6 +179,8 @@ class Fake:
             sys.stderr.flush()
             os._exit(3)
         self.say(f"[domiot] wake={self.cause}")
+        if 4 in self.adc:  # the battery on GPIO4 behind 2 x 1 Mohm, 12 dB: 2500 mV
+            self.say(f"Batterie {self.adc[4] * 2500 / 4095 * 2 / 1000:.2f} V")
         if ("tcp", 1883) in REDIRECTS:
             self.net_time = self.now  # the packets leave now, before the broker has them
         if MAILBOX:
@@ -381,7 +384,9 @@ def bridge(args):
                     send(stop_message(fake))
             elif kind == "quit":
                 break
-            elif kind not in ("hello", "adc_in"):
+            elif kind == "adc_in":
+                fake.adc[int(msg["channel"])] = int(msg["raw"])
+            elif kind != "hello":
                 error = f'unknown message "{kind}"'
         except (KeyError, ValueError) as exc:
             error = f"{type(exc).__name__}: {exc}"
