@@ -159,6 +159,23 @@ def _cmd_ctl(args: argparse.Namespace) -> int:
         client.close()
 
 
+def _cmd_example(args: argparse.Namespace) -> int:
+    from . import examples
+
+    if not args.name:
+        for name in examples.names():
+            print(name)
+        return 0
+    dest = Path(args.dir or args.name)
+    try:
+        examples.copy(args.name, dest)
+    except examples.ExampleError as exc:
+        print(f"Cannot copy: {exc}", file=sys.stderr)
+        return 1
+    print(f"Copied the example {args.name} to {dest}. Run it with: domiot run {dest}")
+    return 0
+
+
 def _cmd_emulator(args: argparse.Namespace) -> int:
     from . import emulator_release as release
 
@@ -402,6 +419,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--wait", action="store_true", help="run-until: return once the run has paused there"
     )
     ctl.set_defaults(func=_cmd_ctl)
+    example = sub.add_parser(
+        "example",
+        help="copy an example project that comes with domIOT (without a name: list them)",
+    )
+    example.add_argument("name", nargs="?", help="the example, for example boite-aux-lettres")
+    example.add_argument("dir", nargs="?", help="where to copy it (default: ./NAME)")
+    example.set_defaults(func=_cmd_example)
     emulator = sub.add_parser(
         "emulator",
         help="install the emulator this domiot was tested with",

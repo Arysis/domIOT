@@ -358,3 +358,28 @@ jobs:
           domiot run examples/boite-aux-lettres --days 1 \
             --qemu tests/fake_qemu.py --flash flash.bin --out run-log
           python -c "import json; e = [json.loads(l) for l in open('run-log/events.jsonl')]; assert e[-1]['kind'] == 'end', e[-1]"
+
+  # M6: a new user follows the README's quick start, as it is written, with the wheel
+  # of this commit (the release's wheel does not exist before the tag)
+  new-user:
+    name: A new user, from the README (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install build && python -m build --wheel
+      - name: The system libraries the README names (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libpixman-1-0 libgcrypt20 libsdl2-2.0-0
+      - name: The quick start, as written
+        timeout-minutes: 40
+        run: python tests/e2e/quick_start.py --wheel dist/*.whl

@@ -11,7 +11,7 @@ a real Home Assistant — on one shared virtual clock.
 
 ## Status
 
-**Phase 1, milestone M5** ([ADR 0003](docs/adr/0003-mvp.md)). Phase 0 is done
+**Phase 1, milestone M6: version 0.1** (see [CHANGELOG.md](CHANGELOG.md)) ([ADR 0003](docs/adr/0003-mvp.md)). Phase 0 is done
 ([docs/phase0.md](docs/phase0.md)). `domiot run` plays a scenario on the real firmware
 in the emulator, on a closed network with its own Mosquitto and its own Home Assistant
 on the simulated clock, follows the battery with an energy model that the firmware
@@ -57,6 +57,29 @@ flowchart TB
 See [docs/architecture.md](docs/architecture.md), the
 [architecture decision records](docs/adr/), the [compatibility table](docs/compatibility.md)
 and the [reference bench](docs/bench.md) that compares the simulator with a real board.
+
+## Quick start
+
+You need Python 3.12 or later, best in a virtual environment (`python -m venv .venv`,
+then `.venv\Scripts\Activate.ps1` on Windows or `source .venv/bin/activate`). On Linux
+the emulator needs a few system libraries: `sudo apt install libpixman-1-0 libgcrypt20
+libsdl2-2.0-0` (Debian, Ubuntu). Docker is optional (Docker Desktop on Windows and
+macOS): with it, each run also has its own Mosquitto and Home Assistant.
+
+<!-- quick-start: the CI runs these commands as they are (tests/e2e/quick_start.py) -->
+```console
+$ python -m pip install platformio https://github.com/Arysis/domIOT/releases/download/v0.1.0/domiot-0.1.0-py3-none-any.whl
+$ domiot emulator install
+$ domiot example boite-aux-lettres
+$ domiot run boite-aux-lettres
+```
+<!-- /quick-start -->
+
+The first run builds the example's firmware with PlatformIO, which downloads the ESP32
+toolchain once (a few hundred MB). Then the week of the mailbox plays in a few minutes:
+one line per wake-up of the chip, the MQTT messages, the battery, and the scenario's
+checks at the end. `domiot run boite-aux-lettres --ui` plays it in your browser instead,
+where you can post letters yourself.
 
 ## Project files (format v1, draft)
 
