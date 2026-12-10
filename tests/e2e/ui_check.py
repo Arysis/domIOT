@@ -75,7 +75,16 @@ def main() -> int:
     print(f"status: {status}; battery samples on the curve: {samples}")
     for check in checks:
         print(f"  {check}")
-    events = [json.loads(x) for x in (args.run / "events.jsonl").read_text().splitlines()]
+    # The page hears the end before the run has closed its log file
+    events: list[dict] = []
+    deadline = time.monotonic() + 60
+    while not events or events[-1].get("kind") != "end":
+        if time.monotonic() > deadline:
+            print("the run's log has no end after 60 s")
+            return 1
+        time.sleep(0.2)
+        lines = (args.run / "events.jsonl").read_text(encoding="utf-8").splitlines()
+        events = [json.loads(x) for x in lines if x.endswith("}")]
     logged = [e for e in events if e["kind"] == "check"]
     ok = True
     if len(checks) != len(logged) or not checks:
