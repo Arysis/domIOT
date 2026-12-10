@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -151,12 +152,12 @@ def _example(tmp_path: Path) -> tuple[Path, Path]:
 class _Run:
     """domiot run on a thread, with the API."""
 
-    def __init__(self, project: Path, flash: Path, out: Path, **opts: object):
+    def __init__(self, project: Path, flash: Path, out: Path, **opts: Any):
         self.out = io.StringIO()
         self.code: int | None = None
         options = Options(
             project=project, days=2, qemu=str(FAKE_QEMU), flash=flash, out=out, seed=1, **opts
-        )  # type: ignore[arg-type]
+        )
         self.thread = threading.Thread(target=self._run, args=(options,), daemon=True)
         self.thread.start()
         deadline = time.monotonic() + 30
