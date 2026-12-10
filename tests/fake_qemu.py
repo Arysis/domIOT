@@ -179,8 +179,10 @@ class Fake:
             sys.stderr.flush()
             os._exit(3)
         self.say(f"[domiot] wake={self.cause}")
-        if 4 in self.adc:  # the battery on GPIO4 behind 2 x 1 Mohm, 12 dB: 2500 mV
-            self.say(f"Batterie {self.adc[4] * 2500 / 4095 * 2 / 1000:.2f} V")
+        if 4 in self.adc:  # the battery on GPIO4 behind 2 x 1 Mohm, as the chip reads it
+            from domiot.energy import raw_to_mv
+
+            self.say(f"Batterie {raw_to_mv(self.adc[4]) * 2 / 1000:.2f} V")
         if ("tcp", 1883) in REDIRECTS:
             self.net_time = self.now  # the packets leave now, before the broker has them
         if MAILBOX:

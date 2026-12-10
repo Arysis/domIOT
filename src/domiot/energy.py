@@ -45,9 +45,14 @@ OCV = [
 ]  # fmt: skip
 
 # What the firmware reads for a raw ADC1 reading (12 bits, 12 dB attenuation), in mV
-# at the pin: fitted on the emulated chip with tests/e2e/adc_transfer.py, so that the
-# raw value domiot sends gives back the pin's voltage. Piecewise linear.
-ADC_TRANSFER = [(0, 0.0), (4095, 2500.0)]
+# at the pin: analogReadMilliVolts on the emulated chip, the same with Arduino 2, 3 and
+# 4 (ESP-IDF's calibration with the emulated eFuse), measured by
+# tests/e2e/adc_transfer.py in CI on 2026-12-10. domiot sends the raw value that gives
+# back the pin's voltage. Piecewise linear between the measured points.
+ADC_TRANSFER = [
+    (0, 0.0), (512, 355.0), (1024, 705.0), (1536, 1055.0), (2048, 1400.0),
+    (2560, 1740.0), (3072, 2080.0), (3584, 2410.0), (4095, 2725.0),
+]  # fmt: skip
 
 # The weather actions of a scenario, as a factor on the irradiance of the data
 WEATHER = {"sunny": 1.0, "cloudy": 0.5, "overcast": 0.15}

@@ -199,7 +199,7 @@ jobs:
         timeout-minutes: 10
         run: |
           chmod +x emulator/qemu-system-riscv32
-          python3 tests/e2e/adc_transfer.py emulator/qemu-system-riscv32 fw/flash.bin
+          python3 tests/e2e/adc_transfer.py emulator/qemu-system-riscv32 fw/flash.bin --check 300 1000 1800 2900 3900
       # domiot run fails when a check of the scenario fails (mqtt_message and
       # ha_notification within 30s). M2b: Home Assistant runs, in Docker, on the
       # simulated clock, and notifies the new mail every day

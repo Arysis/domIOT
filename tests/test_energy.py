@@ -78,6 +78,7 @@ def test_the_divider_reaches_the_firmware_through_the_adc(tmp_path: Path) -> Non
     [(channel, raw)] = model.adc_inputs()
     assert channel == 4
     assert energy.raw_to_mv(raw) == pytest.approx(3740 / 2, abs=1)
+    assert energy.raw_to_mv(2048) == 1400.0  # measured on the emulated chip
     assert energy.mv_to_raw(-5) == 0 and energy.mv_to_raw(9999) == 4095
 
 
