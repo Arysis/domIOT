@@ -340,6 +340,33 @@ def test_the_ui_gets_the_parts_and_the_battery_curve(tmp_path: Path) -> None:
         if message["msg"] == "battery":
             assert message["from"] == len(curve)
             curve += message["samples"]
+        if message["msg"] == "paused" and message["at_end"]:  # the UI's pause at the end
+            client.conn.send(json.dumps({"id": 99, "cmd": "finish"}))
     assert the_run.join() == 0
     assert len(curve) == 2 * 24 + 1 and curve[-1][0] == 2 * DAY
     assert "  ui        http://127.0.0.1:" in the_run.out.getvalue()
+
+
+def test_the_ui_goes_on_after_the_end_of_the_scenario(tmp_path: Path) -> None:
+    """arysis, 2026-12-10: past the scenario's last day, the page could not go on."""
+    project, flash = _example(tmp_path)
+    the_run = _Run(project, flash, tmp_path / "api", ui=True, browser=False, api=True, paused=True)
+    client = the_run.client
+    client.wait("hello")
+    client.call("resume")
+    end = client.wait("paused")
+    assert end["at_end"] and end["t_ns"] == 2 * DAY
+    assert client.call("state")["state"]["at_end"] is True
+    with pytest.raises(api.ApiError, match="days is a number"):
+        client.call("extend", days=0)
+    assert client.call("extend", days=1.5)["time"] == "day 4 12:00:00.000"
+    again = client.wait("paused")
+    assert again["at_end"] and again["t_ns"] == 3 * DAY + 12 * H
+    client.call("finish")
+    assert client.wait("end")["code"] == 0
+    assert the_run.join() == 0
+    events = [json.loads(x) for x in (tmp_path / "api" / "events.jsonl").read_text().splitlines()]
+    played = [e["time"] for e in events if e.get("action") == "reed_trappe.open"]
+    assert played == [f"day {d} 10:12:00.000" for d in (1, 2, 3, 4)]
+    assert events[-1]["kind"] == "end" and events[-1]["t_ns"] == 3 * DAY + 12 * H
+    assert "Done: 3.5 day(s) simulated" in the_run.out.getvalue()

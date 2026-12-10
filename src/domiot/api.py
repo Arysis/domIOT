@@ -37,7 +37,18 @@ UI_FILES = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
-COMMANDS = ("hello", "state", "pause", "resume", "run_until", "speed", "trigger", "stop")
+COMMANDS = (
+    "hello",
+    "state",
+    "pause",
+    "resume",
+    "run_until",
+    "speed",
+    "trigger",
+    "extend",
+    "finish",
+    "stop",
+)
 
 
 class ApiError(Exception):
