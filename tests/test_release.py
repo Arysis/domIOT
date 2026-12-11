@@ -40,7 +40,11 @@ def test_domiot_example_copies_the_mailbox(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert main(["example"]) == 0
-    assert capsys.readouterr().out.split() == ["boite-aux-lettres", "boite-aux-lettres-esphome"]
+    assert capsys.readouterr().out.split() == [
+        "boite-aux-lettres",
+        "boite-aux-lettres-esphome",
+        "station-meteo",
+    ]
     dest = tmp_path / "mine"
     (ROOT / "examples" / "boite-aux-lettres" / ".domiot").mkdir(exist_ok=True)
     assert main(["example", "boite-aux-lettres", str(dest)]) == 0

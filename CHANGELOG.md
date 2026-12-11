@@ -14,6 +14,14 @@ project files or the API, and says so here).
   Home Assistant through the native API (`api: outgoing_connection`), without MQTT.
 - The `ha_state within W after part.action` check.
 - `examples/boite-aux-lettres-esphome`: the mailbox in ESPHome.
+- I2C parts (M8, ADR 0016): BME280, AHT20, SHT31, BH1750, INA219 and the SSD1306
+  screen, played by the emulator from tables domIOT sends (needs DomIOT-qemu with the
+  bridge's `i2c` feature). The part contract v1: a description and a model module.
+- The scenario's `world:` (temperature, humidity, pressure, light) and the
+  `<entity> follows world.<quantity> within <value> <unit>` check. Units °C, lx, hPa.
+- The web UI shows the sensors' values and the screens; a run saves each screen as
+  `display-<id>.png`.
+- `examples/station-meteo`: a weather station in ESPHome.
 
 ## [0.1.0]
 

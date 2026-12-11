@@ -449,6 +449,102 @@
           "then": {
             "$ref": "#/$defs/part_dw01"
           }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "bme280"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_bme280"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "aht20"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_aht20"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "sht31"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_sht31"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "bh1750"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_bh1750"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "ina219"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_ina219"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "ssd1306"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_ssd1306"
+          }
         }
       ]
     },
@@ -928,6 +1024,219 @@
         },
         "type": {
           "const": "dw01"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_bme280": {
+      "type": "object",
+      "description": "BME280 temperature, humidity and pressure sensor (Bosch).",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "bme280"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 118,
+          "description": "0x76 with SDO to ground, 0x77 to 3V3."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_aht20": {
+      "type": "object",
+      "description": "AHT20 temperature and humidity sensor (Aosong).",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "aht20"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 56
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_sht31": {
+      "type": "object",
+      "description": "SHT31 temperature and humidity sensor (Sensirion).",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "sht31"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 68,
+          "description": "0x44 with ADDR to ground, 0x45 to 3V3."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_bh1750": {
+      "type": "object",
+      "description": "BH1750 ambient light sensor (Rohm).",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "bh1750"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 35,
+          "description": "0x23 with ADDR to ground, 0x5C to 3V3."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_ina219": {
+      "type": "object",
+      "description": "INA219 current and voltage monitor (Texas Instruments), on the battery by default.",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "ina219"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 64
+        },
+        "shunt": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "The shunt resistor (R100 on most modules). In ohm or the same unit with another prefix, like '100 ohm' (at least 0.001 ohm).",
+          "default": "100 mohm"
+        },
+        "measures": {
+          "enum": [
+            "battery",
+            "fixed"
+          ],
+          "default": "battery",
+          "description": "battery: the energy model's battery; fixed: the voltage and current below."
+        },
+        "voltage": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "V",
+          "description": "With measures: fixed. In V or the same unit with another prefix, like '3.3 V' (at least 0 V, at most 26 V).",
+          "default": "5 V"
+        },
+        "current": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "A",
+          "description": "With measures: fixed. In A or the same unit with another prefix, like '1 A'.",
+          "default": "100 mA"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_ssd1306": {
+      "type": "object",
+      "description": "SSD1306 OLED display, 128 x 64 or 128 x 32, on I2C.",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "ssd1306"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 60
+        },
+        "height": {
+          "enum": [
+            64,
+            32
+          ],
+          "default": 64
         }
       },
       "additionalProperties": false

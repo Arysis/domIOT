@@ -478,7 +478,7 @@ class Bridge:
         elif kind == "stop":
             self.stopped = msg  # before the STOP entry: the run reads it there
             self.events.put(("qmp", {"event": "STOP", "data": {}}))
-        elif kind in ("pin", "power"):
+        elif kind in ("pin", "power", "i2c"):
             self.events.put(("bridge", msg))
         elif kind == "reply":
             self.replies.put(msg)
@@ -740,6 +740,17 @@ class Machine:
         if self.bridge is None:
             raise RuntimeError("the ADC is driven over the bridge (--link bridge)")
         self.bridge.send("adc_in", channel=channel, raw=raw)
+
+    def i2c_dev(self, **fields: Any) -> None:
+        """An I2C device's tables (M8): the bridge only, from DomIOT-qemu with "i2c"."""
+        if self.bridge is None:
+            raise RuntimeError("the I2C parts are played over the bridge (--link bridge)")
+        if "i2c" not in self.bridge.hello.get("features", []):
+            raise SetupError(
+                f"this DomIOT-qemu's bridge has no I2C devices: take a newer build from "
+                f"{QEMU_SOURCE}"
+            )
+        self.bridge.send("i2c_dev", **fields)
 
     def resume(self) -> None:
         if self.bridge is not None:

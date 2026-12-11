@@ -20,3 +20,4 @@ To propose a new one, copy `template.md`, give it the next number, and open a pu
 | [0013](0013-compatibility.md) | Firmware compatibility policy and CI matrix | Accepted |
 | [0014](0014-home-assistant-time.md) | Home Assistant on the simulated clock (libfaketime, step to HA's next timer) | Accepted |
 | [0015](0015-phase-2.md) | Phase 2: ESPHome, parts on buses, the Minitel and the voice assistant | Accepted |
+| [0016](0016-part-contract-and-i2c.md) | Part contract v1, I2C parts and the simulated world | Accepted |

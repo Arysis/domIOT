@@ -1,0 +1,19 @@
+format: 1
+description: A summer day, measured every 30 minutes; every value must follow the world.
+duration: 1d
+start: "2027-06-21T00:00:00+02:00"
+timezone: Europe/Paris
+world:
+  temperature: {mean: 19 °C, swing: 7 °C, peak: "16:00"}
+  humidity: {mean: 62 %, swing: 18 %, peak: "05:00"}
+  pressure: {points: {"00:00": 1016 hPa, "18:00": 1004 hPa, "day 2 00:00": 1007 hPa}}
+  light: {points: {"05:45": 0 lx, "08:00": 9000 lx, "14:00": 52000 lx, "20:00": 6000 lx, "22:00": 0 lx}}
+checks:
+  - sensor.station_meteo_temperature_bme280 follows world.temperature within 0.1 °C
+  - sensor.station_meteo_temperature_aht20 follows world.temperature within 0.1 °C
+  - sensor.station_meteo_temperature_sht31 follows world.temperature within 0.1 °C
+  - sensor.station_meteo_humidite_bme280 follows world.humidity within 0.5 %
+  - sensor.station_meteo_humidite_sht31 follows world.humidity within 0.5 %
+  - sensor.station_meteo_pression follows world.pressure within 0.5 hPa
+  - sensor.station_meteo_lumiere follows world.light within 50 lx
+  - batterie.voltage > 3.3 V always

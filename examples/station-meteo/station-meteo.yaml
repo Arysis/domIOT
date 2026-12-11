@@ -1,0 +1,133 @@
+# Weather station in ESPHome, for the simulator (milestone M8): BME280, AHT20,
+# SHT31, BH1750, INA219 and an SSD1306 screen on one I2C bus.
+#
+# It wakes every 30 minutes, measures once, sends the values to Home Assistant
+# and sleeps. For the real station, change the Wi-Fi (your network and password,
+# from secrets.yaml) and remove outgoing_connection: on your network, Home
+# Assistant finds the device by itself.
+esphome:
+  name: station-meteo
+  friendly_name: Station meteo
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+# The simulator reads the log on UART0 (the C3's default is its USB port)
+logger:
+  hardware_uart: UART0
+  baud_rate: 115200
+
+wifi:
+  ssid: Espressif   # the emulator's open access point
+  password: ""
+  fast_connect: true
+  reboot_timeout: 0s
+
+api:
+  encryption:
+    key: "+Z+e+3lhhboL6JJ/oAApy1sEgmcGxqBOJtsEaYU9ff8="   # a key for the simulator only
+  reboot_timeout: 0s
+  # The simulated network is closed: the device dials the run's Home Assistant
+  outgoing_connection:
+    host: 192.168.4.2
+    delay: 0s
+  on_client_connected:
+    # Measure now that Home Assistant listens, draw, then sleep
+    - component.update: bme
+    - component.update: aht
+    - component.update: sht
+    - component.update: lumiere
+    - component.update: ina
+    - delay: 1s
+    - component.update: ecran
+    - delay: 2s
+    - deep_sleep.enter: dodo
+
+deep_sleep:
+  id: dodo
+  run_duration: 30s     # at most, when Home Assistant does not answer
+  sleep_duration: 30min
+
+i2c:
+  sda: GPIO6
+  scl: GPIO7
+  scan: true
+  frequency: 400kHz
+
+sensor:
+  - platform: bme280_i2c
+    id: bme
+    address: 0x76
+    update_interval: never
+    temperature:
+      id: t_bme
+      name: Temperature BME280
+      accuracy_decimals: 2
+    humidity:
+      id: bme_h
+      name: Humidite BME280
+      accuracy_decimals: 2
+    pressure:
+      id: bme_p
+      name: Pression
+      accuracy_decimals: 2
+  - platform: aht10
+    id: aht
+    variant: AHT20
+    update_interval: never
+    temperature:
+      id: t_aht
+      name: Temperature AHT20
+      accuracy_decimals: 2
+    humidity:
+      name: Humidite AHT20
+      accuracy_decimals: 2
+  - platform: sht3xd
+    id: sht
+    address: 0x44
+    update_interval: never
+    temperature:
+      id: t_sht
+      name: Temperature SHT31
+      accuracy_decimals: 2
+    humidity:
+      name: Humidite SHT31
+      accuracy_decimals: 2
+  - platform: bh1750
+    id: lumiere
+    name: Lumiere
+    update_interval: never
+    accuracy_decimals: 1
+  - platform: ina219
+    id: ina
+    address: 0x40
+    shunt_resistance: 0.1 ohm
+    max_voltage: 6V
+    max_current: 400mA
+    update_interval: never
+    bus_voltage:
+      id: v_batterie
+      name: Tension batterie
+      accuracy_decimals: 3
+    current:
+      name: Courant batterie
+      accuracy_decimals: 4
+
+font:
+  - file: "gfonts://Roboto"
+    id: police
+    size: 12
+
+display:
+  - platform: ssd1306_i2c
+    id: ecran
+    model: SSD1306 128x64
+    address: 0x3C
+    update_interval: never
+    lambda: |-
+      it.printf(0, 0, id(police), "%.1f C  %.0f %%", id(t_bme).state, id(bme_h).state);
+      it.printf(0, 16, id(police), "%.0f hPa", id(bme_p).state);
+      it.printf(0, 32, id(police), "%.0f lx", id(lumiere).state);
+      it.printf(0, 48, id(police), "%.2f V", id(v_batterie).state);

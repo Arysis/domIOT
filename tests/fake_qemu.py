@@ -152,6 +152,8 @@ class Fake:
         self.ntp = None  # the socket of the NTP request, until its answer is read
         self.letters = 0
         self.adc = {}  # ADC1 channel -> raw, over the bridge
+        self.i2c = {}  # (bus, address) -> its i2c_dev message
+        self.drew = False
 
     def say(self, line, eol=True):
         if self.serial_events:
@@ -348,7 +350,7 @@ def bridge(args):
     BRIDGE.append(True)
     EMIT.append(send)
     send({"msg": "hello", "bridge": "domiot", "version": 1, "machine": "esp32c3-picsimlab",
-          "features": ["run_until", "sleep", "pins", "serial", "power", "adc"]})  # fmt: skip
+          "features": ["run_until", "sleep", "pins", "serial", "power", "adc", "i2c"]})  # fmt: skip
     fake = Fake()
     queries = {"clock": lambda: fake.now, "net_time": lambda: fake.net_time,
                "fired": lambda: fake.fired}  # fmt: skip
@@ -382,12 +384,20 @@ def bridge(args):
                 fake.conts += 1
                 if fake.conts == fake.stall_at:
                     continue  # stuck: the clock stays, no stop ever comes
+                if (0, 0x3C) in fake.i2c and not fake.drew:
+                    # A firmware with an SSD1306: it lights the screen, draws a line
+                    fake.drew = True
+                    for data in ("00af", "0021007f", "00220007", "40" + "01" * 128):
+                        send({"msg": "i2c", "t": fake.now, "bus": 0, "addr": 0x3C,
+                              "data": data})  # fmt: skip
                 if fake.run():
                     send(stop_message(fake))
             elif kind == "quit":
                 break
             elif kind == "adc_in":
                 fake.adc[int(msg["channel"])] = int(msg["raw"])
+            elif kind == "i2c_dev":
+                fake.i2c[(int(msg.get("bus", 0)), int(msg["addr"]))] = msg
             elif kind != "hello":
                 error = f'unknown message "{kind}"'
         except (KeyError, ValueError) as exc:

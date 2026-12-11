@@ -24,6 +24,8 @@ class PartType:
     actions: tuple[str, ...]
     quantities: dict[str, str | None]  # quantity -> unit (None: no unit)
     ports: dict[str, str] = field(default_factory=dict)  # power port -> in, out or both
+    model: str | None = None  # its module in domiot.parts (contract v1, ADR 0016)
+    addresses: tuple[int, ...] = ()  # I2C addresses the chip can take, the default first
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,8 @@ def part_types() -> dict[str, PartType]:
             actions=tuple(spec.get("actions") or ()),
             quantities=dict(spec.get("quantities") or {}),
             ports=dict(spec.get("ports") or {}),
+            model=spec.get("model"),
+            addresses=tuple(spec.get("addresses") or ()),
         )
     return types
 
@@ -65,6 +69,13 @@ def part_types() -> dict[str, PartType]:
 def world_actions() -> dict[str, tuple[str, ...]]:
     data = yaml12.load(_read("parts.yaml"))
     return {name: tuple(spec.get("actions") or ()) for name, spec in data["world"].items()}
+
+
+@cache
+def world_quantities() -> dict[str, str]:
+    """The world's quantities a sensor reads (M8), with their unit."""
+    data = yaml12.load(_read("parts.yaml"))
+    return {name: spec["unit"] for name, spec in data["world"].items() if "unit" in spec}
 
 
 @cache

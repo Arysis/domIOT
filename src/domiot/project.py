@@ -31,6 +31,7 @@ from . import catalogue, units, yaml12
 from . import scenario as grammar
 from .schema_gen import project_schema
 from .timeline import Clock, zone_of
+from .world import World, WorldError
 
 PROJECT_FILE = "domiot.yaml"
 SCENARIO_DIR = "scenarios"
@@ -372,6 +373,7 @@ class _ProjectChecker:
         types = catalogue.part_types()
         world = catalogue.world_actions()
         parts: dict[str, catalogue.PartType | None] = {}
+        taken: dict[tuple[str, int], object] = {}  # (bus, I2C address) -> part id
         for index, part in enumerate(_list(self.data.get("parts"))):
             where = ["parts", index]
             if not isinstance(part, dict):
@@ -419,7 +421,28 @@ class _ProjectChecker:
                     self.file.error(
                         where + ["bus"], f"{part_type.name} needs an {part_type.bus} bus"
                     )
+                else:
+                    self._address(where, part, part_type, taken)
         return parts
+
+    def _address(self, where: list, part: dict, part_type: catalogue.PartType, taken: dict) -> None:
+        """An I2C part's address: one the chip can take, free on its bus."""
+        address = part.get("address", part_type.addresses[0] if part_type.addresses else None)
+        if not isinstance(address, int) or self.file.broken(where + ["address"]):
+            return
+        if part_type.addresses and address not in part_type.addresses:
+            choices = ", ".join(f"0x{a:02x}" for a in part_type.addresses)
+            self.file.warn(
+                where + ["address"],
+                f"a {part_type.name} answers at {choices}, not 0x{address:02x}",
+            )
+        key = (str(part.get("bus")), address)
+        if key in taken:
+            self.file.error(
+                where + ["address"],
+                f"0x{address:02x} on bus {key[0]!r} is already {taken[key]!r}'s",
+            )
+        taken[key] = part.get("id")
 
     def _quantity(self, path: list, value: Any, spec: dict) -> units.Quantity | None:
         """A value with a unit, checked against its catalogue spec (unit and range)."""
@@ -692,6 +715,11 @@ class _ScenarioChecker:
                     self.clock = Clock(start, zone)
         if self.data.get("weather") == "pvgis" and "location" not in self.data:
             self.file.error(["weather"], "pvgis needs the location (lat and lon) of the panel")
+        if isinstance(self.data.get("world"), dict) and not self.file.broken(["world"]):
+            try:
+                World(self.data["world"], self.start)
+            except WorldError as exc:
+                self.file.error(["world"], str(exc))
 
     def _moment(self, path: list, at: grammar.At, text: str) -> None:
         offset = self.clock.moment(at)
@@ -775,6 +803,24 @@ class _ScenarioChecker:
             return
         if isinstance(check, grammar.EventCheck):
             self._action(path, f"{check.after_part}.{check.after_action}")
+            return
+        if isinstance(check, grammar.FollowCheck):
+            quantities = catalogue.world_quantities()
+            unit = quantities.get(check.quantity)
+            if unit is None:
+                self.file.error(
+                    path,
+                    f"world.{check.quantity}: the world has {', '.join(quantities)}",
+                )
+                return
+            try:
+                same = units.same_dimension(check.unit, unit)
+            except units.UnitError as exc:
+                self.file.error(path, f"world.{check.quantity}: {exc}")
+            else:
+                if not same:
+                    shown = unit.replace("degC", "°C")
+                    self.file.error(path, f"world.{check.quantity} is in {shown}, not {check.unit}")
             return
         if check.at is not None:
             self._moment(path, check.at, text)

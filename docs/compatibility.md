@@ -18,6 +18,11 @@ versions other than the reference do not block).
 | ESP-IDF without Arduino | | | | not yet | | Planned |
 | ESPHome 2026.11.3 | 5.5 | (ESPHome's own) | `examples/boite-aux-lettres-esphome` | yes | the example's week (job `esphome`) | Supported, native API |
 
+I2C parts (ADR 0016), with ESPHome 2026.11.3's drivers in `examples/station-meteo`
+(job `esphome`, a day played from the web UI): BME280 (`bme280_i2c`), AHT20 (`aht10`,
+variant AHT20), SHT31 (`sht3xd`), BH1750 (`bh1750`), INA219 (`ina219`) and SSD1306
+(`ssd1306_i2c`). SPI parts come with M9.
+
 Host systems: the CI runs the README's quick start, from the wheel to the example's
 week, on Ubuntu 24.04 and Windows Server 2025 (job `new-user`). macOS has an emulator
 build but no end-to-end run yet.

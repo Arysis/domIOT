@@ -6,6 +6,9 @@
 # For each type:
 #   pin: required | optional | none    one GPIO in `pin`
 #   bus: i2c                           the part sits on a bus declared in `buses`
+#   model: <module>                    its model, domiot/parts/<module>.py (contract v1,
+#                                      ADR 0016); addresses: the ones the chip can take,
+#                                      the first is its default
 #   adc: true                          the pin must be an ADC input
 #   params: JSON Schema of each parameter (an extra "required: true" flag).
 #           A physical value has a `unit` instead of a type: it is written as text
@@ -140,6 +143,72 @@ parts:
     pin: none
     params: {}
     quantities: {voltage: V}
+  bme280:
+    description: BME280 temperature, humidity and pressure sensor (Bosch).
+    pin: none
+    bus: i2c
+    model: bme280
+    addresses: [0x76, 0x77]
+    params:
+      address: {type: integer, minimum: 0, maximum: 127, default: 0x76, description: "0x76 with SDO to ground, 0x77 to 3V3."}
+    quantities: {temperature: degC, humidity: "%", pressure: Pa}
+  aht20:
+    description: AHT20 temperature and humidity sensor (Aosong).
+    pin: none
+    bus: i2c
+    model: aht20
+    addresses: [0x38]
+    params:
+      address: {type: integer, minimum: 0, maximum: 127, default: 0x38}
+    quantities: {temperature: degC, humidity: "%"}
+  sht31:
+    description: SHT31 temperature and humidity sensor (Sensirion).
+    pin: none
+    bus: i2c
+    model: sht31
+    addresses: [0x44, 0x45]
+    params:
+      address: {type: integer, minimum: 0, maximum: 127, default: 0x44, description: "0x44 with ADDR to ground, 0x45 to 3V3."}
+    quantities: {temperature: degC, humidity: "%"}
+  bh1750:
+    description: BH1750 ambient light sensor (Rohm).
+    pin: none
+    bus: i2c
+    model: bh1750
+    addresses: [0x23, 0x5c]
+    params:
+      address: {type: integer, minimum: 0, maximum: 127, default: 0x23, description: "0x23 with ADDR to ground, 0x5C to 3V3."}
+    quantities: {light: lx}
+  ina219:
+    description: INA219 current and voltage monitor (Texas Instruments), on the battery by default.
+    pin: none
+    bus: i2c
+    model: ina219
+    addresses: [0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f]
+    params:
+      address: {type: integer, minimum: 0, maximum: 127, default: 0x40}
+      shunt: {unit: ohm, minimum: 0.001, default: 100 mohm, description: "The shunt resistor (R100 on most modules)."}
+      measures: {enum: [battery, fixed], default: battery, description: "battery: the energy model's battery; fixed: the voltage and current below."}
+      voltage: {unit: V, minimum: 0, maximum: 26, default: 5 V, description: "With measures: fixed."}
+      current: {unit: A, default: 100 mA, description: "With measures: fixed."}
+    quantities: {voltage: V, current: A}
+  ssd1306:
+    description: SSD1306 OLED display, 128 x 64 or 128 x 32, on I2C.
+    pin: none
+    bus: i2c
+    model: ssd1306
+    addresses: [0x3c, 0x3d]
+    params:
+      address: {type: integer, minimum: 0, maximum: 127, default: 0x3c}
+      height: {enum: [64, 32], default: 64}
 world:
+  temperature:
+    unit: degC
+  humidity:
+    unit: "%"
+  pressure:
+    unit: Pa
+  light:
+    unit: lx
   weather:
     actions: [sunny, cloudy, overcast]

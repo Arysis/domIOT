@@ -808,3 +808,29 @@ def test_actions_that_wait_say_for_what() -> None:
     }
     weather = [a for a in later if a.target == "weather"]
     assert _actions_text(weather) == "weather.overcast (for 72 h)"
+
+
+def test_i2c_parts_ride_the_bridge(tmp_path: Path) -> None:
+    """M8: a project with I2C parts sends their tables over the bridge, and says so."""
+    project, flash = _example(tmp_path)
+    yaml_path = project / "domiot.yaml"
+    text = yaml_path.read_text(encoding="utf-8")
+    text = text.replace("parts:\n", "buses:\n  i2c0: {type: i2c, sda: GPIO6, scl: GPIO7}\n"
+                        "parts:\n  - {id: thermo, type: aht20, bus: i2c0}\n"
+                        "  - {id: ecran, type: ssd1306, bus: i2c0}\n", 1)  # fmt: skip
+    yaml_path.write_text(text, encoding="utf-8")
+    out = io.StringIO()
+    opts = Options(project=project, days=1, qemu=str(FAKE_QEMU), flash=flash,
+                   out=tmp_path / "run")  # fmt: skip
+    assert run(opts, out=out) == 0, out.getvalue()
+    assert "  i2c       thermo (aht20 0x38), ecran (ssd1306 0x3c)" in out.getvalue()
+    assert (tmp_path / "run" / "display-ecran.png").read_bytes().startswith(b"\x89PNG")
+    # The stand-in lit the screen and drew its top row
+    [frame] = [e for e in _events(tmp_path / "run") if e["kind"] == "display"][-1:]
+    assert frame["part"] == "ecran" and frame["on"] and frame["bits"].startswith("ff" * 16)
+    # Over QMP the parts are not played, and the header says why
+    out = io.StringIO()
+    opts = Options(project=project, days=1, qemu=str(FAKE_QEMU), flash=flash,
+                   out=tmp_path / "qmp", link="qmp")  # fmt: skip
+    assert run(opts, out=out) == 0, out.getvalue()
+    assert "  i2c       none: the I2C parts are played over the bridge" in out.getvalue()

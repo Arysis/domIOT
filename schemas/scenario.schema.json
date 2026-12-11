@@ -21,14 +21,44 @@
       }
     },
     "weather": {"enum": ["pvgis", "sunny", "cloudy", "overcast"], "description": "Solar profile. pvgis uses average hourly irradiance for the location."},
+    "world": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the sensors read (M8). Left out: 20 °C, 50 %, 1013.25 hPa, and the light of the weather file's sun.",
+      "properties": {
+        "temperature": {"$ref": "#/$defs/world_value", "description": "In °C."},
+        "humidity": {"$ref": "#/$defs/world_value", "description": "In %."},
+        "pressure": {"$ref": "#/$defs/world_value", "description": "In hPa or Pa."},
+        "light": {"$ref": "#/$defs/world_value", "description": "In lx."}
+      }
+    },
     "events": {"type": "array", "items": {"$ref": "#/$defs/event"}},
     "checks": {
       "type": "array",
-      "description": "What must hold: '<part>.<quantity> <op> <value> <unit> always|at end|at <when>', or 'ha_notification|ha_state|mqtt_message within <duration> after <part>.<action>'.",
+      "description": "What must hold: '<part>.<quantity> <op> <value> <unit> always|at end|at <when>', 'ha_notification|ha_state|mqtt_message within <duration> after <part>.<action>', or '<entity> follows world.<quantity> within <value> <unit>'.",
       "items": {"type": "string", "minLength": 1}
     }
   },
   "$defs": {
+    "quantity": {"type": "string", "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$"},
+    "world_value": {
+      "description": "A constant like 20 °C; a daily wave {mean, swing, peak} (mean plus swing times a cosine whose top is at peak, a time of day); or {points} (scenario times to values, joined by straight lines).",
+      "oneOf": [
+        {"$ref": "#/$defs/quantity"},
+        {
+          "type": "object",
+          "required": ["mean"],
+          "additionalProperties": false,
+          "properties": {"mean": {"$ref": "#/$defs/quantity"}, "swing": {"$ref": "#/$defs/quantity"}, "peak": {"type": "string"}}
+        },
+        {
+          "type": "object",
+          "required": ["points"],
+          "additionalProperties": false,
+          "properties": {"points": {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/$defs/quantity"}}}
+        }
+      ]
+    },
     "duration": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(us|ms|s|min|h|d)$"},
     "event": {
       "type": "object",

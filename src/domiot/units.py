@@ -6,7 +6,8 @@ The space is optional (``100kohm``). Keys never carry the unit (``capacity``, no
 ``capacity_mah``), so a value can be written in any prefix of its unit: ``3 Ah`` and
 ``3000 mAh`` are the same capacity.
 
-Prefixes: n, u (or µ), m, k, M. ``mohm`` is a milliohm and ``Mohm`` a megohm.
+Prefixes: n, u (or µ), m, k, M, and h for hPa. ``mohm`` is a milliohm and ``Mohm``
+a megohm. Temperatures are in ``°C`` (or ``degC``), with no prefix.
 """
 
 from __future__ import annotations
@@ -28,8 +29,12 @@ DIMENSIONS = {
     "s": "a duration",
     "%": "a percentage",
     "deg": "an angle",
+    "degC": "a temperature",
+    "lx": "an illuminance",
+    "Pa": "a pressure",
 }
-_ALIASES = {"Ω": "ohm", "°": "deg"}
+# °C before °: the order counts
+_ALIASES = {"°C": "degC", "Ω": "ohm", "°": "deg"}
 _PREFIXES = {
     "n": Fraction(1, 10**9),
     "u": Fraction(1, 10**6),
@@ -37,8 +42,9 @@ _PREFIXES = {
     "m": Fraction(1, 10**3),
     "k": Fraction(10**3),
     "M": Fraction(10**6),
+    "h": Fraction(100),  # hPa only
 }
-_NO_PREFIX = {"%", "deg"}
+_NO_PREFIX = {"%", "deg", "degC"}
 _TEXT = re.compile(r"^(?P<number>-?\d+(?:\.\d+)?)\s*(?P<unit>[A-Za-zµΩ°%]+)$")
 # The same rule for JSON Schema (it cannot tell units apart: domiot check does).
 PATTERN = r"^-?[0-9]+(\.[0-9]+)?\s*[A-Za-zµΩ°%]+$"
@@ -55,6 +61,8 @@ def split_unit(unit: str) -> tuple[Fraction, str]:
     if unit in DIMENSIONS:
         return Fraction(1), unit
     prefix, base = unit[:1], unit[1:]
+    if prefix == "h" and base != "Pa":
+        raise UnitError(f"unknown unit {unit!r}")
     if prefix in _PREFIXES and base in DIMENSIONS and base not in _NO_PREFIX:
         return _PREFIXES[prefix], base
     raise UnitError(f"unknown unit {unit!r}")
@@ -99,6 +107,7 @@ def parse(text: str) -> Quantity:
 
 def example(unit: str) -> str:
     """A sample value for messages: ``'3000 mAh'`` for mAh."""
-    samples = {"V": "3.3", "A": "1", "W": "1", "ohm": "100", "F": "100", "Hz": "100", "s": "5"}
+    samples = {"V": "3.3", "A": "1", "W": "1", "ohm": "100", "F": "100", "Hz": "100", "s": "5",
+               "degC": "20", "Pa": "1013"}  # fmt: skip
     base = split_unit(unit)[1]
     return f"{samples.get(base, '100')} {unit}"
