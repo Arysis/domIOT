@@ -21,4 +21,4 @@ To propose a new one, copy `template.md`, give it the next number, and open a pu
 | [0014](0014-home-assistant-time.md) | Home Assistant on the simulated clock (libfaketime, step to HA's next timer) | Accepted |
 | [0015](0015-phase-2.md) | Phase 2: ESPHome, parts on buses, the Minitel and the voice assistant | Accepted |
 | [0016](0016-part-contract-and-i2c.md) | Part contract v1, I2C parts and the simulated world | Accepted |
-| [0017](0017-outputs.md) | Outputs and timed single-wire parts, over the bridge | Accepted |
+| [0017](0017-outputs.md) | Outputs, timed single-wire parts and SPI, over the bridge | Accepted |

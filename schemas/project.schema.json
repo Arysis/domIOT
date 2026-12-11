@@ -56,38 +56,75 @@
     },
     "buses": {
       "type": "object",
-      "description": "Shared buses, for example i2c0: {type: i2c, sda: GPIO6, scl: GPIO7}.",
+      "description": "Shared buses, for example i2c0: {type: i2c, sda: GPIO6, scl: GPIO7} or spi0: {type: spi, mosi: GPIO7, sclk: GPIO6}.",
       "propertyNames": {
         "pattern": "^[a-z][a-z0-9_]*$"
       },
       "additionalProperties": {
-        "type": "object",
-        "required": [
-          "type",
-          "sda",
-          "scl"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "type": {
-            "const": "i2c"
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "sda",
+              "scl"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "i2c"
+              },
+              "sda": {
+                "type": "string",
+                "pattern": "^GPIO[0-9]{1,2}$"
+              },
+              "scl": {
+                "type": "string",
+                "pattern": "^GPIO[0-9]{1,2}$"
+              },
+              "frequency": {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+                "x-unit": "kHz",
+                "description": "In kHz or the same unit with another prefix, like '100 kHz' (at least 1 kHz).",
+                "default": "100 kHz"
+              }
+            }
           },
-          "sda": {
-            "type": "string",
-            "pattern": "^GPIO[0-9]{1,2}$"
-          },
-          "scl": {
-            "type": "string",
-            "pattern": "^GPIO[0-9]{1,2}$"
-          },
-          "frequency": {
-            "type": "string",
-            "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
-            "x-unit": "kHz",
-            "description": "In kHz or the same unit with another prefix, like '100 kHz' (at least 1 kHz).",
-            "default": "100 kHz"
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "mosi",
+              "sclk"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "const": "spi"
+              },
+              "mosi": {
+                "type": "string",
+                "pattern": "^GPIO[0-9]{1,2}$"
+              },
+              "miso": {
+                "type": "string",
+                "pattern": "^GPIO[0-9]{1,2}$"
+              },
+              "sclk": {
+                "type": "string",
+                "pattern": "^GPIO[0-9]{1,2}$"
+              },
+              "frequency": {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+                "x-unit": "MHz",
+                "description": "In MHz or the same unit with another prefix, like '100 MHz' (at least 0.01 MHz).",
+                "default": "10 MHz"
+              }
+            }
           }
-        }
+        ]
       }
     },
     "parts": {
@@ -672,6 +709,22 @@
           },
           "then": {
             "$ref": "#/$defs/part_dht11"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "epaper"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_epaper"
           }
         },
         {
@@ -1669,6 +1722,69 @@
         "pin": {
           "type": "string",
           "pattern": "^GPIO[0-9]{1,2}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_epaper": {
+      "type": "object",
+      "description": "E-paper screen on SPI with an SSD1680 / SSD1681 controller (Waveshare, GoodDisplay), black and white.",
+      "required": [
+        "id",
+        "type",
+        "pins",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "epaper"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "cs",
+            "dc"
+          ],
+          "properties": {
+            "cs": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "dc": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "busy": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "reset": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the spi bus."
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 800,
+          "default": 200
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 800,
+          "default": 200
         }
       },
       "additionalProperties": false

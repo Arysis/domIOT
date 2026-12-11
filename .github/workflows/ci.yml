@@ -11,7 +11,7 @@ permissions:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: 7f0a9d6768ebf93221b4768e884dabc2d326d647
+  QEMU_REF: c6467960dfcc2ddb8280e0aefb25ef3d0c55999a
 
 jobs:
   python:
@@ -355,6 +355,7 @@ jobs:
           grep -q "  sensors   bme280 (bme280 0x76)" run-station.txt
           grep -q "ds18b20 (ds18b20 GPIO4), dht22 (dht22 GPIO5)" run-station.txt
           test -s run-station/display-ecran.png
+          test -s run-station/display-papier.png
       - name: domiot build examples/veilleuse (esphome compile)
         timeout-minutes: 30
         run: domiot build examples/veilleuse

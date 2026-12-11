@@ -35,6 +35,10 @@ project files or the API, and says so here).
   the virtual clock (needs DomIOT-qemu with the bridge's `wire` feature).
   `examples/station-meteo` reads a DS18B20 and a DHT22. The run's header line `i2c`
   is now `sensors`.
+- SPI buses (`{type: spi, mosi, sclk}`) and the `epaper` screen (SSD1680/SSD1681, black
+  and white), saved as `display-<id>.png` and shown in the web UI (needs DomIOT-qemu
+  with the bridge's `spi` feature). Parts on several pins may leave some out
+  (`pins: {cs, dc}`).
 
 ## [0.1.0]
 

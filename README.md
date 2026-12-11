@@ -259,6 +259,15 @@ A DS18B20 (1-Wire; several can share a pin) and a DHT22 or DHT11 sit on a GPIO:
 `{id: sonde, type: ds18b20, pin: GPIO4}`. The emulator plays their timing from the
 virtual clock, so a firmware's own bit-banging reads them as on hardware.
 
+An e-paper screen sits on a SPI bus, with its chip select and data/command pins:
+
+```yaml
+buses:
+  spi0: {type: spi, mosi: GPIO1, sclk: GPIO0}
+parts:
+  - {id: papier, type: epaper, bus: spi0, pins: {cs: GPIO10, dc: GPIO3}}
+```
+
 ### LEDs, relays, strips and other outputs
 
 The parts the firmware drives: `led` (on a pin or a PWM channel), `rgb_led`, `ws2812`,

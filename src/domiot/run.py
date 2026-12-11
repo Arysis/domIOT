@@ -601,6 +601,7 @@ class _Player:
         self.world, self.sensors, self.sensors_text = self._sensors(opts, the_plan, log)
         self.outputs, self.outputs_text = self._outputs(opts, the_plan)
         self.output_times: defaultdict[str, list[int]] = defaultdict(list)
+        self.out_levels: dict[int, bool] = {}  # the level of each pin the firmware drives
         start = log.clock.start
         self.start_unix_ns = (
             None if start is None else round(start.timestamp()) * 10**9 + (start.microsecond * 1000)
@@ -796,6 +797,7 @@ class _Player:
             gpio, level = int(msg["gpio"]), int(msg["level"])
             text = f"GPIO{gpio} {'high' if level else 'low'}"
             self.log.event(t, "pin", text, show=False, gpio=gpio, level=level)
+            self.out_levels[gpio] = bool(level)
             if self.outputs is not None:
                 self._outputs_changed(t, self.outputs.pin(t, gpio, bool(level)))
         elif msg["msg"] == "pwm" and self.outputs is not None:
@@ -813,14 +815,19 @@ class _Player:
                 self.energy.power(t, cpu, radio)
         elif msg["msg"] == "i2c" and self.sensors is not None:
             bus, addr, data = int(msg["bus"]), int(msg["addr"]), bytes.fromhex(str(msg["data"]))
-            display = self.sensors.write(t, bus, addr, data)
-            if display is not None:
-                frame = display.frame()
-                self.log.event(t, "display", None, show=False, part=display.id, **(frame or {}))
-                if self.api is not None:
-                    self.api.broadcast(
-                        {"msg": "display", "part": display.id, "t_ns": t, **(frame or {})}
-                    )
+            self._display(t, self.sensors.write(t, bus, addr, data))
+        elif msg["msg"] == "spi" and self.sensors is not None:
+            data = bytes.fromhex(str(msg["data"]))
+            self._display(t, self.sensors.spi(t, data, self.out_levels))
+
+    def _display(self, t: int, display: Any) -> None:
+        """A screen whose picture changed: the log and the web UI."""
+        if display is None:
+            return
+        frame = display.frame()
+        self.log.event(t, "display", None, show=False, part=display.id, **(frame or {}))
+        if self.api is not None:
+            self.api.broadcast({"msg": "display", "part": display.id, "t_ns": t, **(frame or {})})
 
     def _outputs_changed(self, t: int, changed: list[Any]) -> None:
         """Parts the firmware just changed: the timeline, the web UI, the energy."""

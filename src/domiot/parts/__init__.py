@@ -98,6 +98,29 @@ class WirePart:
         return None
 
 
+class SpiPart:
+    """A part on a SPI bus (M9). The emulator sends each transaction's bytes; the
+    run hands them to the part whose chip select is low, with the level of its
+    data/command pin then."""
+
+    def __init__(self, part: dict, env: Env):
+        self.id = str(part["id"])
+        self.type = str(part["type"])
+        self.part = part
+        self.env = env
+        pins = part.get("pins") or {}
+        self.pins = {role: int(str(pin).removeprefix("GPIO")) for role, pin in pins.items()}
+
+    def write(self, t_ns: int, data: bytes, dc: bool) -> None:
+        """Bytes the firmware sent while the part was selected; dc: the D/C pin high."""
+
+    def readings(self, t_ns: int) -> dict[str, float]:
+        return {}
+
+    def frame(self) -> dict[str, Any] | None:
+        return None
+
+
 def crc8_maxim(data: bytes) -> int:
     """Dallas/Maxim's 1-Wire CRC-8 (polynomial 0x31, reflected)."""
     crc = 0

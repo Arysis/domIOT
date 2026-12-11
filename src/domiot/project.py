@@ -362,7 +362,7 @@ class _ProjectChecker:
         for name, bus in buses.items():
             if not isinstance(bus, dict):
                 continue
-            for role in ("sda", "scl"):
+            for role in ("sda", "scl", "mosi", "miso", "sclk"):
                 if not isinstance(bus.get(role), str) or self.file.broken(["buses", name, role]):
                     continue
                 info = self._use_pin(["buses", name, role], bus[role], f"bus {name!r} ({role})")
@@ -426,7 +426,7 @@ class _ProjectChecker:
                     self.file.error(
                         where + ["bus"], f"{part_type.name} needs an {part_type.bus} bus"
                     )
-                else:
+                elif part_type.bus == "i2c":
                     self._address(where, part, part_type, taken)
         return parts
 

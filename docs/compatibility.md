@@ -22,7 +22,7 @@ I2C parts (ADR 0016), with ESPHome 2026.11.3's drivers in `examples/station-mete
 (job `esphome`, a day played from the web UI): BME280 (`bme280_i2c`), AHT20 (`aht10`,
 variant AHT20), SHT31 (`sht3xd`), BH1750 (`bh1750`), INA219 (`ina219`) and SSD1306
 (`ssd1306_i2c`); on one wire (ADR 0017), DS18B20 (`one_wire` gpio + `dallas_temp`)
-and DHT22 (`dht`). SPI parts come later in M9.
+and DHT22 (`dht`); on SPI, a 1.54" e-paper (`waveshare_epaper`, model `1.54inv2`).
 
 Outputs (ADR 0017), with ESPHome 2026.11.3 in `examples/veilleuse` (job `esphome`, half
 an hour awake): WS2812 (`esp32_rmt_led_strip`, the RMT), LED dimmed by the LEDC

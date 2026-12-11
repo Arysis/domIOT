@@ -64,20 +64,39 @@ def project_schema() -> dict:
             },
             "buses": {
                 "type": "object",
-                "description": "Shared buses, for example i2c0: {type: i2c, sda: GPIO6, scl: GPIO7}.",
+                "description": "Shared buses, for example i2c0: {type: i2c, sda: GPIO6, scl: GPIO7} or "
+                "spi0: {type: spi, mosi: GPIO7, sclk: GPIO6}.",
                 "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
                 "additionalProperties": {
-                    "type": "object",
-                    "required": ["type", "sda", "scl"],
-                    "additionalProperties": False,
-                    "properties": {
-                        "type": {"const": "i2c"},
-                        "sda": _PIN,
-                        "scl": _PIN,
-                        "frequency": catalogue.quantity_schema(
-                            {"unit": "kHz", "minimum": 1, "default": "100 kHz"}
-                        ),
-                    },
+                    "oneOf": [
+                        {
+                            "type": "object",
+                            "required": ["type", "sda", "scl"],
+                            "additionalProperties": False,
+                            "properties": {
+                                "type": {"const": "i2c"},
+                                "sda": _PIN,
+                                "scl": _PIN,
+                                "frequency": catalogue.quantity_schema(
+                                    {"unit": "kHz", "minimum": 1, "default": "100 kHz"}
+                                ),
+                            },
+                        },
+                        {
+                            "type": "object",
+                            "required": ["type", "mosi", "sclk"],
+                            "additionalProperties": False,
+                            "properties": {
+                                "type": {"const": "spi"},
+                                "mosi": _PIN,
+                                "miso": _PIN,
+                                "sclk": _PIN,
+                                "frequency": catalogue.quantity_schema(
+                                    {"unit": "MHz", "minimum": 0.01, "default": "10 MHz"}
+                                ),
+                            },
+                        },
+                    ]
                 },
             },
             "parts": {"type": "array", "items": {"$ref": "#/$defs/part"}},
