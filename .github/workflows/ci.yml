@@ -325,7 +325,12 @@ jobs:
           set -o pipefail
           chmod +x emulator/qemu-system-riscv32
           domiot run examples/boite-aux-lettres-esphome --seed 1 --no-build \
-            --qemu emulator/qemu-system-riscv32 --out run-esphome | tee run-esphome.txt
+            --qemu emulator/qemu-system-riscv32 --out run-esphome | tee run-esphome.txt || {
+            echo "--- the first wake-ups of serial.log"; head -n 250 run-esphome/serial.log
+            echo "--- Home Assistant about ESPHome"
+            grep -iE "esphome|outgoing|6054|domiot_clock" run-esphome/home-assistant.log | head -n 80
+            exit 1
+          }
           grep -q "dials Home Assistant" run-esphome.txt
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
