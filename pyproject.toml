@@ -4,14 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "domiot"
-version = "0.0.1"
+version = "0.1.0"
 description = "Simulate a whole connected object: real ESP32 firmware, sensors, energy, Wi-Fi/MQTT and Home Assistant on one virtual clock."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.12"
 authors = [{ name = "The domIOT contributors" }]
 classifiers = [
-  "Development Status :: 1 - Planning",
+  "Development Status :: 3 - Alpha",
   "Programming Language :: Python :: 3",
   "Topic :: Home Automation",
   "Topic :: Software Development :: Embedded Systems",
@@ -37,6 +37,8 @@ packages = ["src/domiot"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "schemas" = "domiot/schemas"
+# domiot example boite-aux-lettres copies it (M6: the README's quick start)
+"examples/boite-aux-lettres" = "domiot/data/examples/boite-aux-lettres"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

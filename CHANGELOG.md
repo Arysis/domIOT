@@ -1,0 +1,48 @@
+# Changelog
+
+All notable changes to domIOT. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+[Semantic Versioning](https://semver.org/) (before 1.0, a minor version may break
+project files or the API, and says so here).
+
+## [0.1.0]
+
+The first release: the MVP of [ADR 0003](docs/adr/0003-mvp.md), milestones M1 to M6.
+Install it from this release's wheel (see the README's quick start); it is not on PyPI.
+
+### What it does
+
+- **`domiot run`** plays a scenario on the real firmware of an ESP32-C3 (Arduino 2, 3
+  or 4, PlatformIO) in [DomIOT-qemu](https://github.com/Arysis/DomIOT-qemu), on a
+  simulated clock: deep sleeps are skipped, wake-ups on a timer or a GPIO, the
+  scenario's actions at their time. A week of the mailbox example takes 1.5 minutes
+  in the CI, under 4 on a Windows PC with Docker Desktop (M1).
+- **A closed network** for each run: its own Mosquitto in Docker (or a built-in broker),
+  NTP with the simulated date, nothing else reachable (M2a).
+- **Home Assistant** in Docker on the simulated clock, with the project's configuration
+  and its MQTT integration; its notifications in the run's log (M2b).
+- **The sensor bridge** between domiot and the emulator: pins, power states, ADC (M3a).
+- **The energy model**: an 18650 cell, the board's currents per power state, the
+  regulator, dividers and pull resistors, a solar panel with PVGIS sunshine and the
+  scenario's weather; the firmware reads the battery on its ADC; `energy.csv` and
+  battery checks. "Not calibrated" until the board is measured on the bench (M3b).
+- **The control API** (WebSocket on 127.0.0.1, a token per run) and `domiot ctl`:
+  pause, resume, run until, speed, act on a part, state, events (M4).
+- **The web UI**, `domiot run --ui`: play, pause, speed, the parts to click, the
+  battery curve, the timeline, the serial console, the checks; more days after the
+  scenario's end (M5).
+- **`domiot check`**, **`domiot compare-runs`**, **`domiot build`**,
+  **`domiot emulator install`** (the tested emulator, checked against its SHA-256),
+  **`domiot example`** (copies the mailbox example) (M6).
+
+### Known limits
+
+- One board is emulated: the ESP32-C3. Open Wi-Fi networks only.
+- The example's board currents come from datasheets ("not calibrated").
+- With Home Assistant, a week takes 3 to 4 minutes under Windows (its clock is most of
+  it).
+- The Arduino 4 firmware sometimes misses one MQTT send in a week
+  ([compatibility](docs/compatibility.md)).
+- The Windows emulator (`qemu-system-xtensa.exe`) is not code-signed. `domiot emulator
+  install` downloads it with Python, checks its SHA-256 and keeps it out of the browser,
+  so SmartScreen does not show; a signature may come after the MVP.
