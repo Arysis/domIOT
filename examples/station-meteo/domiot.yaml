@@ -40,7 +40,7 @@ parts:
   - id: dht22             # temperature, humidity, one wire
     type: dht22
     pin: GPIO5
-  - id: epaper            # 1.54" e-paper, 200 x 200, SSD1681
+  - id: papier            # 1.54" e-paper, 200 x 200, SSD1681
     type: epaper
     bus: spi0
     pins: {cs: GPIO10, dc: GPIO3}
