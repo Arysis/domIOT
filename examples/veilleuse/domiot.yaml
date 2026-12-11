@@ -1,0 +1,33 @@
+# Night light in ESPHome (milestone M9): a PIR sensor turns on a WS2812 strip, a
+# relay and a dimmed LED for one minute; an LCD 16 x 2 on I2C says what it sees.
+# Powered from USB, it never sleeps.
+format: 1
+name: veilleuse
+board: esp32-c3-devkitm-1
+firmware:
+  esphome: veilleuse.yaml
+buses:
+  i2c0: {type: i2c, sda: GPIO6, scl: GPIO7}
+parts:
+  - id: pir                # HC-SR501: its output is high while it sees motion
+    type: pir
+    pin: GPIO3
+  - id: ruban              # 8 WS2812 on the 5 V rail, driven by the RMT
+    type: ws2812
+    pin: GPIO0
+    count: 8
+  - id: relais             # a lamp behind a relay module
+    type: relay
+    pin: GPIO4
+  - id: voyant             # a LED dimmed by the LEDC (PWM)
+    type: led
+    pin: GPIO10
+    color: yellow
+    resistor: 220 ohm
+  - id: afficheur          # LCD 16 x 2 with its PCF8574 backpack
+    type: lcd1602
+    bus: i2c0
+    address: 0x27
+services:
+  home_assistant:
+    config: home-assistant

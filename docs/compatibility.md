@@ -21,7 +21,13 @@ versions other than the reference do not block).
 I2C parts (ADR 0016), with ESPHome 2026.11.3's drivers in `examples/station-meteo`
 (job `esphome`, a day played from the web UI): BME280 (`bme280_i2c`), AHT20 (`aht10`,
 variant AHT20), SHT31 (`sht3xd`), BH1750 (`bh1750`), INA219 (`ina219`) and SSD1306
-(`ssd1306_i2c`). SPI parts come with M9.
+(`ssd1306_i2c`). SPI parts come later in M9.
+
+Outputs (ADR 0017), with ESPHome 2026.11.3 in `examples/veilleuse` (job `esphome`, half
+an hour awake): WS2812 (`esp32_rmt_led_strip`, the RMT), LED dimmed by the LEDC
+(`ledc` + `monochromatic`), relay (`gpio` switch), PIR (`gpio` binary sensor) and the
+LCD 16 x 2 (`lcd_pcf8574`). The RGB LED, the servo and the buzzer have models and
+tests, but no example firmware in CI yet.
 
 Host systems: the CI runs the README's quick start, from the wheel to the example's
 week, on Ubuntu 24.04 and Windows Server 2025 (job `new-user`). macOS has an emulator

@@ -255,6 +255,27 @@ The emulator answers the firmware from tables domIOT sends at each pause
 the screen as the firmware drew it, and the run saves it as `display-<id>.png`.
 `examples/station-meteo` is a weather station in ESPHome with all six parts.
 
+### LEDs, relays, strips and other outputs
+
+The parts the firmware drives: `led` (on a pin or a PWM channel), `rgb_led`, `ws2812`,
+`relay`, `servo`, `buzzer`, and `lcd1602` on I2C. A `pir` motion sensor is an input
+the scenario drives, like a switch.
+
+```yaml
+parts:
+  - {id: pir, type: pir, pin: GPIO3}
+  - {id: ruban, type: ws2812, pin: GPIO0, count: 8}
+  - {id: relais, type: relay, pin: GPIO4}
+  - {id: rgb, type: rgb_led, pins: {red: GPIO1, green: GPIO2, blue: GPIO5}}
+checks:
+  - output of ruban within 2s after pir.motion
+```
+
+The emulator tells each GPIO level, PWM duty and RMT transmission of the firmware
+([ADR 0017](docs/adr/0017-outputs.md)). The run's timeline has a line for each change
+(`output  ruban 8 of 8 lit, #ff9933`), the web UI shows the colours, and the energy
+model counts what the parts draw. `examples/veilleuse` is a night light in ESPHome.
+
 ### Watch and drive a run in your browser (web UI)
 
 ```console

@@ -44,6 +44,7 @@ def test_domiot_example_copies_the_mailbox(
         "boite-aux-lettres",
         "boite-aux-lettres-esphome",
         "station-meteo",
+        "veilleuse",
     ]
     dest = tmp_path / "mine"
     (ROOT / "examples" / "boite-aux-lettres" / ".domiot").mkdir(exist_ok=True)
