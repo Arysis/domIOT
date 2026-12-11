@@ -155,6 +155,7 @@ class Fake:
         self.i2c = {}  # (bus, address) -> its i2c_dev message
         self.drew = False
         self.wrote = False
+        self.wire = {}  # (gpio, rom) -> its wire_dev message
         self.drove = False
 
     def say(self, line, eol=True):
@@ -385,7 +386,7 @@ def bridge(args):
     EMIT.append(send)
     send({"msg": "hello", "bridge": "domiot", "version": 1, "machine": "esp32c3-picsimlab",
           "features": ["run_until", "sleep", "pins", "serial", "power", "adc", "i2c",
-                       "pwm", "rmt"]})  # fmt: skip
+                       "pwm", "rmt", "wire"]})  # fmt: skip
     fake = Fake()
     queries = {"clock": lambda: fake.now, "net_time": lambda: fake.net_time,
                "fired": lambda: fake.fired}  # fmt: skip
@@ -454,6 +455,8 @@ def bridge(args):
                 fake.adc[int(msg["channel"])] = int(msg["raw"])
             elif kind == "i2c_dev":
                 fake.i2c[(int(msg.get("bus", 0)), int(msg["addr"]))] = msg
+            elif kind == "wire_dev":
+                fake.wire[(int(msg["gpio"]), msg.get("rom"))] = msg
             elif kind != "hello":
                 error = f'unknown message "{kind}"'
         except (KeyError, ValueError) as exc:

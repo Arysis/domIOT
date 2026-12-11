@@ -31,6 +31,10 @@ project files or the API, and says so here).
 - The PIR motion sensor, a scenario input: `pir.motion`, `pir.still`.
 - The `output [of <part>] within W after part.action` check.
 - `examples/veilleuse`: a night light in ESPHome (PIR, WS2812, relay, LED, LCD).
+- DS18B20 (1-Wire, several on one pin), DHT22 and DHT11, played by the emulator from
+  the virtual clock (needs DomIOT-qemu with the bridge's `wire` feature).
+  `examples/station-meteo` reads a DS18B20 and a DHT22. The run's header line `i2c`
+  is now `sensors`.
 
 ## [0.1.0]
 

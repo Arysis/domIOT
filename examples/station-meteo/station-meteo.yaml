@@ -1,5 +1,6 @@
-# Weather station in ESPHome, for the simulator (milestone M8): BME280, AHT20,
-# SHT31, BH1750, INA219 and an SSD1306 screen on one I2C bus.
+# Weather station in ESPHome, for the simulator (milestones M8 and M9): BME280,
+# AHT20, SHT31, BH1750, INA219 and an SSD1306 screen on one I2C bus, a DS18B20
+# probe on 1-Wire and a DHT22.
 #
 # It wakes every 30 minutes, measures once, sends the values to Home Assistant
 # and sleeps. For the real station, change the Wi-Fi (your network and password,
@@ -40,6 +41,8 @@ api:
     - component.update: sht
     - component.update: lumiere
     - component.update: ina
+    - component.update: sonde
+    - component.update: dht_air
     - delay: 1s
     - component.update: ecran
     - delay: 2s
@@ -49,6 +52,11 @@ deep_sleep:
   id: dodo
   run_duration: 30s     # at most, when Home Assistant does not answer
   sleep_duration: 30min
+
+# The DS18B20 probe's 1-Wire bus
+one_wire:
+  - platform: gpio
+    pin: GPIO4
 
 i2c:
   sda: GPIO6
@@ -95,6 +103,23 @@ sensor:
     humidity:
       name: Humidite SHT31
       accuracy_decimals: 2
+  - platform: dallas_temp
+    id: sonde
+    name: Temperature DS18B20
+    resolution: 12
+    update_interval: never
+    accuracy_decimals: 3
+  - platform: dht
+    id: dht_air
+    pin: GPIO5
+    model: DHT22
+    update_interval: never
+    temperature:
+      name: Temperature DHT22
+      accuracy_decimals: 1
+    humidity:
+      name: Humidite DHT22
+      accuracy_decimals: 1
   - platform: bh1750
     id: lumiere
     name: Lumiere

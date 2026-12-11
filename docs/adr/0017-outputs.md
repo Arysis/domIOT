@@ -1,4 +1,4 @@
-# 0017. Outputs: what the firmware drives, over the bridge
+# 0017. Outputs and timed single-wire parts, over the bridge
 
 - Status: Accepted
 - Date: 2026-12-11
@@ -43,6 +43,17 @@ adds both.
 I2C part: the emulator sends back each byte the firmware writes to the expander, the
 model plays the 4-bit protocol and keeps the text, saved as `display-<id>.txt`.
 
+**Timed single-wire parts.** A DS18B20 (1-Wire) and a DHT11 or DHT22 answer the
+firmware's bit-banging within microseconds, too fast for a message over the socket.
+domIOT sends each one to the emulator (`wire_dev` {gpio, type, rom and temp_raw, or
+the DHT's 5 bytes}) at each pause, like the I2C tables. The ESP32-C3's GPIO model
+tells the emulator's wire model when the firmware pulls the line low or lets it go
+(output enabled and 0), and asks it the line's level when the firmware reads
+GPIO_IN. The parts answer from the virtual clock, which also drives the firmware's
+delays (icount, the cycle counter, the system timer): reset and presence, read and
+write slots, Search ROM, Match ROM, Convert T and the scratchpad with its CRC; the
+DHT's 80 us answer and its 40 bits. Several DS18B20 can share a pin.
+
 ## Consequences
 
 - A firmware's outputs are tested in CI without hardware: `examples/veilleuse` turns
@@ -50,5 +61,5 @@ model plays the 4-bit protocol and keeps the text, saved as `display-<id>.txt`.
 - Outputs need `--link bridge`, like the energy model.
 - The servo's and the strip's mechanics and light are not simulated beyond their
   state: an angle, colours.
-- Still to come in M9: 1-Wire and DHT timing (DS18B20, DHT22), and SPI for e-paper
-  screens; the C3 machine has no SPI2 model yet.
+- `examples/station-meteo` reads a DS18B20 and a DHT22 besides its I2C sensors.
+- Still to come in M9: SPI for e-paper screens; the C3 machine has no SPI2 model yet.

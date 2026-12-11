@@ -73,6 +73,44 @@ class I2cPart:
         return None
 
 
+class WirePart:
+    """A part on one GPIO that the firmware bit-bangs (M9): 1-Wire, DHT. The emulator
+    plays it from the virtual clock (the bridge's ``wire_dev``); ``device()`` gives
+    that message's fields for the time the firmware reads it."""
+
+    def __init__(self, part: dict, env: Env):
+        self.id = str(part["id"])
+        self.type = str(part["type"])
+        self.part = part
+        self.env = env
+        self.gpio = int(str(part["pin"]).removeprefix("GPIO"))
+
+    def param(self, name: str, unit: str, default: str) -> float:
+        return float(units.parse(str(self.part.get(name, default))).to(unit))
+
+    def device(self, t_ns: int) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def readings(self, t_ns: int) -> dict[str, float]:
+        return {}
+
+    def frame(self) -> dict[str, Any] | None:
+        return None
+
+
+def crc8_maxim(data: bytes) -> int:
+    """Dallas/Maxim's 1-Wire CRC-8 (polynomial 0x31, reflected)."""
+    crc = 0
+    for byte in data:
+        for _ in range(8):
+            mix = (crc ^ byte) & 1
+            crc >>= 1
+            if mix:
+                crc ^= 0x8C
+            byte >>= 1
+    return crc
+
+
 def model(name: str) -> type[I2cPart]:
     module = importlib.import_module(f"{__name__}.{name}")
     return module.Model  # type: ignore[no-any-return]

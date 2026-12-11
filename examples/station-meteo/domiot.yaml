@@ -1,6 +1,7 @@
-# Weather station in ESPHome (milestone M8): five I2C sensors and an OLED screen on
-# one bus, on a battery. It wakes every 30 minutes, measures, hands the values to
-# Home Assistant through the native API, draws them on the screen and sleeps.
+# Weather station in ESPHome (milestones M8 and M9): five I2C sensors and an OLED
+# screen on one bus, a DS18B20 on 1-Wire and a DHT22, on a battery. It wakes every
+# 30 minutes, measures, hands the values to Home Assistant through the native API,
+# draws them on the screen and sleeps.
 format: 1
 name: station-meteo
 board: esp32-c3-devkitm-1
@@ -31,6 +32,12 @@ parts:
     type: ssd1306
     bus: i2c0
     height: 64
+  - id: ds18b20           # waterproof probe, 4.7 kohm pull-up to 3V3
+    type: ds18b20
+    pin: GPIO4
+  - id: dht22             # temperature, humidity, one wire
+    type: dht22
+    pin: GPIO5
   - id: batterie
     type: li_ion_18650
     capacity: 3000 mAh

@@ -27,6 +27,7 @@ class PartType:
     model: str | None = None  # its module in domiot.parts (contract v1, ADR 0016)
     addresses: tuple[int, ...] = ()  # I2C addresses the chip can take, the default first
     roles: tuple[str, ...] = ()  # a part on several pins: their names under `pins`
+    wire: bool = False  # bit-banged on its pin, played from the virtual clock (M9)
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,7 @@ def part_types() -> dict[str, PartType]:
             model=spec.get("model"),
             addresses=tuple(spec.get("addresses") or ()),
             roles=tuple(spec.get("pins") or ()),
+            wire=bool(spec.get("wire", False)),
         )
     return types
 

@@ -823,7 +823,7 @@ def test_i2c_parts_ride_the_bridge(tmp_path: Path) -> None:
     opts = Options(project=project, days=1, qemu=str(FAKE_QEMU), flash=flash,
                    out=tmp_path / "run")  # fmt: skip
     assert run(opts, out=out) == 0, out.getvalue()
-    assert "  i2c       thermo (aht20 0x38), ecran (ssd1306 0x3c)" in out.getvalue()
+    assert "  sensors   thermo (aht20 0x38), ecran (ssd1306 0x3c)" in out.getvalue()
     assert (tmp_path / "run" / "display-ecran.png").read_bytes().startswith(b"\x89PNG")
     # The stand-in lit the screen and drew its top row
     [frame] = [e for e in _events(tmp_path / "run") if e["kind"] == "display"][-1:]
@@ -833,7 +833,7 @@ def test_i2c_parts_ride_the_bridge(tmp_path: Path) -> None:
     opts = Options(project=project, days=1, qemu=str(FAKE_QEMU), flash=flash,
                    out=tmp_path / "qmp", link="qmp")  # fmt: skip
     assert run(opts, out=out) == 0, out.getvalue()
-    assert "  i2c       none: the I2C parts are played over the bridge" in out.getvalue()
+    assert "  sensors   none: the sensors are played over the bridge" in out.getvalue()
 
 
 def test_outputs_ride_the_bridge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

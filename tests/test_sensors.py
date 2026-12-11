@@ -9,6 +9,7 @@ import pytest
 from domiot import runchecks, sensors
 from domiot import scenario as grammar
 from domiot.parts import Env, aht20, bh1750, bme280, crc8, ina219, sht31, ssd1306
+from domiot.sensors import Sensors
 from domiot.world import World, WorldError
 
 H = grammar.H
@@ -251,3 +252,61 @@ def test_domiot_check_on_the_station(tmp_path):
     assert "0x38 on bus 'i2c0' is already 'aht20''s" in messages
     assert "a sht31 answers at 0x44, 0x45, not 0x38" in messages
     assert "world.pressure is in Pa, not V" in messages
+
+
+def test_ds18b20_rom_and_reading() -> None:
+    from domiot.parts import crc8_maxim
+    from domiot.parts.ds18b20 import Model as Ds
+    from domiot.parts.ds18b20 import rom_code
+
+    rom = rom_code("cuve", None)
+    assert rom[0] == 0x28 and crc8_maxim(rom[:7]) == rom[7] and rom == rom_code("cuve", None)
+    assert rom_code("x", "28ff641e0f000034") == bytes.fromhex("28ff641e0f000034")
+    # ESPHome's form: 0x, then the ROM's bytes from the CRC to the family
+    assert rom_code("x", "0x3400000f1e64ff28") == bytes.fromhex("28ff641e0f000034")
+    with pytest.raises(ValueError, match="not a DS18B20"):
+        rom_code("x", "28ff641e0f000035")
+    # The 6 serial bytes, as printed on a label (most significant first)
+    assert rom_code("x", "00000f1e64ff")[:7] == bytes.fromhex("28ff641e0f0000")
+    world = World({"temperature": "21.4 °C"}, None, None)
+    ds = Ds({"id": "cuve", "type": "ds18b20", "pin": "GPIO4"}, Env(world))
+    assert ds.gpio == 4
+    assert ds.device(0) == {"type": "ds18b20", "rom": rom.hex(), "temp_raw": 342}
+    assert ds.address() == "0x" + rom[::-1].hex()
+    cold = Ds({"id": "c", "type": "ds18b20", "pin": "GPIO4"},
+              Env(World({"temperature": "-10.125 °C"}, None, None)))  # fmt: skip
+    assert cold.device(0)["temp_raw"] == -162
+
+
+def test_dht_bytes() -> None:
+    from domiot.parts.dht import Model as Dht
+    from domiot.parts.dht import dht11_bytes, dht22_bytes
+
+    # The datasheet's example: 65.2 %RH, 35.1 degC
+    assert dht22_bytes(35.1, 65.2) == bytes([0x02, 0x8C, 0x01, 0x5F, 0xEE])
+    assert dht22_bytes(-10.1, 50.0)[2:4] == bytes([0x80, 0x65])
+    assert dht11_bytes(23.4, 45.0) == bytes([45, 0, 23, 4, 72])
+    world = World({"temperature": "35.1 °C", "humidity": "65.2 %"}, None, None)
+    dht = Dht({"id": "d", "type": "dht22", "pin": "GPIO5"}, Env(world))
+    assert dht.device(0) == {"type": "dht", "data": "028c015fee"}
+
+
+def test_wire_parts_go_to_the_bridge() -> None:
+    project = {"parts": [
+        {"id": "a", "type": "ds18b20", "pin": "GPIO4"},
+        {"id": "b", "type": "ds18b20", "pin": "GPIO4"},
+        {"id": "d", "type": "dht22", "pin": "GPIO5"},
+    ]}  # fmt: skip
+    world = World({"temperature": "20 °C", "humidity": "50 %"}, None, None)
+    parts = Sensors(project, world)
+    assert parts.text() == "a (ds18b20 GPIO4), b (ds18b20 GPIO4), d (dht22 GPIO5)"
+    sent = []
+
+    class Machine:
+        def wire_dev(self, **fields: object) -> None:
+            sent.append(fields)
+
+    parts.feed(Machine(), 0)
+    parts.feed(Machine(), 10**9)  # nothing changed: nothing sent again
+    assert [(f["gpio"], f["type"]) for f in sent] == [(4, "ds18b20"), (4, "ds18b20"), (5, "dht")]
+    assert sent[0]["rom"] != sent[1]["rom"]

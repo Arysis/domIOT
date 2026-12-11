@@ -1,16 +1,16 @@
 {
   "about": "The DomIOT-qemu pre-release this domiot is tested with (domiot emulator install). Written by tools/pin_emulator.py; the CI's QEMU_REF is its commit.",
   "repository": "Arysis/DomIOT-qemu",
-  "tag": "v9.2.2-domiot.5",
-  "commit": "3d5835b8ff3b921e89a8d3d67cd104be6e33e3ce",
+  "tag": "v9.2.2-domiot.6",
+  "commit": "d226f6add56b20dff78f86808ec6542d60209fa0",
   "assets": {
     "linux-x86_64": {
-      "name": "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.5-x86_64-linux-gnu.tar.xz",
-      "sha256": "7bfe1c6305353ef6d549b2aec42c010cbb5630f89b12623e0db8fca78dc96bee"
+      "name": "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.6-x86_64-linux-gnu.tar.xz",
+      "sha256": "59bfa3d604574188189b3faafac04bbda7382b6b951eb5c1b62d59dd18b0fb9b"
     },
     "windows-x86_64": {
-      "name": "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.5-x86_64-w64-mingw32.tar.xz",
-      "sha256": "b32acdcae8f6c482162f963307d6e7c2b14021ab39aa5cd30c0dd011dddaf188"
+      "name": "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.6-x86_64-w64-mingw32.tar.xz",
+      "sha256": "db6fe7ddd62567bef14ce483e6f24ac33cdb0f37b4c9c48c69d456ea9dd1e458"
     }
   }
 }

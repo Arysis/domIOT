@@ -631,6 +631,54 @@
             "type": "object",
             "properties": {
               "type": {
+                "const": "ds18b20"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_ds18b20"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "dht22"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_dht22"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "dht11"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_dht11"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
                 "const": "lcd1602"
               }
             },
@@ -1547,6 +1595,80 @@
           "x-unit": "A",
           "description": "With measures: fixed. In A or the same unit with another prefix, like '1 A'.",
           "default": "100 mA"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_ds18b20": {
+      "type": "object",
+      "description": "DS18B20 1-Wire thermometer (Maxim); several can share a pin.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "ds18b20"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "address": {
+          "type": "string",
+          "pattern": "^(0x)?[0-9a-fA-F]{12}([0-9a-fA-F]{4})?$",
+          "description": "Its ROM code, 8 bytes (or the 6 serial bytes). Omit: one made from the id."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_dht22": {
+      "type": "object",
+      "description": "DHT22 / AM2302 temperature and humidity sensor (Aosong), one wire.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "dht22"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_dht11": {
+      "type": "object",
+      "description": "DHT11 temperature and humidity sensor (Aosong), one wire.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "dht11"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
         }
       },
       "additionalProperties": false
