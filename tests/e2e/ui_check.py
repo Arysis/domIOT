@@ -26,6 +26,7 @@ def main() -> int:
     parser.add_argument("run", type=Path)
     parser.add_argument("--screenshot", type=Path)
     parser.add_argument("--post-a-letter", metavar="TIME")
+    parser.add_argument("--screen", action="store_true", help="a screen must show (M8)")
     parser.add_argument("--timeout", type=float, default=600, help="seconds for the run")
     args = parser.parse_args()
     from playwright.sync_api import sync_playwright
@@ -73,10 +74,18 @@ def main() -> int:
         status = page.text_content("#status")
         checks = page.locator("#checks li").all_text_contents()
         samples = page.evaluate("samples.length")
+        lit = page.evaluate(
+            """() => [...document.querySelectorAll('canvas.screen')].map((c) => {
+                const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+                let n = 0;
+                for (let i = 0; i < d.length; i += 4) if (d[i + 2] > 128) n++;
+                return n;
+            })"""
+        )
         if args.screenshot:
             page.screenshot(path=str(args.screenshot), full_page=True)
         browser.close()
-    print(f"status: {status}; battery samples on the curve: {samples}")
+    print(f"status: {status}; battery samples on the curve: {samples}; screens lit: {lit}")
     for check in checks:
         print(f"  {check}")
     # The page hears the end before the run has closed its log file
@@ -93,6 +102,9 @@ def main() -> int:
     ok = True
     if len(checks) != len(logged) or not checks:
         print(f"the page shows {len(checks)} checks, the log has {len(logged)}")
+        ok = False
+    if args.screen and not any(lit):
+        print("no screen on the page shows anything")
         ok = False
     if errors:
         print(f"script errors: {errors}")

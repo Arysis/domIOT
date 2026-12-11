@@ -32,7 +32,7 @@ import queue
 import subprocess
 import sys
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -40,11 +40,12 @@ from typing import IO, Any
 
 from . import api as control
 from . import broker as mqtt
-from . import catalogue, emulator, energy, esphome, runchecks, runview, services, wsock
+from . import catalogue, emulator, energy, esphome, runchecks, runview, sensors, services, wsock
 from . import homeassistant as hass
 from . import scenario as grammar
 from .project import check_project
 from .timeline import PIN_ACTIONS, Action, Clock, expand, span
+from .world import World, WorldError
 
 DOMIOT_PREFIX = "[domiot]"
 LOG_FORMAT = 1  # of events.jsonl; see docs/run-log.md
@@ -584,6 +585,8 @@ class _Player:
         self.next_probe = 0.0
         self.services: _Services | None = None
         self.energy, self.energy_text = self._energy(opts, the_plan, log)
+        self.ha_values: defaultdict[str, list[tuple[int, str]]] = defaultdict(list)
+        self.world, self.sensors, self.sensors_text = self._sensors(opts, the_plan, log)
         start = log.clock.start
         self.start_unix_ns = (
             None if start is None else round(start.timestamp()) * 10**9 + (start.microsecond * 1000)
@@ -612,6 +615,30 @@ class _Player:
             parts.append(f"panel {model.panel_w:g} W ({source})")
         parts.append("calibrated" if model.calibrated else "not calibrated")
         return model, ", ".join(parts)
+
+    def _sensors(
+        self, opts: Options, the_plan: _Plan, log: Log
+    ) -> tuple[World, sensors.Sensors | None, str | None]:
+        """The world of the scenario and the I2C parts that read it (M8)."""
+        model = self.energy
+        sun = None
+        if model is not None and model.weather is not None:
+            sun = lambda t: model.irradiance(t) * model.sky
+        try:
+            world = World(the_plan.scenario.get("world"), log.clock.start, sun)
+            parts = sensors.Sensors(the_plan.project, world, model)
+        except (WorldError, sensors.SensorError) as exc:
+            raise RunError(str(exc)) from None
+        if not parts:
+            return world, None, None
+        if opts.link != "bridge":
+            return world, None, "none: the I2C parts are played over the bridge (--link bridge)"
+        return world, parts, parts.text()
+
+    def feed_i2c(self, t: int) -> None:
+        """The I2C parts' tables for the time the firmware reads them: t."""
+        if self.sensors is not None:
+            self.sensors.feed(self.machine, max(t, self.now))
 
     def feed_adc(self) -> None:
         """The dividers' voltages on their ADC pins, before the machine runs on."""
@@ -660,6 +687,8 @@ class _Player:
         log.say(f"  link      {self.opts.link} (--link)")
         if self.energy_text is not None:
             log.say(f"  energy    {self.energy_text}")
+        if self.sensors_text is not None:
+            log.say(f"  i2c       {self.sensors_text}")
         if self.api is not None:
             how = []
             if self.opts.paused:
@@ -739,6 +768,16 @@ class _Player:
             self.log.event(t, "power", text, show=False, cpu=cpu, radio=radio)
             if self.energy is not None:
                 self.energy.power(t, cpu, radio)
+        elif msg["msg"] == "i2c" and self.sensors is not None:
+            bus, addr, data = int(msg["bus"]), int(msg["addr"]), bytes.fromhex(str(msg["data"]))
+            display = self.sensors.write(t, bus, addr, data)
+            if display is not None:
+                frame = display.frame()
+                self.log.event(t, "display", None, show=False, part=display.id, **(frame or {}))
+                if self.api is not None:
+                    self.api.broadcast(
+                        {"msg": "display", "part": display.id, "t_ns": t, **(frame or {})}
+                    )
 
     def mqtt_message(self, message: mqtt.Message) -> None:
         payload = message.payload.decode("utf-8", "replace")
@@ -838,6 +877,7 @@ class _Player:
             if at < 0:
                 continue  # restored at start-up
             self.ha_state_times.append(at)
+            self.ha_values[change.entity_id].append((at, change.new))
             text = _short(f"{change.entity_id}: {change.old or '-'} -> {change.new}")
             self.log.event(
                 at, "ha", text, entity_id=change.entity_id, old=change.old, new=change.new,
@@ -903,6 +943,8 @@ class _Player:
             target = min(target, self.hold)
         if self.api is not None:
             target = min(target, self.check_in(now))
+        if self.sensors is not None and (self.kicked or self.chip == "awake"):
+            target = min(target, now + sensors.SLICE_NS)  # the tables follow the world
         if target > now:
             self.machine.gate(target)
         return target
@@ -1013,6 +1055,7 @@ class _Player:
         self.arm(0)
         self.home_assistant(0)
         self.feed_adc()
+        self.feed_i2c(0)
         self.go()
         while True:
             try:
@@ -1047,7 +1090,7 @@ class _Player:
                     self._drain()
                     self.home_assistant(self.duration)
                     return True
-                if self.api is not None:
+                if self.api is not None or self.sensors is not None:
                     self.chip = str(machine.rtc("sleep-state"))
             else:
                 deadline = self.asleep(now)
@@ -1062,6 +1105,7 @@ class _Player:
                 wakes = min(gate, deadline) if deadline >= 0 else gate
             self.home_assistant(max(now, wakes))
             self.feed_adc()
+            self.feed_i2c(wakes)
             self.go()
 
     def send_samples(self) -> None:
@@ -1202,6 +1246,9 @@ class _Player:
             "counts": dict(self.log.counts),
             "parts": self.parts(),
         }
+        if self.sensors is not None:
+            state["displays"] = self.sensors.displays()
+            state["sensors"] = self.sensors.readings(self.now)
         if self.energy is not None:
             model = self.energy
             state["battery"] = {
@@ -1350,6 +1397,8 @@ class _Player:
             later,
             ha_times=self.ha_times if self.services and self.services.ha else None,
             ha_state_times=self.ha_state_times if self.services and self.services.ha else None,
+            ha_values=self.ha_values if self.services and self.services.ha else None,
+            world=self.world.at,
             quantity=model.quantity if model is not None else None,
             no_quantity=(self.energy_text or "").removeprefix("none: ") or None,
         )
@@ -1392,6 +1441,9 @@ class _Player:
             for line in energy.summary_lines(model, log.clock.label):
                 log.say(f"  {line}")
             log.say(f"  battery curve      {log.folder / 'energy.csv'}")
+        if self.sensors is not None:
+            for path in self.sensors.save_displays(log.folder):
+                log.say(f"  display            {path}")
         if results:
             log.say("Checks of the scenario:")
             for result in results:

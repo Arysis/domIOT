@@ -76,6 +76,7 @@ function receive(msg) {
         if (run) chart(run);
       }
       return;
+    case "display": return drawScreen(msg.part, msg);
     case "end": return finish(msg.code);
   }
 }
@@ -142,6 +143,8 @@ function showState(state) {
   setTime(state.t_ns, state.time);
   $("chip").textContent = state.chip;
   showParts(state.parts || []);
+  showSensors(state.sensors);
+  for (const [id, frame] of Object.entries(state.displays || {})) drawScreen(id, frame);
   const next = state.next_actions || [];
   $("next").textContent = next.length
     ? `Next in the scenario: ${next[0].action} at ${next[0].time}`
@@ -154,6 +157,67 @@ function showState(state) {
     $("battery-figures").innerHTML =
       `<span><b>${b.soc_pct.toFixed(1)} %</b> charge</span><span><b>${b.voltage_v.toFixed(3)} V</b></span>`;
     chart(state);
+  }
+}
+
+// --- I2C sensors and screens (M8) --------------------------------------------------------
+
+const QUANTITY = {
+  temperature: ["temperature", (v) => `${v.toFixed(2)} °C`],
+  humidity: ["humidity", (v) => `${v.toFixed(1)} %`],
+  pressure: ["pressure", (v) => `${(v / 100).toFixed(1)} hPa`],
+  light: ["light", (v) => `${v.toFixed(0)} lx`],
+  voltage: ["voltage", (v) => `${v.toFixed(3)} V`],
+  current: ["current", (v) => `${(v * 1000).toFixed(2)} mA`],
+};
+
+function showSensors(sensors) {
+  if (!sensors || !Object.keys(sensors).length) return;
+  $("sensors-card").hidden = false;
+  const table = $("sensors");
+  table.replaceChildren();
+  for (const [id, values] of Object.entries(sensors)) {
+    for (const [name, value] of Object.entries(values)) {
+      const [word, show] = QUANTITY[name] || [name, (v) => String(v)];
+      const row = table.insertRow();
+      row.insertCell().textContent = id;
+      row.insertCell().textContent = word;
+      const cell = row.insertCell();
+      cell.textContent = show(value);
+      cell.className = "num";
+    }
+  }
+}
+
+function drawScreen(id, frame) {
+  $("screens-card").hidden = false;
+  let canvas = document.getElementById(`screen-${id}`);
+  if (!canvas) {
+    const figure = document.createElement("figure");
+    canvas = document.createElement("canvas");
+    canvas.id = `screen-${id}`;
+    canvas.className = "screen";
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", `The screen ${id}`);
+    const caption = document.createElement("figcaption");
+    caption.textContent = id;
+    figure.append(canvas, caption);
+    $("screens").append(figure);
+  }
+  const scale = 2;
+  canvas.width = frame.width * scale;
+  canvas.height = frame.height * scale;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#7fd4ff";
+  const bits = frame.bits || "";
+  const stride = frame.width / 8;
+  for (let y = 0; y < frame.height; y++) {
+    for (let x = 0; x < frame.width; x++) {
+      const byte = parseInt(bits.substr((y * stride + (x >> 3)) * 2, 2), 16);
+      if ((byte >> (7 - (x & 7))) & 1) ctx.fillRect(x * scale, y * scale, scale, scale);
+    }
   }
 }
 
@@ -243,7 +307,9 @@ function describe(e) {
       return `${e.state}, wakes ${ways.join(" or ") || "never"}`;
     }
     case "mqtt": return `${e.topic}${e.retain ? " (retained)" : ""} ${e.payload}`;
-    case "ha": return `notification: ${e.title ? e.title + ": " : ""}${e.message}`;
+    case "ha": return e.entity_id
+      ? `${e.entity_id}: ${e.old || "–"} → ${e.new}`
+      : `notification: ${e.title ? e.title + ": " : ""}${e.message}`;
     case "extend": return `${e.days} more day${e.days > 1 ? "s" : ""}`;
     case "check": return `${e.status}: ${e.check}${e.detail ? " (" + e.detail + ")" : ""}`;
     default: return "";

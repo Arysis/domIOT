@@ -1,0 +1,44 @@
+# Weather station in ESPHome (milestone M8): five I2C sensors and an OLED screen on
+# one bus, on a battery. It wakes every 30 minutes, measures, hands the values to
+# Home Assistant through the native API, draws them on the screen and sleeps.
+format: 1
+name: station-meteo
+board: esp32-c3-devkitm-1
+firmware:
+  esphome: station-meteo.yaml
+buses:
+  i2c0: {type: i2c, sda: GPIO6, scl: GPIO7}
+parts:
+  - id: bme280            # temperature, humidity, pressure
+    type: bme280
+    bus: i2c0
+    address: 0x76
+  - id: aht20             # temperature, humidity
+    type: aht20
+    bus: i2c0
+  - id: sht31             # temperature, humidity
+    type: sht31
+    bus: i2c0
+    address: 0x44
+  - id: bh1750            # light
+    type: bh1750
+    bus: i2c0
+  - id: ina219            # the battery's voltage and current
+    type: ina219
+    bus: i2c0
+    shunt: 100 mohm
+  - id: ecran             # 0.96" OLED
+    type: ssd1306
+    bus: i2c0
+    height: 64
+  - id: batterie
+    type: li_ion_18650
+    capacity: 3000 mAh
+  - id: regulateur
+    type: ldo_ht7333
+power:
+  - {from: batterie, to: regulateur}
+  - {from: regulateur, to: board.3v3}
+services:
+  home_assistant:
+    config: home-assistant

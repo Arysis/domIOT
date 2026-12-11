@@ -1,0 +1,115 @@
+"""The run's I2C parts and the world they read (M8, ADR 0016).
+
+The emulator answers the firmware from tables (the bridge's ``i2c_dev``, ADR 0011):
+this module builds the parts' models, sends their tables at each pause for the time
+the firmware will read them, and hands them the firmware's writes.
+"""
+
+from __future__ import annotations
+
+import struct
+import zlib
+from pathlib import Path
+from typing import Any
+
+from . import catalogue
+from .parts import Env, I2cPart, model
+from .world import World
+
+# While the chip is awake, the run pauses this often to bring the tables up to date
+SLICE_NS = 10 * 1_000_000_000
+
+
+class SensorError(Exception):
+    """A part or a world description the run cannot use."""
+
+
+class Sensors:
+    def __init__(self, project: dict, world: World, energy: Any = None):
+        self.world = world
+        electric = None
+        if energy is not None:
+            electric = lambda: (energy.voltage(), energy.battery_current())
+        env = Env(world, electric)
+        types = catalogue.part_types()
+        self.parts: list[I2cPart] = []
+        for part in project.get("parts") or []:
+            part_type = types.get(str(part.get("type")))
+            if part_type is None or part_type.model is None:
+                continue
+            try:
+                self.parts.append(model(part_type.model)(part, env))
+            except (ValueError, ImportError) as exc:
+                raise SensorError(f"part {part.get('id')!r}: {exc}") from None
+        self.by_address = {(p.bus, p.address): p for p in self.parts}
+        self.sent: dict[tuple[int, int], dict[str, Any]] = {}
+        self.frames: dict[str, int] = {}  # display id -> its change count last shown
+
+    def __bool__(self) -> bool:
+        return bool(self.parts)
+
+    def text(self) -> str:
+        return ", ".join(f"{p.id} ({p.type} 0x{p.address:02x})" for p in self.parts)
+
+    def feed(self, machine: Any, t_ns: int) -> None:
+        """Each part's table for the time the firmware reads it, when it changed."""
+        for part in self.parts:
+            fields = part.device(t_ns)
+            key = (part.bus, part.address)
+            if self.sent.get(key) == fields:
+                continue
+            machine.i2c_dev(bus=part.bus, addr=part.address, report=True, **fields)
+            self.sent[key] = fields
+
+    def write(self, t_ns: int, bus: int, addr: int, data: bytes) -> I2cPart | None:
+        """A write of the firmware; the part, when it is a display whose picture changed."""
+        part = self.by_address.get((bus, addr))
+        if part is None:
+            return None
+        part.write(t_ns, data)
+        changes = getattr(part, "changes", None)
+        if changes is not None and self.frames.get(part.id) != changes:
+            self.frames[part.id] = changes
+            return part
+        return None
+
+    def displays(self) -> dict[str, dict[str, Any]]:
+        return {p.id: frame for p in self.parts if (frame := p.frame()) is not None}
+
+    def readings(self, t_ns: int) -> dict[str, dict[str, float]]:
+        return {p.id: values for p in self.parts if (values := p.readings(t_ns))}
+
+    def save_displays(self, folder: Path) -> list[Path]:
+        saved = []
+        for name, frame in self.displays().items():
+            path = folder / f"display-{name}.png"
+            path.write_bytes(png(frame))
+            saved.append(path)
+        return saved
+
+
+def png(frame: dict[str, Any], scale: int = 4) -> bytes:
+    """A display's picture as a PNG, light blue on black, each pixel scale x scale."""
+    width, height = frame["width"], frame["height"]
+    bits = bytes.fromhex(frame["bits"])
+    stride = width // 8
+    lit, dark = b"\x7f\xd4\xff", b"\x00\x00\x00"
+    raw = bytearray()
+    for y in range(height):
+        row = bytearray(b"\x00")  # no filter
+        for x in range(width):
+            on = bits[y * stride + x // 8] >> (7 - x % 8) & 1
+            row += (lit if on else dark) * scale
+        raw += bytes(row) * scale
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    header = struct.pack(">IIBBBBB", width * scale, height * scale, 8, 2, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+        + chunk(b"IEND", b"")
+    )

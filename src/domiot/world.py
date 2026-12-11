@@ -1,0 +1,155 @@
+"""The simulated world the sensors read (M8): temperature, humidity, pressure, light.
+
+A scenario describes each quantity under ``world:``, in one of three ways::
+
+    world:
+      temperature: {mean: 12 °C, swing: 4 °C, peak: "15:00"}   # a daily wave
+      humidity: 65 %                                           # constant
+      light: {points: {"06:00": 0 lx, "day 1 12:00": 20000 lx, "20:00": 0 lx}}
+
+- a constant, a number with its unit;
+- a daily wave: ``mean`` plus ``swing`` times a cosine whose top is at ``peak``
+  (a time of day), so the value goes from mean - swing to mean + swing;
+- points, joined by straight lines and held flat before the first and after the
+  last; a point's time is a scenario time (``day 2 06:00``, ``06:00``, ``2h``).
+
+Left out: 20 °C, 50 %, 1013.25 hPa; the light follows the sun of the scenario's
+weather file when there is one (irradiance x 110 lx per W/m², the daylight
+efficacy), else 0 lx.
+
+Values are in the base units: °C, %, Pa, lx.
+"""
+
+from __future__ import annotations
+
+import bisect
+import math
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+
+from . import scenario as grammar
+from . import units
+
+QUANTITIES = {"temperature": "degC", "humidity": "%", "pressure": "Pa", "light": "lx"}
+DEFAULTS = {"temperature": 20.0, "humidity": 50.0, "pressure": 101325.0, "light": 0.0}
+LUX_PER_W_M2 = 110.0  # daylight's luminous efficacy, about 100 to 120 lm/W
+
+
+class WorldError(ValueError):
+    """A world description that does not follow the grammar."""
+
+
+@dataclass(frozen=True)
+class _Wave:
+    mean: float
+    swing: float
+    peak_tod_ns: int
+
+    def at(self, tod_ns: int) -> float:
+        phase = 2 * math.pi * (tod_ns - self.peak_tod_ns) / grammar.DAY
+        return self.mean + self.swing * math.cos(phase)
+
+
+@dataclass(frozen=True)
+class _Points:
+    times: tuple[int, ...]
+    values: tuple[float, ...]
+
+    def at(self, t_ns: int) -> float:
+        i = bisect.bisect_right(self.times, t_ns)
+        if i == 0:
+            return self.values[0]
+        if i == len(self.times):
+            return self.values[-1]
+        t0, t1 = self.times[i - 1], self.times[i]
+        v0, v1 = self.values[i - 1], self.values[i]
+        return v0 + (v1 - v0) * (t_ns - t0) / (t1 - t0)
+
+
+def _value(name: str, text: object, where: str) -> float:
+    unit = QUANTITIES[name]
+    try:
+        quantity = units.parse(str(text))
+        return float(quantity.to(unit))
+    except units.UnitError as exc:
+        example = units.example(unit).replace("degC", "°C")
+        raise WorldError(f"{where}: {exc} (for example {example})") from None
+
+
+def _tod(text: object, where: str) -> int:
+    try:
+        at = grammar.parse_at(str(text)) if text is not None else None
+    except grammar.GrammarError:
+        at = None
+    if at is None or not at.clock or at.offset_ns >= grammar.DAY:
+        raise WorldError(f'{where}: a time of day like "15:00", not {text!r}')
+    return at.offset_ns
+
+
+class World:
+    """The world's quantities over the scenario's time (ns from its start)."""
+
+    def __init__(
+        self,
+        spec: dict | None,
+        start: datetime | None = None,
+        sun: Callable[[int], float] | None = None,
+    ):
+        self.start_tod_ns = 0
+        if start is not None:
+            self.start_tod_ns = ((start.hour * 60 + start.minute) * 60 + start.second) * grammar.S
+        self.sun = sun
+        self.given: dict[str, object] = {}
+        spec = spec or {}
+        if not isinstance(spec, dict):
+            raise WorldError("world: a mapping of quantities, like temperature: 20 °C")
+        for name, value in spec.items():
+            if name not in QUANTITIES:
+                raise WorldError(
+                    f"world: unknown quantity {name!r} (known: {', '.join(QUANTITIES)})"
+                )
+            self.given[name] = self._read(name, value)
+
+    def _read(self, name: str, value: object) -> object:
+        where = f"world.{name}"
+        if isinstance(value, dict) and "points" in value:
+            points = value["points"]
+            if not isinstance(points, dict) or not points:
+                raise WorldError(f"{where}.points: a mapping of times to values")
+            pairs = []
+            for when, v in points.items():
+                try:
+                    at = grammar.parse_at(str(when))
+                except grammar.GrammarError as exc:
+                    raise WorldError(f"{where}.points: {exc}") from None
+                pairs.append((at.from_start(self.start_tod_ns), _value(name, v, where)))
+            pairs.sort()
+            return _Points(tuple(t for t, _ in pairs), tuple(v for _, v in pairs))
+        if isinstance(value, dict):
+            unknown = set(value) - {"mean", "swing", "peak"}
+            if unknown or "mean" not in value:
+                raise WorldError(f"{where}: a value, {{mean, swing, peak}} or {{points: ...}}")
+            swing = _value(name, value.get("swing", f"0 {QUANTITIES[name]}"), where)
+            return _Wave(
+                _value(name, value["mean"], where),
+                swing,
+                _tod(value.get("peak", "15:00"), f"{where}.peak"),
+            )
+        return _value(name, value, where)
+
+    def at(self, name: str, t_ns: int) -> float:
+        """A quantity at a time of the scenario, in its base unit."""
+        given = self.given.get(name)
+        if given is None:
+            if name == "light" and self.sun is not None:
+                return max(0.0, self.sun(t_ns)) * LUX_PER_W_M2
+            return DEFAULTS[name]
+        if isinstance(given, _Wave):
+            return given.at((t_ns + self.start_tod_ns) % grammar.DAY)
+        if isinstance(given, _Points):
+            return given.at(t_ns)
+        return float(given)  # type: ignore[arg-type]
+
+    def all_at(self, t_ns: int) -> dict[str, float]:
+        return {name: self.at(name, t_ns) for name in QUANTITIES}

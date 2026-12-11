@@ -40,6 +40,7 @@ packages = ["src/domiot"]
 # domiot example boite-aux-lettres copies it (M6: the README's quick start)
 "examples/boite-aux-lettres" = "domiot/data/examples/boite-aux-lettres"
 "examples/boite-aux-lettres-esphome" = "domiot/data/examples/boite-aux-lettres-esphome"
+"examples/station-meteo" = "domiot/data/examples/station-meteo"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

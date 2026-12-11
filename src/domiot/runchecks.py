@@ -10,6 +10,8 @@ A window that the end of the run cuts short is not counted.
 ``part.quantity OP VALUE UNIT always|at end``: a quantity of the energy model (M3b),
 such as ``batterie.voltage > 3.3 V always``, over the whole run or at its end. A
 failed check makes ``domiot run`` exit with code 1.
+``entity follows world.quantity within V UNIT``: each numeric state the entity takes
+in Home Assistant is within V of the world's quantity at that time (M8).
 """
 
 from __future__ import annotations
@@ -51,12 +53,15 @@ def evaluate(
     quantity: Callable[[str, str], Series | None] | None = None,
     no_quantity: str | None = None,
     ha_state_times: list[int] | None = None,
+    ha_values: dict[str, list[tuple[int, str]]] | None = None,
+    world: Callable[[str, int], float] | None = None,
 ) -> list[CheckResult]:
     """applied: (time, 'part.action') of each scenario action the run played;
     mqtt_times: when each MQTT message left the firmware; later: the actions the
     run does not play yet ('weather.overcast'), with what they need; ha_times: when
     Home Assistant created each notification, None when the run had none;
-    ha_state_times: when an ESPHome entity changed state in Home Assistant."""
+    ha_state_times: when an ESPHome entity changed state in Home Assistant;
+    ha_values: each entity's (time, state); world: the world's quantity at a time."""
     results = []
     later = later or {}
     for text in checks:
@@ -64,6 +69,9 @@ def evaluate(
         text = " ".join(str(text).split())
         if isinstance(check, grammar.QuantityCheck):
             results.append(_quantity(text, check, quantity, no_quantity, label))
+            continue
+        if isinstance(check, grammar.FollowCheck):
+            results.append(_follows(text, check, ha_values, world, label))
             continue
         ref = f"{check.after_part}.{check.after_action}"
         if ref in later:
@@ -132,6 +140,47 @@ def _quantity(
     what = "lowest" if check.op in (">", ">=") else "highest"
     detail = f"{what} {worst:.3f} {unit}" if check.when == "always" else f"{worst:.3f} {unit}"
     return CheckResult(text, "ok", detail)
+
+
+def _follows(
+    text: str,
+    check: grammar.FollowCheck,
+    ha_values: dict[str, list[tuple[int, str]]] | None,
+    world: Callable[[str, int], float] | None,
+    label: Callable[[int], str],
+) -> CheckResult:
+    if ha_values is None or world is None:
+        return CheckResult(text, "none", "not evaluated without Home Assistant")
+    unit = {"temperature": "degC", "humidity": "%", "pressure": "Pa", "light": "lx"}[check.quantity]
+    # The entity's unit is the check's: hPa in the check reads the states in hPa
+    scale = float(units.parse(f"1 {check.unit}").to(unit))
+    within = check.within * scale
+    passed, bad, worst, first_bad = 0, 0, 0.0, None
+    for t, state in ha_values.get(check.entity, []):
+        try:
+            value = float(state) * scale
+        except ValueError:
+            continue  # unknown, unavailable
+        gap = abs(value - world(check.quantity, t))
+        worst = max(worst, gap)
+        if gap <= within:
+            passed += 1
+            continue
+        bad += 1
+        if first_bad is None:
+            first_bad = (t, gap)
+    total = passed + bad
+    if total == 0:
+        return CheckResult(text, "none", f"{check.entity} took no number in this run")
+    shown = f"{worst / scale:.3g} {check.unit}"
+    if first_bad is not None:
+        t, gap = first_bad
+        detail = (
+            f"{passed} of {total}, off by {gap / scale:.3g} {check.unit} at {label(t)}, "
+            f"at most {shown}"
+        )
+        return CheckResult(text, "failed", detail, passed, total)
+    return CheckResult(text, "ok", f"{total} values, at most {shown} off", passed, total)
 
 
 def _holds(value: float, op: str, limit: float) -> bool:

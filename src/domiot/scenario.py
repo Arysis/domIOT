@@ -26,6 +26,7 @@ Checks::
     ha_notification within 30s after reed_trappe.open
     ha_state within 30s after reed_trappe.open
     mqtt_message within 5s after reed_porte.open
+    sensor.station_temperature follows world.temperature within 0.1 °C
 """
 
 from __future__ import annotations
@@ -59,6 +60,10 @@ _EVENT_CHECK = re.compile(
     rf"^(?P<event>ha_notification|ha_state|mqtt_message) within (?P<within>\S+) after (?P<after>{_REF})$"
 )
 EVENT_CHECKS = ("ha_notification", "ha_state", "mqtt_message")
+_FOLLOW_CHECK = re.compile(
+    r"^(?P<entity>[a-z_]+\.[a-z0-9_]+) follows world\.(?P<quantity>[a-z]+)"
+    r" within (?P<value>\d+(?:\.\d+)?) ?(?P<unit>%|°C|[a-zA-Z°]+)$"
+)
 
 
 class GrammarError(ValueError):
@@ -178,8 +183,23 @@ class EventCheck:
     after_action: str
 
 
-def parse_check(text: str) -> QuantityCheck | EventCheck:
+@dataclass(frozen=True)
+class FollowCheck:
+    """A Home Assistant entity's values follow a quantity of the world (M8)."""
+
+    entity: str
+    quantity: str
+    within: float
+    unit: str
+
+
+def parse_check(text: str) -> QuantityCheck | EventCheck | FollowCheck:
     text = " ".join(str(text).split())
+    if match := _FOLLOW_CHECK.match(text):
+        return FollowCheck(
+            match.group("entity"), match.group("quantity"), float(match.group("value")),
+            match.group("unit"),
+        )  # fmt: skip
     if match := _EVENT_CHECK.match(text):
         part, action = match.group("after").split(".")
         return EventCheck(match.group("event"), parse_duration(match.group("within")), part, action)
@@ -201,5 +221,6 @@ def parse_check(text: str) -> QuantityCheck | EventCheck:
         )
     raise GrammarError(
         f"invalid check {text!r}, expected for example 'batterie.voltage > 3.3 V always' "
-        "or 'ha_notification within 30s after reed_trappe.open'"
+        "or 'ha_notification within 30s after reed_trappe.open' "
+        "or 'sensor.station_temperature follows world.temperature within 0.1 °C'"
     )

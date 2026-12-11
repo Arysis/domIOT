@@ -224,6 +224,37 @@ Home Assistant's interface. A scenario check `ha_state within 30s after
 reed_trappe.open` passes when one of the device's entities changes in Home Assistant
 in time. `examples/boite-aux-lettres-esphome` is the mailbox in ESPHome.
 
+### Sensors and screens on I2C
+
+Parts on an I2C bus: BME280, AHT20, SHT31 (temperature, humidity, pressure), BH1750
+(light), INA219 (the battery's voltage and current) and the SSD1306 screen. Declare the
+bus and give each part its bus and, when not the chip's default, its address:
+
+```yaml
+buses:
+  i2c0: {type: i2c, sda: GPIO6, scl: GPIO7}
+parts:
+  - {id: bme280, type: bme280, bus: i2c0, address: 0x76}
+  - {id: ecran, type: ssd1306, bus: i2c0}
+```
+
+The sensors read the world of the scenario: a constant, a daily wave or points joined
+by lines.
+
+```yaml
+world:
+  temperature: {mean: 19 °C, swing: 7 °C, peak: "16:00"}
+  humidity: 62 %
+  light: {points: {"06:00": 0 lx, "14:00": 52000 lx, "22:00": 0 lx}}
+checks:
+  - sensor.station_meteo_temperature_bme280 follows world.temperature within 0.1 °C
+```
+
+The emulator answers the firmware from tables domIOT sends at each pause
+([ADR 0016](docs/adr/0016-part-contract-and-i2c.md)). The web UI shows the values and
+the screen as the firmware drew it, and the run saves it as `display-<id>.png`.
+`examples/station-meteo` is a weather station in ESPHome with all six parts.
+
 ### Watch and drive a run in your browser (web UI)
 
 ```console
