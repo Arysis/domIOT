@@ -1363,6 +1363,10 @@ class _Player:
                 status=result.status,
                 detail=result.detail,
             )
+        ha = self.services.ha if self.services is not None else None
+        if ha is not None and ha.stop_names:
+            top = ", ".join(f"{n} {c:,}" for n, c in ha.stop_names.most_common(3))
+            log.event(duration, "ha_clock", None, show=False, stops=self.ha_steps, most=top)
         log.event(duration, "end", None, show=False, real_seconds=round(elapsed, 1))
         days = duration / grammar.DAY
         log.say()
@@ -1384,9 +1388,6 @@ class _Player:
                 f"  Home Assistant     {notes} notification(s){changes}; its clock: "
                 f"{self.ha_steps:,} stops, {_minutes(self.ha_seconds)}"
             )
-            if self.services.ha.stop_names:
-                top = ", ".join(f"{n} {c:,}" for n, c in self.services.ha.stop_names.most_common(3))
-                log.event(duration, "ha_clock", None, show=False, stops=self.ha_steps, most=top)
         if model is not None:
             for line in energy.summary_lines(model, log.clock.label):
                 log.say(f"  {line}")
