@@ -202,6 +202,9 @@ def test_efuse_matches_the_ci_tool(tmp_path: Path) -> None:
     # A list, not os.system: cmd.exe drops the outer quotes of a command line
     subprocess.run([sys.executable, str(tool), str(tmp_path / "b.efuse")], check=True)
     assert (tmp_path / "a.efuse").read_bytes() == (tmp_path / "b.efuse").read_bytes()
+    # ESP-IDF reads MAC[0] from BLK1 bits 40 to 47: the firmware sees 02:d0:10:00:00:01
+    raw = (tmp_path / "a.efuse").read_bytes()[0x44 - 0x2C : 0x44 - 0x2C + 6]
+    assert raw[::-1] == emulator.DEVICE_MAC and not emulator.DEVICE_MAC[0] & 1
 
 
 def test_default_platformio_env() -> None:

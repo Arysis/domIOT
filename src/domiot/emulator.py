@@ -121,22 +121,22 @@ def rom_dir(qemu: Path) -> Path | None:
     return None
 
 
-# The bytes of the factory MAC in the eFuse file (BLK1, from bit 0)
-MAC = bytes([0x02, 0xD0, 0x10, 0, 0, 1])
-# The address the firmware reads from them, its Wi-Fi station's too: ESP-IDF takes
-# the first byte from bits 40 to 47 (esp_efuse_table.c of the C3), so the bytes come
-# reversed. Home Assistant knows an ESPHome device by it.
-DEVICE_MAC = MAC[::-1]
+# The chip's factory MAC, as the firmware reads it (its Wi-Fi station's address): a
+# locally administered unicast address. Home Assistant knows an ESPHome device by it.
+DEVICE_MAC = bytes([0x02, 0xD0, 0x10, 0, 0, 1])
 
 
-def make_efuse(path: Path, mac: bytes = MAC) -> None:
+def make_efuse(path: Path, mac: bytes = DEVICE_MAC) -> None:
     """An eFuse file for chip rev v0.3 and block rev v1.3, which ESP-IDF 5 and 6 accept.
 
     The same as tools/phase0/make_efuse_c3.py, which the CI uses without installing
     domIOT.
     """
     data = bytearray(1024)
-    data[0x44 - EFUSE_BASE : 0x44 - EFUSE_BASE + 6] = mac  # EFUSE_RD_MAC_SPI_SYS_0/1
+    # EFUSE_RD_MAC_SPI_SYS_0/1. ESP-IDF takes the MAC's first byte from bits 40 to 47
+    # (esp_efuse_table.c of the C3): the bytes go in reversed. Written in order, the
+    # first byte read was 0x01, a multicast address that ESPHome refuses.
+    data[0x44 - EFUSE_BASE : 0x44 - EFUSE_BASE + 6] = mac[::-1]
     struct.pack_into("<I", data, 0x50 - EFUSE_BASE, (3 << 18) | (3 << 24))  # wafer/blk minor
     struct.pack_into("<I", data, 0x6C - EFUSE_BASE, 1)  # BLK_VERSION_MAJOR
     path.write_bytes(data)

@@ -11,3 +11,10 @@ homeassistant:
   language: fr
 
 automation: !include automations.yaml
+
+# The ESPHome connection in home-assistant.log of each run
+logger:
+  default: warning
+  logs:
+    homeassistant.components.esphome: info
+    aioesphomeapi: info
