@@ -279,6 +279,102 @@
             "type": "object",
             "properties": {
               "type": {
+                "const": "rgb_led"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_rgb_led"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "ws2812"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_ws2812"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "relay"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_relay"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "servo"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_servo"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "buzzer"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_buzzer"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "pir"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_pir"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
                 "const": "voltage_divider"
               }
             },
@@ -535,6 +631,22 @@
             "type": "object",
             "properties": {
               "type": {
+                "const": "lcd1602"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_lcd1602"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
                 "const": "ssd1306"
               }
             },
@@ -685,7 +797,7 @@
     },
     "part_led": {
       "type": "object",
-      "description": "LED with its series resistor.",
+      "description": "LED with its series resistor, on a GPIO or a PWM channel.",
       "required": [
         "id",
         "type",
@@ -704,7 +816,14 @@
           "pattern": "^GPIO[0-9]{1,2}$"
         },
         "color": {
-          "type": "string",
+          "enum": [
+            "red",
+            "yellow",
+            "orange",
+            "green",
+            "blue",
+            "white"
+          ],
           "default": "red"
         },
         "resistor": {
@@ -713,6 +832,233 @@
           "x-unit": "ohm",
           "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm).",
           "default": "330 ohm"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high",
+          "description": "low: the LED goes from 3V3 to the pin."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_rgb_led": {
+      "type": "object",
+      "description": "RGB LED, one pin per colour, common cathode or anode.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "rgb_led"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "red",
+            "green",
+            "blue"
+          ],
+          "properties": {
+            "red": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "green": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "blue": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "common": {
+          "enum": [
+            "cathode",
+            "anode"
+          ],
+          "default": "cathode"
+        },
+        "resistor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "Each colour's series resistor. In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm).",
+          "default": "220 ohm"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_ws2812": {
+      "type": "object",
+      "description": "WS2812 (NeoPixel) strip or ring, driven by the RMT, on the 5 V rail.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "ws2812"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024,
+          "default": 8,
+          "description": "Number of LEDs."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_relay": {
+      "type": "object",
+      "description": "Relay module; its coil draws from the 5 V rail while it is on.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "relay"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high",
+          "description": "low for most opto-isolated modules."
+        },
+        "coil_current": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "A",
+          "description": "In A or the same unit with another prefix, like '1 A' (at least 0 A).",
+          "default": "70 mA"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_servo": {
+      "type": "object",
+      "description": "Hobby servo (SG90, MG90S) on a PWM channel, 50 Hz.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "servo"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "min_pulse": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "s",
+          "description": "Pulse width at 0 degrees. In s or the same unit with another prefix, like '5 s' (at least 0 s).",
+          "default": "500 us"
+        },
+        "max_pulse": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "s",
+          "description": "Pulse width at 180 degrees. In s or the same unit with another prefix, like '5 s' (at least 0 s).",
+          "default": "2500 us"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_buzzer": {
+      "type": "object",
+      "description": "Buzzer, active (beeps while its pin is high) or passive (plays the PWM's frequency).",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "buzzer"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "kind": {
+          "enum": [
+            "active",
+            "passive"
+          ],
+          "default": "active"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_pir": {
+      "type": "object",
+      "description": "PIR motion sensor (HC-SR501, AM312); its output is high while it sees motion.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "pir"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "wake": {
+          "type": "boolean",
+          "description": "The firmware wakes the chip up on this pin."
         }
       },
       "additionalProperties": false
@@ -1201,6 +1547,50 @@
           "x-unit": "A",
           "description": "With measures: fixed. In A or the same unit with another prefix, like '1 A'.",
           "default": "100 mA"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_lcd1602": {
+      "type": "object",
+      "description": "LCD 16 x 2 or 20 x 4 (HD44780) with its PCF8574 I2C backpack.",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "lcd1602"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 39,
+          "description": "0x27 for the PCF8574T, 0x3F for the PCF8574AT."
+        },
+        "columns": {
+          "enum": [
+            16,
+            20
+          ],
+          "default": 16
+        },
+        "rows": {
+          "enum": [
+            2,
+            4
+          ],
+          "default": 2
         }
       },
       "additionalProperties": false

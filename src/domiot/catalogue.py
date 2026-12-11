@@ -26,6 +26,7 @@ class PartType:
     ports: dict[str, str] = field(default_factory=dict)  # power port -> in, out or both
     model: str | None = None  # its module in domiot.parts (contract v1, ADR 0016)
     addresses: tuple[int, ...] = ()  # I2C addresses the chip can take, the default first
+    roles: tuple[str, ...] = ()  # a part on several pins: their names under `pins`
 
 
 @dataclass(frozen=True)
@@ -52,7 +53,7 @@ def part_types() -> dict[str, PartType]:
         types[name] = PartType(
             name=name,
             description=spec.get("description", ""),
-            pin=spec.get("pin", "none"),
+            pin=spec.get("pin", "none") if not isinstance(spec.get("pins"), list) else "none",
             bus=spec.get("bus"),
             adc=bool(spec.get("adc", False)),
             params=dict(spec.get("params") or {}),
@@ -61,6 +62,7 @@ def part_types() -> dict[str, PartType]:
             ports=dict(spec.get("ports") or {}),
             model=spec.get("model"),
             addresses=tuple(spec.get("addresses") or ()),
+            roles=tuple(spec.get("pins") or ()),
         )
     return types
 
@@ -118,6 +120,15 @@ def part_schema(part_type: PartType) -> dict:
         properties["pin"] = dict(_PIN_SCHEMA)
         if part_type.pin == "required":
             required.append("pin")
+    if part_type.roles:
+        properties["pins"] = {
+            "type": "object",
+            "description": "One GPIO per role.",
+            "required": list(part_type.roles),
+            "properties": {role: dict(_PIN_SCHEMA) for role in part_type.roles},
+            "additionalProperties": False,
+        }
+        required.append("pins")
     if part_type.bus:
         properties["bus"] = {"type": "string", "description": f"Name of the {part_type.bus} bus."}
         required.append("bus")

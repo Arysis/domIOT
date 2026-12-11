@@ -154,6 +154,8 @@ class Fake:
         self.adc = {}  # ADC1 channel -> raw, over the bridge
         self.i2c = {}  # (bus, address) -> its i2c_dev message
         self.drew = False
+        self.wrote = False
+        self.drove = False
 
     def say(self, line, eol=True):
         if self.serial_events:
@@ -342,6 +344,38 @@ def stop_message(fake):
     }
 
 
+OUTPUTS = bool(os.environ.get("FAKE_QEMU_OUTPUTS"))
+
+
+def lcd_bytes(text):
+    """What a PCF8574 backpack is sent to start an HD44780 in 4-bit mode and write text."""
+    out = []
+
+    def nibble(n, rs=0):
+        out.extend([(n << 4) | rs | 0x08 | 0x04, (n << 4) | rs | 0x08])
+
+    for n in (3, 3, 3, 2):
+        nibble(n)
+    for cmd in (0x28, 0x0C, 0x01, 0x06):
+        nibble(cmd >> 4)
+        nibble(cmd & 15)
+    for c in text.encode():
+        nibble(c >> 4, 1)
+        nibble(c & 15, 1)
+    return bytes(out).hex()
+
+
+def ws2812_words(colors):
+    """The RMT RAM words of a WS2812 frame at 50 ns ticks: 0.8/0.45 us a 1, 0.4/0.85 us a 0."""
+    words = []
+    for r, g, b in colors:
+        for bit in f"{(g << 16) | (r << 8) | b:024b}":
+            d0, d1 = (16, 9) if bit == "1" else (8, 17)
+            words.append((1 << 15) | d0 | (d1 << 16))
+    words.append(0)
+    return b"".join(w.to_bytes(4, "little") for w in words).hex()
+
+
 def bridge(args):
     """The bridge: -chardev socket,id=domiot,host=127.0.0.1,port=P and -object."""
     chardev = next(a for a in args if a.startswith("socket,id=domiot,"))
@@ -350,7 +384,8 @@ def bridge(args):
     BRIDGE.append(True)
     EMIT.append(send)
     send({"msg": "hello", "bridge": "domiot", "version": 1, "machine": "esp32c3-picsimlab",
-          "features": ["run_until", "sleep", "pins", "serial", "power", "adc", "i2c"]})  # fmt: skip
+          "features": ["run_until", "sleep", "pins", "serial", "power", "adc", "i2c",
+                       "pwm", "rmt"]})  # fmt: skip
     fake = Fake()
     queries = {"clock": lambda: fake.now, "net_time": lambda: fake.net_time,
                "fired": lambda: fake.fired}  # fmt: skip
@@ -390,6 +425,27 @@ def bridge(args):
                     for data in ("00af", "0021007f", "00220007", "40" + "01" * 128):
                         send({"msg": "i2c", "t": fake.now, "bus": 0, "addr": 0x3C,
                               "data": data})  # fmt: skip
+                if (0, 0x27) in fake.i2c and not fake.wrote:
+                    fake.wrote = True  # a firmware with an LCD1602 writes "Hi"
+                    send({"msg": "i2c", "t": fake.now, "bus": 0, "addr": 0x27,
+                          "data": lcd_bytes("Hi")})  # fmt: skip
+                if OUTPUTS and not fake.drove:
+                    # A firmware that lights a LED on GPIO10, dims GPIO1 to 25 % and
+                    # sends two WS2812 colours (red, then blue) on GPIO0
+                    fake.drove = True
+                    send({"msg": "pin", "t": fake.now, "gpio": 10, "level": 1})
+                    send({"msg": "pwm", "t": fake.now, "channel": 0, "gpios": 1 << 1,
+                          "duty": 25.0, "freq": 5000.0})  # fmt: skip
+                    send(
+                        {
+                            "msg": "rmt",
+                            "t": fake.now,
+                            "channel": 0,
+                            "gpios": 1 << 0,
+                            "tick_ns": 50,
+                            "symbols": ws2812_words([(255, 0, 0), (0, 0, 255)]),
+                        }
+                    )
                 if fake.run():
                     send(stop_message(fake))
             elif kind == "quit":

@@ -22,6 +22,15 @@ project files or the API, and says so here).
 - The web UI shows the sensors' values and the screens; a run saves each screen as
   `display-<id>.png`.
 - `examples/station-meteo`: a weather station in ESPHome.
+- Outputs (M9, ADR 0017): LED (on a pin or PWM), RGB LED (`pins: {red, green, blue}`),
+  WS2812 strip, relay, servo, buzzer, and the LCD 16 x 2 / 20 x 4 on I2C (PCF8574). The
+  emulator reports the LEDC's PWM and the RMT's transmissions (needs DomIOT-qemu with
+  the bridge's `pwm` and `rmt` features). A run logs each change as an `output` event;
+  the web UI shows them; the energy model counts what they draw on the 3.3 V and 5 V
+  rails.
+- The PIR motion sensor, a scenario input: `pir.motion`, `pir.still`.
+- The `output [of <part>] within W after part.action` check.
+- `examples/veilleuse`: a night light in ESPHome (PIR, WS2812, relay, LED, LCD).
 
 ## [0.1.0]
 

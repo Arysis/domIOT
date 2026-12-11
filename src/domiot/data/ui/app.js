@@ -2,8 +2,8 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const KINDS = ["wake", "scenario", "chip", "mqtt", "ha", "check", "extend"];
-const SHOWN = new Set(["wake", "scenario", "mqtt", "ha", "check", "extend"]);
+const KINDS = ["wake", "scenario", "chip", "mqtt", "ha", "output", "check", "extend"];
+const SHOWN = new Set(["wake", "scenario", "mqtt", "ha", "output", "check", "extend"]);
 const MAX_LINES = 3000;
 const NS_PER_H = 3600e9;
 
@@ -77,6 +77,7 @@ function receive(msg) {
       }
       return;
     case "display": return drawScreen(msg.part, msg);
+    case "output": return showOutput(msg.part, msg.state);
     case "end": return finish(msg.code);
   }
 }
@@ -144,6 +145,7 @@ function showState(state) {
   $("chip").textContent = state.chip;
   showParts(state.parts || []);
   showSensors(state.sensors);
+  for (const [id, out] of Object.entries(state.outputs || {})) showOutput(id, out);
   for (const [id, frame] of Object.entries(state.displays || {})) drawScreen(id, frame);
   const next = state.next_actions || [];
   $("next").textContent = next.length
@@ -189,6 +191,44 @@ function showSensors(sensors) {
   }
 }
 
+// --- Outputs the firmware drives (M9) ----------------------------------------------------
+
+function showOutput(id, out) {
+  $("outputs-card").hidden = false;
+  let row = document.getElementById(`output-${id}`);
+  if (!row) {
+    row = document.createElement("div");
+    row.id = `output-${id}`;
+    row.className = "output";
+    row.innerHTML = `<span class="lamps"></span><span class="name"></span><span class="shows"></span>`;
+    row.querySelector(".name").textContent = id;
+    $("outputs").append(row);
+  }
+  const lamps = row.querySelector(".lamps");
+  let colours = [];
+  if (out.leds) colours = out.leds;
+  else if (out.rgb) colours = [out.rgb];
+  else if ("brightness" in out) colours = [ledColour(out.color, out.brightness)];
+  lamps.replaceChildren(...colours.map((c) => {
+    const lamp = document.createElement("i");
+    lamp.style.background = c === "#000000" ? "" : c;
+    return lamp;
+  }));
+  row.querySelector(".shows").textContent = out.shows ?? "";
+  row.title = `${out.type}, ${((out.current_a ?? 0) * 1000).toFixed(1)} mA`;
+}
+
+const LED_COLOURS = { red: [255, 40, 40], yellow: [255, 220, 0], orange: [255, 140, 0],
+  green: [40, 220, 60], blue: [40, 120, 255], white: [255, 255, 255] };
+
+function ledColour(name, brightness) {
+  if (!brightness) return "#000000";
+  const [r, g, b] = LED_COLOURS[name] || LED_COLOURS.red;
+  const k = 0.25 + 0.75 * brightness / 100;
+  const hex = (v) => Math.round(v * k).toString(16).padStart(2, "0");
+  return `#${hex(r)}${hex(g)}${hex(b)}`;
+}
+
 function drawScreen(id, frame) {
   $("screens-card").hidden = false;
   let canvas = document.getElementById(`screen-${id}`);
@@ -204,6 +244,7 @@ function drawScreen(id, frame) {
     figure.append(canvas, caption);
     $("screens").append(figure);
   }
+  if (frame.format === "text") return drawText(canvas, frame);
   const scale = 2;
   canvas.width = frame.width * scale;
   canvas.height = frame.height * scale;
@@ -219,6 +260,24 @@ function drawScreen(id, frame) {
       if ((byte >> (7 - (x & 7))) & 1) ctx.fillRect(x * scale, y * scale, scale, scale);
     }
   }
+}
+
+// A character LCD (HD44780): its lines on the module's background
+function drawText(canvas, frame) {
+  const cw = 14, ch = 24, pad = 10;
+  const columns = Math.max(...frame.lines.map((l) => l.length));
+  canvas.width = columns * cw + 2 * pad;
+  canvas.height = frame.lines.length * ch + 2 * pad;
+  canvas.setAttribute("aria-label", `The screen: ${frame.lines.join(" / ")}`);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = frame.backlight ? "#3d7dd8" : "#1b2f4d";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = frame.backlight ? "#f2f6ff" : "#7f8fa8";
+  ctx.font = "20px ui-monospace, Consolas, monospace";
+  ctx.textBaseline = "top";
+  frame.lines.forEach((line, row) => {
+    [...line].forEach((c, col) => ctx.fillText(c, pad + col * cw, pad + row * ch + 2));
+  });
 }
 
 function setTime(t_ns, label) {
@@ -310,6 +369,7 @@ function describe(e) {
     case "ha": return e.entity_id
       ? `${e.entity_id}: ${e.old || "–"} → ${e.new}`
       : `notification: ${e.title ? e.title + ": " : ""}${e.message}`;
+    case "output": return `${e.part} ${e.shows}`;
     case "extend": return `${e.days} more day${e.days > 1 ? "s" : ""}`;
     case "check": return `${e.status}: ${e.check}${e.detail ? " (" + e.detail + ")" : ""}`;
     default: return "";

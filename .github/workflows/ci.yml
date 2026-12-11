@@ -11,7 +11,7 @@ permissions:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: ba77a5c1717de4f258aa927d424cb8c0fea3d362
+  QEMU_REF: 3d5835b8ff3b921e89a8d3d67cd104be6e33e3ce
 
 jobs:
   python:
@@ -293,7 +293,7 @@ jobs:
             run-d.txt
 
   esphome:
-    name: ESPHome, the mailbox (M7) and the weather station (M8)
+    name: ESPHome, the mailbox (M7), the weather station (M8), the night light (M9)
     needs: [emulator]
     if: ${{ !cancelled() && needs.emulator.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -354,6 +354,26 @@ jobs:
           cat run-station.txt
           grep -q "  i2c       bme280 (bme280 0x76)" run-station.txt
           test -s run-station/display-ecran.png
+      - name: domiot build examples/veilleuse (esphome compile)
+        timeout-minutes: 30
+        run: domiot build examples/veilleuse
+      # M9's criterion: the PIR's motion turns on the WS2812 strip (RMT) and the relay
+      # within 2 s, the LED is dimmed (LEDC) and the LCD's text is kept
+      - name: domiot run examples/veilleuse (30 minutes, awake)
+        timeout-minutes: 25
+        run: |
+          set -o pipefail
+          domiot run examples/veilleuse --seed 1 --no-build \
+            --qemu emulator/qemu-system-riscv32 --out run-veilleuse | tee run-veilleuse.txt || {
+            echo "--- serial.log"; head -n 250 run-veilleuse/serial.log
+            echo "--- the bridge's outputs"
+            grep -E '"kind": "(output|pin|display)"' run-veilleuse/events.jsonl | head -n 60
+            exit 1
+          }
+          grep -q "  outputs   ruban (ws2812 GPIO0)" run-veilleuse.txt
+          grep '"kind": "output"' run-veilleuse/events.jsonl | head -n 20
+          cat run-veilleuse/display-afficheur.txt
+          grep -q "Lumiere" run-veilleuse/display-afficheur.txt
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -363,6 +383,8 @@ jobs:
             run-esphome.txt
             run-station/
             run-station.txt
+            run-veilleuse/
+            run-veilleuse.txt
 
   release:
     name: The pinned emulator, installed (${{ matrix.os }})

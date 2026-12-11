@@ -67,6 +67,18 @@ class Periods:
                 self._line(when, kind, text)
             self.items = []
 
+    def output(self, t: int, part: str, text: str | None) -> None:
+        """A part the firmware drives changed (M9): a line of its own under its period."""
+        line = f"{part} {text}"
+        if not self.awake:
+            self._line(t, "output", line)
+            return
+        self._progress(t)
+        if self.streaming:
+            self._line(t, "output", line)
+        else:
+            self.items.append((t, "output", line, ""))
+
     def firmware(self, t: int) -> None:
         self._progress(t)
 
@@ -127,15 +139,17 @@ class Periods:
             self._line(t, "sleep", f"after {span(t - self.t)} awake" + (f"; {how}" if how else ""))
         else:
             actions = [text for _, kind, text, _ in self.items if kind == "scenario"]
-            notes = [(when, text) for when, kind, text, _ in self.items if kind == "ha"]
+            notes = [
+                (when, kind, text) for when, kind, text, _ in self.items if kind in ("ha", "output")
+            ]
             topics = Counter(topic for _, kind, _, topic in self.items if kind == "mqtt")
             text = f"{self._cause()}: awake {span(t - self.t)}"
             if actions:
                 text += f", {', '.join(actions)}"
             text += f", {mqtt_text(topics)}" + (f"; {how}" if how else "")
             self._line(self.t, "wake", text)
-            for when, note in notes:
-                self._line(when, "ha", note)
+            for when, kind, note in notes:
+                self._line(when, kind, note)
         self.awake, self.slept_at = False, t
         self.items = []
 

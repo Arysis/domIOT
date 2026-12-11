@@ -1,0 +1,17 @@
+format: 1
+description: Half an hour in the evening, someone walks by twice.
+duration: 30min
+start: "2027-01-11T20:00:00+01:00"
+timezone: Europe/Paris
+events:
+  - at: day 1 20:05
+    do: pir.motion
+    for: 5s
+  - at: day 1 20:20
+    do: pir.motion
+    for: 5s
+checks:
+  # The firmware turns on the strip and the relay at once, then Home Assistant sees it
+  - output of ruban within 2s after pir.motion
+  - output of relais within 2s after pir.motion
+  - ha_state within 30s after pir.motion

@@ -1,0 +1,108 @@
+# Night light, for the simulator (milestone M9): a PIR sensor turns on a WS2812
+# strip, a relay and a dimmed LED for one minute; an LCD 16 x 2 says what it sees.
+#
+# For the real night light, change the Wi-Fi (your network and password, from
+# secrets.yaml) and remove outgoing_connection: on your network, Home Assistant
+# finds the device by itself.
+esphome:
+  name: veilleuse
+  friendly_name: Veilleuse
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+# The simulator reads the log on UART0 (the C3's default is its USB port)
+logger:
+  hardware_uart: UART0
+  baud_rate: 115200
+
+wifi:
+  ssid: Espressif   # the emulator's open access point
+  password: ""
+  fast_connect: true
+  reboot_timeout: 0s
+
+api:
+  encryption:
+    key: "+Z+e+3lhhboL6JJ/oAApy1sEgmcGxqBOJtsEaYU9ff8="   # a key for the simulator only
+  reboot_timeout: 0s
+  # The simulated network is closed: the device dials the run's Home Assistant
+  outgoing_connection:
+    host: 192.168.4.2
+    delay: 0s
+
+i2c:
+  sda: GPIO6
+  scl: GPIO7
+  frequency: 100kHz
+
+binary_sensor:
+  - platform: gpio
+    id: presence
+    name: Mouvement
+    device_class: motion
+    pin: GPIO3
+    on_press:
+      - script.execute: allumer
+
+script:
+  - id: allumer
+    mode: restart   # a new motion starts the minute again
+    then:
+      - light.turn_on:
+          id: ruban
+          brightness: 100%
+          red: 100%
+          green: 60%
+          blue: 20%
+      - switch.turn_on: relais
+      - light.turn_on:
+          id: voyant
+          brightness: 30%
+      - delay: 60s
+      - light.turn_off: ruban
+      - switch.turn_off: relais
+      - light.turn_off: voyant
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: ruban
+    name: Ruban
+    pin: GPIO0
+    num_leds: 8
+    chipset: ws2812
+    rgb_order: GRB
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+  - platform: monochromatic
+    id: voyant
+    name: Voyant
+    output: sortie_voyant
+    gamma_correct: 1.0
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+
+output:
+  - platform: ledc
+    id: sortie_voyant
+    pin: GPIO10
+    frequency: 1000Hz
+
+switch:
+  - platform: gpio
+    id: relais
+    name: Relais
+    pin: GPIO4
+    restore_mode: ALWAYS_OFF
+
+display:
+  - platform: lcd_pcf8574
+    id: afficheur
+    dimensions: 16x2
+    address: 0x27
+    update_interval: 1s
+    lambda: |-
+      it.print(0, 0, id(presence).state ? "Mouvement !" : "Calme");
+      it.print(0, 1, id(relais).state ? "Lumiere allumee" : "Lumiere eteinte");

@@ -55,13 +55,15 @@ def evaluate(
     ha_state_times: list[int] | None = None,
     ha_values: dict[str, list[tuple[int, str]]] | None = None,
     world: Callable[[str, int], float] | None = None,
+    output_times: dict[str, list[int]] | None = None,
 ) -> list[CheckResult]:
     """applied: (time, 'part.action') of each scenario action the run played;
     mqtt_times: when each MQTT message left the firmware; later: the actions the
     run does not play yet ('weather.overcast'), with what they need; ha_times: when
     Home Assistant created each notification, None when the run had none;
     ha_state_times: when an ESPHome entity changed state in Home Assistant;
-    ha_values: each entity's (time, state); world: the world's quantity at a time."""
+    ha_values: each entity's (time, state); world: the world's quantity at a time;
+    output_times: when each part the firmware drives changed, None without any."""
     results = []
     later = later or {}
     for text in checks:
@@ -83,10 +85,19 @@ def evaluate(
         if check.event.startswith("ha_") and ha_times is None:
             results.append(CheckResult(text, "none", "not evaluated without Home Assistant"))
             continue
+        if check.event == "output" and output_times is None:
+            results.append(CheckResult(text, "none", "not evaluated without output parts"))
+            continue
+        outs = output_times or {}
+        if check.of is not None:
+            changed = outs.get(check.of, [])
+        else:
+            changed = [t for times_ in outs.values() for t in times_]
         times = {
             "mqtt_message": mqtt_times,
             "ha_notification": ha_times,
             "ha_state": ha_state_times,
+            "output": changed,
         }
         messages = sorted(times[check.event] or [])
         passed, missed, cut = 0, [], 0

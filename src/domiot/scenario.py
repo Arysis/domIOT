@@ -57,9 +57,10 @@ _QUANTITY_CHECK = re.compile(
     rf" (?P<when>always|at end|at \S.*)$"
 )
 _EVENT_CHECK = re.compile(
-    rf"^(?P<event>ha_notification|ha_state|mqtt_message) within (?P<within>\S+) after (?P<after>{_REF})$"
+    r"^(?P<event>ha_notification|ha_state|mqtt_message|output(?: of (?P<of>[a-z][a-z0-9_]*))?)"
+    rf" within (?P<within>\S+) after (?P<after>{_REF})$"
 )
-EVENT_CHECKS = ("ha_notification", "ha_state", "mqtt_message")
+EVENT_CHECKS = ("ha_notification", "ha_state", "mqtt_message", "output")
 _FOLLOW_CHECK = re.compile(
     r"^(?P<entity>[a-z_]+\.[a-z0-9_]+) follows world\.(?P<quantity>[a-z]+)"
     r" within (?P<value>\d+(?:\.\d+)?) ?(?P<unit>%|°C|[a-zA-Z°]+)$"
@@ -181,6 +182,7 @@ class EventCheck:
     within_ns: int
     after_part: str
     after_action: str
+    of: str | None = None  # output of <part> (M9): that part only
 
 
 @dataclass(frozen=True)
@@ -202,7 +204,9 @@ def parse_check(text: str) -> QuantityCheck | EventCheck | FollowCheck:
         )  # fmt: skip
     if match := _EVENT_CHECK.match(text):
         part, action = match.group("after").split(".")
-        return EventCheck(match.group("event"), parse_duration(match.group("within")), part, action)
+        event = match.group("event").split(" ")[0]
+        within = parse_duration(match.group("within"))
+        return EventCheck(event, within, part, action, match.group("of"))
     if match := _QUANTITY_CHECK.match(text):
         part, quantity = match.group("ref").split(".")
         when, at = match.group("when"), None

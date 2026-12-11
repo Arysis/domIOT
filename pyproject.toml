@@ -41,6 +41,7 @@ packages = ["src/domiot"]
 "examples/boite-aux-lettres" = "domiot/data/examples/boite-aux-lettres"
 "examples/boite-aux-lettres-esphome" = "domiot/data/examples/boite-aux-lettres-esphome"
 "examples/station-meteo" = "domiot/data/examples/station-meteo"
+"examples/veilleuse" = "domiot/data/examples/veilleuse"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
