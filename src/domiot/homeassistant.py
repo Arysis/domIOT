@@ -22,7 +22,6 @@ published on 127.0.0.1 only.
 from __future__ import annotations
 
 import contextlib
-from collections import Counter
 import hashlib
 import json
 import os
@@ -34,6 +33,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib import resources
