@@ -11,7 +11,7 @@ permissions:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: 7f0a9d6768ebf93221b4768e884dabc2d326d647
+  QEMU_REF: d226f6add56b20dff78f86808ec6542d60209fa0
 
 jobs:
   python:
