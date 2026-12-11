@@ -1,0 +1,50 @@
+# Connected mailbox in ESPHome: the same mailbox as examples/boite-aux-lettres, with
+# an ESPHome configuration instead of the Arduino firmware (milestone M7).
+format: 1
+name: boite-aux-lettres-esphome
+board: esp32-c3-devkitm-1
+firmware:
+  esphome: boite-aux-lettres.yaml
+parts:
+  - id: reed_trappe        # flap: new mail. Not GPIO2: a strapping pin, high at reset
+    type: reed_switch
+    pin: GPIO5
+    pull: down             # 100 kohm to ground, the switch closes to 3V3
+    pull_resistor: 100 kohm
+    wake: true             # wakes the chip from deep sleep (GPIO0 to GPIO5 only)
+  - id: reed_porte         # door: mail collected
+    type: reed_switch
+    pin: GPIO3
+    pull: down
+    pull_resistor: 100 kohm
+    wake: true
+  - id: led                # not GPIO8: it drives the addressable RGB LED of the DevKitM-1
+    type: led
+    pin: GPIO10
+  - id: pont_batterie      # 2 x 1 Mohm: about 2 uA from the cell, 10 times less than 2 x 100 kohm
+    type: voltage_divider
+    pin: GPIO4
+    r_top: 1 Mohm
+    r_bottom: 1 Mohm
+    capacitor: 100 nF      # holds the pin steady while the ADC samples
+  - id: batterie
+    type: li_ion_18650
+    capacity: 3000 mAh
+  - id: panneau
+    type: solar_panel
+    power: 1 W
+    tilt: 30 deg
+  - id: chargeur
+    type: cn3791
+  - id: regulateur
+    type: ldo_ht7333
+power:
+  - {from: panneau, to: chargeur}
+  - {from: chargeur, to: batterie}
+  - {from: batterie, to: regulateur}
+  - {from: regulateur, to: board.3v3}
+  - {from: batterie, to: pont_batterie}
+services:
+  mosquitto: {}   # unused by the firmware; Home Assistant runs next to it
+  home_assistant:
+    config: home-assistant   # the "new mail" notification

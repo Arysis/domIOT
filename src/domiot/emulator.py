@@ -121,7 +121,15 @@ def rom_dir(qemu: Path) -> Path | None:
     return None
 
 
-def make_efuse(path: Path, mac: bytes = bytes([0x02, 0xD0, 0x10, 0, 0, 1])) -> None:
+# The bytes of the factory MAC in the eFuse file (BLK1, from bit 0)
+MAC = bytes([0x02, 0xD0, 0x10, 0, 0, 1])
+# The address the firmware reads from them, its Wi-Fi station's too: ESP-IDF takes
+# the first byte from bits 40 to 47 (esp_efuse_table.c of the C3), so the bytes come
+# reversed. Home Assistant knows an ESPHome device by it.
+DEVICE_MAC = MAC[::-1]
+
+
+def make_efuse(path: Path, mac: bytes = MAC) -> None:
     """An eFuse file for chip rev v0.3 and block rev v1.3, which ESP-IDF 5 and 6 accept.
 
     The same as tools/phase0/make_efuse_c3.py, which the CI uses without installing

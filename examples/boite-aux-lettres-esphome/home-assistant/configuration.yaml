@@ -1,0 +1,13 @@
+# Home Assistant configuration of the ESPHome mailbox example. The ESPHome
+# integration is not set here: Home Assistant only adds a device from its user
+# interface. In the simulator, domIOT adds the mailbox, which dials in.
+default_config:
+
+homeassistant:
+  name: domIOT
+  time_zone: Europe/Paris
+  unit_system: metric
+  country: FR
+  language: fr
+
+automation: !include automations.yaml

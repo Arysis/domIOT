@@ -596,6 +596,23 @@ class _ProjectChecker:
         for kind, rel in firmware.items() if isinstance(firmware, dict) else ():
             if isinstance(rel, str) and not (self.folder / rel).exists():
                 self.file.error(["firmware", kind], f"{rel!r} does not exist")
+            elif kind == "esphome" and isinstance(rel, str):
+                self._esphome(rel)
+
+    def _esphome(self, rel: str) -> None:
+        """An ESPHome configuration the run can connect to its Home Assistant (M7)."""
+        from . import esphome, services
+
+        path = ["firmware", "esphome"]
+        try:
+            config = esphome.read(self.folder / rel)
+        except esphome.EsphomeError as exc:
+            self.file.error(path, str(exc))
+            return
+        services_ = self.data.get("services")
+        if isinstance(services_, dict) and services_.get("home_assistant"):
+            for problem in esphome.problems(config, services.HOST_ADDRESS):
+                self.file.warn(path, f"{rel}: {problem}")
 
 
 # --- Scenarios --------------------------------------------------------------------------

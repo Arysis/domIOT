@@ -24,6 +24,7 @@ Checks::
     batterie.voltage > 3.3 V always
     batterie.soc >= 20 % at end
     ha_notification within 30s after reed_trappe.open
+    ha_state within 30s after reed_trappe.open
     mqtt_message within 5s after reed_porte.open
 """
 
@@ -55,9 +56,9 @@ _QUANTITY_CHECK = re.compile(
     rf" (?P<when>always|at end|at \S.*)$"
 )
 _EVENT_CHECK = re.compile(
-    rf"^(?P<event>ha_notification|mqtt_message) within (?P<within>\S+) after (?P<after>{_REF})$"
+    rf"^(?P<event>ha_notification|ha_state|mqtt_message) within (?P<within>\S+) after (?P<after>{_REF})$"
 )
-EVENT_CHECKS = ("ha_notification", "mqtt_message")
+EVENT_CHECKS = ("ha_notification", "ha_state", "mqtt_message")
 
 
 class GrammarError(ValueError):

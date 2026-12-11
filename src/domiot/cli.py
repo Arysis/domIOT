@@ -209,9 +209,19 @@ def _cmd_build(args: argparse.Namespace) -> int:
     if result.errors:
         return 1
     project = Path(args.project)
-    firmware = project / str(
-        ((result.project or {}).get("firmware") or {}).get("platformio", "firmware")
-    )
+    source = (result.project or {}).get("firmware") or {}
+    if "esphome" in source:
+        from . import esphome, services
+
+        try:
+            config = esphome.read(project / str(source["esphome"]))
+            image = esphome.build(config, True, print, services.docker())
+        except esphome.EsphomeError as exc:
+            print(f"Cannot build: {exc}", file=sys.stderr)
+            return 1
+        print(f"Flash image: {image} (ESPHome's firmware.factory.bin)")
+        return 0
+    firmware = project / str(source.get("platformio", "firmware"))
     try:
         env = args.env or emulator.default_env(firmware)
         image, parts = emulator.build_firmware(
@@ -440,10 +450,11 @@ def build_parser() -> argparse.ArgumentParser:
     emulator.set_defaults(func=_cmd_emulator)
     build = sub.add_parser(
         "build",
-        help="build the firmware with PlatformIO into one 4 MB flash image",
-        description="Build the project's firmware (pio run) and merge its images into one "
-        "4 MB flash image, at the addresses PlatformIO's upload uses "
-        "(.domiot/build/<env>/flash.bin).",
+        help="build the firmware (PlatformIO or ESPHome) into one flash image",
+        description="Build the project's firmware. PlatformIO: pio run, then its images "
+        "merged into one 4 MB flash image at the addresses PlatformIO's upload uses "
+        "(.domiot/build/<env>/flash.bin). ESPHome: esphome compile (the esphome command, "
+        "else its Docker image), whose firmware.factory.bin is the flash image.",
     )
     build.add_argument("project", nargs="?", default=".", help="project folder (default: .)")
     build.add_argument("--env", help="PlatformIO environment (default: default_envs)")

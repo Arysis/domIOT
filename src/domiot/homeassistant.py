@@ -64,6 +64,16 @@ MQTT_SETTINGS = {"broker": "mosquitto", "port": 1883, "keepalive": 65535}
 # will): domiot does not count them as the firmware's messages
 OWN_TOPICS = frozenset({"homeassistant/status"})
 USER = "domiot"
+# Home Assistant's listener for ESPHome devices that dial in (aioesphomeapi)
+ESPHOME_DIAL_IN = 6054
+
+
+@dataclass(frozen=True)
+class StateChange:
+    t_unix: float  # simulated
+    entity_id: str
+    old: str
+    new: str
 
 
 @dataclass(frozen=True)
@@ -122,6 +132,8 @@ class HomeAssistant:
         self.token = ""
         self.refresh = ""
         self.seen = 0  # notifications already handed over
+        self.states_seen = 0  # state changes already handed over
+        self.dial_in_port = 0
         self.clock = 0.0  # Home Assistant's time at the last move
         self.token_at = 0.0  # Home Assistant's time when the access token was issued
 
@@ -169,6 +181,8 @@ class HomeAssistant:
         self.container = self._docker(
             "create", "--label", "domiot", "--name", self.name,
             "--network", self.network, "--publish", "127.0.0.1::8123",
+            # Where ESPHome devices dial in (api: outgoing_connection)
+            "--publish", f"127.0.0.1::{ESPHOME_DIAL_IN}",
             "--env", f"DOMIOT_START={_utc_text(start_unix - LEAD_S)}",
             tag,
         )  # fmt: skip
@@ -185,6 +199,11 @@ class HomeAssistant:
         except (IndexError, ValueError):
             raise ServiceError(f"no port for Home Assistant: {mapping!r}") from None
         self.url = f"http://127.0.0.1:{port}"
+        mapping = self._docker("port", self.container, f"{ESPHOME_DIAL_IN}/tcp")
+        try:
+            self.dial_in_port = int(mapping.splitlines()[0].rsplit(":", 1)[1])
+        except (IndexError, ValueError):
+            raise ServiceError(f"no dial-in port for Home Assistant: {mapping!r}") from None
         self._wait_up(timeout)
         self._onboard()
         self._mqtt()
@@ -310,12 +329,34 @@ class HomeAssistant:
     def now(self) -> float:
         return float(self._call("GET", "/api/domiot/clock")["now"])
 
-    def advance(self, to_unix: float, sync: int = 0) -> int:
+    def advance(self, to_unix: float, sync: int = 0, quiet: bool = False) -> int:
         """Move the clock to to_unix (never back), after Home Assistant got domiot's
-        sync message number ``sync`` (broker.Subscriber.sync); the number of stops."""
-        done = self._call("POST", "/api/domiot/advance", {"to": to_unix, "sync": sync})
+        sync message number ``sync`` (broker.Subscriber.sync); the number of stops.
+        ``quiet``: the chip sleeps, first let Home Assistant finish with the ESPHome
+        devices that were connected (what they sent before going to sleep)."""
+        body = {"to": to_unix, "sync": sync, "quiet": quiet}
+        done = self._call("POST", "/api/domiot/advance", body)
         self.clock = float(done["now"])
         return int(done["steps"])
+
+    def add_esphome(self, mac: str, name: str, title: str, noise_psk: str) -> None:
+        """The ESPHome integration for one device, as if it had been added from the
+        user interface. The device dials in (api: outgoing_connection): Home
+        Assistant cannot reach it on the closed network."""
+        body = {"mac": mac, "name": name, "title": title, "noise_psk": noise_psk}
+        self._call("POST", "/api/domiot/esphome", body)
+
+    def states(self) -> list[StateChange]:
+        """The state changes of devices' entities (ESPHome) since the last call."""
+        items = self._call("GET", f"/api/domiot/states?since={self.states_seen}")
+        self.states_seen += len(items)
+        return [
+            StateChange(
+                float(item["time"]), str(item["entity_id"]),
+                str(item.get("old") or ""), str(item.get("new") or ""),
+            )
+            for item in items
+        ]  # fmt: skip
 
     def notifications(self) -> list[Notification]:
         """The persistent notifications created or updated since the last call."""
