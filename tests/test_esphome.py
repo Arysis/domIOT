@@ -19,7 +19,7 @@ def test_the_example_dials_the_run_home_assistant() -> None:
     assert config.deep_sleep
     assert esphome.problems(config, "192.168.4.2") == []
     assert config.factory_bin.name == "firmware.factory.bin"
-    assert config.factory_bin.parent.name == "boite-aux-lettres"
+    assert {p.parent.name for p in config.factory_bins} == {"build", "boite-aux-lettres"}
 
 
 def test_the_example_project_is_valid() -> None:

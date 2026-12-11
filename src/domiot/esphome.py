@@ -52,10 +52,22 @@ class Config:
     deep_sleep: bool
 
     @property
-    def factory_bin(self) -> Path:
-        """Where esphome compile puts the merged flash image."""
+    def factory_bins(self) -> list[Path]:
+        """Where esphome compile puts the merged flash image: build/ with ESP-IDF's
+        own build (ESPHome 2026), .pioenvs/<name>/ with PlatformIO (before)."""
         build = self.path.parent / ".esphome" / "build" / self.name
-        return build / ".pioenvs" / self.name / "firmware.factory.bin"
+        return [
+            build / "build" / "firmware.factory.bin",
+            build / ".pioenvs" / self.name / "firmware.factory.bin",
+        ]
+
+    @property
+    def factory_bin(self) -> Path:
+        """The newest of factory_bins, else the first."""
+        found = [p for p in self.factory_bins if p.is_file()]
+        if not found:
+            return self.factory_bins[0]
+        return max(found, key=lambda p: p.stat().st_mtime)
 
 
 class _Loader(yaml.SafeLoader):
@@ -205,8 +217,10 @@ def build(
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     if subprocess.run(command, cwd=folder, env=env, check=False).returncode:
         raise EsphomeError(f"the ESPHome build failed ({how})")
+    image = config.factory_bin
     if not image.is_file():
-        raise EsphomeError(f"esphome compile gave no {image.name}: looked for {image}")
+        where = ", ".join(str(p) for p in config.factory_bins)
+        raise EsphomeError(f"esphome compile gave no firmware.factory.bin: looked in {where}")
     return image
 
 
