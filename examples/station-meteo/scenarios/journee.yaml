@@ -12,6 +12,9 @@ checks:
   - sensor.station_meteo_temperature_bme280 follows world.temperature within 0.1 °C
   - sensor.station_meteo_temperature_aht20 follows world.temperature within 0.1 °C
   - sensor.station_meteo_temperature_sht31 follows world.temperature within 0.1 °C
+  - sensor.station_meteo_temperature_ds18b20 follows world.temperature within 0.05 °C
+  - sensor.station_meteo_temperature_dht22 follows world.temperature within 0.1 °C
+  - sensor.station_meteo_humidite_dht22 follows world.humidity within 0.1 %
   - sensor.station_meteo_humidite_bme280 follows world.humidity within 0.5 %
   - sensor.station_meteo_humidite_sht31 follows world.humidity within 0.5 %
   - sensor.station_meteo_pression follows world.pressure within 0.5 hPa

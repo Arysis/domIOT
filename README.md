@@ -255,6 +255,10 @@ The emulator answers the firmware from tables domIOT sends at each pause
 the screen as the firmware drew it, and the run saves it as `display-<id>.png`.
 `examples/station-meteo` is a weather station in ESPHome with all six parts.
 
+A DS18B20 (1-Wire; several can share a pin) and a DHT22 or DHT11 sit on a GPIO:
+`{id: sonde, type: ds18b20, pin: GPIO4}`. The emulator plays their timing from the
+virtual clock, so a firmware's own bit-banging reads them as on hardware.
+
 ### LEDs, relays, strips and other outputs
 
 The parts the firmware drives: `led` (on a pin or a PWM channel), `rgb_led`, `ws2812`,

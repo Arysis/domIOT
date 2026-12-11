@@ -646,7 +646,7 @@ class _Player:
         if not parts:
             return world, None, None
         if opts.link != "bridge":
-            return world, None, "none: the I2C parts are played over the bridge (--link bridge)"
+            return world, None, "none: the sensors are played over the bridge (--link bridge)"
         return world, parts, parts.text()
 
     def _outputs(self, opts: Options, the_plan: _Plan) -> tuple[outputs.Outputs | None, str | None]:
@@ -720,7 +720,7 @@ class _Player:
         if self.energy_text is not None:
             log.say(f"  energy    {self.energy_text}")
         if self.sensors_text is not None:
-            log.say(f"  i2c       {self.sensors_text}")
+            log.say(f"  sensors   {self.sensors_text}")
         if self.outputs_text is not None:
             log.say(f"  outputs   {self.outputs_text}")
         if self.api is not None:

@@ -295,6 +295,7 @@ class _ProjectChecker:
         self.data: dict = file.data
         self.board: catalogue.Board | None = None
         self.used: dict[str, str] = {}  # pin -> what uses it
+        self.shared: dict[str, str] = {}  # pin -> the bus its parts share (1-Wire)
 
     def run(self) -> _Project:
         self.board = self._board()
@@ -329,12 +330,15 @@ class _ProjectChecker:
             return None
         return board
 
-    def _use_pin(self, path: list, pin: str, user: str) -> dict | None:
-        """Record that ``user`` takes ``pin``; return what the board says about the pin."""
-        if pin in self.used:
+    def _use_pin(self, path: list, pin: str, user: str, shared: str | None = None) -> dict | None:
+        """Record that ``user`` takes ``pin``; return what the board says about the pin.
+        ``shared``: a bus that parts of that kind share (several DS18B20 on one pin)."""
+        if pin in self.used and not (shared and self.shared.get(pin) == shared):
             self.file.error(path, f"{pin} is already used by {self.used[pin]}")
-        else:
+        elif pin not in self.used:
             self.used[pin] = user
+            if shared:
+                self.shared[pin] = shared
         board = self.board
         if board is None:
             return None
@@ -401,7 +405,8 @@ class _ProjectChecker:
             if part_type is not None:
                 self._params(where, part, part_type)
             if isinstance(part.get("pin"), str) and not self.file.broken(where + ["pin"]):
-                info = self._use_pin(where + ["pin"], part["pin"], f"part {pid!r}")
+                shared = "1-Wire" if type_name == "ds18b20" else None
+                info = self._use_pin(where + ["pin"], part["pin"], f"part {pid!r}", shared)
                 if info is not None:
                     self._part_pin(where, part, part_type, info)
             pins = part.get("pins")

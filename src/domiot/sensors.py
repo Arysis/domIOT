@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from . import catalogue
-from .parts import Env, I2cPart, model
+from .parts import Env, I2cPart, WirePart, model
 from .world import World
 
 # While the chip is awake, the run pauses this often to bring the tables up to date
@@ -32,36 +32,43 @@ class Sensors:
             electric = lambda: (energy.voltage(), energy.battery_current())
         env = Env(world, electric)
         types = catalogue.part_types()
-        self.parts: list[I2cPart] = []
+        self.parts: list[I2cPart | WirePart] = []
         for part in project.get("parts") or []:
             part_type = types.get(str(part.get("type")))
-            if part_type is None or part_type.model is None or not part_type.bus:
+            if part_type is None or part_type.model is None:
+                continue
+            if not part_type.bus and not part_type.wire:
                 continue
             try:
                 self.parts.append(model(part_type.model)(part, env))
             except (ValueError, ImportError) as exc:
                 raise SensorError(f"part {part.get('id')!r}: {exc}") from None
-        self.by_address = {(p.bus, p.address): p for p in self.parts}
-        self.sent: dict[tuple[int, int], dict[str, Any]] = {}
+        self.by_address = {(p.bus, p.address): p for p in self.parts if isinstance(p, I2cPart)}
+        self.sent: dict[str, dict[str, Any]] = {}  # part id -> the fields last sent
         self.frames: dict[str, int] = {}  # display id -> its change count last shown
 
     def __bool__(self) -> bool:
         return bool(self.parts)
 
     def text(self) -> str:
-        return ", ".join(f"{p.id} ({p.type} 0x{p.address:02x})" for p in self.parts)
+        def where(p: I2cPart | WirePart) -> str:
+            return f"GPIO{p.gpio}" if isinstance(p, WirePart) else f"0x{p.address:02x}"
+
+        return ", ".join(f"{p.id} ({p.type} {where(p)})" for p in self.parts)
 
     def feed(self, machine: Any, t_ns: int) -> None:
         """Each part's table for the time the firmware reads it, when it changed."""
         for part in self.parts:
             fields = part.device(t_ns)
-            key = (part.bus, part.address)
-            if self.sent.get(key) == fields:
+            if self.sent.get(part.id) == fields:
                 continue
-            machine.i2c_dev(bus=part.bus, addr=part.address, report=True, **fields)
-            self.sent[key] = fields
+            if isinstance(part, WirePart):
+                machine.wire_dev(gpio=part.gpio, **fields)
+            else:
+                machine.i2c_dev(bus=part.bus, addr=part.address, report=True, **fields)
+            self.sent[part.id] = fields
 
-    def write(self, t_ns: int, bus: int, addr: int, data: bytes) -> I2cPart | None:
+    def write(self, t_ns: int, bus: int, addr: int, data: bytes) -> I2cPart | WirePart | None:
         """A write of the firmware; the part, when it is a display whose picture changed."""
         part = self.by_address.get((bus, addr))
         if part is None:

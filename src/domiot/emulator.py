@@ -752,6 +752,17 @@ class Machine:
             )
         self.bridge.send("i2c_dev", **fields)
 
+    def wire_dev(self, **fields: Any) -> None:
+        """A 1-Wire or DHT part on a GPIO (M9): DomIOT-qemu with the bridge's "wire"."""
+        if self.bridge is None:
+            raise RuntimeError("the 1-Wire and DHT parts are played over the bridge")
+        if "wire" not in self.bridge.hello.get("features", []):
+            raise SetupError(
+                f"this DomIOT-qemu's bridge has no 1-Wire or DHT parts: take a newer build "
+                f"from {QEMU_SOURCE}"
+            )
+        self.bridge.send("wire_dev", **fields)
+
     def resume(self) -> None:
         if self.bridge is not None:
             gate, self.next_gate = self.next_gate, None
