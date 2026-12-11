@@ -73,7 +73,8 @@ LAZY = (
     "BluetoothManager._async_check_unavailable",
     # ESPHome: Home Assistant tries to reach a device on its own every 15 to 60 s,
     # in vain on the closed network; the device dials in when it is awake
-    "ReconnectLogic._connect_timer_callback",
+    "ReconnectLogic.",
+    "ZeroconfWake.",
 )
 
 

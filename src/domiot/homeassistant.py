@@ -22,6 +22,7 @@ published on 127.0.0.1 only.
 from __future__ import annotations
 
 import contextlib
+from collections import Counter
 import hashlib
 import json
 import os
@@ -134,6 +135,7 @@ class HomeAssistant:
         self.seen = 0  # notifications already handed over
         self.states_seen = 0  # state changes already handed over
         self.dial_in_port = 0
+        self.stop_names: Counter[str] = Counter()  # the timers Home Assistant's clock stopped at
         self.clock = 0.0  # Home Assistant's time at the last move
         self.token_at = 0.0  # Home Assistant's time when the access token was issued
 
@@ -336,6 +338,8 @@ class HomeAssistant:
         devices that were connected (what they sent before going to sleep)."""
         body = {"to": to_unix, "sync": sync, "quiet": quiet}
         done = self._call("POST", "/api/domiot/advance", body)
+        for name, count in done.get("stops") or []:
+            self.stop_names[str(name)] += int(count)
         self.clock = float(done["now"])
         return int(done["steps"])
 

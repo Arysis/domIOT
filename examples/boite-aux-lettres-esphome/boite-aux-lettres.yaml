@@ -32,10 +32,13 @@ esphome:
   on_shutdown:
     then:
       # Only GPIO0 to GPIO5 wake an ESP32-C3; ESPHome's deep_sleep has no
-      # multi-pin wake-up for it, ESP-IDF does
+      # multi-pin wake-up for it, ESP-IDF does. A switch still closed (the door
+      # held open) would wake the chip at once: only the open ones arm it.
       - lambda: |-
-          esp_deep_sleep_enable_gpio_wakeup((1ULL << 5) | (1ULL << 3),
-                                            ESP_GPIO_WAKEUP_GPIO_HIGH);
+          uint64_t pins = 0;
+          if (!id(trappe).state) pins |= 1ULL << 5;
+          if (!id(porte).state) pins |= 1ULL << 3;
+          if (pins) esp_deep_sleep_enable_gpio_wakeup(pins, ESP_GPIO_WAKEUP_GPIO_HIGH);
 
 esp32:
   board: esp32-c3-devkitm-1
@@ -100,6 +103,17 @@ sensor:
     accuracy_decimals: 0
     lambda: return id(reveils);
     update_interval: never
+
+binary_sensor:
+  # The two switches, read while awake (internal: Home Assistant gets the count)
+  - platform: gpio
+    id: trappe
+    internal: true
+    pin: {number: GPIO5, mode: {input: true, pulldown: true}}
+  - platform: gpio
+    id: porte
+    internal: true
+    pin: {number: GPIO3, mode: {input: true, pulldown: true}}
 
 text_sensor:
   - platform: template

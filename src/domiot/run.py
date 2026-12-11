@@ -1377,10 +1377,16 @@ class _Player:
         log.say(f"  scenario actions   {log.counts['scenario']}")
         log.say(f"  MQTT messages      {log.counts['mqtt']}")
         if self.services is not None and self.services.ha is not None:
+            states = len(self.ha_state_times)
+            notes = log.counts["ha"] - states
+            changes = f", {states} state change(s) of ESPHome entities" if self.esphome else ""
             log.say(
-                f"  Home Assistant     {log.counts['ha']} notification(s); its clock: "
+                f"  Home Assistant     {notes} notification(s){changes}; its clock: "
                 f"{self.ha_steps:,} stops, {_minutes(self.ha_seconds)}"
             )
+            if self.services.ha.stop_names:
+                top = ", ".join(f"{n} {c:,}" for n, c in self.services.ha.stop_names.most_common(3))
+                log.event(duration, "ha_clock", None, show=False, stops=self.ha_steps, most=top)
         if model is not None:
             for line in energy.summary_lines(model, log.clock.label):
                 log.say(f"  {line}")
