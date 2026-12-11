@@ -15,6 +15,11 @@ Docker Desktop on Windows, where a shared file would be slow:
 - ``GET /api/domiot/clock``: the time now and of the next timer.
 - ``GET /api/domiot/notifications?since=N``: the persistent notifications created
   or updated since the N-th one, with their simulated time.
+- ``POST /api/domiot/esphome {"mac", "name", "title", "noise_psk"}``: the ESPHome
+  integration for one device, as the user interface would add it (M7). The device
+  dials in (``api: outgoing_connection``) on port 6054.
+- ``GET /api/domiot/states?since=N``: the state changes of ESPHome entities since
+  the N-th one, with their simulated time.
 
 Between two moves the clock ticks at real speed ("@" timestamps of libfaketime),
 as it does while the chip is awake and talks to Home Assistant.
@@ -33,11 +38,13 @@ from typing import Any
 from aiohttp import web
 from homeassistant.components import persistent_notification
 from homeassistant.components.http import HomeAssistantView
+from homeassistant.const import EVENT_STATE_CHANGED
 from homeassistant.core import HomeAssistant, callback
 
 DOMAIN = "domiot_clock"
 SYNC_TOPIC = "domiot-run/sync"  # broker.Subscriber.SYNC_TOPIC
 SYNC_WAIT_S = 5.0
+QUIET_WAIT_S = 3.0
 _LOGGER = logging.getLogger(__name__)
 CLOCK_FILE = os.environ.get("FAKETIME_TIMESTAMP_FILE", "/tmp/domiot/faketime")
 # A move lets Home Assistant run at most this many loop turns before the next one
@@ -64,6 +71,10 @@ LAZY = (
     "Recorder._async_five_minute_tasks",
     "update tokens",  # cameras and images
     "BluetoothManager._async_check_unavailable",
+    # ESPHome: Home Assistant tries to reach a device on its own every 15 to 60 s,
+    # in vain on the closed network; the device dials in when it is awake
+    "ReconnectLogic.",
+    "ZeroconfWake.",
 )
 
 
@@ -144,6 +155,7 @@ class Clock:
         self.sync_seen = 0
         self.sync_event = asyncio.Event()
         self.subscribed = False
+        self.states: list[dict[str, Any]] = []
 
     async def subscribe(self) -> None:
         if self.subscribed:
@@ -178,10 +190,24 @@ class Clock:
         await settle(self.hass.loop)  # what came with it
         return True
 
-    async def advance(self, to: float, sync: int = 0) -> dict[str, Any]:
+    async def wait_esphome_quiet(self) -> None:
+        """Until no ESPHome device is connected: a device closes its connection
+        when it goes to sleep, after what it sent (at most QUIET_WAIT_S)."""
+        end = time.monotonic() + QUIET_WAIT_S
+        while time.monotonic() < end:
+            entries = self.hass.config_entries.async_entries("esphome")
+            if not any(getattr(getattr(e, "runtime_data", None), "available", False)
+                       for e in entries):  # fmt: skip
+                break
+            await asyncio.sleep(0.02)
+        await settle(self.hass.loop)
+
+    async def advance(self, to: float, sync: int = 0, quiet: bool = False) -> dict[str, Any]:
         loop = self.hass.loop
         if sync and self.subscribed:
             await self.wait_sync(sync)
+        if quiet:
+            await self.wait_esphome_quiet()
         steps = 0
         stops: Counter[str] = Counter()
         stuck: Counter[str] = Counter()
@@ -224,6 +250,60 @@ class Clock:
                 }
             )
 
+    @callback
+    def on_state(self, event: Any) -> None:
+        """A state change of an ESPHome entity (not its attributes alone)."""
+        entity_id = event.data.get("entity_id", "")
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        if new is None or (old is not None and old.state == new.state):
+            return
+        from homeassistant.helpers import entity_registry as er
+
+        entry = er.async_get(self.hass).async_get(entity_id)
+        if entry is None or entry.platform != "esphome":
+            return
+        self.states.append(
+            {
+                "entity_id": entity_id,
+                "old": None if old is None else old.state,
+                "new": new.state,
+                "time": time.time(),
+            }
+        )
+
+    async def add_esphome(self, body: dict[str, Any]) -> dict[str, Any]:
+        """The ESPHome entry of one device, as its configuration flow makes it."""
+        from types import MappingProxyType
+
+        from homeassistant.config_entries import SOURCE_USER, ConfigEntry
+        from homeassistant.helpers.device_registry import format_mac
+
+        mac = format_mac(str(body["mac"]))
+        for entry in self.hass.config_entries.async_entries("esphome"):
+            if entry.unique_id == mac:
+                return {"entry_id": entry.entry_id, "state": str(entry.state)}
+        entry = ConfigEntry(
+            data={
+                # Home Assistant cannot reach the device: it dials in
+                "host": "127.0.0.1",
+                "port": 6053,
+                "password": "",
+                "noise_psk": str(body.get("noise_psk") or ""),
+                "device_name": str(body["name"]),
+            },
+            discovery_keys=MappingProxyType({}),
+            domain="esphome",
+            minor_version=1,
+            options={"allow_service_calls": False},
+            source=SOURCE_USER,
+            subentries_data=None,
+            title=str(body.get("title") or body["name"]),
+            unique_id=mac,
+            version=1,
+        )
+        await self.hass.config_entries.async_add(entry)
+        return {"entry_id": entry.entry_id, "state": str(entry.state)}
+
 
 class AdvanceView(HomeAssistantView):
     url = "/api/domiot/advance"
@@ -234,7 +314,8 @@ class AdvanceView(HomeAssistantView):
 
     async def post(self, request: web.Request) -> web.Response:
         body = await request.json()
-        return self.json(await self.clock.advance(float(body["to"]), int(body.get("sync", 0))))
+        to, sync = float(body["to"]), int(body.get("sync", 0))
+        return self.json(await self.clock.advance(to, sync, bool(body.get("quiet"))))
 
 
 class MqttView(HomeAssistantView):
@@ -272,10 +353,38 @@ class NotificationsView(HomeAssistantView):
         return self.json(self.clock.notifications[since:])
 
 
+class EsphomeView(HomeAssistantView):
+    url = "/api/domiot/esphome"
+    name = "api:domiot:esphome"
+
+    def __init__(self, clock: Clock) -> None:
+        self.clock = clock
+
+    async def post(self, request: web.Request) -> web.Response:
+        return self.json(await self.clock.add_esphome(await request.json()))
+
+
+class StatesView(HomeAssistantView):
+    url = "/api/domiot/states"
+    name = "api:domiot:states"
+
+    def __init__(self, clock: Clock) -> None:
+        self.clock = clock
+
+    async def get(self, request: web.Request) -> web.Response:
+        since = int(request.query.get("since", "0"))
+        return self.json(self.clock.states[since:])
+
+
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     clock = Clock(hass)
     persistent_notification.async_register_callback(hass, clock.on_notifications)
-    for view in (AdvanceView(clock), MqttView(clock), ClockView(clock), NotificationsView(clock)):
+    hass.bus.async_listen(EVENT_STATE_CHANGED, clock.on_state)
+    views = (
+        AdvanceView(clock), MqttView(clock), ClockView(clock), NotificationsView(clock),
+        EsphomeView(clock), StatesView(clock),
+    )  # fmt: skip
+    for view in views:
         hass.http.register_view(view)
     hass.data[DOMAIN] = clock
     return True

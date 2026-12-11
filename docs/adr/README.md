@@ -19,3 +19,4 @@ To propose a new one, copy `template.md`, give it the next number, and open a pu
 | [0012](0012-api-security.md) | Local control API: 127.0.0.1, random token, Origin and Host checks | Accepted |
 | [0013](0013-compatibility.md) | Firmware compatibility policy and CI matrix | Accepted |
 | [0014](0014-home-assistant-time.md) | Home Assistant on the simulated clock (libfaketime, step to HA's next timer) | Accepted |
+| [0015](0015-phase-2.md) | Phase 2: ESPHome, parts on buses, the Minitel and the voice assistant | Accepted |

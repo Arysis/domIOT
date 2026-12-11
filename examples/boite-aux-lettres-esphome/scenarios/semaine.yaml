@@ -1,0 +1,23 @@
+format: 1
+description: One week, mail every morning, three grey days in the middle (ESPHome).
+duration: 7d
+start: "2027-01-11T00:00:00+01:00"
+timezone: Europe/Paris
+location: {lat: 45.0, lon: 0.5}
+weather: pvgis
+events:
+  - every: day at 10:12
+    do: reed_trappe.open
+    for: 3s
+  - every: day at 18:30
+    do: reed_porte.open
+    for: 10s
+  - at: day 3 00:00
+    do: weather.overcast
+    for: 72h
+checks:
+  # Home Assistant gets the new count through the native API, then notifies
+  - ha_state within 30s after reed_trappe.open
+  - ha_state within 30s after reed_porte.open
+  - ha_notification within 30s after reed_trappe.open
+  - batterie.voltage > 3.3 V always

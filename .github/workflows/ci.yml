@@ -292,6 +292,55 @@ jobs:
             run-c.txt
             run-d.txt
 
+  esphome:
+    name: ESPHome, the mailbox through the native API (M7)
+    needs: [emulator]
+    if: ${{ !cancelled() && needs.emulator.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpixman-1-0 libgcrypt20
+          pip install -e . "esphome==2026.11.3"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: emulator
+          path: emulator
+      - name: domiot build (esphome compile)
+        timeout-minutes: 30
+        run: domiot build examples/boite-aux-lettres-esphome
+      - name: domiot's Home Assistant image
+        timeout-minutes: 15
+        run: python3 -c "from domiot import homeassistant as h, services as s; print(h.HomeAssistant(s.docker(), 'ci', 'none').image())"
+      # The checks: Home Assistant gets the count through the native API after each
+      # flap and door (ha_state), and notifies the mail (ha_notification)
+      - name: domiot run examples/boite-aux-lettres-esphome (7 days)
+        timeout-minutes: 25
+        run: |
+          set -o pipefail
+          chmod +x emulator/qemu-system-riscv32
+          domiot run examples/boite-aux-lettres-esphome --seed 1 --no-build \
+            --qemu emulator/qemu-system-riscv32 --out run-esphome | tee run-esphome.txt || {
+            echo "--- the first wake-ups of serial.log"; head -n 250 run-esphome/serial.log
+            echo "--- Home Assistant about ESPHome"
+            grep -iE "esphome|outgoing|6054|domiot_clock" run-esphome/home-assistant.log | head -n 80
+            exit 1
+          }
+          grep -q "dials Home Assistant" run-esphome.txt
+          grep '"ha_clock"' run-esphome/events.jsonl || true
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: domiot-run-log-esphome
+          path: |
+            run-esphome/
+            run-esphome.txt
+
   release:
     name: The pinned emulator, installed (${{ matrix.os }})
     needs: [firmware]

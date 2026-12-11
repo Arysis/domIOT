@@ -5,6 +5,16 @@ All notable changes to domIOT. The format follows
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor version may break
 project files or the API, and says so here).
 
+## [Unreleased]
+
+### Added
+
+- ESPHome firmware (M7): `firmware: {esphome: ...}` in `domiot.yaml`, built with
+  `esphome compile` (the command or its Docker image). The device reaches the run's
+  Home Assistant through the native API (`api: outgoing_connection`), without MQTT.
+- The `ha_state within W after part.action` check.
+- `examples/boite-aux-lettres-esphome`: the mailbox in ESPHome.
+
 ## [0.1.0]
 
 The first release: the MVP of [ADR 0003](docs/adr/0003-mvp.md), milestones M1 to M6.

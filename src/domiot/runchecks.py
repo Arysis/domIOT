@@ -2,6 +2,8 @@
 
 ``mqtt_message within W after part.action``: after each time the scenario did
 part.action, the firmware must send an MQTT message within W of simulated time.
+``ha_state within W after part.action``: an entity of an ESPHome device must change
+state in the run's Home Assistant within W (M7).
 ``ha_notification within W after part.action``: the run's Home Assistant must
 create (or update) a persistent notification within W, on its simulated clock (M2b).
 A window that the end of the run cuts short is not counted.
@@ -48,11 +50,13 @@ def evaluate(
     ha_times: list[int] | None = None,
     quantity: Callable[[str, str], Series | None] | None = None,
     no_quantity: str | None = None,
+    ha_state_times: list[int] | None = None,
 ) -> list[CheckResult]:
     """applied: (time, 'part.action') of each scenario action the run played;
     mqtt_times: when each MQTT message left the firmware; later: the actions the
     run does not play yet ('weather.overcast'), with what they need; ha_times: when
-    Home Assistant created each notification, None when the run had none."""
+    Home Assistant created each notification, None when the run had none;
+    ha_state_times: when an ESPHome entity changed state in Home Assistant."""
     results = []
     later = later or {}
     for text in checks:
@@ -68,10 +72,15 @@ def evaluate(
         if check.event == "mqtt_message" and not broker:
             results.append(CheckResult(text, "none", "not evaluated without a broker"))
             continue
-        if check.event == "ha_notification" and ha_times is None:
+        if check.event.startswith("ha_") and ha_times is None:
             results.append(CheckResult(text, "none", "not evaluated without Home Assistant"))
             continue
-        messages = sorted(mqtt_times if check.event == "mqtt_message" else ha_times or [])
+        times = {
+            "mqtt_message": mqtt_times,
+            "ha_notification": ha_times,
+            "ha_state": ha_state_times,
+        }
+        messages = sorted(times[check.event] or [])
         passed, missed, cut = 0, [], 0
         for t, done in applied:
             if done != ref:

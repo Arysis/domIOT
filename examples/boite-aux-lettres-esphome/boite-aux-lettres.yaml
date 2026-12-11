@@ -1,0 +1,126 @@
+# Connected mailbox in ESPHome, for the simulator: the same mailbox as
+# examples/boite-aux-lettres, written as an ESPHome configuration instead of an
+# Arduino sketch. Home Assistant sees it through the native API, without MQTT.
+#
+# For the real mailbox, change the Wi-Fi (your network and password, from
+# secrets.yaml) and remove outgoing_connection: on your network, Home Assistant
+# finds the device by itself.
+esphome:
+  name: boite-aux-lettres
+  friendly_name: Boîte aux lettres
+  on_boot:
+    priority: 600   # before Wi-Fi: the states are ready when Home Assistant asks
+    then:
+      - lambda: |-
+          id(reveils) += 1;
+          const auto cause = esp_sleep_get_wakeup_cause();
+          if (cause == ESP_SLEEP_WAKEUP_GPIO) {
+            const uint64_t pins = esp_sleep_get_gpio_wakeup_status();
+            if (pins & (1ULL << 5)) {          // flap: new mail
+              id(nb_courriers) += 1;
+              id(evenement).publish_state("courrier");
+            } else if (pins & (1ULL << 3)) {   // door: mail collected
+              id(nb_courriers) = 0;
+              id(evenement).publish_state("releve");
+            }
+          } else if (cause == ESP_SLEEP_WAKEUP_TIMER) {
+            id(evenement).publish_state("batterie");
+          } else {
+            id(evenement).publish_state("demarrage");
+          }
+          id(courriers).publish_state(id(nb_courriers));
+  on_shutdown:
+    then:
+      # Only GPIO0 to GPIO5 wake an ESP32-C3; ESPHome's deep_sleep has no
+      # multi-pin wake-up for it, ESP-IDF does. A switch still closed (the door
+      # held open) would wake the chip at once: only the open ones arm it.
+      - lambda: |-
+          uint64_t pins = 0;
+          if (!id(trappe).state) pins |= 1ULL << 5;
+          if (!id(porte).state) pins |= 1ULL << 3;
+          if (pins) esp_deep_sleep_enable_gpio_wakeup(pins, ESP_GPIO_WAKEUP_GPIO_HIGH);
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+# The simulator reads the log on UART0 (the C3's default is its USB port)
+logger:
+  hardware_uart: UART0
+  baud_rate: 115200
+
+wifi:
+  ssid: Espressif   # the emulator's open access point
+  password: ""
+  fast_connect: true   # no scan: less time awake
+  reboot_timeout: 0s
+
+api:
+  encryption:
+    key: "iFXuhgGyYHS3fCt/nWaOcnJgj6o3xoL1kzFCFTBo8b8="   # a key for the simulator only
+  reboot_timeout: 0s
+  # The simulated network is closed: the device dials the run's Home Assistant
+  outgoing_connection:
+    host: 192.168.4.2
+    delay: 0s
+  on_client_connected:
+    # Home Assistant has the states: back to sleep
+    - delay: 2s
+    - deep_sleep.enter: dodo
+
+deep_sleep:
+  id: dodo
+  run_duration: 30s     # at most, when Home Assistant does not answer
+  sleep_duration: 6h    # wakes up every 6 hours to report the battery
+
+globals:
+  - id: nb_courriers
+    type: int
+    restore_value: true
+    initial_value: "0"
+  - id: reveils
+    type: int
+    restore_value: true
+    initial_value: "0"
+
+sensor:
+  - platform: template
+    id: courriers
+    name: Courriers
+    accuracy_decimals: 0
+    state_class: measurement
+  - platform: adc
+    pin: GPIO4
+    name: Batterie
+    attenuation: 12db
+    filters:
+      - multiply: 2.0   # the 2 x 1 Mohm divider
+    update_interval: never
+    id: batterie_v
+  - platform: template
+    name: Réveils
+    accuracy_decimals: 0
+    lambda: return id(reveils);
+    update_interval: never
+
+binary_sensor:
+  # The two switches, read while awake (internal: Home Assistant gets the count)
+  - platform: gpio
+    id: trappe
+    internal: true
+    pin: {number: GPIO5, mode: {input: true, pulldown: true}}
+  - platform: gpio
+    id: porte
+    internal: true
+    pin: {number: GPIO3, mode: {input: true, pulldown: true}}
+
+text_sensor:
+  - platform: template
+    id: evenement
+    name: Événement
+
+interval:
+  - interval: 1s
+    then:
+      - component.update: batterie_v

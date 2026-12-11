@@ -11,7 +11,9 @@ _PLACES = (
     Path(__file__).parent / "data" / "examples",
     Path(__file__).resolve().parents[2] / "examples",
 )
-_SKIP = shutil.ignore_patterns(".domiot", ".pio", "secrets.ini", "__pycache__")
+_SKIP = shutil.ignore_patterns(
+    ".domiot", ".pio", "secrets.ini", "secrets.yaml", ".esphome", "__pycache__"
+)
 
 
 class ExampleError(Exception):

@@ -16,7 +16,7 @@ versions other than the reference do not block).
 | 3.3.12 | 5.5.5 | espressif32 8.0.0 | `esp32-c3` | yes | 5 of 5 | Reference |
 | 4.0.0 | 6.1.1 | espressif32 9.0.0 | `esp32-c3-arduino4` | yes | 5 of 5 | Supported |
 | ESP-IDF without Arduino | | | | not yet | | Planned |
-| ESPHome | | | | not yet | | Planned |
+| ESPHome 2026.11.3 | 5.5 | (ESPHome's own) | `examples/boite-aux-lettres-esphome` | yes | the example's week (job `esphome`) | Supported, native API |
 
 Host systems: the CI runs the README's quick start, from the wheel to the example's
 week, on Ubuntu 24.04 and Windows Server 2025 (job `new-user`). macOS has an emulator

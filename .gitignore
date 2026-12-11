@@ -15,3 +15,6 @@ reports/
 
 # Wi-Fi and MQTT settings of a real device
 secrets.ini
+
+# ESPHome builds
+.esphome/

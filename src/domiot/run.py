@@ -40,7 +40,7 @@ from typing import IO, Any
 
 from . import api as control
 from . import broker as mqtt
-from . import catalogue, emulator, energy, runchecks, runview, services, wsock
+from . import catalogue, emulator, energy, esphome, runchecks, runview, services, wsock
 from . import homeassistant as hass
 from . import scenario as grammar
 from .project import check_project
@@ -266,11 +266,30 @@ def _firmware(opts: Options, project: dict, folder: Path, log: Log) -> tuple[Pat
         image = emulator.ready_flash(opts.flash, cache)
         padded = "" if image == opts.flash else f" (padded to 4 MB: {image})"
         return image, f"{opts.flash}{padded}"
-    firmware = folder / str((project.get("firmware") or {}).get("platformio", "firmware"))
+    source = project.get("firmware") or {}
+    config = _esphome_config(project, folder)
+    if config is not None:
+        try:
+            image = esphome.build(config, opts.build, log.say, services.docker())
+        except esphome.EsphomeError as exc:
+            raise emulator.SetupError(str(exc)) from None
+        return emulator.ready_flash(image, cache), f"{image} (ESPHome {config.path.name})"
+    firmware = folder / str(source.get("platformio", "firmware"))
     env = opts.env or emulator.default_env(firmware)
     image, parts = emulator.build_firmware(firmware, env, opts.build, cache, log.say)
     layout = f", {emulator.describe_parts(parts)}" if parts else ""
     return image, f"{image} (PlatformIO environment {env}{layout})"
+
+
+def _esphome_config(project: dict, folder: Path) -> esphome.Config | None:
+    """The ESPHome configuration of the project, None for another firmware."""
+    rel = (project.get("firmware") or {}).get("esphome")
+    if rel is None:
+        return None
+    try:
+        return esphome.read(folder / str(rel))
+    except esphome.EsphomeError as exc:
+        raise emulator.SetupError(str(exc)) from None
 
 
 @dataclass
@@ -410,6 +429,21 @@ class _Services:
             f"{hass.HA_VERSION} in Docker ({self.ha.name}), on the simulated clock, "
             f"configuration {setup.config}"
         )
+        if setup.esphome is not None:
+            device = setup.esphome
+            try:
+                self.ha.add_esphome(
+                    esphome.mac_text(emulator.DEVICE_MAC), device.name, device.friendly_name,
+                    device.encryption_key,
+                )  # fmt: skip
+            except (services.ServiceError, OSError) as exc:
+                raise emulator.SetupError(f"Home Assistant's ESPHome set-up: {exc}") from None
+            port = esphome.OUTGOING_PORT
+            self.redirects.append(services.Redirect("tcp", port, self.ha.dial_in_port))
+            self.texts["ESPHome"] = (
+                f"{device.name} ({esphome.mac_text(emulator.DEVICE_MAC)}) dials Home Assistant "
+                f"at {services.HOST_ADDRESS}:{port} (native API)"
+            )
 
     def sync(self) -> int:
         """Mosquitto hands over what it received before now (the built-in broker
@@ -440,6 +474,7 @@ class HaSetup:
     config: Path | None  # services.home_assistant.config of domiot.yaml
     start_unix: float | None  # the scenario's start
     say: Any = print
+    esphome: esphome.Config | None = None  # an ESPHome firmware, which dials in
 
     def missing(self) -> str | None:
         if self.config is None:
@@ -478,6 +513,7 @@ def _run(opts: Options, the_plan: _Plan, log: Log) -> int:
     # The firmware first: a build error shows before Home Assistant's start-up
     flash, firmware_text = _firmware(opts, the_plan.project, opts.project, log)
     setup = ha_setup(the_plan.project, opts.project, log.clock.start, log.say)
+    setup.esphome = _esphome_config(the_plan.project, opts.project)
     player.services = _Services(opts, inbox, player.ntp_now, setup)
     if opts.api:
         player.api = control.Server(
@@ -518,6 +554,8 @@ class _Player:
         self.applied: list[tuple[int, str]] = []  # (time, part.action) played
         self.mqtt_times: list[int] = []
         self.ha_times: list[int] = []  # Home Assistant's notifications
+        self.ha_state_times: list[int] = []  # state changes of ESPHome entities
+        self.esphome = bool((the_plan.project.get("firmware") or {}).get("esphome"))
         self.ha_steps = 0
         self.ha_seconds = 0.0
         # With --actions api, the scenario's part actions wait for the API's client
@@ -787,12 +825,25 @@ class _Player:
         # moves on (Mosquitto hands messages over in order)
         sync = self.services.sync()
         try:
-            self.ha_steps += ha.advance((self.start_unix_ns + t) / 1e9, sync)
+            quiet = self.esphome and self.chip != "awake"
+            self.ha_steps += ha.advance((self.start_unix_ns + t) / 1e9, sync, quiet)
             notes = ha.notifications()
+            states = ha.states() if self.esphome else []
         except (services.ServiceError, OSError) as exc:
             raise HomeAssistantGone(str(exc)) from None
         self.ha_seconds += time.monotonic() - real
         self.moved = (self.moved[0], time.monotonic())  # Home Assistant's time is not a stall
+        for change in states:
+            at = round(change.t_unix * 1e9) - self.start_unix_ns
+            if at < 0:
+                continue  # restored at start-up
+            self.ha_state_times.append(at)
+            text = _short(f"{change.entity_id}: {change.old or '-'} -> {change.new}")
+            self.log.event(
+                at, "ha", text, entity_id=change.entity_id, old=change.old, new=change.new,
+            )  # fmt: skip
+            if self.view:
+                self.view.notification(at, text)
         for note in notes:
             at = round(note.t_unix * 1e9) - self.start_unix_ns
             early = at < 0  # Home Assistant's start-up, before the scenario
@@ -1298,6 +1349,7 @@ class _Player:
             log.clock.label,
             later,
             ha_times=self.ha_times if self.services and self.services.ha else None,
+            ha_state_times=self.ha_state_times if self.services and self.services.ha else None,
             quantity=model.quantity if model is not None else None,
             no_quantity=(self.energy_text or "").removeprefix("none: ") or None,
         )
@@ -1311,6 +1363,10 @@ class _Player:
                 status=result.status,
                 detail=result.detail,
             )
+        ha = self.services.ha if self.services is not None else None
+        if ha is not None and ha.stop_names:
+            top = ", ".join(f"{n} {c:,}" for n, c in ha.stop_names.most_common(3))
+            log.event(duration, "ha_clock", None, show=False, stops=self.ha_steps, most=top)
         log.event(duration, "end", None, show=False, real_seconds=round(elapsed, 1))
         days = duration / grammar.DAY
         log.say()
@@ -1325,8 +1381,11 @@ class _Player:
         log.say(f"  scenario actions   {log.counts['scenario']}")
         log.say(f"  MQTT messages      {log.counts['mqtt']}")
         if self.services is not None and self.services.ha is not None:
+            states = len(self.ha_state_times)
+            notes = log.counts["ha"] - states
+            changes = f", {states} state change(s) of ESPHome entities" if self.esphome else ""
             log.say(
-                f"  Home Assistant     {log.counts['ha']} notification(s); its clock: "
+                f"  Home Assistant     {notes} notification(s){changes}; its clock: "
                 f"{self.ha_steps:,} stops, {_minutes(self.ha_seconds)}"
             )
         if model is not None:

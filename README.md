@@ -202,6 +202,28 @@ the example's week twice on every pull request with Arduino 2, 3 and 4, checks i
 `tests/e2e/check_run.py` (in under 5 minutes) and compares the two runs; the second one
 is driven through the control API.
 
+### An ESPHome firmware
+
+A project can give an ESPHome configuration instead of a PlatformIO folder:
+`firmware: {esphome: my-device.yaml}`. `domiot build` and `domiot run` compile it
+with the `esphome` command (`pip install esphome`), or with ESPHome's Docker image
+when the command is not there, and boot its `firmware.factory.bin`. Home Assistant
+sees the device through the native API, without MQTT: the simulated network is
+closed, so the device dials the run's Home Assistant, which needs these lines under
+`api:` (ESPHome 2026.11 or later, `domiot check` reminds you):
+
+```yaml
+api:
+  outgoing_connection:
+    host: 192.168.4.2
+    delay: 0s
+```
+
+domIOT adds the device to Home Assistant with its name and API key, as you would from
+Home Assistant's interface. A scenario check `ha_state within 30s after
+reed_trappe.open` passes when one of the device's entities changes in Home Assistant
+in time. `examples/boite-aux-lettres-esphome` is the mailbox in ESPHome.
+
 ### Watch and drive a run in your browser (web UI)
 
 ```console
