@@ -53,12 +53,59 @@ parts:
     actions: [press, release]
     quantities: {state: null}
   led:
-    description: LED with its series resistor.
+    description: LED with its series resistor, on a GPIO or a PWM channel.
+    pin: required
+    model: led
+    params:
+      color: {enum: [red, yellow, orange, green, blue, white], default: red}
+      resistor: {unit: ohm, minimum: 1, default: 330 ohm}
+      active: {enum: [high, low], default: high, description: "low: the LED goes from 3V3 to the pin."}
+    quantities: {brightness: "%", current: A}
+  rgb_led:
+    description: RGB LED, one pin per colour, common cathode or anode.
+    pins: [red, green, blue]
+    model: rgb_led
+    params:
+      common: {enum: [cathode, anode], default: cathode}
+      resistor: {unit: ohm, minimum: 1, default: 220 ohm, description: "Each colour's series resistor."}
+    quantities: {current: A}
+  ws2812:
+    description: WS2812 (NeoPixel) strip or ring, driven by the RMT, on the 5 V rail.
+    pin: required
+    model: ws2812
+    params:
+      count: {type: integer, minimum: 1, maximum: 1024, default: 8, description: "Number of LEDs."}
+    quantities: {lit: null, current: A}
+  relay:
+    description: Relay module; its coil draws from the 5 V rail while it is on.
+    pin: required
+    model: relay
+    params:
+      active: {enum: [high, low], default: high, description: "low for most opto-isolated modules."}
+      coil_current: {unit: A, minimum: 0, default: 70 mA}
+    quantities: {state: null, current: A}
+  servo:
+    description: Hobby servo (SG90, MG90S) on a PWM channel, 50 Hz.
+    pin: required
+    model: servo
+    params:
+      min_pulse: {unit: s, minimum: 0, default: 500 us, description: "Pulse width at 0 degrees."}
+      max_pulse: {unit: s, minimum: 0, default: 2500 us, description: "Pulse width at 180 degrees."}
+    quantities: {angle: null, current: A}
+  buzzer:
+    description: Buzzer, active (beeps while its pin is high) or passive (plays the PWM's frequency).
+    pin: required
+    model: buzzer
+    params:
+      kind: {enum: [active, passive], default: active}
+    quantities: {tone: Hz, current: A}
+  pir:
+    description: PIR motion sensor (HC-SR501, AM312); its output is high while it sees motion.
     pin: required
     params:
-      color: {type: string, default: red}
-      resistor: {unit: ohm, minimum: 1, default: 330 ohm}
-    quantities: {brightness: "%", current: mA}
+      wake: {type: boolean, description: "The firmware wakes the chip up on this pin."}
+    actions: [motion, still]
+    quantities: {state: null}
   voltage_divider:
     description: Resistor divider read by the ADC, for example on the battery.
     ports: {in: in}
@@ -192,6 +239,16 @@ parts:
       voltage: {unit: V, minimum: 0, maximum: 26, default: 5 V, description: "With measures: fixed."}
       current: {unit: A, default: 100 mA, description: "With measures: fixed."}
     quantities: {voltage: V, current: A}
+  lcd1602:
+    description: LCD 16 x 2 or 20 x 4 (HD44780) with its PCF8574 I2C backpack.
+    pin: none
+    bus: i2c
+    model: lcd1602
+    addresses: [0x27, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f]
+    params:
+      address: {type: integer, minimum: 0, maximum: 127, default: 0x27, description: "0x27 for the PCF8574T, 0x3F for the PCF8574AT."}
+      columns: {enum: [16, 20], default: 16}
+      rows: {enum: [2, 4], default: 2}
   ssd1306:
     description: SSD1306 OLED display, 128 x 64 or 128 x 32, on I2C.
     pin: none

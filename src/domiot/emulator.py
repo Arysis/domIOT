@@ -478,7 +478,7 @@ class Bridge:
         elif kind == "stop":
             self.stopped = msg  # before the STOP entry: the run reads it there
             self.events.put(("qmp", {"event": "STOP", "data": {}}))
-        elif kind in ("pin", "power", "i2c"):
+        elif kind in ("pin", "power", "i2c", "pwm", "rmt"):
             self.events.put(("bridge", msg))
         elif kind == "reply":
             self.replies.put(msg)

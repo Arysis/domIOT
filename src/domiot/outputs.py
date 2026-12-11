@@ -1,0 +1,111 @@
+"""The run's output parts (M9): what the firmware drives on its pins.
+
+The bridge tells each GPIO level the firmware sets (``pin``), each change of a
+LEDC channel (``pwm``: duty %, frequency, the GPIOs it is routed to) and each RMT
+transmission (``rmt``: the channel's RAM words). This module hands them to the
+parts on those GPIOs, keeps what each one draws from its rail for the energy
+model and says when one changes in a way a person sees or hears.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from . import catalogue
+from .parts import Env, OutputPart, model
+
+
+class OutputError(Exception):
+    """A part the run cannot model."""
+
+
+def rmt_symbols(words: bytes) -> list[tuple[int, int, int, int]]:
+    """(level0, ticks0, level1, ticks1) per 32-bit RMT RAM word, little-endian."""
+    symbols = []
+    for i in range(0, len(words) - 3, 4):
+        w = int.from_bytes(words[i : i + 4], "little")
+        symbols.append(((w >> 15) & 1, w & 0x7FFF, (w >> 31) & 1, (w >> 16) & 0x7FFF))
+    return symbols
+
+
+def _gpios(mask: int) -> list[int]:
+    return [g for g in range(mask.bit_length()) if mask >> g & 1]
+
+
+class Outputs:
+    def __init__(self, project: dict, env: Env):
+        types = catalogue.part_types()
+        self.parts: list[OutputPart] = []
+        for part in project.get("parts") or []:
+            part_type = types.get(str(part.get("type")))
+            if part_type is None or part_type.model is None or part_type.bus:
+                continue
+            try:
+                self.parts.append(model(part_type.model)(part, env))  # type: ignore[arg-type]
+            except (ValueError, ImportError) as exc:
+                raise OutputError(f"part {part.get('id')!r}: {exc}") from None
+        self.by_gpio: dict[int, list[tuple[OutputPart, str]]] = {}
+        for p in self.parts:
+            for gpio, role in p.pins().items():
+                self.by_gpio.setdefault(gpio, []).append((p, role))
+        self.shown = {p.id: p.text() for p in self.parts}
+
+    def __bool__(self) -> bool:
+        return bool(self.parts)
+
+    def text(self) -> str:
+        def where(p: OutputPart) -> str:
+            pins = p.pins()
+            if len(pins) == 1:
+                return f"GPIO{next(iter(pins))}"
+            return ", ".join(f"{role} GPIO{g}" for g, role in pins.items())
+
+        return ", ".join(f"{p.id} ({p.type} {where(p)})" for p in self.parts)
+
+    def _changed(self, parts: list[OutputPart]) -> list[OutputPart]:
+        changed = []
+        for p in dict.fromkeys(parts):
+            text = p.text()
+            if text != self.shown.get(p.id):
+                self.shown[p.id] = text
+                changed.append(p)
+        return changed
+
+    def pin(self, t_ns: int, gpio: int, high: bool) -> list[OutputPart]:
+        """A GPIO level; the parts whose state a person would see change."""
+        hit = []
+        for p, role in self.by_gpio.get(gpio, ()):
+            p.level(t_ns, role, high)
+            hit.append(p)
+        return self._changed(hit)
+
+    def pwm(self, t_ns: int, mask: int, duty: float, freq: float) -> list[OutputPart]:
+        hit = []
+        for gpio in _gpios(mask):
+            for p, role in self.by_gpio.get(gpio, ()):
+                p.pwm(t_ns, role, duty, freq)
+                hit.append(p)
+        return self._changed(hit)
+
+    def rmt(self, t_ns: int, mask: int, words: bytes, tick_ns: float) -> list[OutputPart]:
+        symbols = rmt_symbols(words)
+        hit = []
+        for gpio in _gpios(mask):
+            for p, role in self.by_gpio.get(gpio, ()):
+                p.rmt(t_ns, role, symbols, tick_ns)
+                hit.append(p)
+        return self._changed(hit)
+
+    def currents(self) -> tuple[float, float]:
+        """What the parts draw now from the 3.3 V and the 5 V rails (A)."""
+        rails = {"3v3": 0.0, "5v": 0.0}
+        for p in self.parts:
+            rails[p.rail if p.rail in rails else "3v3"] += p.current()
+        return rails["3v3"], rails["5v"]
+
+    def states(self) -> dict[str, dict[str, Any]]:
+        return {
+            p.id: {"type": p.type, "shows": p.text(), **p.state(),
+                   "current_a": round(p.current(), 6)}
+            for p in self.parts
+        }  # fmt: skip

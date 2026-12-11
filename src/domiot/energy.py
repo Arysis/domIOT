@@ -26,7 +26,7 @@ import bisect
 import csv
 import math
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -65,6 +65,8 @@ REGULATORS = {
 }
 # Chargers: efficiency from the panel to the cell
 CHARGERS = {"cn3791": 0.85, "tp4056": 0.75}  # MPPT; linear (no MPPT)
+# The 5 V rail of a battery board: a boost converter from the cell
+BOOST_V, BOOST_EFF = 5.0, 0.9
 RAIL_V = 3.3
 
 
@@ -195,6 +197,8 @@ class Model:
     samples: list[Sample] = field(default_factory=list)
     wakes: list[WakeEnergy] = field(default_factory=list)
     _wake: WakeEnergy | None = None
+    # What the parts the firmware drives draw now (M9): (3.3 V rail A, 5 V rail A)
+    loads: Callable[[], tuple[float, float]] | None = None
     min_voltage: float = math.inf
     min_voltage_ns: int = 0
 
@@ -219,7 +223,8 @@ class Model:
             level = self.pins.get(gpio, high)
             if level != high:  # the switch holds the pin against its pull
                 pulls += RAIL_V / ohm
-        return chip + p["board_overhead"] + pulls
+        rail_3v3 = self.loads()[0] if self.loads is not None else 0.0
+        return chip + p["board_overhead"] + pulls + rail_3v3
 
     def battery_current(self) -> float:
         """What the cell gives (A): the regulator's input and the dividers."""
@@ -228,6 +233,8 @@ class Model:
             load += self.regulator[0]
         v = self.ocv()
         load += sum(v / (top + bottom) for _, _, top, bottom in self.dividers)
+        if self.loads is not None and (rail_5v := self.loads()[1]):
+            load += rail_5v * BOOST_V / (v * BOOST_EFF)  # the 5 V boost from the cell
         return load
 
     def charge_current(self, irradiance: float) -> float:

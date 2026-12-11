@@ -40,9 +40,21 @@ from typing import IO, Any
 
 from . import api as control
 from . import broker as mqtt
-from . import catalogue, emulator, energy, esphome, runchecks, runview, sensors, services, wsock
+from . import (
+    catalogue,
+    emulator,
+    energy,
+    esphome,
+    outputs,
+    runchecks,
+    runview,
+    sensors,
+    services,
+    wsock,
+)
 from . import homeassistant as hass
 from . import scenario as grammar
+from .parts import Env
 from .project import check_project
 from .timeline import PIN_ACTIONS, Action, Clock, expand, span
 from .world import World, WorldError
@@ -587,6 +599,8 @@ class _Player:
         self.energy, self.energy_text = self._energy(opts, the_plan, log)
         self.ha_values: defaultdict[str, list[tuple[int, str]]] = defaultdict(list)
         self.world, self.sensors, self.sensors_text = self._sensors(opts, the_plan, log)
+        self.outputs, self.outputs_text = self._outputs(opts, the_plan)
+        self.output_times: defaultdict[str, list[int]] = defaultdict(list)
         start = log.clock.start
         self.start_unix_ns = (
             None if start is None else round(start.timestamp()) * 10**9 + (start.microsecond * 1000)
@@ -634,6 +648,24 @@ class _Player:
         if opts.link != "bridge":
             return world, None, "none: the I2C parts are played over the bridge (--link bridge)"
         return world, parts, parts.text()
+
+    def _outputs(self, opts: Options, the_plan: _Plan) -> tuple[outputs.Outputs | None, str | None]:
+        """The parts the firmware drives (M9); what they draw goes to the energy model."""
+        model = self.energy
+        electric = None
+        if model is not None:
+            electric = lambda: (model.voltage(), model.battery_current())
+        try:
+            parts = outputs.Outputs(the_plan.project, Env(self.world, electric))
+        except outputs.OutputError as exc:
+            raise RunError(str(exc)) from None
+        if not parts:
+            return None, None
+        if opts.link != "bridge":
+            return None, "none: the bridge tells what the firmware drives (--link bridge)"
+        if model is not None:
+            model.loads = parts.currents
+        return parts, parts.text()
 
     def feed_i2c(self, t: int) -> None:
         """The I2C parts' tables for the time the firmware reads them: t."""
@@ -689,6 +721,8 @@ class _Player:
             log.say(f"  energy    {self.energy_text}")
         if self.sensors_text is not None:
             log.say(f"  i2c       {self.sensors_text}")
+        if self.outputs_text is not None:
+            log.say(f"  outputs   {self.outputs_text}")
         if self.api is not None:
             how = []
             if self.opts.paused:
@@ -762,6 +796,15 @@ class _Player:
             gpio, level = int(msg["gpio"]), int(msg["level"])
             text = f"GPIO{gpio} {'high' if level else 'low'}"
             self.log.event(t, "pin", text, show=False, gpio=gpio, level=level)
+            if self.outputs is not None:
+                self._outputs_changed(t, self.outputs.pin(t, gpio, bool(level)))
+        elif msg["msg"] == "pwm" and self.outputs is not None:
+            mask, duty, freq = int(msg["gpios"]), float(msg["duty"]), float(msg["freq"])
+            self._outputs_changed(t, self.outputs.pwm(t, mask, duty, freq))
+        elif msg["msg"] == "rmt" and self.outputs is not None:
+            words = bytes.fromhex(str(msg["symbols"]))
+            mask, tick = int(msg["gpios"]), float(msg["tick_ns"])
+            self._outputs_changed(t, self.outputs.rmt(t, mask, words, tick))
         elif msg["msg"] == "power":
             cpu, radio = str(msg["cpu"]), str(msg["radio"])
             text = f"CPU {cpu}, radio {radio}"
@@ -778,6 +821,20 @@ class _Player:
                     self.api.broadcast(
                         {"msg": "display", "part": display.id, "t_ns": t, **(frame or {})}
                     )
+
+    def _outputs_changed(self, t: int, changed: list[Any]) -> None:
+        """Parts the firmware just changed: the timeline, the web UI, the energy."""
+        if self.energy is not None:
+            self.energy.advance(t)  # up to now with what they drew before
+        for part in changed:
+            text = part.text()
+            self.output_times[part.id].append(t)
+            state = {"type": part.type, "shows": text, **part.state()}
+            self.log.event(t, "output", f"{part.id} {text}", part=part.id, **state)
+            if self.view:
+                self.view.output(t, part.id, text)
+            if self.api is not None:
+                self.api.broadcast({"msg": "output", "part": part.id, "t_ns": t, "state": state})
 
     def mqtt_message(self, message: mqtt.Message) -> None:
         payload = message.payload.decode("utf-8", "replace")
@@ -1249,6 +1306,8 @@ class _Player:
         if self.sensors is not None:
             state["displays"] = self.sensors.displays()
             state["sensors"] = self.sensors.readings(self.now)
+        if self.outputs is not None:
+            state["outputs"] = self.outputs.states()
         if self.energy is not None:
             model = self.energy
             state["battery"] = {
@@ -1399,6 +1458,7 @@ class _Player:
             ha_state_times=self.ha_state_times if self.services and self.services.ha else None,
             ha_values=self.ha_values if self.services and self.services.ha else None,
             world=self.world.at,
+            output_times=self.output_times if self.outputs is not None else None,
             quantity=model.quantity if model is not None else None,
             no_quantity=(self.energy_text or "").removeprefix("none: ") or None,
         )

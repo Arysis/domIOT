@@ -90,3 +90,48 @@ def crc8(data: bytes, init: int = 0xFF) -> int:
 
 def clamp(value: float, low: int, high: int) -> int:
     return max(low, min(high, round(value)))
+
+
+class OutputPart:
+    """A part the firmware drives on its pins (M9): a GPIO level, a PWM channel of
+    the LEDC or a transmission of the RMT. ``pins()`` names the GPIOs it watches;
+    the run hands it each change. ``current()`` is what it draws now (A) from its
+    rail, ``rail`` 3v3 or 5v; ``state()`` is what the web UI shows; a change of
+    ``text()`` goes in the run's timeline."""
+
+    RAIL = "3v3"
+
+    def __init__(self, part: dict, env: Env):
+        self.id = str(part["id"])
+        self.type = str(part["type"])
+        self.part = part
+        self.env = env
+        self.rail = str(part.get("rail", self.RAIL))
+
+    def param(self, name: str, unit: str, default: str) -> float:
+        return float(units.parse(str(self.part.get(name, default))).to(unit))
+
+    def pins(self) -> dict[int, str]:
+        """GPIO -> its role ("pin" for a part with one)."""
+        pin = self.part.get("pin")
+        return {int(str(pin).removeprefix("GPIO")): "pin"} if pin else {}
+
+    def level(self, t_ns: int, role: str, high: bool) -> None:
+        """A GPIO the part watches went high or low."""
+
+    def pwm(self, t_ns: int, role: str, duty: float, freq: float) -> None:
+        """A PWM channel on the part's pin: duty in %, frequency in Hz."""
+
+    def rmt(
+        self, t_ns: int, role: str, symbols: list[tuple[int, int, int, int]], tick_ns: float
+    ) -> None:
+        """An RMT transmission: (level0, ticks0, level1, ticks1) per symbol."""
+
+    def current(self) -> float:
+        return 0.0
+
+    def state(self) -> dict[str, Any]:
+        return {}
+
+    def text(self) -> str | None:
+        return None

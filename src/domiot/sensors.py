@@ -35,7 +35,7 @@ class Sensors:
         self.parts: list[I2cPart] = []
         for part in project.get("parts") or []:
             part_type = types.get(str(part.get("type")))
-            if part_type is None or part_type.model is None:
+            if part_type is None or part_type.model is None or not part_type.bus:
                 continue
             try:
                 self.parts.append(model(part_type.model)(part, env))
@@ -82,8 +82,12 @@ class Sensors:
     def save_displays(self, folder: Path) -> list[Path]:
         saved = []
         for name, frame in self.displays().items():
-            path = folder / f"display-{name}.png"
-            path.write_bytes(png(frame))
+            if frame.get("format") == "text":  # a character LCD: its lines
+                path = folder / f"display-{name}.txt"
+                path.write_text("\n".join(frame["lines"]) + "\n", encoding="utf-8")
+            else:
+                path = folder / f"display-{name}.png"
+                path.write_bytes(png(frame))
             saved.append(path)
         return saved
 

@@ -63,6 +63,13 @@ svg .now { stroke: var(--muted); stroke-dasharray: 2 3; }
 #timeline .k-scenario, #timeline .k-you { color: var(--warn); }
 #timeline .k-mqtt { color: var(--ok); }
 #timeline .k-ha { color: #a35bd6; }
+#timeline .k-output { color: #d97a00; }
+.output { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 0.9em; }
+.output .lamps { display: inline-flex; gap: 3px; min-width: 14px; }
+.output .lamps i { width: 12px; height: 12px; border-radius: 50%; background: #333;
+  border: 1px solid #0003; display: inline-block; }
+.output .name { font-weight: 600; }
+.output .shows { margin-left: auto; font-variant-numeric: tabular-nums; }
 #timeline .k-check.failed { color: var(--bad); }
 .filters { font-weight: 400; font-size: .85rem; display: flex; gap: .7rem; flex-wrap: wrap; }
 #checks { margin: 0; padding-left: 1.1rem; }

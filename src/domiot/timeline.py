@@ -30,9 +30,10 @@ PIN_ACTIONS: dict[str, dict[str, bool]] = {
     "reed_switch": {"open": True, "close": False},
     "hall_sensor": {"magnet_near": True, "magnet_away": False},
     "push_button": {"press": True, "release": False},
+    "pir": {"motion": True, "still": False},
 }
 # What undoes an action at the end of its "for"
-_UNDO = {"open": "close", "magnet_near": "magnet_away", "press": "release"}
+_UNDO = {"open": "close", "magnet_near": "magnet_away", "press": "release", "motion": "still"}
 
 
 @dataclass(frozen=True, order=True)

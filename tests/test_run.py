@@ -834,3 +834,30 @@ def test_i2c_parts_ride_the_bridge(tmp_path: Path) -> None:
                    out=tmp_path / "qmp", link="qmp")  # fmt: skip
     assert run(opts, out=out) == 0, out.getvalue()
     assert "  i2c       none: the I2C parts are played over the bridge" in out.getvalue()
+
+
+def test_outputs_ride_the_bridge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """M9: the firmware's GPIO, PWM and RMT outputs reach the parts on those pins, the
+    timeline says what changed and the LCD's text is kept."""
+    monkeypatch.setenv("FAKE_QEMU_OUTPUTS", "1")
+    project, flash = _example(tmp_path)
+    yaml_path = project / "domiot.yaml"
+    text = yaml_path.read_text(encoding="utf-8")
+    text = text.replace("parts:\n", "buses:\n  i2c0: {type: i2c, sda: GPIO6, scl: GPIO7}\n"
+                        "parts:\n  - {id: veilleuse, type: led, pin: GPIO1}\n"
+                        "  - {id: ruban, type: ws2812, pin: GPIO0, count: 3}\n"
+                        "  - {id: afficheur, type: lcd1602, bus: i2c0}\n", 1)  # fmt: skip
+    yaml_path.write_text(text, encoding="utf-8")
+    out = io.StringIO()
+    opts = Options(project=project, days=1, qemu=str(FAKE_QEMU), flash=flash,
+                   out=tmp_path / "run", details=True)  # fmt: skip
+    assert run(opts, out=out) == 0, out.getvalue()
+    shown = out.getvalue()
+    assert "  outputs   veilleuse (led GPIO1), ruban (ws2812 GPIO0), led (led GPIO10)" in shown
+    changes = {e["part"]: e for e in _events(tmp_path / "run") if e["kind"] == "output"}
+    assert changes["led"]["shows"] == "on"  # the example's own LED
+    assert changes["veilleuse"]["shows"] == "25 %"
+    assert changes["ruban"]["leds"] == ["#ff0000", "#0000ff", "#000000"]
+    assert "output    ruban 2 of 3 lit, #ff0000 and others" in shown
+    lcd = (tmp_path / "run" / "display-afficheur.txt").read_text(encoding="utf-8")
+    assert lcd.splitlines()[0].rstrip() == "Hi"
