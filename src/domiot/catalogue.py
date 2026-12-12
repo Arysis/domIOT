@@ -123,11 +123,12 @@ def part_schema(part_type: PartType) -> dict:
         if part_type.pin == "required":
             required.append("pin")
     if part_type.roles:
+        # A role ending in ? may be left out
         properties["pins"] = {
             "type": "object",
             "description": "One GPIO per role.",
-            "required": list(part_type.roles),
-            "properties": {role: dict(_PIN_SCHEMA) for role in part_type.roles},
+            "required": [r for r in part_type.roles if not r.endswith("?")],
+            "properties": {r.rstrip("?"): dict(_PIN_SCHEMA) for r in part_type.roles},
             "additionalProperties": False,
         }
         required.append("pins")

@@ -1,4 +1,4 @@
-# 0017. Outputs and timed single-wire parts, over the bridge
+# 0017. Outputs, timed single-wire parts and SPI, over the bridge
 
 - Status: Accepted
 - Date: 2026-12-11
@@ -54,6 +54,14 @@ delays (icount, the cycle counter, the system timer): reset and presence, read a
 write slots, Search ROM, Match ROM, Convert T and the scratchpad with its CRC; the
 DHT's 80 us answer and its 40 bits. Several DS18B20 can share a pin.
 
+**SPI.** The fork's ESP32-C3 machine gets a GPSPI2 model: a master transaction
+(command, address, data out from W0-W15 or the GDMA channel tied to SPI2) ends at
+once and goes to domIOT as an `spi` message {t, bus, data}. domIOT hands the bytes
+to the SPI part whose chip select is low, with the level of its D/C pin then (both
+known from the `pin` messages, which come in order). Data in reads 0xFF: the first
+SPI parts, e-paper screens, only listen. The e-paper model (SSD1680/SSD1681) plays
+the RAM windows and counters and shows the black and white RAM at each update.
+
 ## Consequences
 
 - A firmware's outputs are tested in CI without hardware: `examples/veilleuse` turns
@@ -61,5 +69,6 @@ DHT's 80 us answer and its 40 bits. Several DS18B20 can share a pin.
 - Outputs need `--link bridge`, like the energy model.
 - The servo's and the strip's mechanics and light are not simulated beyond their
   state: an angle, colours.
-- `examples/station-meteo` reads a DS18B20 and a DHT22 besides its I2C sensors.
-- Still to come in M9: SPI for e-paper screens; the C3 machine has no SPI2 model yet.
+- `examples/station-meteo` reads a DS18B20 and a DHT22 besides its I2C sensors, and
+  draws on a 1.54" e-paper screen on SPI.
+- SPI parts that answer (an SD card, an ADC on SPI) need data in: a later step.

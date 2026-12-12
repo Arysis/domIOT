@@ -310,3 +310,41 @@ def test_wire_parts_go_to_the_bridge() -> None:
     parts.feed(Machine(), 10**9)  # nothing changed: nothing sent again
     assert [(f["gpio"], f["type"]) for f in sent] == [(4, "ds18b20"), (4, "ds18b20"), (5, "dht")]
     assert sent[0]["rom"] != sent[1]["rom"]
+
+
+def test_an_epaper_on_spi_shows_its_ram_at_activation() -> None:
+    project = {"parts": [
+        {"id": "papier", "type": "epaper", "bus": "spi0", "width": 16, "height": 4,
+         "pins": {"cs": "GPIO10", "dc": "GPIO3"}},
+    ]}  # fmt: skip
+    parts = Sensors(project, World(None, None, None))
+    assert parts.text() == "papier (epaper SPI, CS GPIO10)"
+    cmd = {10: False, 3: False}
+    data = {10: False, 3: True}
+
+    def send(levels: dict[int, bool], *payload: int):
+        return parts.spi(0, bytes(payload), levels)
+
+    assert send({10: True, 3: False}, 0x12) is None  # not selected
+    send(cmd, 0x11)
+    send(data, 0x03)
+    send(cmd, 0x44)
+    send(data, 0x00, 0x01)
+    send(cmd, 0x45)
+    send(data, 0x00, 0x00, 0x03, 0x00)
+    send(cmd, 0x4E)
+    send(data, 0x00)
+    send(cmd, 0x4F)
+    send(data, 0x00, 0x00)
+    send(cmd, 0x24)
+    # Row 0 black on its left half, the rest white (a 1 is white)
+    send(data, 0x00, 0xFF, *([0xFF] * 6))
+    assert parts.displays() == {}  # nothing shown before the update
+    send(cmd, 0x22)
+    send(data, 0xF7)
+    shown = send(cmd, 0x20)
+    assert shown is not None and shown.id == "papier"
+    frame = parts.displays()["papier"]
+    assert frame["ink"] and frame["bits"] == "ff00" + "0000" * 3
+    png = sensors.png(frame)
+    assert png.startswith(b"\x89PNG")

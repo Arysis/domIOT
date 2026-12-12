@@ -5,7 +5,9 @@
 #
 # For each type:
 #   pin: required | optional | none    one GPIO in `pin`
-#   bus: i2c                           the part sits on a bus declared in `buses`
+#   bus: i2c | spi                     the part sits on a bus declared in `buses`
+#   pins: [role, ...]                  a part on several GPIOs, under `pins` (role? optional)
+#   wire: true                         a part the firmware bit-bangs on its pin
 #   model: <module>                    its model, domiot/parts/<module>.py (contract v1,
 #                                      ADR 0016); addresses: the ones the chip can take,
 #                                      the first is its default
@@ -261,6 +263,14 @@ parts:
     model: dht
     params: {}
     quantities: {temperature: degC, humidity: "%"}
+  epaper:
+    description: E-paper screen on SPI with an SSD1680 / SSD1681 controller (Waveshare, GoodDisplay), black and white.
+    bus: spi
+    pins: [cs, dc, "busy?", "reset?"]
+    model: epaper
+    params:
+      width: {type: integer, minimum: 8, maximum: 800, default: 200}
+      height: {type: integer, minimum: 8, maximum: 800, default: 200}
   lcd1602:
     description: LCD 16 x 2 or 20 x 4 (HD44780) with its PCF8574 I2C backpack.
     pin: none

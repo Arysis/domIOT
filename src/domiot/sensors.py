@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from . import catalogue
-from .parts import Env, I2cPart, WirePart, model
+from .parts import Env, I2cPart, SpiPart, WirePart, model
 from .world import World
 
 # While the chip is awake, the run pauses this often to bring the tables up to date
@@ -32,7 +32,7 @@ class Sensors:
             electric = lambda: (energy.voltage(), energy.battery_current())
         env = Env(world, electric)
         types = catalogue.part_types()
-        self.parts: list[I2cPart | WirePart] = []
+        self.parts: list[I2cPart | WirePart | SpiPart] = []
         for part in project.get("parts") or []:
             part_type = types.get(str(part.get("type")))
             if part_type is None or part_type.model is None:
@@ -44,6 +44,7 @@ class Sensors:
             except (ValueError, ImportError) as exc:
                 raise SensorError(f"part {part.get('id')!r}: {exc}") from None
         self.by_address = {(p.bus, p.address): p for p in self.parts if isinstance(p, I2cPart)}
+        self.spi_parts = [p for p in self.parts if isinstance(p, SpiPart)]
         self.sent: dict[str, dict[str, Any]] = {}  # part id -> the fields last sent
         self.frames: dict[str, int] = {}  # display id -> its change count last shown
 
@@ -51,14 +52,20 @@ class Sensors:
         return bool(self.parts)
 
     def text(self) -> str:
-        def where(p: I2cPart | WirePart) -> str:
-            return f"GPIO{p.gpio}" if isinstance(p, WirePart) else f"0x{p.address:02x}"
+        def where(p: I2cPart | WirePart | SpiPart) -> str:
+            if isinstance(p, WirePart):
+                return f"GPIO{p.gpio}"
+            if isinstance(p, SpiPart):
+                return f"SPI, CS GPIO{p.pins.get('cs')}"
+            return f"0x{p.address:02x}"
 
         return ", ".join(f"{p.id} ({p.type} {where(p)})" for p in self.parts)
 
     def feed(self, machine: Any, t_ns: int) -> None:
         """Each part's table for the time the firmware reads it, when it changed."""
         for part in self.parts:
+            if isinstance(part, SpiPart):
+                continue  # it only listens
             fields = part.device(t_ns)
             if self.sent.get(part.id) == fields:
                 continue
@@ -68,7 +75,7 @@ class Sensors:
                 machine.i2c_dev(bus=part.bus, addr=part.address, report=True, **fields)
             self.sent[part.id] = fields
 
-    def write(self, t_ns: int, bus: int, addr: int, data: bytes) -> I2cPart | WirePart | None:
+    def write(self, t_ns: int, bus: int, addr: int, data: bytes) -> I2cPart | None:
         """A write of the firmware; the part, when it is a display whose picture changed."""
         part = self.by_address.get((bus, addr))
         if part is None:
@@ -78,6 +85,20 @@ class Sensors:
         if changes is not None and self.frames.get(part.id) != changes:
             self.frames[part.id] = changes
             return part
+        return None
+
+    def spi(self, t_ns: int, data: bytes, levels: dict[int, bool]) -> SpiPart | None:
+        """A SPI transaction, for the part whose chip select is low; that part, when
+        it is a display whose picture changed. levels: the output pins now."""
+        for part in self.spi_parts:
+            cs = part.pins.get("cs")
+            if cs is not None and levels.get(cs, True):
+                continue  # not selected
+            part.write(t_ns, data, levels.get(part.pins.get("dc", -1), True))
+            changes = getattr(part, "changes", None)
+            if changes is not None and self.frames.get(part.id) != changes:
+                self.frames[part.id] = changes
+                return part
         return None
 
     def displays(self) -> dict[str, dict[str, Any]]:
@@ -100,11 +121,14 @@ class Sensors:
 
 
 def png(frame: dict[str, Any], scale: int = 4) -> bytes:
-    """A display's picture as a PNG, light blue on black, each pixel scale x scale."""
+    """A display's picture as a PNG, light blue on black (an e-paper's: black on
+    white), each pixel scale x scale."""
     width, height = frame["width"], frame["height"]
     bits = bytes.fromhex(frame["bits"])
     stride = width // 8
     lit, dark = b"\x7f\xd4\xff", b"\x00\x00\x00"
+    if frame.get("ink"):
+        lit, dark = b"\x1a\x1a\x1a", b"\xf2\xf0\xe8"
     raw = bytearray()
     for y in range(height):
         row = bytearray(b"\x00")  # no filter

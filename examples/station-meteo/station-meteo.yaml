@@ -1,6 +1,6 @@
 # Weather station in ESPHome, for the simulator (milestones M8 and M9): BME280,
 # AHT20, SHT31, BH1750, INA219 and an SSD1306 screen on one I2C bus, a DS18B20
-# probe on 1-Wire and a DHT22.
+# probe on 1-Wire, a DHT22 and a 1.54" e-paper screen on SPI.
 #
 # It wakes every 30 minutes, measures once, sends the values to Home Assistant
 # and sleeps. For the real station, change the Wi-Fi (your network and password,
@@ -45,6 +45,7 @@ api:
     - component.update: dht_air
     - delay: 1s
     - component.update: ecran
+    - component.update: papier
     - delay: 2s
     - deep_sleep.enter: dodo
 
@@ -57,6 +58,10 @@ deep_sleep:
 one_wire:
   - platform: gpio
     pin: GPIO4
+
+spi:
+  clk_pin: GPIO0
+  mosi_pin: GPIO1
 
 i2c:
   sda: GPIO6
@@ -156,3 +161,15 @@ display:
       it.printf(0, 16, id(police), "%.0f hPa", id(bme_p).state);
       it.printf(0, 32, id(police), "%.0f lx", id(lumiere).state);
       it.printf(0, 48, id(police), "%.2f V", id(v_batterie).state);
+  - platform: waveshare_epaper
+    id: papier
+    model: 1.54inv2
+    cs_pin: GPIO10
+    dc_pin: GPIO3
+    full_update_every: 1
+    update_interval: never
+    lambda: |-
+      it.printf(10, 20, id(police), "Station meteo");
+      it.printf(10, 60, id(police), "%.1f C", id(t_bme).state);
+      it.printf(10, 100, id(police), "%.0f %%", id(bme_h).state);
+      it.printf(10, 140, id(police), "%.0f hPa", id(bme_p).state);

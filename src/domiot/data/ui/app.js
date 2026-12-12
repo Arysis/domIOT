@@ -249,9 +249,9 @@ function drawScreen(id, frame) {
   canvas.width = frame.width * scale;
   canvas.height = frame.height * scale;
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#000";
+  ctx.fillStyle = frame.ink ? "#f2f0e8" : "#000";  // an e-paper: black ink on white
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#7fd4ff";
+  ctx.fillStyle = frame.ink ? "#1a1a1a" : "#7fd4ff";
   const bits = frame.bits || "";
   const stride = frame.width / 8;
   for (let y = 0; y < frame.height; y++) {

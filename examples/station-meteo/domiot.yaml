@@ -1,5 +1,6 @@
 # Weather station in ESPHome (milestones M8 and M9): five I2C sensors and an OLED
-# screen on one bus, a DS18B20 on 1-Wire and a DHT22, on a battery. It wakes every
+# screen on one bus, a DS18B20 on 1-Wire, a DHT22 and an e-paper screen on SPI, on a
+# battery. It wakes every
 # 30 minutes, measures, hands the values to Home Assistant through the native API,
 # draws them on the screen and sleeps.
 format: 1
@@ -9,6 +10,7 @@ firmware:
   esphome: station-meteo.yaml
 buses:
   i2c0: {type: i2c, sda: GPIO6, scl: GPIO7}
+  spi0: {type: spi, mosi: GPIO1, sclk: GPIO0}
 parts:
   - id: bme280            # temperature, humidity, pressure
     type: bme280
@@ -38,6 +40,10 @@ parts:
   - id: dht22             # temperature, humidity, one wire
     type: dht22
     pin: GPIO5
+  - id: papier            # 1.54" e-paper, 200 x 200, SSD1681
+    type: epaper
+    bus: spi0
+    pins: {cs: GPIO10, dc: GPIO3}
   - id: batterie
     type: li_ion_18650
     capacity: 3000 mAh
