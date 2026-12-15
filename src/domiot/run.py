@@ -54,7 +54,7 @@ from . import (
 )
 from . import homeassistant as hass
 from . import scenario as grammar
-from .parts import Env, minitel
+from .parts import Env, microphone, minitel
 from .project import check_project
 from .timeline import PIN_ACTIONS, Action, Clock, expand, span
 from .world import World, WorldError
@@ -117,6 +117,8 @@ class PinAction:
     level: bool
     uart: int = -1
     data: bytes = b""
+    # A sound for an I2S microphone (M11): its port, rate and 16-bit mono samples
+    sound: tuple[int, int, bytes] | None = None
 
 
 class RunError(Exception):
@@ -145,6 +147,12 @@ def plan(project: dict, actions: list[Action]) -> tuple[list[PinAction], list[Ac
     on_pins, later = [], []
     for action in actions:
         part = parts.get(action.target)
+        if part is not None and part.get("type") == "microphone":
+            mic = microphone.Model(part, Env(world=None))  # type: ignore[arg-type]
+            heard = mic.sound(action.action)
+            if heard is not None:
+                on_pins.append(PinAction(action, -1, False, sound=(mic.port, *heard)))
+                continue
         if part is not None and part.get("type") == "minitel":
             keys = minitel.Model.key(action.action)
             if keys is not None:
@@ -337,6 +345,9 @@ def run(opts: Options, out: IO[str] = sys.stdout) -> int:
         print("The project has errors: fix them first (domiot check).", file=sys.stderr)
         return 1
     project = checked.project or {}
+    for part in project.get("parts") or []:
+        if part.get("type") == "microphone":
+            part["_folder"] = str(folder)  # its sounds are files of the project
     board = catalogue.boards().get(str(project.get("board")))
     if board is not None and not board.emulated:
         print(
@@ -382,6 +393,7 @@ class _Services:
         self.builtin: mqtt.Broker | None = None
         self.ntp: services.NtpServer | None = None
         self.ha: hass.HomeAssistant | None = None
+        self.speech: services.Speech | None = None
         try:
             self._mqtt(opts.broker)
             if ha_setup is not None:
@@ -453,6 +465,8 @@ class _Services:
             f"{hass.HA_VERSION} in Docker ({self.ha.name}), on the simulated clock, "
             f"configuration {setup.config}"
         )
+        if setup.assist is not None:
+            self._assist(setup)
         if setup.esphome is not None:
             device = setup.esphome
             try:
@@ -469,6 +483,30 @@ class _Services:
                 f"at {services.HOST_ADDRESS}:{port} (native API)"
             )
 
+    def _assist(self, setup: HaSetup) -> None:
+        """Whisper and Piper for Home Assistant's Assist (M11), on the run's network."""
+        assert self.ha is not None and self.mosquitto is not None and setup.assist is not None
+        language = str(setup.assist.get("language") or "en")
+        try:
+            self.speech = services.Speech(
+                self.mosquitto.exe, self.mosquitto.name, self.mosquitto.network, language,
+                setup.assist.get("voice"), str(setup.assist.get("model") or services.WHISPER_MODEL),
+            )  # fmt: skip
+            setup.say(
+                f"Starting Whisper and Piper ({self.speech.voice}) for Assist: the first "
+                "run downloads their models..."
+            )
+            self.speech.start()
+            done = self.ha.add_assist(
+                language, ("whisper", services.WHISPER_PORT), ("piper", services.PIPER_PORT)
+            )
+        except (services.ServiceError, OSError) as exc:
+            raise emulator.SetupError(f"Assist's speech services: {exc}") from None
+        self.texts["Assist"] = (
+            f"{done.get('stt')} (Whisper {self.speech.model}) and {done.get('tts')} "
+            f"(Piper {self.speech.voice}), in {language}"
+        )
+
     def sync(self) -> int:
         """Mosquitto hands over what it received before now (the built-in broker
         hands each message over before acknowledging it); the number of domiot's
@@ -481,6 +519,7 @@ class _Services:
     def close(self) -> None:
         for close in (
             self.ha and self.ha.close,
+            self.speech and self.speech.close,
             self.subscriber and self.subscriber.close,
             self.mosquitto and self.mosquitto.close,
             self.builtin and self.builtin.close,
@@ -500,6 +539,7 @@ class HaSetup:
     say: Any = print
     esphome: esphome.Config | None = None  # an ESPHome firmware, which dials in
     watch: list[str] = field(default_factory=list)  # entities followed for ha_state
+    assist: dict | None = None  # services.home_assistant.assist: speech for Assist (M11)
 
     def missing(self) -> str | None:
         if self.config is None:
@@ -517,7 +557,11 @@ def ha_setup(project: dict, folder: Path, start: datetime | None, say: Any) -> H
     if isinstance(ha, dict) and ha.get("config"):
         config = folder / str(ha["config"])
     watch = [str(e) for e in (ha.get("watch") or [])] if isinstance(ha, dict) else []
-    return HaSetup(config, None if start is None else start.timestamp(), say, watch=watch)
+    assist = ha.get("assist") if isinstance(ha, dict) else None
+    return HaSetup(
+        config, None if start is None else start.timestamp(), say, watch=watch,
+        assist=assist if isinstance(assist, dict) else ({} if assist is True else None),
+    )  # fmt: skip
 
 
 def _connect_subscriber(on_message: Any, port: int, timeout: float = 30) -> mqtt.Subscriber:
@@ -841,6 +885,10 @@ class _Player:
         elif msg["msg"] == "spi" and self.sensors is not None:
             data = bytes.fromhex(str(msg["data"]))
             self._display(t, self.sensors.spi(t, data, self.out_levels))
+        elif msg["msg"] == "i2s" and self.outputs is not None:
+            data = bytes.fromhex(str(msg["data"]))
+            fmt = int(msg["rate"]), int(msg["bits"]), int(msg["channels"])
+            self._outputs_changed(t, self.outputs.i2s(t, int(msg["port"]), *fmt, data))
         elif msg["msg"] == "uart" and self.outputs is not None:
             data = bytes.fromhex(str(msg["data"]))
             changed = self.outputs.uart(t, int(msg["uart"]), data)
@@ -921,6 +969,16 @@ class _Player:
 
     def play_pin(self, now: int, p: PinAction) -> None:
         self.kicked = True
+        if p.sound is not None:
+            port, rate, samples = p.sound
+            self.machine.i2s_in(port, rate, samples)
+            seconds = len(samples) / 2 / rate
+            text = f"{p.action.ref} (I2S{port}, {seconds:.1f} s at {rate} Hz)"
+            self.applied.append((now, p.action.ref))
+            self.log.event(now, "scenario", text, action=p.action.ref, i2s=port, seconds=seconds)
+            if self.view:
+                self.view.scenario(now, p.action.ref)
+            return
         if p.uart >= 0:
             self.machine.uart_in(p.uart, p.data)
             text = f"{p.action.ref} (UART{p.uart} {p.data.hex(' ')})"
@@ -1570,6 +1628,8 @@ class _Player:
         if self.outputs is not None:
             for path in self.outputs.save_displays(log.folder):
                 log.say(f"  display            {path}")
+            for path in self.outputs.save_sounds(log.folder):
+                log.say(f"  sound              {path}")
         if results:
             log.say("Checks of the scenario:")
             for result in results:

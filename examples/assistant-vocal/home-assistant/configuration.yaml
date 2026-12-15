@@ -10,9 +10,31 @@ homeassistant:
   country: FR
   language: fr
 
-# The ESPHome connection in home-assistant.log of each run
+# The lamp Assist turns on: a switch of Home Assistant shown as a light. At home,
+# it is a real lamp's entity.
+input_boolean:
+  lampe:
+    name: Interrupteur de la lampe
+
+template:
+  - light:
+      - name: Lampe
+        unique_id: domiot_assistant_lampe
+        state: "{{ is_state('input_boolean.lampe', 'on') }}"
+        turn_on:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.lampe
+        turn_off:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.lampe
+
+# The ESPHome connection and Assist's pipeline in home-assistant.log of each run
 logger:
   default: warning
   logs:
     homeassistant.components.esphome: info
     aioesphomeapi: info
+    homeassistant.components.assist_pipeline: debug
+    homeassistant.components.wyoming: info

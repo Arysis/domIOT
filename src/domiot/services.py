@@ -27,6 +27,7 @@ import socket
 import struct
 import subprocess
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -149,6 +150,117 @@ def docker() -> str | None:
     except (OSError, subprocess.TimeoutExpired):
         return None
     return exe if done.returncode == 0 and done.stdout.strip() == "linux" else None
+
+
+# Assist's speech services (M11): Wyoming servers of the Home Assistant project,
+# pinned by digest; their models go in a Docker volume kept between runs
+WHISPER_IMAGE = (
+    "rhasspy/wyoming-whisper:3.12.0"
+    "@sha256:02221f39679d361139c410a092641e0eade7e1f8692925825ffda2053b5453f3"
+)
+PIPER_IMAGE = (
+    "rhasspy/wyoming-piper:2.5.6"
+    "@sha256:a86442a16da39a9d791953905ca15957a577fcb5fb3b3fcf61bdb2a3ef8e790f"
+)
+VOICE_VOLUME = "domiot-voice-models"
+WHISPER_PORT = 10300
+PIPER_PORT = 10200
+WHISPER_MODEL = "tiny-int8"
+# A Piper voice per language, when the project names none
+PIPER_VOICES = {
+    "fr": "fr_FR-siwis-low", "en": "en_US-lessac-low", "de": "de_DE-thorsten-low",
+    "es": "es_ES-davefx-medium", "it": "it_IT-paola-medium", "nl": "nl_NL-mls-medium",
+}  # fmt: skip
+
+
+class Speech:
+    """Whisper (speech to text) and Piper (text to speech) in containers of the run,
+    on its Docker network as "whisper" and "piper": Home Assistant's Assist uses
+    them through the Wyoming integration. The models are downloaded on the first
+    run (some 100 MB) into a volume that the next runs share."""
+
+    def __init__(
+        self,
+        exe: str,
+        name: str,
+        network: str,
+        language: str,
+        voice: str | None = None,
+        model: str = WHISPER_MODEL,
+    ):
+        self.exe = exe
+        self.name = name
+        self.network = network
+        self.language = language
+        self.voice = voice or PIPER_VOICES.get(language.split("-")[0].split("_")[0])
+        if self.voice is None:
+            raise ServiceError(
+                f"no Piper voice known for {language!r}: name one in "
+                "services.home_assistant.assist.voice (see the Piper voices list)"
+            )
+        self.model = model
+        self.containers: list[str] = []
+
+    def _docker(self, *args: str, timeout: float = 600, check: bool = True) -> str:
+        try:
+            done = subprocess.run(
+                [self.exe, *args], capture_output=True, text=True, timeout=timeout, check=False
+            )
+        except subprocess.TimeoutExpired:
+            raise ServiceError(f"docker {args[0]} did not answer in {timeout:g} s") from None
+        if check and done.returncode != 0:
+            raise ServiceError(f"docker {args[0]} failed: {done.stderr.strip()[-500:]}")
+        return done.stdout.strip()
+
+    def _start(self, alias: str, image: str, port: int, *args: str) -> str:
+        container = self._docker(
+            "run", "--detach", "--rm", "--label", "domiot",
+            "--name", f"{self.name}-{alias}", "--network", self.network,
+            "--network-alias", alias, "--volume", f"{VOICE_VOLUME}:/data",
+            image, "--uri", f"tcp://0.0.0.0:{port}", "--data-dir", "/data",
+            "--download-dir", "/data", *args,
+        )  # fmt: skip
+        self.containers.append(container)
+        return container
+
+    def _wait(self, container: str, port: int, timeout: float) -> None:
+        """Until the server listens: it first downloads its model, once."""
+        probe = (
+            "import socket,sys;s=socket.socket();s.settimeout(1);"
+            f"sys.exit(s.connect_ex(('127.0.0.1',{port})))"
+        )
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            done = subprocess.run(
+                [self.exe, "exec", container, "python3", "-c", probe],
+                capture_output=True, text=True, timeout=60, check=False,
+            )  # fmt: skip
+            if done.returncode == 0:
+                return
+            state = self._docker("inspect", "--format", "{{.State.Running}}", container,
+                                 check=False, timeout=60)  # fmt: skip
+            if state != "true":
+                raise ServiceError(f"{container[:12]} stopped: {self.logs(container)[-500:]}")
+            time.sleep(1)
+        raise ServiceError(f"{container[:12]} did not listen in {timeout:g} s")
+
+    def start(self, timeout: float = 900) -> None:
+        self._docker("volume", "create", "--label", "domiot", VOICE_VOLUME, timeout=60)
+        lang = self.language.split("-")[0].split("_")[0]
+        whisper = self._start("whisper", WHISPER_IMAGE, WHISPER_PORT,
+                              "--model", self.model, "--language", lang)  # fmt: skip
+        piper = self._start("piper", PIPER_IMAGE, PIPER_PORT, "--voice", str(self.voice))
+        self._wait(whisper, WHISPER_PORT, timeout)
+        self._wait(piper, PIPER_PORT, timeout)
+
+    def logs(self, container: str | None = None) -> str:
+        names = [container] if container else self.containers
+        return "\n".join(self._docker("logs", c, timeout=30, check=False) for c in names)
+
+    def close(self) -> None:
+        for container in self.containers:
+            self._docker("rm", "--force", container, timeout=60, check=False)
+        self.containers.clear()
 
 
 class Mosquitto:

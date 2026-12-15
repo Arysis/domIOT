@@ -160,6 +160,30 @@ def project_schema() -> dict:
                                 "ha_state checks, besides those of an ESPHome device "
                                 "(light.salon).",
                             },
+                            "assist": {
+                                "type": "object",
+                                "additionalProperties": False,
+                                "description": "Speech for Home Assistant's Assist (M11): "
+                                "Whisper and Piper in Docker, and the preferred pipeline on "
+                                "them. Its models are downloaded on the first run.",
+                                "properties": {
+                                    "language": {
+                                        "type": "string",
+                                        "default": "en",
+                                        "description": "Language of the pipeline: fr, en...",
+                                    },
+                                    "voice": {
+                                        "type": "string",
+                                        "description": "Piper voice (fr_FR-siwis-low); "
+                                        "one per language by default.",
+                                    },
+                                    "model": {
+                                        "type": "string",
+                                        "default": "tiny-int8",
+                                        "description": "Whisper model.",
+                                    },
+                                },
+                            },
                         },
                     },
                 },

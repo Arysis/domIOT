@@ -1,5 +1,7 @@
-# Voice assistant, for the simulator (milestone M11), first step: an ESP32-S3 in
-# ESPHome that reaches the run's Home Assistant. Its button is the "talk" button.
+# Voice assistant, for the simulator (milestone M11): an ESP32-S3 in ESPHome with an
+# I2S microphone and speaker, on the pins of the ESP32-S3-BOX-3. Its button is the
+# "talk" button: what the microphone hears goes to Home Assistant's Assist, and
+# its answer plays on the speaker.
 #
 # The simulator's ESP32-S3 has no Wi-Fi: the network is the emulated OpenCores
 # Ethernet (type OPENETH, ESP-IDF only). On the real board, replace ethernet: with
@@ -36,8 +38,54 @@ api:
     host: 192.168.4.2
     delay: 0s
 
+# One I2S bus for the microphone and the speaker, both ways at once (the BOX-3's
+# pins; its codecs are left out: the simulator has none)
+i2s_audio:
+  - id: bus_audio
+    i2s_lrclk_pin: GPIO45
+    i2s_bclk_pin: GPIO17
+    full_duplex: true
+
+microphone:
+  - platform: i2s_audio
+    id: micro
+    i2s_audio_id: bus_audio
+    i2s_din_pin: GPIO16
+    adc_type: external
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    channel: left
+
+speaker:
+  - platform: i2s_audio
+    id: haut_parleur
+    i2s_audio_id: bus_audio
+    i2s_dout_pin: GPIO15
+    dac_type: external
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    channel: mono
+
+voice_assistant:
+  microphone: micro
+  speaker: haut_parleur
+  on_stt_end:
+    - logger.log:
+        format: "Assist heard: %s"
+        args: [x.c_str()]
+  on_tts_start:
+    - logger.log:
+        format: "Assist answers: %s"
+        args: [x.c_str()]
+  on_error:
+    - logger.log:
+        format: "Assist error %s: %s"
+        args: [code.c_str(), message.c_str()]
+
 binary_sensor:
   - platform: gpio
     id: bouton
     name: Bouton
     pin: {number: GPIO4, mode: {input: true, pullup: true}, inverted: true}
+    on_press:
+      - voice_assistant.start:

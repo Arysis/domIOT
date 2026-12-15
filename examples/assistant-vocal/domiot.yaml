@@ -1,5 +1,6 @@
-# Voice assistant in ESPHome (milestone M11), first step: an ESP32-S3 that reaches
-# Home Assistant over the emulated Ethernet, and its "talk" button.
+# Voice assistant in ESPHome (milestone M11): an ESP32-S3 with an I2S microphone and
+# speaker that reaches Home Assistant over the emulated Ethernet. Its button starts
+# Assist; the microphone hears the WAV files of the scenario.
 format: 1
 name: assistant-vocal
 board: esp32-s3-devkitc-1
@@ -10,6 +11,17 @@ parts:
     type: push_button
     pin: GPIO4
     pull: up
+  - id: micro              # INMP441-like I2S microphone
+    type: microphone
+    pins: {ws: GPIO45, sck: GPIO17, sd: GPIO16}
+    sounds:
+      allume: sons/allume-la-lampe.wav   # "Allume la lampe.", Piper's siwis voice
+  - id: haut_parleur       # MAX98357A-like amplifier: its sound goes to speaker-haut_parleur.wav
+    type: speaker
+    pins: {ws: GPIO45, sck: GPIO17, din: GPIO15}
 services:
   home_assistant:
     config: home-assistant
+    watch: [light.lampe]   # its changes count for the ha_state checks
+    assist:
+      language: fr         # Whisper and Piper (fr_FR-siwis-low) in Docker

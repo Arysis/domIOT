@@ -11,7 +11,7 @@ permissions:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: d799c54b277ece45a59442636ef32199151e848e
+  QEMU_REF: 9a6219bafc5c843be4f65881e669c5426a0d1c6c
 
 jobs:
   python:
@@ -486,6 +486,11 @@ jobs:
       - name: domiot's Home Assistant image
         timeout-minutes: 15
         run: python3 -c "from domiot import homeassistant as h, services as s; print(h.HomeAssistant(s.docker(), 'ci', 'none').image())"
+      - name: Whisper and Piper images, for Assist
+        timeout-minutes: 15
+        run: |
+          docker pull -q "$(python3 -c 'from domiot import services as s; print(s.WHISPER_IMAGE)')"
+          docker pull -q "$(python3 -c 'from domiot import services as s; print(s.PIPER_IMAGE)')"
       - name: domiot run examples/assistant-vocal
         timeout-minutes: 20
         run: |
@@ -493,12 +498,14 @@ jobs:
           chmod +x emulator/qemu-system-*
           domiot run examples/assistant-vocal --seed 1 --no-build \
             --qemu emulator/qemu-system-riscv32 --out run-voice | tee run-voice.txt || {
-            echo "--- serial.log"; head -n 300 run-voice/serial.log
+            echo "--- serial.log"; grep -iE "assist|voice|i2s|error|warn" run-voice/serial.log | head -n 200
             echo "--- Home Assistant"
-            grep -iE "esphome|error" run-voice/home-assistant.log | head -n 60
+            grep -iE "esphome|assist|wyoming|pipeline|error" run-voice/home-assistant.log | head -n 120
             exit 1
           }
           grep -q "qemu-system-xtensa" run-voice/qemu-command.txt
+          grep -iE "Assist (heard|answers)" run-voice/serial.log
+          python3 -c "import wave; w = wave.open('run-voice/speaker-haut_parleur.wav'); print('speaker:', w.getnframes() / w.getframerate(), 's at', w.getframerate(), 'Hz')"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

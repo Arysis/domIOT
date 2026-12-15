@@ -289,6 +289,20 @@ parts:
       uart: {enum: [0, 1, 2], default: 2, description: "The UART the firmware talks to the Minitel on: Serial2 of Arduino is UART2."}
     actions: [envoi, retour, repetition, guide, annulation, sommaire, correction, suite, connexion_fin,
               key_0, key_1, key_2, key_3, key_4, key_5, key_6, key_7, key_8, key_9, key_star, key_hash]
+  microphone:
+    description: I2S MEMS microphone (INMP441, ICS-43434, SPH0645; the ESP32-S3-BOX-3's), on the ESP32-S3. It hears the WAV files of the scenario.
+    pins: [ws, sck, sd]
+    model: microphone
+    params:
+      port: {enum: [0, 1], default: 0, description: "The I2S peripheral the firmware reads it with (ESPHome's i2s_audio: the first one is 0)."}
+      sounds: {type: object, additionalProperties: {type: string}, description: "name: WAV file, from the project folder (16-bit PCM, mono or stereo, any rate). The scenario action say_<name> plays it into the microphone."}
+    actions: [say]
+  speaker:
+    description: I2S amplifier and its speaker (MAX98357A; the ESP32-S3-BOX-3's), on the ESP32-S3. What the firmware plays is saved in the run's folder as speaker-<id>.wav.
+    pins: [ws, sck, din]
+    model: speaker
+    params:
+      port: {enum: [0, 1], default: 0, description: "The I2S peripheral the firmware plays on (ESPHome's i2s_audio: the first one is 0)."}
   ssd1306:
     description: SSD1306 OLED display, 128 x 64 or 128 x 32, on I2C.
     pin: none
