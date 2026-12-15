@@ -36,5 +36,6 @@ logger:
   logs:
     homeassistant.components.esphome: info
     aioesphomeapi: info
+    aioesphomeapi.connection: debug
     homeassistant.components.assist_pipeline: debug
     homeassistant.components.wyoming: info

@@ -498,9 +498,9 @@ jobs:
           chmod +x emulator/qemu-system-*
           domiot run examples/assistant-vocal --seed 1 --no-build \
             --qemu emulator/qemu-system-riscv32 --out run-voice | tee run-voice.txt || {
-            echo "--- serial.log"; grep -iE "assist|voice|i2s|error|warn" run-voice/serial.log | head -n 200
+            echo "--- serial.log"; tail -n 120 run-voice/serial.log
             echo "--- Home Assistant"
-            grep -iE "esphome|assist|wyoming|pipeline|error|exception|traceback" -A3 run-voice/home-assistant.log | head -n 160
+            grep -iE "aioesphomeapi|esphome|assist|wyoming|pipeline" run-voice/home-assistant.log | grep -v "go2rtc" | head -n 250
             echo "--- Whisper and Piper"; tail -n 60 run-voice/speech.log
             exit 1
           }
