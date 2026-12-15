@@ -135,6 +135,9 @@ def _cmd_ctl(args: argparse.Namespace) -> int:
             argv = {"x": None if value in ([], ["max"]) else float(value[0])}
         elif args.command == "trigger":
             argv = {"action": value[0] if value else ""}
+        elif args.command == "type":
+            # domiot ctl type minitel "1" : text typed on the Minitel's keyboard
+            argv = {"part": value[0] if value else "", "text": " ".join(value[1:])}
         else:
             argv = {}
         reply = client.call(args.command.replace("-", "_"), **argv)
@@ -180,14 +183,17 @@ def _cmd_emulator(args: argparse.Namespace) -> int:
     from . import emulator_release as release
 
     if args.action == "install":
-        try:
-            installed = release.install(force=args.force)
-        except release.InstallError as exc:
-            print(f"Cannot install: {exc}", file=sys.stderr)
-            return 1
-        if sys.platform.startswith("linux") and (problem := release.start_problem(installed)):
-            print(f"The emulator is installed but does not start: {problem}", file=sys.stderr)
-            return 1
+        # The ESP32-C3's emulator, then the classic ESP32's when this domiot pins one
+        targets = ["riscv32"] + [t for t in release.TARGETS if t != "riscv32" and release.assets(t)]
+        for target in targets:
+            try:
+                installed = release.install(force=args.force, target=target)
+            except release.InstallError as exc:
+                print(f"Cannot install: {exc}", file=sys.stderr)
+                return 1
+            if sys.platform.startswith("linux") and (problem := release.start_problem(installed)):
+                print(f"The emulator is installed but does not start: {problem}", file=sys.stderr)
+                return 1
         return 0
     binary = release.installed_binary()
     if binary is None:
@@ -400,7 +406,7 @@ def build_parser() -> argparse.ArgumentParser:
     ctl = sub.add_parser(
         "ctl",
         help="drive a run started with --api: state, pause, resume, run-until, speed, "
-        "trigger, stop, events",
+        "trigger, type, stop, events",
         description="Drive a run that has its control API (domiot run --api): the "
         "project's latest one, or the one in --run DIR.",
     )
@@ -413,13 +419,15 @@ def build_parser() -> argparse.ArgumentParser:
             "run-until",
             "speed",
             "trigger",
+            "type",
             "stop",
             "events",
             "ui",
         ),
         help="state: the run's time, chip, battery and next actions; run-until TIME "
         "('day 2 10:12', '+10min' or ns) then pause; speed X (simulated seconds per real "
-        "second, or max); trigger PART.ACTION (reed_trappe.open); events: follow the log; "
+        "second, or max); trigger PART.ACTION (reed_trappe.open, minitel.envoi); type PART TEXT "
+        "(text typed on a Minitel's keyboard); events: follow the log; "
         "ui: the web UI's link, with its token",
     )
     ctl.add_argument("value", nargs="*", help="the command's value")

@@ -1,0 +1,19 @@
+# Minitel domotique: a classic ESP32 on the Minitel's DIN socket (the iodeo dongle),
+# between the Minitel and Home Assistant, over MQTT.
+format: 1
+name: minitel
+board: esp32-devkitc-v4
+firmware:
+  platformio: firmware
+parts:
+  - id: minitel            # the Minitel itself, on UART2 (Serial2 of Arduino)
+    type: minitel
+    uart: 2
+    pins:
+      rx: GPIO16           # the ESP32 reads what the Minitel's keyboard sends
+      tx: GPIO17           # and writes the page
+services:
+  mosquitto: {}
+  home_assistant:
+    config: home-assistant # the lamp, mqtt_statestream and the automation of key 1
+    watch: [light.salon]   # its changes count for the ha_state checks

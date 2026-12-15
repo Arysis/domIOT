@@ -1,0 +1,29 @@
+# "1" then Envoi on the Minitel: the dongle publishes minitel/touche = 1
+- id: minitel_lampe_salon
+  alias: "Minitel : allumer ou éteindre la lampe du salon"
+  triggers:
+    - trigger: mqtt
+      topic: minitel/touche
+      payload: "1"
+  actions:
+    - action: light.toggle
+      target:
+        entity_id: light.salon
+
+# The dongle says hello once connected: Home Assistant sends it the states now.
+# mqtt_statestream only publishes changes, so a dongle that has just started would
+# otherwise wait for the next one.
+- id: minitel_bonjour
+  alias: "Minitel : envoyer les états au démarrage du dongle"
+  triggers:
+    - trigger: mqtt
+      topic: minitel/bonjour
+  actions:
+    - action: mqtt.publish
+      data:
+        topic: maison/light/salon/state
+        payload: "{{ states('light.salon') }}"
+    - action: mqtt.publish
+      data:
+        topic: maison/sun/sun/state
+        payload: "{{ states('sun.sun') }}"

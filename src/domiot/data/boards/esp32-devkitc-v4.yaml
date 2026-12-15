@@ -1,0 +1,52 @@
+# Espressif ESP32-DevKitC V4 (ESP32-WROOM-32E). Pin roles: ESP32 datasheet v4.6
+# (tables 2-1 and 2-5, strapping pins), ESP32 technical reference manual (RTC GPIOs),
+# DevKitC V4 user guide. The iodeo Minitel dongle and most ESP32 boards share them.
+format: 1
+id: esp32-devkitc-v4
+name: ESP32-DevKitC V4
+chip: esp32
+emulated: true
+rails: [3v3, 5v, gnd]
+pins:
+  GPIO0: {adc: 2, wake: true, boot_level: high, strapping: "low at reset enters download mode", board: "is wired to the BOOT button"}
+  GPIO1: {console: "UART0 TX, the serial console"}
+  GPIO2: {adc: 2, wake: true, strapping: "must be low or floating to enter download mode"}
+  GPIO3: {console: "UART0 RX, the serial console"}
+  GPIO4: {adc: 2, wake: true}
+  GPIO5: {strapping: "sets the timing of the SDIO slave at reset"}
+  GPIO6: {reserved: "SPI flash (SCK)"}
+  GPIO7: {reserved: "SPI flash (SDO)"}
+  GPIO8: {reserved: "SPI flash (SDI)"}
+  GPIO9: {reserved: "SPI flash (SHD)"}
+  GPIO10: {reserved: "SPI flash (SWP)"}
+  GPIO11: {reserved: "SPI flash (CSC)"}
+  GPIO12: {adc: 2, wake: true, strapping: "MTDI: must be low at reset with a 3.3 V flash (sets its voltage)"}
+  GPIO13: {adc: 2, wake: true, note: "JTAG MTCK"}
+  GPIO14: {adc: 2, wake: true, note: "JTAG MTMS"}
+  GPIO15: {adc: 2, wake: true, strapping: "MTDO: low at reset silences the boot messages"}
+  GPIO16: {note: "UART2 RX by default (Serial2 of Arduino)"}
+  GPIO17: {note: "UART2 TX by default (Serial2 of Arduino)"}
+  GPIO18: {}
+  GPIO19: {}
+  GPIO21: {note: "I2C SDA by default (Wire of Arduino)"}
+  GPIO22: {note: "I2C SCL by default (Wire of Arduino)"}
+  GPIO23: {}
+  GPIO25: {adc: 2, wake: true, note: "DAC1"}
+  GPIO26: {adc: 2, wake: true, note: "DAC2"}
+  GPIO27: {adc: 2, wake: true}
+  GPIO32: {adc: 1, wake: true}
+  GPIO33: {adc: 1, wake: true}
+  GPIO34: {adc: 1, wake: true, note: "input only, no pull resistor"}
+  GPIO35: {adc: 1, wake: true, note: "input only, no pull resistor"}
+  GPIO36: {adc: 1, wake: true, note: "SENSOR_VP: input only, no pull resistor"}
+  GPIO39: {adc: 1, wake: true, note: "SENSOR_VN: input only, no pull resistor"}
+adc_units:
+  2: "ADC2 cannot be read while the Wi-Fi is on (ESP32 datasheet, ADC2 and Wi-Fi share the radio)"
+# Current draw of the chip, ESP32 datasheet v4.6 (tables 5-4 and 5-5). The rest of the
+# board (AMS1117 regulator, power LED, CP2102N USB bridge) is not known yet.
+power:
+  deep_sleep: 10 uA
+  cpu_160mhz: 40 mA
+  wifi_rx: 100 mA
+  wifi_tx_peak: 240 mA
+  board_overhead: null

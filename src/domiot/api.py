@@ -45,6 +45,7 @@ COMMANDS = (
     "run_until",
     "speed",
     "trigger",
+    "type",
     "extend",
     "finish",
     "stop",

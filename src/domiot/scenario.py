@@ -27,6 +27,8 @@ Checks::
     ha_state within 30s after reed_trappe.open
     mqtt_message within 5s after reed_porte.open
     sensor.station_temperature follows world.temperature within 0.1 °C
+    display of minitel shows "allumée" within 30s after minitel.envoi
+    display of minitel shows "allumée" at end
 """
 
 from __future__ import annotations
@@ -61,6 +63,10 @@ _EVENT_CHECK = re.compile(
     rf" within (?P<within>\S+) after (?P<after>{_REF})$"
 )
 EVENT_CHECKS = ("ha_notification", "ha_state", "mqtt_message", "output")
+_SHOWS_CHECK = re.compile(
+    rf'^display of (?P<of>[a-z][a-z0-9_]*) shows "(?P<text>[^"]+)"'
+    rf"(?: (?P<end>at end)| within (?P<within>\S+) after (?P<after>{_REF}))$"
+)
 _FOLLOW_CHECK = re.compile(
     r"^(?P<entity>[a-z_]+\.[a-z0-9_]+) follows world\.(?P<quantity>[a-z]+)"
     r" within (?P<value>\d+(?:\.\d+)?) ?(?P<unit>%|°C|[a-zA-Z°]+)$"
@@ -195,8 +201,28 @@ class FollowCheck:
     unit: str
 
 
-def parse_check(text: str) -> QuantityCheck | EventCheck | FollowCheck:
+@dataclass(frozen=True)
+class ShowsCheck:
+    """A screen the firmware writes shows a text (the Minitel, M10): at the end of the
+    run, or within a window after each time the scenario does an action."""
+
+    part: str
+    text: str
+    within_ns: int | None = None  # None: at the end
+    after_part: str | None = None
+    after_action: str | None = None
+
+
+def parse_check(text: str) -> QuantityCheck | EventCheck | FollowCheck | ShowsCheck:
     text = " ".join(str(text).split())
+    if match := _SHOWS_CHECK.match(text):
+        if match.group("end"):
+            return ShowsCheck(match.group("of"), match.group("text"))
+        part, action = match.group("after").split(".")
+        return ShowsCheck(
+            match.group("of"), match.group("text"), parse_duration(match.group("within")),
+            part, action,
+        )  # fmt: skip
     if match := _FOLLOW_CHECK.match(text):
         return FollowCheck(
             match.group("entity"), match.group("quantity"), float(match.group("value")),
@@ -226,5 +252,6 @@ def parse_check(text: str) -> QuantityCheck | EventCheck | FollowCheck:
     raise GrammarError(
         f"invalid check {text!r}, expected for example 'batterie.voltage > 3.3 V always' "
         "or 'ha_notification within 30s after reed_trappe.open' "
-        "or 'sensor.station_temperature follows world.temperature within 0.1 °C'"
+        "or 'sensor.station_temperature follows world.temperature within 0.1 °C' "
+        "or 'display of minitel shows \"allumée\" within 30s after minitel.envoi'"
     )

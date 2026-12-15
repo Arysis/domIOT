@@ -39,6 +39,15 @@ project files or the API, and says so here).
   and white), saved as `display-<id>.png` and shown in the web UI (needs DomIOT-qemu
   with the bridge's `spi` feature). Parts on several pins may leave some out
   (`pins: {cs, dc}`).
+- The classic ESP32 (M10, ADR 0018): the `esp32-devkitc-v4` board, run in
+  `qemu-system-xtensa` (needs DomIOT-qemu with the ESP32's sleep and bridge). `domiot
+  emulator install` installs it too, when the pinned release has it.
+- The Minitel part, on a UART: its Vidéotex screen in the run's log, the web UI and
+  `display-<id>.txt`; its keys as scenario actions (`minitel.envoi`); `domiot ctl type`
+  and the web page's keyboard to type on it (needs the bridge's `uart` feature).
+- The `display of <part> shows "TEXT" at end | within W after part.action` check.
+- `services.home_assistant.watch`: entities whose changes count for `ha_state` checks.
+- `examples/minitel`: a Minitel showing Home Assistant's states over MQTT.
 
 ## [0.1.0]
 

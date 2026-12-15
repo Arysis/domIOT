@@ -56,6 +56,7 @@ def evaluate(
     ha_values: dict[str, list[tuple[int, str]]] | None = None,
     world: Callable[[str, int], float] | None = None,
     output_times: dict[str, list[int]] | None = None,
+    screens: dict[str, list[tuple[int, str]]] | None = None,
 ) -> list[CheckResult]:
     """applied: (time, 'part.action') of each scenario action the run played;
     mqtt_times: when each MQTT message left the firmware; later: the actions the
@@ -63,7 +64,8 @@ def evaluate(
     Home Assistant created each notification, None when the run had none;
     ha_state_times: when an ESPHome entity changed state in Home Assistant;
     ha_values: each entity's (time, state); world: the world's quantity at a time;
-    output_times: when each part the firmware drives changed, None without any."""
+    output_times: when each part the firmware drives changed, None without any;
+    screens: each terminal's (time, whole screen as text), for "display of ... shows"."""
     results = []
     later = later or {}
     for text in checks:
@@ -74,6 +76,9 @@ def evaluate(
             continue
         if isinstance(check, grammar.FollowCheck):
             results.append(_follows(text, check, ha_values, world, label))
+            continue
+        if isinstance(check, grammar.ShowsCheck):
+            results.append(_shows(text, check, screens, applied, end_ns, later, label))
             continue
         ref = f"{check.after_part}.{check.after_action}"
         if ref in later:
@@ -192,6 +197,49 @@ def _follows(
         )
         return CheckResult(text, "failed", detail, passed, total)
     return CheckResult(text, "ok", f"{total} values, at most {shown} off", passed, total)
+
+
+def _shows(
+    text: str,
+    check: grammar.ShowsCheck,
+    screens: dict[str, list[tuple[int, str]]] | None,
+    applied: list[tuple[int, str]],
+    end_ns: int,
+    later: dict[str, str],
+    label: Callable[[int], str],
+) -> CheckResult:
+    if screens is None or check.part not in screens:
+        return CheckResult(text, "none", f"{check.part} is not a screen the run follows")
+    shown = screens[check.part]
+    if check.within_ns is None:
+        if shown and check.text in shown[-1][1]:
+            return CheckResult(text, "ok", f"at {label(shown[-1][0])}")
+        return CheckResult(text, "failed", "not on the screen at the end")
+    ref = f"{check.after_part}.{check.after_action}"
+    if ref in later:
+        return CheckResult(text, "later", f"{ref} is played with {later[ref]}")
+    times = [t for t, _ in shown]
+    passed, missed, cut = 0, [], 0
+    for t, done in applied:
+        if done != ref:
+            continue
+        # The screen as it was at t, then each screen up to the end of the window
+        i = max(bisect.bisect_right(times, t) - 1, 0)
+        j = bisect.bisect_right(times, t + check.within_ns)
+        if any(check.text in screen for _, screen in shown[i:j]):
+            passed += 1
+        elif t + check.within_ns > end_ns:
+            cut += 1
+        else:
+            missed.append(t)
+    total = passed + len(missed)
+    if total == 0:
+        why = "the run ended within the window" if cut else f"no {ref} in this run"
+        return CheckResult(text, "none", why)
+    if missed:
+        detail = f"{passed} of {total}, the first miss at {label(missed[0])}"
+        return CheckResult(text, "failed", detail, passed, total)
+    return CheckResult(text, "ok", f"{passed} of {total}", passed, total)
 
 
 def _holds(value: float, op: str, limit: float) -> bool:

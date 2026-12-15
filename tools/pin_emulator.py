@@ -45,11 +45,11 @@ def _api(path: str) -> dict:
         return data
 
 
-def pin(release: dict, commit: str) -> dict:
+def _archives(release: dict, target: str) -> dict:
     assets = {}
     for asset in release.get("assets") or []:
         name = asset["name"]
-        if "-riscv32-softmmu-" not in name or not name.endswith(".tar.xz"):
+        if f"-{target}-softmmu-" not in name or not name.endswith(".tar.xz"):
             continue
         system = next((k for t, k in SYSTEMS.items() if name.endswith(f"-{t}.tar.xz")), None)
         digest = str(asset.get("digest") or "")
@@ -58,16 +58,26 @@ def pin(release: dict, commit: str) -> dict:
         if not digest.startswith("sha256:"):
             sys.exit(f"{name}: GitHub gives no SHA-256 digest")
         assets[system] = {"name": name, "sha256": digest.removeprefix("sha256:")}
+    return dict(sorted(assets.items()))
+
+
+def pin(release: dict, commit: str) -> dict:
+    """The ESP32-C3's archives (riscv32), which every release must have, and the
+    classic ESP32's (xtensa, M10) when the release has them."""
+    assets = _archives(release, "riscv32")
     missing = {"linux-x86_64", "windows-x86_64"} - set(assets)
     if missing:
         sys.exit(f"{release.get('tag_name')}: no archive for {', '.join(sorted(missing))}")
-    return {
+    data = {
         "about": json.loads(PIN.read_text(encoding="utf-8"))["about"],
         "repository": REPOSITORY,
         "tag": release["tag_name"],
         "commit": commit,
-        "assets": dict(sorted(assets.items())),
+        "assets": assets,
     }
+    if xtensa := _archives(release, "xtensa"):
+        data["assets_xtensa"] = xtensa
+    return data
 
 
 def main() -> int:
@@ -95,7 +105,8 @@ def main() -> int:
     if count != 1:
         sys.exit("QEMU_REF not found in .github/workflows/ci.yml")
     CI.write_text(ci, encoding="utf-8")
-    print(f"Pinned DomIOT-qemu {args.tag} ({commit[:8]}): {', '.join(data['assets'])}")
+    xtensa = f"; xtensa: {', '.join(data['assets_xtensa'])}" if "assets_xtensa" in data else ""
+    print(f"Pinned DomIOT-qemu {args.tag} ({commit[:8]}): {', '.join(data['assets'])}{xtensa}")
     return 0
 
 

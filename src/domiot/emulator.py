@@ -34,14 +34,54 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any
 
 from . import emulator_release
 
-QEMU_NAME = "qemu-system-riscv32"
 QEMU_SOURCE = "https://github.com/Arysis/DomIOT-qemu (branch domiot/main)"
-ROM_NAME = "esp32c3-rom.bin"
+
+
+@dataclass(frozen=True)
+class Chip:
+    """What differs from one emulated chip to the other: the QEMU program, its
+    machine, the ROM it loads and the names of its devices."""
+
+    name: str  # the board file's chip
+    target: str  # DomIOT-qemu's archive: riscv32 or xtensa
+    qemu: str
+    machine: str
+    rom: str
+    device: str  # the prefix of its QEMU devices (misc.<device>.rtc_cntl)
+    wifi_model: str
+    efuse: bool  # domiot writes its eFuse file (the MAC ESPHome needs)
+
+
+CHIPS = {
+    "esp32c3": Chip(
+        "esp32c3", "riscv32", "qemu-system-riscv32", "esp32c3-picsimlab", "esp32c3-rom.bin",
+        "esp32c3", "esp32c3_wifi", True,
+    ),
+    # The classic ESP32 (M10, ADR 0018): its own eFuse defaults give a valid MAC
+    "esp32": Chip(
+        "esp32", "xtensa", "qemu-system-xtensa", "esp32-picsimlab", "esp32-v3-rom.bin",
+        "esp32", "esp32_wifi", False,
+    ),
+}  # fmt: skip
+C3 = CHIPS["esp32c3"]
+QEMU_NAME = C3.qemu
+ROM_NAME = C3.rom
+
+
+def chip_of(project: dict) -> Chip:
+    """The emulated chip of the project's board (the ESP32-C3 without a board)."""
+    from . import catalogue
+
+    board = catalogue.boards().get(str(project.get("board") or ""))
+    return CHIPS.get(board.chip if board else "esp32c3", C3)
+
+
 FLASH_SIZE = 4 * 1024 * 1024
 EFUSE_BASE = 0x2C  # EFUSE_RD_WR_DIS: first register stored in the eFuse file
 GATE = "/machine/timegate"
@@ -78,45 +118,67 @@ class SetupError(Exception):
 # --- Files ---------------------------------------------------------------------------
 
 
-def find_qemu(given: str | None) -> Path:
-    """The emulator: --qemu, then DOMIOT_QEMU, then the one ``domiot emulator install``
-    put in domIOT's data folder, then qemu-system-riscv32 on the PATH."""
-    installed = emulator_release.installed_binary()
+def _program_in(folder: Path, chip: Chip) -> Path | None:
+    for name in (chip.qemu, chip.qemu + ".exe"):
+        if (folder / name).is_file():
+            return folder / name
+    return None
+
+
+def find_qemu(given: str | None, chip: Chip = C3) -> Path:
+    """The emulator of the chip: --qemu, then DOMIOT_QEMU, then the one ``domiot
+    emulator install`` put in domIOT's data folder, then the program on the PATH.
+
+    --qemu and DOMIOT_QEMU may name a folder, or the emulator of another chip: the
+    one of this chip is then looked for next to it (a build folder, or the bin
+    folder of an archive).
+    """
+    installed = emulator_release.installed_binary(chip.target)
     candidates = [
         given,
         os.environ.get("DOMIOT_QEMU"),
         str(installed) if installed else None,
-        shutil.which(QEMU_NAME),
+        shutil.which(chip.qemu),
     ]
     for candidate in candidates:
         if not candidate:
             continue
         path = Path(candidate)
         if path.is_dir():
-            for name in (QEMU_NAME, QEMU_NAME + ".exe"):
-                if (path / name).is_file():
-                    return path / name
+            if (found := _program_in(path, chip)) is not None:
+                return found
         elif path.is_file():
-            return path
+            if path.stem == chip.qemu or path.stem not in {c.qemu for c in CHIPS.values()}:
+                return path
+            # Another chip's emulator: this chip's next to it, or in its own build folder
+            for folder in (path.parent, path.parent.parent / f"build-{chip.target}"):
+                if (found := _program_in(folder, chip)) is not None:
+                    return found
+            if candidate in (given, os.environ.get("DOMIOT_QEMU")):
+                raise SetupError(
+                    f"{path.name} emulates another chip: the board's {chip.name} needs "
+                    f"{chip.qemu}, which is not next to it"
+                )
         elif candidate in (given, os.environ.get("DOMIOT_QEMU")):
             raise SetupError(f"emulator not found: {candidate}")
     raise SetupError(
         "emulator not found. Install the one this domiot was tested with: "
-        f"domiot emulator install. Or give a {QEMU_NAME} built from "
+        f"domiot emulator install. Or give a {chip.qemu} built from "
         "https://github.com/Arysis/DomIOT-qemu with --qemu, or set DOMIOT_QEMU."
     )
 
 
-def rom_dir(qemu: Path) -> Path | None:
-    """The folder of the ESP32-C3 ROM, for -L: next to the emulator, in the source
+def rom_dir(qemu: Path, chip: Chip | None = None) -> Path | None:
+    """The folder of the chip's ROM, for -L: next to the emulator, in the source
     tree (pc-bios) or in the layout of the release archives (bin/ and share/qemu/)."""
+    rom = (chip or next((c for c in CHIPS.values() if c.qemu == qemu.stem), C3)).rom
     for folder in (
         qemu.parent,
         qemu.parent / "pc-bios",
         qemu.parent.parent / "pc-bios",
         qemu.parent.parent / "share" / "qemu",
     ):
-        if (folder / ROM_NAME).is_file():
+        if (folder / rom).is_file():
             return folder
     return None
 
@@ -478,7 +540,7 @@ class Bridge:
         elif kind == "stop":
             self.stopped = msg  # before the STOP entry: the run reads it there
             self.events.put(("qmp", {"event": "STOP", "data": {}}))
-        elif kind in ("pin", "power", "i2c", "pwm", "rmt", "spi"):
+        elif kind in ("pin", "power", "i2c", "pwm", "rmt", "spi", "uart"):
             self.events.put(("bridge", msg))
         elif kind == "reply":
             self.replies.put(msg)
@@ -529,13 +591,15 @@ def qemu_command(
     extra: list[str] | None = None,
     nic: str = "user,model=esp32c3_wifi,net=192.168.4.0/24,restrict=on",
     link: str = "qmp",
+    chip: Chip = C3,
 ) -> list[str]:
     """QEMU's command line; it connects to domiot's port (QmpListener), for QMP or
     for the bridge."""
+    dev = chip.device
     cmd = [
         str(qemu),
         "-M",
-        "esp32c3-picsimlab",
+        chip.machine,
         "-S",  # paused until the orchestrator has armed the time gate
         "-display",
         "none",
@@ -549,19 +613,24 @@ def qemu_command(
         "shift=3,align=off,sleep=on",
         "-drive",
         f"file={flash},if=mtd,format=raw,snapshot=on",
-        "-drive",
-        f"file={efuse},if=none,format=raw,id=efuse,snapshot=on",
+    ]
+    if chip.efuse:
+        cmd += [
+            "-drive",
+            f"file={efuse},if=none,format=raw,id=efuse,snapshot=on",
+            "-global",
+            f"driver=nvram.{dev}.efuse,property=drive,value=efuse",
+        ]
+    cmd += [
         "-global",
-        "driver=nvram.esp32c3.efuse,property=drive,value=efuse",
+        f"driver=timer.{dev}.timg,property=wdt_disable,value=true",
         "-global",
-        "driver=timer.esp32c3.timg,property=wdt_disable,value=true",
+        f"driver=misc.{dev}.rtc_cntl,property=sleep-mode,value=jump",
         "-global",
-        "driver=misc.esp32c3.rtc_cntl,property=sleep-mode,value=jump",
-        "-global",
-        "driver=misc.esp32c3.rtc_cntl,property=pause-on-sleep,value=on",
+        f"driver=misc.{dev}.rtc_cntl,property=pause-on-sleep,value=on",
         # A closed network by default; services.nic() adds the run's services
         "-nic",
-        nic,
+        nic.replace("model=esp32c3_wifi", f"model={chip.wifi_model}"),
     ]
     # nodelay: events go out at once. With Nagle's algorithm, the events that follow
     # a reply wait for its delayed acknowledgement: 40 ms on Linux, up to 200 ms on
@@ -575,7 +644,7 @@ def qemu_command(
         ]
     else:
         cmd += ["-qmp", f"tcp:127.0.0.1:{port},nodelay=on"]
-    if (rom := rom_dir(qemu)) is not None:
+    if (rom := rom_dir(qemu, chip)) is not None:
         cmd += ["-L", str(rom)]
     if seed is not None:
         cmd += ["-seed", str(seed)]
@@ -683,11 +752,22 @@ class Machine:
         return self.proc.poll() is None
 
     # The parts of the machine domIOT drives
-    def setup(self, fast_idle: bool) -> None:
-        """Serial lines as stamped events; idle time at once or in real time."""
+    def setup(self, fast_idle: bool, raw_uarts: list[int] | None = None) -> None:
+        """Serial lines as stamped events; idle time at once or in real time. The
+        raw UARTs (a Minitel, M10) send their bytes as they are, over the bridge."""
         if self.bridge is not None:
-            self.bridge.send("setup", fast_idle=fast_idle)
+            if raw_uarts:
+                if "uart" not in self.bridge.hello.get("features", []):
+                    raise SetupError(
+                        "this DomIOT-qemu has no raw UART for the Minitel: take a newer "
+                        f"build from {QEMU_SOURCE}"
+                    )
+                self.bridge.send("setup", fast_idle=fast_idle, raw_uarts=raw_uarts)
+            else:
+                self.bridge.send("setup", fast_idle=fast_idle)
             return
+        if raw_uarts:
+            raise SetupError("the Minitel is played over the bridge (--link bridge)")
         self.qmp.set(GATE, "serial-events", True)
         self.qmp.set(GATE, "fast-idle", fast_idle)
 
@@ -734,6 +814,12 @@ class Machine:
             self.bridge.send("pin_in", gpio=pin, level=int(level))
             return
         self.qmp.set("/machine/gpio", f"gpio{pin}", level)
+
+    def uart_in(self, uart: int, data: bytes) -> None:
+        """Bytes for a UART's receiver (a key typed on the Minitel): the bridge only."""
+        if self.bridge is None:
+            raise RuntimeError("the UARTs are fed over the bridge (--link bridge)")
+        self.bridge.send("uart_in", uart=uart, data=data.hex())
 
     def set_adc(self, channel: int, raw: int) -> None:
         """An ADC1 channel's raw reading (0 to 4095): the bridge only."""

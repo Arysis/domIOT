@@ -153,6 +153,13 @@ def project_schema() -> dict:
                                 "description": "Folder with Home Assistant configuration to load.",
                             },
                             "version": {"type": "string", "default": "stable"},
+                            "watch": {
+                                "type": "array",
+                                "items": {"type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$"},
+                                "description": "Entities whose state changes count for "
+                                "ha_state checks, besides those of an ESPHome device "
+                                "(light.salon).",
+                            },
                         },
                     },
                 },

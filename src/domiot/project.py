@@ -814,6 +814,14 @@ class _ScenarioChecker:
                     self.file.error(path, f"{check.of} is a {part_type.name}: the firmware "
                                     "does not drive it, it has no output")  # fmt: skip
             return
+        if isinstance(check, grammar.ShowsCheck):
+            if check.after_part is not None:
+                self._action(path, f"{check.after_part}.{check.after_action}")
+            found, part_type = self._part(path, check.part)
+            if found and part_type is not None and part_type.name != "minitel":
+                self.file.error(path, f"{check.part} is a {part_type.name}: 'shows' reads "
+                                "the screen of a Minitel")  # fmt: skip
+            return
         if isinstance(check, grammar.FollowCheck):
             quantities = catalogue.world_quantities()
             unit = quantities.get(check.quantity)

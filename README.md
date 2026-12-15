@@ -289,6 +289,29 @@ The emulator tells each GPIO level, PWM duty and RMT transmission of the firmwar
 (`output  ruban 8 of 8 lit, #ff9933`), the web UI shows the colours, and the energy
 model counts what the parts draw. `examples/veilleuse` is a night light in ESPHome.
 
+### A Minitel on a classic ESP32
+
+The `esp32-devkitc-v4` board runs a classic ESP32 (`qemu-system-xtensa`). A `minitel`
+part on one of its UARTs shows the Vidéotex pages the firmware writes, and sends the
+keys a scenario presses or you type in the web page:
+
+```yaml
+board: esp32-devkitc-v4
+parts:
+  - {id: minitel, type: minitel, uart: 2, pins: {rx: GPIO16, tx: GPIO17}}
+```
+
+```yaml
+events:
+  - {at: "day 1 18:10", do: minitel.key_1}
+  - {at: "day 1 18:10:01", do: minitel.envoi}
+checks:
+  - 'display of minitel shows "Lampe du salon : allumée" within 30s after minitel.envoi'
+```
+
+`examples/minitel` shows Home Assistant's states and switches a lamp over MQTT
+([ADR 0018](docs/adr/0018-classic-esp32-and-minitel.md)).
+
 ### Watch and drive a run in your browser (web UI)
 
 ```console

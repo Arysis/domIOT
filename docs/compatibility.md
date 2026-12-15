@@ -30,6 +30,12 @@ an hour awake): WS2812 (`esp32_rmt_led_strip`, the RMT), LED dimmed by the LEDC
 LCD 16 x 2 (`lcd_pcf8574`). The RGB LED, the servo and the buzzer have models and
 tests, but no example firmware in CI yet.
 
+The classic ESP32 (ADR 0018), with Arduino 3 (espressif32 8.0.0, board `esp32dev`)
+in `examples/minitel` (job `minitel`, half an hour awake, then the same from the web
+page's keyboard): UART2 at 1200 baud 7E1 to a Minitel, Wi-Fi and MQTT to Home
+Assistant. Its deep sleep is ported from the C3 and tested by the fork's own tests,
+not by an example yet.
+
 Host systems: the CI runs the README's quick start, from the wheel to the example's
 week, on Ubuntu 24.04 and Windows Server 2025 (job `new-user`). macOS has an emulator
 build but no end-to-end run yet.
