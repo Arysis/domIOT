@@ -89,3 +89,11 @@ binary_sensor:
     pin: {number: GPIO4, mode: {input: true, pullup: true}, inverted: true}
     on_press:
       - voice_assistant.start:
+
+# DEBUG (M11): does the main loop run while the device waits?
+interval:
+  - interval: 15s
+    then:
+      - logger.log:
+          format: "alive %u ms, api %d"
+          args: [millis(), (int) api::global_api_server->is_connected()]
