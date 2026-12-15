@@ -19,9 +19,10 @@ How it talks to Home Assistant, over MQTT:
 
 - an automation publishes the states the page shows when they change, retained, on
   `maison/<domain>/<object>/state`: `light.salon` and `sun.sun`;
-- once connected, the dongle publishes `minitel/bonjour`: another automation sends it
-  the states at once;
-- `1` + **Envoi** publishes `minitel/touche` = `1`: an automation toggles `light.salon`.
+- the dongle declares the Minitel's keyboard to Home Assistant, an `event` entity
+  (`event.minitel_clavier`, MQTT discovery on `minitel/clavier`). Once connected it
+  sends `bonjour`: another automation sends it the states at once;
+- `1` + **Envoi** sends `touche_1`: an automation toggles `light.salon`.
 
 In the simulator, `light.salon` is a template light on `input_boolean.lampe_salon`. At
 home, put your own lamp's entity in `configuration.yaml` and `automations.yaml`, and

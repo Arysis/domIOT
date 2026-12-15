@@ -6,6 +6,7 @@
   triggers:
     - trigger: state
       entity_id: [light.salon, sun.sun]
+      to: ~  # a new state, not only new attributes
   actions:
     - action: mqtt.publish
       data:
@@ -13,13 +14,21 @@
         payload: "{{ trigger.to_state.state }}"
         retain: true
 
+# The Minitel's keyboard is an event entity the dongle declares (MQTT discovery), not
+# an MQTT trigger: those need MQTT when Home Assistant starts, which the integration
+# set up from the user interface is not.
+#
 # The dongle says hello once connected: Home Assistant sends it the states now,
 # whatever they were before it started.
 - id: minitel_bonjour
   alias: "Minitel : envoyer les états au démarrage du dongle"
   triggers:
-    - trigger: mqtt
-      topic: minitel/bonjour
+    - trigger: state
+      entity_id: event.minitel_clavier
+      not_from: unavailable
+  conditions:
+    - condition: template
+      value_template: "{{ trigger.to_state.attributes.event_type == 'bonjour' }}"
   actions:
     - action: mqtt.publish
       data:
@@ -30,13 +39,16 @@
         topic: maison/sun/sun/state
         payload: "{{ states('sun.sun') }}"
 
-# "1" then Envoi on the Minitel: the dongle publishes minitel/touche = 1
+# "1" then Envoi on the Minitel: the dongle sends the event touche_1
 - id: minitel_lampe_salon
   alias: "Minitel : allumer ou éteindre la lampe du salon"
   triggers:
-    - trigger: mqtt
-      topic: minitel/touche
-      payload: "1"
+    - trigger: state
+      entity_id: event.minitel_clavier
+      not_from: unavailable
+  conditions:
+    - condition: template
+      value_template: "{{ trigger.to_state.attributes.event_type == 'touche_1' }}"
   actions:
     - action: light.toggle
       target:

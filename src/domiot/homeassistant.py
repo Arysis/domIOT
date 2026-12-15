@@ -323,9 +323,6 @@ class HomeAssistant:
         for _ in range(5):
             if flow.get("type") == "create_entry":
                 self._call("POST", "/api/domiot/mqtt", {})  # domiot's sync messages
-                # Automations with an MQTT trigger could not subscribe before MQTT
-                # existed: Home Assistant set them up without it. Load them again
-                self._call("POST", "/api/services/automation/reload", {})
                 return
             if flow.get("type") != "form":
                 raise ServiceError(f"Home Assistant's MQTT set-up: {flow}")

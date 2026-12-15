@@ -46,11 +46,12 @@ page's keyboard send text. The screen is an output: the run's timeline, the web 
 after <part>.<action>`.
 
 **The example talks MQTT to Home Assistant**, not its REST API (no token to give the
-dongle): automations publish the states when they change and when the dongle says
-`minitel/bonjour`, another toggles the lamp on `minitel/touche`. Not
-`mqtt_statestream`: its YAML set-up needs MQTT when Home Assistant starts, and the
-run sets MQTT up afterwards, from its configuration flow. For the same reason domIOT
-reloads the automations once MQTT is set up, so that MQTT triggers subscribe.
+dongle). The dongle declares its keyboard as an `event` entity (MQTT discovery,
+like the mailbox's sensors); automations publish the states when they change and
+when the keyboard says `bonjour`, another toggles the lamp on `touche_1`. Not
+`mqtt_statestream` nor MQTT triggers: both need MQTT when Home Assistant starts
+(`mqtt_not_setup_cannot_subscribe`), and the run sets MQTT up afterwards, from its
+configuration flow, as a user does.
 `services.home_assistant.watch` lists the entities whose changes count for
 `ha_state` checks, for a firmware that is not ESPHome.
 

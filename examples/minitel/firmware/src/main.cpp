@@ -9,8 +9,10 @@
  *   - il affiche une page Vidéotex avec l'état de la lampe du salon et du soleil, que
  *     Home Assistant publie sur MQTT (sujets maison/<domaine>/<objet>/state),
  *     et l'heure ;
- *   - une fois connecté, il publie minitel/bonjour : Home Assistant lui renvoie les états ;
- *   - « 1 » puis Envoi publie minitel/touche = 1 : une automatisation de Home Assistant
+ *   - le clavier est une entité « event » de Home Assistant (découverte MQTT, sujet
+ *     minitel/clavier) : une fois connecté, il dit « bonjour » et Home Assistant lui
+ *     renvoie les états ;
+ *   - « 1 » puis Envoi envoie « touche_1 » : une automatisation de Home Assistant
  *     allume ou éteint la lampe, et la page suit ;
  *   - Sommaire redessine la page, Correction efface la saisie.
  *
@@ -57,8 +59,10 @@ Entite entites[] = {
     {"maison/light/salon/state", "Lampe du salon", 6, ""},
     {"maison/sun/sun/state", "Soleil", 8, ""},
 };
-const char* TOUCHE = "minitel/touche";
-const char* BONJOUR = "minitel/bonjour";
+// Le clavier, pour Home Assistant : une entité « event » (découverte MQTT)
+const char* CLAVIER = "minitel/clavier";
+const char* DECOUVERTE = "homeassistant/event/minitel/clavier/config";
+unsigned long bonjourA = 0;  // millis() où dire bonjour, 0 : fait
 
 String saisie;
 int minuteAffichee = -1;
@@ -190,7 +194,7 @@ static void fonction(uint8_t code) {
   if (code == ENVOI) {
     Serial.printf("[domiot] envoi=%s\n", saisie.c_str());
     if (saisie == "1" && mqtt.connected()) {
-      mqtt.publish(TOUCHE, "1");
+      mqtt.publish(CLAVIER, "{\"event_type\":\"touche_1\"}");
       Serial.println("[domiot] touche=1");
     }
     saisie = "";
@@ -241,9 +245,15 @@ static void connecterMqtt() {
   dernierEssai = millis();
   if (mqtt.connect("minitel", MQTT_USER, MQTT_PASSWORD)) {
     for (const Entite& e : entites) mqtt.subscribe(e.sujet);
-    // Home Assistant répond en publiant les états (automatisation minitel_bonjour)
-    mqtt.publish(BONJOUR, "1");
-    Serial.println("[domiot] mqtt=ok");
+    const bool ok = mqtt.publish(
+        DECOUVERTE,
+        "{\"name\":\"Clavier\",\"uniq_id\":\"minitel_clavier\",\"stat_t\":\"minitel/clavier\","
+        "\"evt_typ\":[\"touche_1\",\"bonjour\"],"
+        "\"dev\":{\"ids\":[\"minitel\"],\"name\":\"Minitel\"}}",
+        true);
+    Serial.printf("[domiot] mqtt=ok discovery=%s\n", ok ? "ok" : "echec");
+    // Bonjour une fois l'entité créée : Home Assistant répond en publiant les états
+    bonjourA = millis() + 3000;
   } else {
     Serial.printf("[domiot] mqtt=echec %d\n", mqtt.state());
   }
@@ -259,6 +269,7 @@ void setup() {
   configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", NTP_HOST);
   mqtt.setServer(MQTT_HOST, 1883);
   mqtt.setCallback(recu);
+  mqtt.setBufferSize(512);  // le message de découverte dépasse les 256 octets par défaut
 }
 
 void loop() {
@@ -269,6 +280,11 @@ void loop() {
   }
   connecterMqtt();
   mqtt.loop();
+  if (bonjourA && (long)(millis() - bonjourA) >= 0 && mqtt.connected()) {
+    bonjourA = 0;
+    mqtt.publish(CLAVIER, "{\"event_type\":\"bonjour\"}");
+    Serial.println("[domiot] bonjour");
+  }
   lireClavier();
   ligneHeure();
   delay(20);

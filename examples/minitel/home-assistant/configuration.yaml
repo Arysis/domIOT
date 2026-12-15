@@ -7,6 +7,9 @@ default_config:
 homeassistant:
   name: domIOT
   time_zone: Europe/Paris
+  latitude: 48.8566  # Paris: the sun of sun.sun
+  longitude: 2.3522
+  elevation: 35
   unit_system: metric
   country: FR
   language: fr

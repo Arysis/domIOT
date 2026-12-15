@@ -47,8 +47,6 @@ project files or the API, and says so here).
   and the web page's keyboard to type on it (needs the bridge's `uart` feature).
 - The `display of <part> shows "TEXT" at end | within W after part.action` check.
 - `services.home_assistant.watch`: entities whose changes count for `ha_state` checks.
-- Home Assistant reloads its automations once the run has set MQTT up, so that
-  automations with an MQTT trigger work.
 - `examples/minitel`: a Minitel showing Home Assistant's states over MQTT.
 
 ## [0.1.0]
