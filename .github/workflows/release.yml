@@ -53,7 +53,7 @@ jobs:
           path: dist
       - name: The system libraries the README names (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libpixman-1-0 libgcrypt20 libsdl2-2.0-0
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*; sudo apt-get update && sudo apt-get install -y libpixman-1-0 libgcrypt20 libsdl2-2.0-0
       - name: The quick start, as written
         timeout-minutes: 40
         run: python tests/e2e/quick_start.py --wheel dist/*.whl
