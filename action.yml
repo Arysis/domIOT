@@ -54,7 +54,7 @@ runs:
       run: |
         if [ "$RUNNER_OS" = "Linux" ]; then
           sudo apt-get update -q
-          sudo apt-get install -y -q libpixman-1-0 libgcrypt20
+          sudo apt-get install -y -q libpixman-1-0 libgcrypt20 libsdl2-2.0-0
         fi
         python -m pip install -q "$ACTION_PATH" $TOOLS
         domiot emulator install
