@@ -433,6 +433,26 @@ jobs:
           path: |
             run-idf/
             run-idf.txt
+  action:
+    name: The GitHub Action (M12), the ESP-IDF night light
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # As a user's workflow runs it: domiot and the pinned emulator installed by the
+      # action, the firmware built, the scenario played, the logs uploaded
+      - id: run
+        uses: ./
+        with:
+          project: examples/veilleuse-idf
+          scenario: couloir
+          args: --seed 1
+          artifact: domiot-run-log-action
+      - name: What the action leaves
+        env:
+          LOG: ${{ steps.run.outputs.log }}
+        run: |
+          grep -q "veilleuse: motion, LED on" "$LOG/serial.log"
+          grep -q "Checks of the scenario:" "$LOG/domiot-run.txt"
   minitel:
     name: The Minitel (M10), classic ESP32
     needs: [emulator]
