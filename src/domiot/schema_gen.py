@@ -54,7 +54,10 @@ def project_schema() -> dict:
                         "type": "string",
                         "description": "Path to a PlatformIO project folder.",
                     },
-                    "idf": {"type": "string", "description": "Path to an ESP-IDF build folder."},
+                    "idf": {
+                        "type": "string",
+                        "description": "Path to an ESP-IDF project folder (idf.py build).",
+                    },
                     "arduino": {
                         "type": "string",
                         "description": "Path to an Arduino sketch folder.",

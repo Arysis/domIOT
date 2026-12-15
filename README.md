@@ -342,6 +342,28 @@ The answer is saved as `speaker-haut_parleur.wav` in the run's folder. The first
 downloads Whisper's and Piper's models. `examples/assistant-vocal` is the whole
 assistant in ESPHome ([ADR 0019](docs/adr/0019-esp32-s3-and-voice.md)).
 
+### Plain ESP-IDF, or a ready flash image
+
+A firmware written with ESP-IDF alone, without Arduino or PlatformIO, is an ESP-IDF
+project folder. domiot builds it with `idf.py build`, in your ESP-IDF shell if `idf.py`
+is on the PATH, else in the ESP-IDF image it pins (`espressif/idf:v5.5.7`, with
+Docker), and merges the images listed in `build/flasher_args.json`:
+
+```yaml
+firmware:
+  idf: firmware      # the folder with the project's CMakeLists.txt
+```
+
+A firmware built elsewhere can be given as one merged flash image (`esptool
+merge-bin`, ESPHome's `firmware.factory.bin`):
+
+```yaml
+firmware:
+  binary: firmware.bin
+```
+
+`examples/veilleuse-idf` is a night light in plain ESP-IDF.
+
 ### Watch and drive a run in your browser (web UI)
 
 ```console

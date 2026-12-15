@@ -656,6 +656,18 @@ class _ProjectChecker:
                 self.file.error(["firmware", kind], f"{rel!r} does not exist")
             elif kind == "esphome" and isinstance(rel, str):
                 self._esphome(rel)
+            elif kind == "idf" and not (self.folder / str(rel) / "CMakeLists.txt").is_file():
+                self.file.error(
+                    ["firmware", kind], f"{rel!r} is not an ESP-IDF project: no CMakeLists.txt"
+                )
+            elif kind == "binary" and not (self.folder / str(rel)).is_file():
+                self.file.error(["firmware", kind], f"{rel!r} is not a file")
+            elif kind == "arduino":
+                self.file.error(
+                    ["firmware", kind],
+                    "an Arduino sketch is not built by domiot yet: put it in a PlatformIO "
+                    "project (firmware: {platformio: ...}), like examples/boite-aux-lettres",
+                )
 
     def _esphome(self, rel: str) -> None:
         """An ESPHome configuration the run can connect to its Home Assistant (M7)."""

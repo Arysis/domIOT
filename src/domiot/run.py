@@ -309,6 +309,19 @@ def _firmware(opts: Options, project: dict, folder: Path, log: Log) -> tuple[Pat
         except esphome.EsphomeError as exc:
             raise emulator.SetupError(str(exc)) from None
         return emulator.ready_flash(image, cache), f"{image} (ESPHome {config.path.name})"
+    if "binary" in source:
+        given = folder / str(source["binary"])
+        image = emulator.ready_flash(given, cache)
+        return image, f"{given} (flash image)"
+    if "idf" in source:
+        from . import idf
+
+        board = catalogue.boards().get(str(project.get("board")))
+        target = board.chip if board is not None else "esp32c3"
+        image, parts = idf.build(
+            folder / str(source["idf"]), target, opts.build, cache, log.say, services.docker()
+        )
+        return image, f"{image} (ESP-IDF, {emulator.describe_parts(parts)})"
     firmware = folder / str(source.get("platformio", "firmware"))
     env = opts.env or emulator.default_env(firmware)
     image, parts = emulator.build_firmware(firmware, env, opts.build, cache, log.say)
@@ -1636,6 +1649,10 @@ class _Player:
                 f"  Home Assistant     {notes} notification(s){changes}; its clock: "
                 f"{self.ha_steps:,} stops, {_minutes(self.ha_seconds)}"
             )
+            ha = self.services.ha if self.services is not None else None
+            if ha is not None and ha.stop_names:
+                top = ", ".join(f"{n} {c:,}" for n, c in ha.stop_names.most_common(3))
+                log.say(f"  its clock stopped  most for {top}")
         if model is not None:
             for line in energy.summary_lines(model, log.clock.label):
                 log.say(f"  {line}")

@@ -1,0 +1,11 @@
+format: 1
+description: Two minutes in the hallway at night, someone walks by once.
+duration: 2min
+start: "2027-01-11T22:00:00+01:00"
+timezone: Europe/Paris
+events:
+  - at: day 1 22:00:30
+    do: pir.motion
+    for: 5s
+checks:
+  - output of voyant within 1s after pir.motion

@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import time
 from collections import Counter
@@ -56,7 +57,8 @@ SETTLE_TURNS = 50
 STUCK_TURNS = 200
 # Housekeeping timers that come back every few seconds and change nothing a
 # scenario can see: the clock does not stop for each of them, they run at the next
-# stop, at most LAZY_S (5 minutes) late. Any other timer stops the clock exactly (automations
+# stop, at most LAZY_S (5 minutes) late: on a grid of LAZY_S of the simulated clock,
+# so that they all run at the same stop. Any other timer stops the clock exactly (automations
 # with for:, time triggers, sun, delays, debouncers...). Without this list, 12
 # simulated hours take 57,000 stops instead of about 1,300.
 LAZY_S = float(os.environ.get("DOMIOT_HA_LAZY_S", "300"))
@@ -70,6 +72,12 @@ LAZY = (
     "Connector._cleanup",  # aiohttp's idle connections
     "_async_misc",  # MQTT client housekeeping, every second (pings: Mosquitto runs on real time)
     "Server._monitor_api",  # go2rtc, every 10 s
+    "sleep in Server._watchdog",  # go2rtc's process watchdog
+    "timeout in Server._watchdog",
+    "TimeoutHandle.",  # aiohttp's client timeouts: they only fire for a request that hangs
+    # The sun's elevation and azimuth attributes, every few minutes; sunrise and sunset
+    # triggers have timers of their own, which still stop the clock exactly
+    "Sun.update_sun_position",
     "EntityPlatform._async_handle_interval_callback",  # polled entities (scan_interval)
     "Recorder queue watcher",  # every 5 min, like the four below
     "Recorder._async_five_minute_tasks",
@@ -102,16 +110,20 @@ def earliest(
     """Wall time (simulated) of the event loop's earliest timer, and the timer; with
     lazy, a housekeeping timer counts LAZY_S later than it is due."""
     # _scheduled is private to asyncio, unchanged for ten years: tested in domIOT's CI
-    now = loop.time()
-    pending = [
-        (h.when() + (LAZY_S if lazy and _lazy(h) else 0.0), h)
-        for h in loop._scheduled  # type: ignore[attr-defined]
-        if not h.cancelled()
-    ]
+    now, wall = loop.time(), time.time()
+
+    def due(h: asyncio.TimerHandle) -> float:
+        at = wall + (h.when() - now)
+        if lazy and _lazy(h):
+            # On a grid of LAZY_S: the housekeeping timers wait for the same stop
+            # instead of one stop each, a few seconds apart
+            at = math.ceil(at / LAZY_S) * LAZY_S
+        return at
+
+    pending = [(due(h), h) for h in loop._scheduled if not h.cancelled()]  # type: ignore[attr-defined]
     if not pending:
         return None
-    when, handle = min(pending, key=lambda item: item[0])
-    return time.time() + (when - now), handle
+    return min(pending, key=lambda item: item[0])
 
 
 def next_timer(loop: asyncio.AbstractEventLoop) -> float | None:
@@ -133,6 +145,12 @@ def timer_name(handle: asyncio.TimerHandle) -> str:
         obj = args[0][0]() if args[0] else None
         return f"{type(obj).__qualname__}.{args[0][1]}" if obj is not None else name
     target = getattr(callback, "__self__", None)
+    if isinstance(target, asyncio.Timeout):  # asyncio.timeout: whose task waits
+        task = getattr(target, "_task", None)
+        coro = task.get_coro() if isinstance(task, asyncio.Task) else None
+        return "timeout in " + getattr(coro, "__qualname__", "?")
+    if target is None and hasattr(callback, "job"):  # a time tracker called directly
+        target = callback
     if job_name := getattr(target, "job_name", None):  # track_time_interval
         return str(job_name)
     if hasattr(target, "job"):  # HA's time trackers wrap the job they run
