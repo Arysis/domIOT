@@ -343,6 +343,28 @@ firmware:
 
 `examples/veilleuse-idf` is a night light in plain ESP-IDF.
 
+### In your CI (GitHub Action)
+
+The repository is a GitHub Action: it installs domiot and the emulator it pins,
+builds the firmware, plays a scenario and fails the job when a check fails. The run's
+logs are uploaded as an artifact, and the checks go to the job's summary.
+
+```yaml
+jobs:
+  simulate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Arysis/domIOT@v0.2.0
+        with:
+          project: .                 # where domiot.yaml is
+          scenario: semaine          # optional: the scenario's file name
+          tools: platformio          # what your build needs (or esphome==2026.11.3)
+```
+
+Other inputs: `days`, `flash` (a ready image instead of building), `args` (more
+options for `domiot run`), `out` and `artifact`. Use a release tag or a commit SHA.
+
 ### Watch and drive a run in your browser (web UI)
 
 ```console

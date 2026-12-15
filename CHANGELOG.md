@@ -11,6 +11,9 @@ project files or the API, and says so here).
 
 - `domiot import-wokwi diagram.json [dir]` (M12): a `domiot.yaml` from a Wokwi circuit,
   following the wires (and resistors) from each part to the board's GPIO.
+- A GitHub Action (M12, `action.yml` at the root): `uses: Arysis/domIOT@<tag>` installs
+  domiot and its emulator, builds the firmware, plays a scenario, fails the job when a
+  check fails, uploads the logs and writes the checks to the job summary.
 - Plain ESP-IDF firmware (M12): `firmware: {idf: <project folder>}` is built with
   `idf.py build` (yours, else the pinned `espressif/idf:v5.5.7` image) and the images of
   `build/flasher_args.json` are merged. `firmware: {binary: <flash image>}` boots a
