@@ -1,0 +1,37 @@
+# Voice assistant, for the simulator (milestone M11), first step: an ESP32-S3 in
+# ESPHome that reaches the run's Home Assistant. Its button is the "talk" button.
+#
+# The simulator's ESP32-S3 has no Wi-Fi: the network is the emulated OpenCores
+# Ethernet (type OPENETH, ESP-IDF only). On the real board, replace ethernet: with
+# wifi: (your network and password, from secrets.yaml), and remove
+# outgoing_connection: on your network, Home Assistant finds the device by itself.
+esphome:
+  name: assistant
+  friendly_name: Assistant vocal
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: UART0
+  baud_rate: 115200
+
+ethernet:
+  type: OPENETH
+
+api:
+  encryption:
+    key: "bLC5dH+iD+NWQisCsFDmuHWskcAzR5AFqVktbBUMtzA="   # a key for the simulator only
+  reboot_timeout: 0s
+  # The simulated network is closed: the device dials the run's Home Assistant
+  outgoing_connection:
+    host: 192.168.4.2
+    delay: 0s
+
+binary_sensor:
+  - platform: gpio
+    id: bouton
+    name: Bouton
+    pin: {number: GPIO4, mode: {input: true, pullup: true}, inverted: true}

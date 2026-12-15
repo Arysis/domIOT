@@ -1,0 +1,15 @@
+# Voice assistant in ESPHome (milestone M11), first step: an ESP32-S3 that reaches
+# Home Assistant over the emulated Ethernet, and its "talk" button.
+format: 1
+name: assistant-vocal
+board: esp32-s3-devkitc-1
+firmware:
+  esphome: assistant.yaml
+parts:
+  - id: bouton             # the "talk" button, to ground
+    type: push_button
+    pin: GPIO4
+    pull: up
+services:
+  home_assistant:
+    config: home-assistant

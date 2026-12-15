@@ -56,6 +56,7 @@ class Chip:
     device: str  # the prefix of its QEMU devices (misc.<device>.rtc_cntl)
     wifi_model: str
     efuse: bool  # domiot writes its eFuse file (the MAC ESPHome needs)
+    sleep: bool = True  # its RTC skips deep sleeps on the virtual clock (domIOT's port)
 
 
 CHIPS = {
@@ -67,6 +68,12 @@ CHIPS = {
     "esp32": Chip(
         "esp32", "xtensa", "qemu-system-xtensa", "esp32-picsimlab", "esp32-v3-rom.bin",
         "esp32", "esp32_wifi", False,
+    ),
+    # The ESP32-S3 (M11): Espressif's machine, without Wi-Fi: its network is the
+    # OpenCores Ethernet MAC (ESPHome's ethernet type OPENETH). No deep sleep yet
+    "esp32s3": Chip(
+        "esp32s3", "xtensa", "qemu-system-xtensa", "esp32s3", "esp32s3_rev0_rom.bin",
+        "esp32s3", "open_eth", True, sleep=False,
     ),
 }  # fmt: skip
 C3 = CHIPS["esp32c3"]
@@ -621,13 +628,15 @@ def qemu_command(
             "-global",
             f"driver=nvram.{dev}.efuse,property=drive,value=efuse",
         ]
+    cmd += ["-global", f"driver=timer.{dev}.timg,property=wdt_disable,value=true"]
+    if chip.sleep:
+        cmd += [
+            "-global",
+            f"driver=misc.{dev}.rtc_cntl,property=sleep-mode,value=jump",
+            "-global",
+            f"driver=misc.{dev}.rtc_cntl,property=pause-on-sleep,value=on",
+        ]
     cmd += [
-        "-global",
-        f"driver=timer.{dev}.timg,property=wdt_disable,value=true",
-        "-global",
-        f"driver=misc.{dev}.rtc_cntl,property=sleep-mode,value=jump",
-        "-global",
-        f"driver=misc.{dev}.rtc_cntl,property=pause-on-sleep,value=on",
         # A closed network by default; services.nic() adds the run's services
         "-nic",
         nic.replace("model=esp32c3_wifi", f"model={chip.wifi_model}"),

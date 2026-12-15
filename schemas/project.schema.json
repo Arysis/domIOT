@@ -23,7 +23,7 @@
     },
     "board": {
       "type": "string",
-      "description": "Board identifier: esp32-c3-devkitm-1, esp32-c6-devkitc-1, esp32-devkitc-v4."
+      "description": "Board identifier: esp32-c3-devkitm-1, esp32-c6-devkitc-1, esp32-devkitc-v4, esp32-s3-devkitc-1."
     },
     "firmware": {
       "type": "object",

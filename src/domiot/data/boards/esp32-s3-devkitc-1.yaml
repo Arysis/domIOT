@@ -1,0 +1,59 @@
+# Espressif ESP32-S3-DevKitC-1 (ESP32-S3-WROOM-1). Pin roles: ESP32-S3 datasheet v1.9
+# (section 2.3, strapping pins in 3.1), the DevKitC-1 user guide. The ESP32-S3-BOX-3 and
+# most voice boards use the same chip.
+#
+# In the simulator (M11), Espressif's ESP32-S3 machine has no Wi-Fi: the firmware
+# reaches the network through the emulated OpenCores Ethernet MAC (ESPHome's
+# `ethernet: {type: OPENETH}`), and its deep sleep is not skipped yet.
+format: 1
+id: esp32-s3-devkitc-1
+name: ESP32-S3-DevKitC-1
+chip: esp32s3
+emulated: true
+rails: [3v3, 5v, gnd]
+pins:
+  GPIO0: {strapping: "low at reset enters download mode", board: "is wired to the BOOT button"}
+  GPIO1: {adc: 1, wake: true}
+  GPIO2: {adc: 1, wake: true}
+  GPIO3: {adc: 1, wake: true, strapping: "JTAG signal source"}
+  GPIO4: {adc: 1, wake: true}
+  GPIO5: {adc: 1, wake: true}
+  GPIO6: {adc: 1, wake: true}
+  GPIO7: {adc: 1, wake: true}
+  GPIO8: {adc: 1, wake: true}
+  GPIO9: {adc: 1, wake: true}
+  GPIO10: {adc: 1, wake: true}
+  GPIO11: {adc: 2, wake: true}
+  GPIO12: {adc: 2, wake: true}
+  GPIO13: {adc: 2, wake: true}
+  GPIO14: {adc: 2, wake: true}
+  GPIO15: {adc: 2, wake: true}
+  GPIO16: {adc: 2, wake: true}
+  GPIO17: {adc: 2, wake: true}
+  GPIO18: {adc: 2, wake: true}
+  GPIO19: {note: "USB D-"}
+  GPIO20: {note: "USB D+"}
+  GPIO21: {wake: true}
+  GPIO35: {reserved: "octal flash or PSRAM on some modules"}
+  GPIO36: {reserved: "octal flash or PSRAM on some modules"}
+  GPIO37: {reserved: "octal flash or PSRAM on some modules"}
+  GPIO38: {}
+  GPIO39: {note: "JTAG MTCK"}
+  GPIO40: {note: "JTAG MTDO"}
+  GPIO41: {note: "JTAG MTDI"}
+  GPIO42: {note: "JTAG MTMS"}
+  GPIO43: {console: "UART0 TX, the serial console"}
+  GPIO44: {console: "UART0 RX, the serial console"}
+  GPIO45: {strapping: "VDD_SPI voltage"}
+  GPIO46: {strapping: "boot mode, with GPIO0"}
+  GPIO47: {}
+  GPIO48: {board: "is wired to the RGB LED (WS2812)"}
+adc_units:
+  2: "ADC2 cannot be read while the Wi-Fi is on"
+# Current draw of the chip, ESP32-S3 datasheet v1.9 (section 5.6)
+power:
+  deep_sleep: 8 uA
+  cpu_160mhz: 40 mA
+  wifi_rx: 95 mA
+  wifi_tx_peak: 340 mA
+  board_overhead: null
