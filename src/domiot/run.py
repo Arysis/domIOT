@@ -104,6 +104,10 @@ ACTION_SOURCES = ("scenario", "api")
 # With the API, the machine stops at least once per simulated second while the chip is
 # awake, so that a pause or an action from the API takes effect within that second
 API_SLICE_NS = 1_000_000_000
+# While an ESPHome device is awake and connected, Home Assistant's clock follows it in
+# steps of this much: the device idles ahead at once, and one long move of Home
+# Assistant's clock would let its keep-alive pings time out with the device paused
+HA_SLICE_NS = 10_000_000_000
 PACE_REAL_S = 0.2  # with a speed, the machine stops at least this often in real time
 
 
@@ -1117,6 +1121,9 @@ class _Player:
             target = min(target, self.check_in(now))
         if self.sensors is not None and (self.kicked or self.chip == "awake"):
             target = min(target, now + sensors.SLICE_NS)  # the tables follow the world
+        ha = self.services.ha if self.services is not None else None
+        if self.esphome and ha is not None and (self.kicked or self.chip == "awake"):
+            target = min(target, now + HA_SLICE_NS)
         if target > now:
             self.machine.gate(target)
         return target
