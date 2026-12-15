@@ -48,10 +48,11 @@ def build_command(project: Path, target: str, docker: str | None) -> list[str]:
             "that domiot can build the ESP-IDF project, or give a flash image with --flash"
         )
     cmd = [docker, "run", "--rm", "-v", f"{project.resolve()}:/project", "-w", "/project"]
+    build = f"idf.py -DIDF_TARGET={target} build"
     if sys.platform != "win32" and hasattr(os, "getuid"):
-        # The build folder belongs to the user, not to root
-        cmd += ["--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp"]
-    return cmd + [IDF_IMAGE, "idf.py", f"-DIDF_TARGET={target}", "build"]
+        # The image's tools want root; what the build leaves belongs to the user
+        build += f"; s=$?; chown -R {os.getuid()}:{os.getgid()} /project; exit $s"
+    return cmd + [IDF_IMAGE, "bash", "-c", build]
 
 
 def build(
