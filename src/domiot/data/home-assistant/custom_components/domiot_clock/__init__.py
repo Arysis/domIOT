@@ -70,6 +70,11 @@ LAZY = (
     "_async_misc",  # MQTT client housekeeping, every second (pings: Mosquitto runs on real time)
     "Server._monitor_api",  # go2rtc, every 10 s
     "sleep in Server._watchdog",  # go2rtc's process watchdog
+    "timeout in Server._watchdog",
+    "TimeoutHandle.",  # aiohttp's client timeouts: they only fire for a request that hangs
+    # The sun's elevation and azimuth attributes, every few minutes; sunrise and sunset
+    # triggers have timers of their own, which still stop the clock exactly
+    "Sun.update_sun_position",
     "EntityPlatform._async_handle_interval_callback",  # polled entities (scan_interval)
     "Recorder queue watcher",  # every 5 min, like the four below
     "Recorder._async_five_minute_tasks",
