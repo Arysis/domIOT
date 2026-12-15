@@ -390,6 +390,48 @@ jobs:
             run-veilleuse/
             run-veilleuse.txt
 
+  idf:
+    name: ESP-IDF without Arduino (M12), the night light
+    needs: [emulator]
+    if: ${{ !cancelled() && needs.emulator.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Prerequisites
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*; sudo apt-get update
+          sudo apt-get install -y libpixman-1-0 libgcrypt20
+          pip install -e .
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: emulator
+          path: emulator
+      # No idf.py on the runner: domiot builds in the ESP-IDF image it pins
+      - name: domiot build examples/veilleuse-idf (idf.py build in Docker)
+        timeout-minutes: 30
+        run: domiot build examples/veilleuse-idf
+      - name: domiot run examples/veilleuse-idf (2 minutes)
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          chmod +x emulator/qemu-system-riscv32
+          domiot run examples/veilleuse-idf --seed 1 --no-build \
+            --qemu emulator/qemu-system-riscv32 --out run-idf | tee run-idf.txt || {
+            echo "--- serial.log"; head -n 120 run-idf/serial.log
+            exit 1
+          }
+          grep -q "ESP-IDF" run-idf.txt
+          grep -q "veilleuse: motion, LED on" run-idf/serial.log
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: domiot-run-log-idf
+          path: |
+            run-idf/
+            run-idf.txt
   minitel:
     name: The Minitel (M10), classic ESP32
     needs: [emulator]

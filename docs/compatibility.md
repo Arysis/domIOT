@@ -15,7 +15,7 @@ versions other than the reference do not block).
 | 2.0.17 | 4.4.7 | espressif32 6.13.0 | `esp32-c3-arduino2` | yes | 5 of 5 | Case by case |
 | 3.3.12 | 5.5.5 | espressif32 8.0.0 | `esp32-c3` | yes | 5 of 5 | Reference |
 | 4.0.0 | 6.1.1 | espressif32 9.0.0 | `esp32-c3-arduino4` | yes | 5 of 5 | Supported |
-| ESP-IDF without Arduino | | | | not yet | | Planned |
+| ESP-IDF without Arduino | 5.5.7 (Docker image) or yours | (none: `idf.py`) | `examples/veilleuse-idf` | yes | the example (job `idf`) | Supported |
 | ESPHome 2026.11.3 | 5.5 | (ESPHome's own) | `examples/boite-aux-lettres-esphome` | yes | the example's week (job `esphome`) | Supported, native API |
 
 I2C parts (ADR 0016), with ESPHome 2026.11.3's drivers in `examples/station-meteo`

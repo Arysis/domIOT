@@ -297,6 +297,19 @@ def _firmware(opts: Options, project: dict, folder: Path, log: Log) -> tuple[Pat
         except esphome.EsphomeError as exc:
             raise emulator.SetupError(str(exc)) from None
         return emulator.ready_flash(image, cache), f"{image} (ESPHome {config.path.name})"
+    if "binary" in source:
+        given = folder / str(source["binary"])
+        image = emulator.ready_flash(given, cache)
+        return image, f"{given} (flash image)"
+    if "idf" in source:
+        from . import idf
+
+        board = catalogue.boards().get(str(project.get("board")))
+        target = board.chip if board is not None else "esp32c3"
+        image, parts = idf.build(
+            folder / str(source["idf"]), target, opts.build, cache, log.say, services.docker()
+        )
+        return image, f"{image} (ESP-IDF, {emulator.describe_parts(parts)})"
     firmware = folder / str(source.get("platformio", "firmware"))
     env = opts.env or emulator.default_env(firmware)
     image, parts = emulator.build_firmware(firmware, env, opts.build, cache, log.say)

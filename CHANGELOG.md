@@ -9,6 +9,11 @@ project files or the API, and says so here).
 
 ### Added
 
+- Plain ESP-IDF firmware (M12): `firmware: {idf: <project folder>}` is built with
+  `idf.py build` (yours, else the pinned `espressif/idf:v5.5.7` image) and the images of
+  `build/flasher_args.json` are merged. `firmware: {binary: <flash image>}` boots a
+  ready image. `examples/veilleuse-idf`. `firmware: {arduino: ...}` is refused by
+  `domiot check` until domiot builds sketches.
 - ESPHome firmware (M7): `firmware: {esphome: ...}` in `domiot.yaml`, built with
   `esphome compile` (the command or its Docker image). The device reaches the run's
   Home Assistant through the native API (`api: outgoing_connection`), without MQTT.
