@@ -54,7 +54,7 @@ def test_the_build_runs_in_the_pinned_image_without_idf_py(
     cmd = idf.build_command(tmp_path, "esp32s3", "docker")
     assert cmd[:2] == ["docker", "run"] and idf.IDF_IMAGE in cmd
     assert "@sha256:" in idf.IDF_IMAGE
-    assert cmd[-2:] == ["-DIDF_TARGET=esp32s3", "build"]
+    assert cmd[-3:-1] == ["bash", "-c"] and "idf.py -DIDF_TARGET=esp32s3 build" in cmd[-1]
     with pytest.raises(SetupError, match="Docker"):
         idf.build_command(tmp_path, "esp32s3", None)
     monkeypatch.setattr(idf.shutil, "which", lambda name: "/idf/idf.py")
