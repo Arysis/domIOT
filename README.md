@@ -312,6 +312,15 @@ checks:
 `examples/minitel` shows Home Assistant's states and switches a lamp over MQTT
 ([ADR 0018](docs/adr/0018-classic-esp32-and-minitel.md)).
 
+### From a Wokwi circuit
+
+`domiot import-wokwi diagram.json` writes a `domiot.yaml` from a Wokwi project: the
+board, and each part it knows (LED with its resistor, push button, PIR, relay, servo,
+buzzer, WS2812 and NeoPixel rings, DHT22, DS18B20, SSD1306 and LCD on I2C), on the GPIO
+its wires reach. It says what it left out. The firmware next to the diagram becomes the
+project's (`platformio.ini`, an ESP-IDF `CMakeLists.txt`, an ESPHome YAML); for a bare
+`sketch.ino`, give the merged image as `firmware.bin`. Then add a scenario.
+
 ### Plain ESP-IDF, or a ready flash image
 
 A firmware written with ESP-IDF alone, without Arduino or PlatformIO, is an ESP-IDF
