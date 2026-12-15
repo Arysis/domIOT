@@ -358,7 +358,7 @@ class HomeAssistant:
         """Assist on the run's Whisper and Piper (M11): their Wyoming entries, then
         the preferred pipeline on them, in ``language``."""
         body = {"language": language, "stt": list(stt), "tts": list(tts)}
-        return self._call("POST", "/api/domiot/assist", body)
+        return dict(self._call("POST", "/api/domiot/assist", body))
 
     def states(self) -> list[StateChange]:
         """The state changes of devices' entities (ESPHome) since the last call."""
