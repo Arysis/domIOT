@@ -157,6 +157,9 @@ class Fake:
         self.wrote = False
         self.wire = {}  # (gpio, rom) -> its wire_dev message
         self.drove = False
+        self.raw_uarts: list[int] = []
+        self.paged = False
+        self.typed = b""
 
     def say(self, line, eol=True):
         if self.serial_events:
@@ -377,6 +380,12 @@ def ws2812_words(colors):
     return b"".join(w.to_bytes(4, "little") for w in words).hex()
 
 
+# Vidéotex: clear, title in double size, the lamp's row; then the row with the lamp on
+MINITEL_PAGE = (b"\x0c\x1f\x42\x42\x1b\x4fDOMOTIQUE\x1b\x4c"
+                b"\x1f\x46\x42Lampe du salon : \x19\x42eteinte").hex()  # fmt: skip
+MINITEL_ON = b"\x1f\x46\x42\x18Lampe du salon : allum\x19\x42ee".hex()
+
+
 def bridge(args):
     """The bridge: -chardev socket,id=domiot,host=127.0.0.1,port=P and -object."""
     chardev = next(a for a in args if a.startswith("socket,id=domiot,"))
@@ -386,7 +395,7 @@ def bridge(args):
     EMIT.append(send)
     send({"msg": "hello", "bridge": "domiot", "version": 1, "machine": "esp32c3-picsimlab",
           "features": ["run_until", "sleep", "pins", "serial", "power", "adc", "i2c",
-                       "pwm", "rmt", "wire"]})  # fmt: skip
+                       "pwm", "rmt", "wire", "uart"]})  # fmt: skip
     fake = Fake()
     queries = {"clock": lambda: fake.now, "net_time": lambda: fake.net_time,
                "fired": lambda: fake.fired}  # fmt: skip
@@ -412,6 +421,14 @@ def bridge(args):
         try:
             if kind == "setup":
                 fake.serial_events = True
+                fake.raw_uarts = list(msg.get("raw_uarts") or [])
+            elif kind == "uart_in":
+                # A Minitel firmware: Envoi (SEP A) after "1" turns the lamp on
+                keys = bytes.fromhex(msg["data"])
+                fake.typed += keys
+                if fake.typed.endswith(b"1\x13A"):
+                    send({"msg": "uart", "t": fake.now, "uart": int(msg["uart"]),
+                          "data": MINITEL_ON})  # fmt: skip
             elif kind == "pin_in":
                 fake.set_pin(int(msg["gpio"]), bool(msg["level"]))
             elif kind == "run_until":
@@ -430,6 +447,10 @@ def bridge(args):
                     fake.wrote = True  # a firmware with an LCD1602 writes "Hi"
                     send({"msg": "i2c", "t": fake.now, "bus": 0, "addr": 0x27,
                           "data": lcd_bytes("Hi")})  # fmt: skip
+                if fake.raw_uarts and not fake.paged:
+                    fake.paged = True  # a Minitel firmware draws its page
+                    send({"msg": "uart", "t": fake.now, "uart": fake.raw_uarts[0],
+                          "data": MINITEL_PAGE})  # fmt: skip
                 if OUTPUTS and not fake.drove:
                     # A firmware that lights a LED on GPIO10, dims GPIO1 to 25 % and
                     # sends two WS2812 colours (red, then blue) on GPIO0

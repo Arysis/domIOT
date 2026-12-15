@@ -54,7 +54,7 @@ from . import (
 )
 from . import homeassistant as hass
 from . import scenario as grammar
-from .parts import Env
+from .parts import Env, minitel
 from .project import check_project
 from .timeline import PIN_ACTIONS, Action, Clock, expand, span
 from .world import World, WorldError
@@ -109,9 +109,14 @@ PACE_REAL_S = 0.2  # with a speed, the machine stops at least this often in real
 
 @dataclass(frozen=True)
 class PinAction:
+    """An action the run plays at a pause of the machine: a GPIO level, or (``uart``
+    0 or more) keys a terminal on a UART sends to the firmware (the Minitel, M10)."""
+
     action: Action
     pin: int
     level: bool
+    uart: int = -1
+    data: bytes = b""
 
 
 class RunError(Exception):
@@ -140,6 +145,11 @@ def plan(project: dict, actions: list[Action]) -> tuple[list[PinAction], list[Ac
     on_pins, later = [], []
     for action in actions:
         part = parts.get(action.target)
+        if part is not None and part.get("type") == "minitel":
+            keys = minitel.Model.key(action.action)
+            if keys is not None:
+                on_pins.append(PinAction(action, -1, False, int(part.get("uart", 2)), keys))
+                continue
         levels = PIN_ACTIONS.get(part["type"], {}) if part else {}
         if part is None or action.action not in levels or "pin" not in part:
             later.append(action)
@@ -433,6 +443,7 @@ class _Services:
         self.ha = hass.HomeAssistant(
             self.mosquitto.exe, self.mosquitto.name, self.mosquitto.network, setup.say
         )
+        self.ha.watch = list(setup.watch)
         setup.say(f"Starting Home Assistant {hass.HA_VERSION} in Docker...")
         try:
             self.ha.start(setup.config, setup.start_unix)
@@ -488,6 +499,7 @@ class HaSetup:
     start_unix: float | None  # the scenario's start
     say: Any = print
     esphome: esphome.Config | None = None  # an ESPHome firmware, which dials in
+    watch: list[str] = field(default_factory=list)  # entities followed for ha_state
 
     def missing(self) -> str | None:
         if self.config is None:
@@ -504,7 +516,8 @@ def ha_setup(project: dict, folder: Path, start: datetime | None, say: Any) -> H
     config = None
     if isinstance(ha, dict) and ha.get("config"):
         config = folder / str(ha["config"])
-    return HaSetup(config, None if start is None else start.timestamp(), say)
+    watch = [str(e) for e in (ha.get("watch") or [])] if isinstance(ha, dict) else []
+    return HaSetup(config, None if start is None else start.timestamp(), say, watch=watch)
 
 
 def _connect_subscriber(on_message: Any, port: int, timeout: float = 30) -> mqtt.Subscriber:
@@ -520,9 +533,11 @@ def _connect_subscriber(on_message: Any, port: int, timeout: float = 30) -> mqtt
 
 
 def _run(opts: Options, the_plan: _Plan, log: Log) -> int:
-    qemu = emulator.find_qemu(opts.qemu)
+    chip = emulator.chip_of(the_plan.project)
+    qemu = emulator.find_qemu(opts.qemu, chip)
     inbox: queue.Queue = queue.Queue()
     player = _Player(opts, the_plan, log, inbox)
+    player.chip_spec = chip
     # The firmware first: a build error shows before Home Assistant's start-up
     flash, firmware_text = _firmware(opts, the_plan.project, opts.project, log)
     setup = ha_setup(the_plan.project, opts.project, log.clock.start, log.say)
@@ -535,7 +550,8 @@ def _run(opts: Options, the_plan: _Plan, log: Log) -> int:
         log.listeners.append(player.api.event)
     try:
         efuse = log.folder / "esp32c3.efuse"
-        emulator.make_efuse(efuse)
+        if player.chip_spec.efuse:  # the ESP32's eFuse defaults already hold a MAC
+            emulator.make_efuse(efuse)
         player.header(qemu, firmware_text)
         code = player.play(qemu, flash, efuse)
         if player.api is not None:
@@ -558,6 +574,7 @@ class _Player:
         self.duration = the_plan.duration
         self.log = log
         self.inbox = inbox
+        self.chip_spec = emulator.C3
         self.wifi_env, self.wifi_text = wifi_setup(the_plan.project)
         self.view = None if log.details else runview.Periods(log.say, log.clock.label)
         self.now = 0  # the latest virtual time seen
@@ -569,6 +586,9 @@ class _Player:
         self.ha_times: list[int] = []  # Home Assistant's notifications
         self.ha_state_times: list[int] = []  # state changes of ESPHome entities
         self.esphome = bool((the_plan.project.get("firmware") or {}).get("esphome"))
+        # Home Assistant's state changes to follow: ESPHome's entities, or those watched
+        ha = (the_plan.project.get("services") or {}).get("home_assistant")
+        self.follow_states = self.esphome or bool(isinstance(ha, dict) and ha.get("watch"))
         self.ha_steps = 0
         self.ha_seconds = 0.0
         # With --actions api, the scenario's part actions wait for the API's client
@@ -601,6 +621,8 @@ class _Player:
         self.world, self.sensors, self.sensors_text = self._sensors(opts, the_plan, log)
         self.outputs, self.outputs_text = self._outputs(opts, the_plan)
         self.output_times: defaultdict[str, list[int]] = defaultdict(list)
+        # Each terminal's whole screen when it changes (display of ... shows)
+        self.screens: defaultdict[str, list[tuple[int, str]]] = defaultdict(list)
         self.out_levels: dict[int, bool] = {}  # the level of each pin the firmware drives
         start = log.clock.start
         self.start_unix_ns = (
@@ -819,6 +841,12 @@ class _Player:
         elif msg["msg"] == "spi" and self.sensors is not None:
             data = bytes.fromhex(str(msg["data"]))
             self._display(t, self.sensors.spi(t, data, self.out_levels))
+        elif msg["msg"] == "uart" and self.outputs is not None:
+            data = bytes.fromhex(str(msg["data"]))
+            changed = self.outputs.uart(t, int(msg["uart"]), data)
+            self._outputs_changed(t, changed)
+            for part in changed:
+                self._display(t, part)
 
     def _display(self, t: int, display: Any) -> None:
         """A screen whose picture changed: the log and the web UI."""
@@ -836,6 +864,8 @@ class _Player:
         for part in changed:
             text = part.text()
             self.output_times[part.id].append(t)
+            if hasattr(part, "screen"):
+                self.screens[part.id].append((t, part.screen()))
             state = {"type": part.type, "shows": text, **part.state()}
             self.log.event(t, "output", f"{part.id} {text}", part=part.id, **state)
             if self.view:
@@ -891,6 +921,15 @@ class _Player:
 
     def play_pin(self, now: int, p: PinAction) -> None:
         self.kicked = True
+        if p.uart >= 0:
+            self.machine.uart_in(p.uart, p.data)
+            text = f"{p.action.ref} (UART{p.uart} {p.data.hex(' ')})"
+            self.applied.append((now, p.action.ref))
+            self.log.event(now, "scenario", text, action=p.action.ref, uart=p.uart,
+                           data=p.data.hex())  # fmt: skip
+            if self.view:
+                self.view.scenario(now, p.action.ref)
+            return
         self.machine.set_pin(p.pin, p.level)
         self.levels[p.pin] = p.level
         if self.energy is not None:
@@ -931,7 +970,7 @@ class _Player:
             quiet = self.esphome and self.chip != "awake"
             self.ha_steps += ha.advance((self.start_unix_ns + t) / 1e9, sync, quiet)
             notes = ha.notifications()
-            states = ha.states() if self.esphome else []
+            states = ha.states() if self.follow_states else []
         except (services.ServiceError, OSError) as exc:
             raise HomeAssistantGone(str(exc)) from None
         self.ha_seconds += time.monotonic() - real
@@ -1054,6 +1093,7 @@ class _Player:
             opts.qemu_args,
             nic=services.nic(self.services.redirects),
             link=opts.link,
+            chip=self.chip_spec,
         )
         (log.folder / "qemu-command.txt").write_text(" ".join(cmd) + "\n", encoding="utf-8")
         log.event(
@@ -1108,7 +1148,7 @@ class _Player:
     def _loop(self) -> bool:
         """Play until the end (True) or until QEMU exits (False)."""
         machine = self.machine
-        machine.setup(self.opts.fast_idle)
+        machine.setup(self.opts.fast_idle, self.outputs.raw_uarts() if self.outputs else None)
         for pin, level in rest_levels(self.plan.project).items():
             machine.set_pin(pin, level)
             self.levels[pin] = level
@@ -1315,6 +1355,8 @@ class _Player:
             state["sensors"] = self.sensors.readings(self.now)
         if self.outputs is not None:
             state["outputs"] = self.outputs.states()
+            if terminals := self.outputs.displays():
+                state["displays"] = {**state.get("displays", {}), **terminals}
         if self.energy is not None:
             model = self.energy
             state["battery"] = {
@@ -1391,6 +1433,19 @@ class _Player:
                 )
             self.injected.append(on_pins[0])
             return {"action": ref}
+        if cmd == "type":
+            # Text typed on a terminal's keyboard (the Minitel, M10)
+            pid, text = str(message.get("part") or ""), message.get("text")
+            part = next((p for p in self.plan.project.get("parts") or [] if p.get("id") == pid),
+                        None)  # fmt: skip
+            if part is None or part.get("type") != "minitel":
+                raise control.ApiError(f"type: {pid!r} is not a Minitel of the project")
+            if not isinstance(text, str) or not text or len(text) > 256:
+                raise control.ApiError("type: text is 1 to 256 characters")
+            data = minitel.Model.typed(text)
+            self.injected.append(PinAction(Action(self.now, 0, pid, "type", -1), -1, False,
+                                           int(part.get("uart", 2)), data))  # fmt: skip
+            return {"part": pid, "bytes": len(data)}
         if cmd == "stop":
             self.stop_asked = True
             return {}
@@ -1466,6 +1521,7 @@ class _Player:
             ha_values=self.ha_values if self.services and self.services.ha else None,
             world=self.world.at,
             output_times=self.output_times if self.outputs is not None else None,
+            screens=dict(self.screens),
             quantity=model.quantity if model is not None else None,
             no_quantity=(self.energy_text or "").removeprefix("none: ") or None,
         )
@@ -1510,6 +1566,9 @@ class _Player:
             log.say(f"  battery curve      {log.folder / 'energy.csv'}")
         if self.sensors is not None:
             for path in self.sensors.save_displays(log.folder):
+                log.say(f"  display            {path}")
+        if self.outputs is not None:
+            for path in self.outputs.save_displays(log.folder):
                 log.say(f"  display            {path}")
         if results:
             log.say("Checks of the scenario:")

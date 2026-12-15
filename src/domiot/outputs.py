@@ -9,6 +9,7 @@ model and says when one changes in a way a person sees or hears.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from . import catalogue
@@ -95,6 +96,29 @@ class Outputs:
                 p.rmt(t_ns, role, symbols, tick_ns)
                 hit.append(p)
         return self._changed(hit)
+
+    def uart(self, t_ns: int, uart: int, data: bytes) -> list[OutputPart]:
+        """Bytes the firmware sent on a raw UART (M10): the terminals on it (a Minitel)."""
+        hit = [p for p in self.terminals() if p.uart == uart and p.receive(t_ns, data)]
+        return self._changed(hit)
+
+    def terminals(self) -> list[Any]:
+        """The parts on a UART, which take bytes and send keys (the Minitel)."""
+        return [p for p in self.parts if hasattr(p, "receive") and hasattr(p, "uart")]
+
+    def raw_uarts(self) -> list[int]:
+        return sorted({p.uart for p in self.terminals()})
+
+    def displays(self) -> dict[str, dict[str, Any]]:
+        return {p.id: p.frame() for p in self.terminals()}
+
+    def save_displays(self, folder: Path) -> list[Path]:
+        saved = []
+        for p in self.terminals():
+            path = folder / f"display-{p.id}.txt"
+            path.write_text(p.screen(), encoding="utf-8")
+            saved.append(path)
+        return saved
 
     def currents(self) -> tuple[float, float]:
         """What the parts draw now from the 3.3 V and the 5 V rails (A)."""

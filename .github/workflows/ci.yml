@@ -11,7 +11,7 @@ permissions:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: 58224b6a645a46072bd8223a522b37a82b656bcd
+  QEMU_REF: 5e15dfc7ed9a31438757de4b6ba6bb807dc4b29e
 
 jobs:
   python:
@@ -105,18 +105,20 @@ jobs:
           repository: Arysis/DomIOT-qemu
           ref: ${{ env.QEMU_REF }}
           path: qemu
-      - name: Build qemu-system-riscv32
+      # riscv32 for the ESP32-C3, xtensa for the classic ESP32 (the Minitel, M10)
+      - name: Build qemu-system-riscv32 and qemu-system-xtensa
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build libglib2.0-dev libpixman-1-dev \
             libgcrypt20-dev libslirp-dev python3-venv flex bison
           mkdir qemu/build && cd qemu/build
-          ../configure --target-list=riscv32-softmmu --enable-gcrypt --enable-slirp \
-            --disable-werror --disable-docs --disable-gtk --disable-sdl
-          ninja qemu-system-riscv32
+          ../configure --target-list=riscv32-softmmu,xtensa-softmmu --enable-gcrypt \
+            --enable-slirp --disable-werror --disable-docs --disable-gtk --disable-sdl
+          ninja qemu-system-riscv32 qemu-system-xtensa
           mkdir ../../emulator
-          cp qemu-system-riscv32 ../pc-bios/esp32c3-rom.bin ../../emulator/
+          cp qemu-system-riscv32 qemu-system-xtensa ../pc-bios/esp32c3-rom.bin \
+            ../pc-bios/esp32-v3-rom.bin ../pc-bios/esp32-v3-rom-app.bin ../../emulator/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: emulator
@@ -387,6 +389,76 @@ jobs:
             run-station.txt
             run-veilleuse/
             run-veilleuse.txt
+
+  minitel:
+    name: The Minitel (M10), classic ESP32
+    needs: [emulator]
+    if: ${{ !cancelled() && needs.emulator.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.platformio
+          key: pio-minitel-${{ hashFiles('examples/minitel/firmware/platformio.ini') }}
+      - name: Prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpixman-1-0 libgcrypt20
+          pip install platformio==6.2.0 -e .
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: emulator
+          path: emulator
+      - name: domiot build examples/minitel
+        run: domiot build examples/minitel
+      - name: domiot's Home Assistant image
+        timeout-minutes: 15
+        run: python3 -c "from domiot import homeassistant as h, services as s; print(h.HomeAssistant(s.docker(), 'ci', 'none').image())"
+      # M10's criterion: the dongle's firmware shows Home Assistant's states on the
+      # Minitel, and keys typed on it switch a light in Home Assistant. --qemu names the
+      # riscv32 emulator: domiot takes qemu-system-xtensa next to it for this board
+      - name: domiot run examples/minitel (30 minutes)
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          chmod +x emulator/qemu-system-*
+          domiot run examples/minitel --seed 1 --no-build \
+            --qemu emulator/qemu-system-riscv32 --out run-minitel | tee run-minitel.txt || {
+            echo "--- serial.log"; head -n 250 run-minitel/serial.log
+            echo "--- the Minitel's screens"
+            grep -E '"kind": "(output|scenario|ha_state)"' run-minitel/events.jsonl | head -n 60
+            echo "--- Home Assistant"
+            grep -iE "mqtt|automation|error" run-minitel/home-assistant.log | head -n 60
+            exit 1
+          }
+          grep -q "qemu-system-xtensa" run-minitel/qemu-command.txt
+          cat run-minitel/display-minitel.txt
+          grep -q "allumée" run-minitel/display-minitel.txt
+      # The same, played from the web page: typed on its keyboard
+      - name: The Minitel's keyboard in the web UI
+        timeout-minutes: 20
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+          domiot run examples/minitel --seed 1 --no-build --ui --no-browser --actions api \
+            --qemu emulator/qemu-system-riscv32 --out run-minitel-ui > run-minitel-ui.txt 2>&1 &
+          python3 tests/e2e/minitel_ui.py run-minitel-ui \
+            --screenshot run-minitel-ui/ui.png || { cat run-minitel-ui.txt; exit 1; }
+          wait
+          cat run-minitel-ui.txt
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: domiot-run-log-minitel
+          path: |
+            run-minitel/
+            run-minitel.txt
+            run-minitel-ui/
+            run-minitel-ui.txt
 
   release:
     name: The pinned emulator, installed (${{ matrix.os }})

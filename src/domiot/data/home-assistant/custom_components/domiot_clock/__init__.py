@@ -18,7 +18,8 @@ Docker Desktop on Windows, where a shared file would be slow:
 - ``POST /api/domiot/esphome {"mac", "name", "title", "noise_psk"}``: the ESPHome
   integration for one device, as the user interface would add it (M7). The device
   dials in (``api: outgoing_connection``) on port 6054.
-- ``GET /api/domiot/states?since=N``: the state changes of ESPHome entities since
+- ``GET /api/domiot/states?since=N``: the state changes of ESPHome entities (and of
+  those listed under ``domiot_clock: watch:``) since
   the N-th one, with their simulated time.
 
 Between two moves the clock ticks at real speed ("@" timestamps of libfaketime),
@@ -156,6 +157,7 @@ class Clock:
         self.sync_event = asyncio.Event()
         self.subscribed = False
         self.states: list[dict[str, Any]] = []
+        self.watch: set[str] = set()  # entities whose changes count, besides ESPHome's
 
     async def subscribe(self) -> None:
         if self.subscribed:
@@ -252,16 +254,18 @@ class Clock:
 
     @callback
     def on_state(self, event: Any) -> None:
-        """A state change of an ESPHome entity (not its attributes alone)."""
+        """A state change of an ESPHome entity, or of one the project watches
+        (``domiot_clock: watch:``), not its attributes alone."""
         entity_id = event.data.get("entity_id", "")
         old, new = event.data.get("old_state"), event.data.get("new_state")
         if new is None or (old is not None and old.state == new.state):
             return
         from homeassistant.helpers import entity_registry as er
 
-        entry = er.async_get(self.hass).async_get(entity_id)
-        if entry is None or entry.platform != "esphome":
-            return
+        if entity_id not in self.watch:
+            entry = er.async_get(self.hass).async_get(entity_id)
+            if entry is None or entry.platform != "esphome":
+                return
         self.states.append(
             {
                 "entity_id": entity_id,
@@ -378,6 +382,7 @@ class StatesView(HomeAssistantView):
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     clock = Clock(hass)
+    clock.watch = {str(e) for e in ((config.get(DOMAIN) or {}).get("watch") or [])}
     persistent_notification.async_register_callback(hass, clock.on_notifications)
     hass.bus.async_listen(EVENT_STATE_CHANGED, clock.on_state)
     views = (

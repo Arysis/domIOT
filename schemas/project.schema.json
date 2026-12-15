@@ -23,7 +23,7 @@
     },
     "board": {
       "type": "string",
-      "description": "Board identifier: esp32-c3-devkitm-1, esp32-c6-devkitc-1."
+      "description": "Board identifier: esp32-c3-devkitm-1, esp32-c6-devkitc-1, esp32-devkitc-v4."
     },
     "firmware": {
       "type": "object",
@@ -210,6 +210,14 @@
             "version": {
               "type": "string",
               "default": "stable"
+            },
+            "watch": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
+              },
+              "description": "Entities whose state changes count for ha_state checks, besides those of an ESPHome device (light.salon)."
             }
           }
         }
@@ -741,6 +749,22 @@
           },
           "then": {
             "$ref": "#/$defs/part_lcd1602"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "minitel"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_minitel"
           }
         },
         {
@@ -1829,6 +1853,53 @@
             4
           ],
           "default": 2
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_minitel": {
+      "type": "object",
+      "description": "Minitel (1B and later) on its DIN socket, wired to a UART of the board (the iodeo dongle uses UART2, RX GPIO16 and TX GPIO17).",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "minitel"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "rx",
+            "tx"
+          ],
+          "properties": {
+            "rx": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "tx": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "uart": {
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "default": 2,
+          "description": "The UART the firmware talks to the Minitel on: Serial2 of Arduino is UART2."
         }
       },
       "additionalProperties": false

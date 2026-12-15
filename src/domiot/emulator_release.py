@@ -33,6 +33,10 @@ from typing import Any
 
 PIN_FILE = Path(__file__).parent / "data" / "emulator.json"
 BINARY = "qemu-system-riscv32"
+# DomIOT-qemu's archives, one per QEMU target: the ESP32-C3 (riscv32) and the
+# classic ESP32 (xtensa, M10). The pin file lists the first under "assets", the
+# second under "assets_xtensa".
+TARGETS = {"riscv32": "qemu-system-riscv32", "xtensa": "qemu-system-xtensa"}
 MARKER = ".domiot-emulator.json"
 
 
@@ -95,16 +99,25 @@ def pinned_tag() -> str | None:
     return str(tag) if tag else None
 
 
-def install_dir(tag: str | None = None) -> Path:
-    return data_home() / "emulator" / str(tag or pinned_tag())
+def install_dir(tag: str | None = None, target: str = "riscv32") -> Path:
+    suffix = "" if target == "riscv32" else f"-{target}"
+    return data_home() / "emulator" / f"{tag or pinned_tag()}{suffix}"
 
 
-def binary_in(folder: Path) -> Path:
-    name = BINARY + (".exe" if sys.platform == "win32" else "")
+def binary_in(folder: Path, target: str = "riscv32") -> Path:
+    name = TARGETS[target] + (".exe" if sys.platform == "win32" else "")
     return folder / "qemu" / "bin" / name
 
 
-def _asset() -> dict[str, str]:
+def assets(target: str = "riscv32") -> dict[str, dict[str, str]]:
+    """The pinned archives of a target, by system ({} if none is pinned)."""
+    found: dict[str, dict[str, str]] = (
+        pin().get("assets" if target == "riscv32" else f"assets_{target}") or {}
+    )
+    return found
+
+
+def _asset(target: str = "riscv32") -> dict[str, str]:
     if pinned_tag() is None:
         raise InstallError(
             "this domiot pins no DomIOT-qemu pre-release yet. Build qemu-system-riscv32 "
@@ -112,36 +125,36 @@ def _asset() -> dict[str, str]:
             "it with --qemu."
         )
     key = platform_key()
-    assets: dict[str, dict[str, str]] = pin()["assets"]
-    if key is None or key not in assets:
-        systems = ", ".join(sorted(assets))
+    pinned = assets(target)
+    if key is None or key not in pinned:
+        systems = ", ".join(sorted(pinned)) or "no system"
         raise InstallError(
             f"DomIOT-qemu {pin()['tag']} has no build for this system "
             f"({platform.system()} {platform.machine()}; built for {systems}). Build "
-            f"qemu-system-riscv32 from https://github.com/{pin()['repository']} "
+            f"{TARGETS[target]} from https://github.com/{pin()['repository']} "
             "(branch domiot/main) and give it with --qemu."
         )
-    return assets[key]
+    return pinned[key]
 
 
-def installed_binary() -> Path | None:
+def installed_binary(target: str = "riscv32") -> Path | None:
     """The pinned emulator, when ``domiot emulator install`` has put it here."""
     if pinned_tag() is None:
         return None
-    folder = install_dir()
+    folder = install_dir(target=target)
     try:
         marker = json.loads((folder / MARKER).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if marker.get("tag") != pin()["tag"] or marker.get("sha256") != _asset_sha256():
+    if marker.get("tag") != pin()["tag"] or marker.get("sha256") != _asset_sha256(target):
         return None
-    binary = binary_in(folder)
+    binary = binary_in(folder, target)
     return binary if binary.is_file() else None
 
 
-def _asset_sha256() -> str | None:
+def _asset_sha256(target: str = "riscv32") -> str | None:
     try:
-        return _asset()["sha256"]
+        return _asset(target)["sha256"]
     except InstallError:
         return None
 
@@ -172,14 +185,16 @@ def _download(url: str, out: Path, say: Callable[[str], None]) -> str:
     return digest.hexdigest()
 
 
-def install(force: bool = False, say: Callable[[str], None] = print) -> Path:
-    """Download, check and unpack the pinned emulator; return its qemu-system-riscv32."""
-    asset = _asset()
+def install(
+    force: bool = False, say: Callable[[str], None] = print, target: str = "riscv32"
+) -> Path:
+    """Download, check and unpack the pinned emulator of a target; return its program."""
+    asset = _asset(target)
     tag = pin()["tag"]
-    if not force and (binary := installed_binary()) is not None:
+    if not force and (binary := installed_binary(target)) is not None:
         say(f"DomIOT-qemu {tag} is already installed: {binary}")
         return binary
-    folder = install_dir(tag)
+    folder = install_dir(tag, target)
     folder.parent.mkdir(parents=True, exist_ok=True)
     url = download_url(asset)
     say(f"Downloading DomIOT-qemu {tag} ({asset['name']})")
@@ -198,14 +213,14 @@ def install(force: bool = False, say: Callable[[str], None] = print) -> Path:
                 tar.extractall(unpacked, filter="data")
         except (tarfile.TarError, OSError) as exc:
             raise InstallError(f"cannot unpack {asset['name']}: {exc}") from None
-        if not binary_in(unpacked).is_file():
-            raise InstallError(f"{asset['name']} has no qemu/bin/{BINARY}")
+        if not binary_in(unpacked, target).is_file():
+            raise InstallError(f"{asset['name']} has no qemu/bin/{TARGETS[target]}")
         marker = {"tag": tag, "commit": pin()["commit"], "sha256": sha256, "asset": asset["name"]}
         (unpacked / MARKER).write_text(json.dumps(marker, indent=2) + "\n", encoding="utf-8")
         if folder.exists():
             shutil.rmtree(folder)
         unpacked.rename(folder)
-    binary = binary_in(folder)
+    binary = binary_in(folder, target)
     say(f"Installed: {binary}")
     return binary
 

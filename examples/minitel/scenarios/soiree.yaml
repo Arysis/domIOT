@@ -1,0 +1,16 @@
+format: 1
+description: An evening at home. At 18:10 someone turns the lamp on from the Minitel.
+duration: 30min
+start: "2027-01-11T18:00:00+01:00"
+timezone: Europe/Paris
+events:
+  - at: day 1 18:10
+    do: minitel.key_1
+  - at: day 1 18:10:01
+    do: minitel.envoi
+checks:
+  # Home Assistant switches the lamp, then the Minitel's page shows it
+  - ha_state within 30s after minitel.envoi
+  - 'display of minitel shows "Lampe du salon : allumée" within 30s after minitel.envoi'
+  # The sun has set at 18:00 in January, in Paris
+  - 'display of minitel shows "Soleil : couché" at end'

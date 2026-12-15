@@ -106,8 +106,9 @@ def _utc_text(unix_s: float) -> str:
     return datetime.fromtimestamp(unix_s, UTC).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def run_config(source: Path, target: Path) -> None:
-    """Copy the project's configuration and load domiot_clock in it."""
+def run_config(source: Path, target: Path, watch: list[str] | None = None) -> None:
+    """Copy the project's configuration and load domiot_clock in it, with the
+    entities whose state changes the run follows (besides ESPHome's)."""
     shutil.copytree(source, target, ignore=shutil.ignore_patterns(".storage", "*.db*", "*.log*"))
     config = target / "configuration.yaml"
     text = config.read_text(encoding="utf-8") if config.exists() else "default_config:\n"
@@ -116,6 +117,8 @@ def run_config(source: Path, target: Path) -> None:
             text.rstrip("\n")
             + "\n\n# Added by domiot run: the simulated clock (ADR 0014)\ndomiot_clock:\n"
         )
+        if watch:
+            text += "  watch:\n" + "".join(f"    - {json.dumps(e)}\n" for e in watch)
     config.write_text(text, encoding="utf-8")
 
 
@@ -134,6 +137,7 @@ class HomeAssistant:
         self.refresh = ""
         self.seen = 0  # notifications already handed over
         self.states_seen = 0  # state changes already handed over
+        self.watch: list[str] = []  # entities followed besides ESPHome's (ha_state)
         self.dial_in_port = 0
         self.stop_names: Counter[str] = Counter()  # the timers Home Assistant's clock stopped at
         self.clock = 0.0  # Home Assistant's time at the last move
@@ -192,7 +196,7 @@ class HomeAssistant:
         # Desktop's folder sharing is slow and differs between systems
         with tempfile.TemporaryDirectory(prefix="domiot-ha-config-") as tmp:
             copy = Path(tmp) / "config"
-            run_config(config, copy)
+            run_config(config, copy, self.watch)
             self._docker("cp", f"{copy}{Path('/')}.", f"{self.container}:/config")
         self._docker("start", self.container)
         mapping = self._docker("port", self.container, "8123/tcp")

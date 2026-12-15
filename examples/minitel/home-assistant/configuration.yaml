@@ -1,0 +1,37 @@
+# Home Assistant configuration of the Minitel example.
+# The MQTT integration is not set here: Home Assistant only sets it up from the user
+# interface. In the simulator, domIOT connects it to its own broker; at home, see the
+# README of the example.
+default_config:
+
+homeassistant:
+  name: domIOT
+  time_zone: Europe/Paris
+  latitude: 48.8566  # Paris: the sun of sun.sun
+  longitude: 2.3522
+  elevation: 35
+  unit_system: metric
+  country: FR
+  language: fr
+
+# The living-room lamp: a switch of Home Assistant shown as a light. At home, it is
+# the real lamp's entity.
+input_boolean:
+  lampe_salon:
+    name: Lampe du salon
+
+template:
+  - light:
+      - name: Salon
+        unique_id: domiot_minitel_salon
+        state: "{{ is_state('input_boolean.lampe_salon', 'on') }}"
+        turn_on:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.lampe_salon
+        turn_off:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.lampe_salon
+
+automation: !include automations.yaml

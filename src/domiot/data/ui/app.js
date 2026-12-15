@@ -93,7 +93,9 @@ function enable(on) {
   for (const id of ["play", "pause", "speed", "goto-time", "goto-button", "stop"]) {
     $(id).disabled = !on || ended;
   }
-  for (const b of document.querySelectorAll(".part button")) b.disabled = !on || ended;
+  for (const b of document.querySelectorAll(".part button, .keyboard button, .keyboard input")) {
+    b.disabled = !on || ended;
+  }
 }
 
 function setPaused(value, atEnd = false) {
@@ -245,6 +247,7 @@ function drawScreen(id, frame) {
     $("screens").append(figure);
   }
   if (frame.format === "text") return drawText(canvas, frame);
+  if (frame.format === "videotex") return drawVideotex(id, canvas, frame);
   const scale = 2;
   canvas.width = frame.width * scale;
   canvas.height = frame.height * scale;
@@ -260,6 +263,88 @@ function drawScreen(id, frame) {
       if ((byte >> (7 - (x & 7))) & 1) ctx.fillRect(x * scale, y * scale, scale, scale);
     }
   }
+}
+
+// A Minitel (M10): 40 x 25 cells, row 0 the status line, in the 8 Vidéotex colours
+const VIDEOTEX = ["#000000", "#ff3b30", "#34c759", "#ffd60a", "#0a84ff", "#ff2dd4",
+                  "#32d2ff", "#f2f2f2"];
+function drawVideotex(id, canvas, frame) {
+  const cw = 12, ch = 22, pad = 8;
+  canvas.width = frame.columns * cw + 2 * pad;
+  canvas.height = frame.chars.length * ch + 2 * pad;
+  canvas.classList.add("minitel");
+  const page = (frame.lines || []).filter((r) => r.trim());
+  canvas.setAttribute("aria-label", `The Minitel: ${page.join(" / ")}`);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.textBaseline = "bottom";
+  ctx.font = "19px ui-monospace, Consolas, monospace";
+  frame.chars.forEach((row, r) => {
+    [...row].forEach((c, col) => {
+      let fg = +frame.fg[r][col], bg = +frame.bg[r][col];
+      if (frame.inverse[r][col] === "1") [fg, bg] = [bg, fg];
+      const x = pad + col * cw, y = pad + r * ch;
+      if (bg) { ctx.fillStyle = VIDEOTEX[bg]; ctx.fillRect(x, y, cw, ch); }
+      if (c === " ") return;
+      const size = frame.size[r][col];
+      const sx = size === "w" || size === "s" ? 2 : 1, sy = size === "h" || size === "s" ? 2 : 1;
+      ctx.save();
+      ctx.translate(x, y + ch);  // the baseline: a tall character grows upwards
+      ctx.scale(sx, sy);
+      ctx.fillStyle = VIDEOTEX[fg];
+      ctx.fillText(c, 0, 0);
+      ctx.restore();
+    });
+  });
+  if (frame.cursor) {
+    const [r, col] = frame.cursor;
+    ctx.fillStyle = "#f2f2f2";
+    ctx.fillRect(pad + col * cw, pad + (r + 1) * ch - 3, cw, 2);
+  }
+  minitelKeyboard(id, canvas);
+}
+
+// Its keyboard: what is typed goes to the firmware's UART, the function keys too
+const MINITEL_KEYS = ["envoi", "correction", "annulation", "retour", "suite", "repetition",
+                      "sommaire", "guide", "connexion_fin"];
+function minitelKeyboard(id, canvas) {
+  const figure = canvas.parentElement;
+  if (figure.querySelector(".keyboard")) return;
+  const box = document.createElement("div");
+  box.className = "keyboard";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.maxLength = 40;
+  input.placeholder = "Type on the Minitel";
+  input.setAttribute("aria-label", `Text to type on ${id}`);
+  const send = (text) => {
+    if (!text) return Promise.resolve();
+    mine.push(`${id}.type`);
+    return act("type", { part: id, text }).then(poll);
+  };
+  input.onkeydown = (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const text = input.value;
+    input.value = "";
+    send(text).then(() => {
+      mine.push(`${id}.envoi`);
+      return act("trigger", { action: `${id}.envoi` });
+    }).then(poll);
+  };
+  const typeButton = document.createElement("button");
+  typeButton.textContent = "type";
+  typeButton.onclick = () => { send(input.value); input.value = ""; };
+  box.append(input, typeButton);
+  for (const name of MINITEL_KEYS) {
+    const b = document.createElement("button");
+    b.textContent = name.replace("_", " / ").replace(/^./, (c) => c.toUpperCase());
+    b.onclick = () => { mine.push(`${id}.${name}`); act("trigger", { action: `${id}.${name}` }).then(poll); };
+    box.append(b);
+  }
+  for (const b of box.querySelectorAll("button, input")) b.disabled = ended || !socket;
+  figure.append(box);
 }
 
 // A character LCD (HD44780): its lines on the module's background

@@ -43,6 +43,7 @@ def test_domiot_example_copies_the_mailbox(
     assert capsys.readouterr().out.split() == [
         "boite-aux-lettres",
         "boite-aux-lettres-esphome",
+        "minitel",
         "station-meteo",
         "veilleuse",
     ]
