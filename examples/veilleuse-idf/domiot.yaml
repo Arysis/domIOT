@@ -1,0 +1,17 @@
+# Night light in plain ESP-IDF (milestone M12): no Arduino, no PlatformIO, no
+# ESPHome. A PIR sensor turns on a dimmed LED for 20 seconds. domiot builds the
+# firmware with idf.py (an ESP-IDF shell, else the ESP-IDF Docker image).
+format: 1
+name: veilleuse-idf
+board: esp32-c3-devkitm-1
+firmware:
+  idf: firmware
+parts:
+  - id: pir                # HC-SR501: its output is high while it sees motion
+    type: pir
+    pin: GPIO3
+  - id: voyant             # a LED dimmed by the LEDC (PWM)
+    type: led
+    pin: GPIO10
+    color: yellow
+    resistor: 220 ohm

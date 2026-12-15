@@ -227,12 +227,28 @@ def _cmd_build(args: argparse.Namespace) -> int:
             return 1
         print(f"Flash image: {image} (ESPHome's firmware.factory.bin)")
         return 0
+    if "binary" in source:
+        print(f"Nothing to build: the project gives a flash image, {source['binary']}")
+        return 0
     firmware = project / str(source.get("platformio", "firmware"))
     try:
-        env = args.env or emulator.default_env(firmware)
-        image, parts = emulator.build_firmware(
-            firmware, env, True, project / ".domiot" / "build", print
-        )
+        if "idf" in source:
+            from . import catalogue, idf, services
+
+            board = catalogue.boards().get(str((result.project or {}).get("board")))
+            image, parts = idf.build(
+                project / str(source["idf"]),
+                board.chip if board is not None else "esp32c3",
+                True,
+                project / ".domiot" / "build",
+                print,
+                services.docker(),
+            )
+        else:
+            env = args.env or emulator.default_env(firmware)
+            image, parts = emulator.build_firmware(
+                firmware, env, True, project / ".domiot" / "build", print
+            )
         if args.out:
             out = Path(args.out)
             out.parent.mkdir(parents=True, exist_ok=True)
@@ -458,7 +474,7 @@ def build_parser() -> argparse.ArgumentParser:
     emulator.set_defaults(func=_cmd_emulator)
     build = sub.add_parser(
         "build",
-        help="build the firmware (PlatformIO or ESPHome) into one flash image",
+        help="build the firmware (PlatformIO, ESPHome or ESP-IDF) into one flash image",
         description="Build the project's firmware. PlatformIO: pio run, then its images "
         "merged into one 4 MB flash image at the addresses PlatformIO's upload uses "
         "(.domiot/build/<env>/flash.bin). ESPHome: esphome compile (the esphome command, "

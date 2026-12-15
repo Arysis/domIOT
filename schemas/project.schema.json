@@ -42,7 +42,7 @@
         },
         "idf": {
           "type": "string",
-          "description": "Path to an ESP-IDF build folder."
+          "description": "Path to an ESP-IDF project folder (idf.py build)."
         },
         "arduino": {
           "type": "string",
