@@ -69,6 +69,7 @@ LAZY = (
     "Connector._cleanup",  # aiohttp's idle connections
     "_async_misc",  # MQTT client housekeeping, every second (pings: Mosquitto runs on real time)
     "Server._monitor_api",  # go2rtc, every 10 s
+    "sleep in Server._watchdog",  # go2rtc's process watchdog
     "EntityPlatform._async_handle_interval_callback",  # polled entities (scan_interval)
     "Recorder queue watcher",  # every 5 min, like the four below
     "Recorder._async_five_minute_tasks",
@@ -136,6 +137,12 @@ def timer_name(handle: asyncio.TimerHandle) -> str:
         obj = args[0][0]() if args[0] else None
         return f"{type(obj).__qualname__}.{args[0][1]}" if obj is not None else name
     target = getattr(callback, "__self__", None)
+    if isinstance(target, asyncio.Timeout):  # asyncio.timeout: whose task waits
+        task = getattr(target, "_task", None)
+        coro = task.get_coro() if isinstance(task, asyncio.Task) else None
+        return "timeout in " + getattr(coro, "__qualname__", "?")
+    if target is None and hasattr(callback, "job"):  # a time tracker called directly
+        target = callback
     if job_name := getattr(target, "job_name", None):  # track_time_interval
         return str(job_name)
     if hasattr(target, "job"):  # HA's time trackers wrap the job they run
