@@ -21,6 +21,12 @@ logger:
 ethernet:
   type: OPENETH
 
+# ESPHome 2026.11 does not build OPENETH on the ESP32-S3 without this (see the file)
+external_components:
+  - source: {type: local, path: components}
+    components: [openeth_s3]
+openeth_s3:
+
 api:
   encryption:
     key: "bLC5dH+iD+NWQisCsFDmuHWskcAzR5AFqVktbBUMtzA="   # a key for the simulator only
