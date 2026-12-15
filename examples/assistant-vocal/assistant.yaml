@@ -87,6 +87,9 @@ binary_sensor:
     id: bouton
     name: Bouton
     pin: {number: GPIO4, mode: {input: true, pullup: true}, inverted: true}
+    # The emulator's ESP32-S3 GPIO has the classic ESP32's interrupt registers:
+    # ESPHome reads the pin in its loop instead
+    use_interrupt: false
     on_press:
       - voice_assistant.start:
 
