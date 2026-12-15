@@ -11,7 +11,7 @@ permissions:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: 9a6219bafc5c843be4f65881e669c5426a0d1c6c
+  QEMU_REF: 96a2d5e05e8181266c4b061f71c4998c5c3c19ff
 
 jobs:
   python:
@@ -493,6 +493,8 @@ jobs:
           docker pull -q "$(python3 -c 'from domiot import services as s; print(s.PIPER_IMAGE)')"
       - name: domiot run examples/assistant-vocal
         timeout-minutes: 20
+        env:
+          DOMIOT_I2S_TRACE: "1"   # the emulator's I2S and GDMA streams, in qemu.log
         run: |
           set -o pipefail
           chmod +x emulator/qemu-system-*
@@ -502,6 +504,7 @@ jobs:
             echo "--- Home Assistant"
             grep -iE "aioesphomeapi|esphome|assist|wyoming|pipeline" run-voice/home-assistant.log | grep -v "go2rtc" | head -n 250
             echo "--- Whisper and Piper"; tail -n 60 run-voice/speech.log
+            echo "--- the emulator's I2S"; grep -E "domiot (i2s|gdma)" run-voice/qemu.log | head -n 60
             exit 1
           }
           grep -q "qemu-system-xtensa" run-voice/qemu-command.txt
