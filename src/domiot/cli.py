@@ -263,6 +263,27 @@ def _cmd_build(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_import_wokwi(args: argparse.Namespace) -> int:
+    from . import wokwi
+
+    diagram = Path(args.diagram)
+    out = Path(args.dir) if args.dir else diagram.parent
+    if (out / "domiot.yaml").exists() and not args.force:
+        print(f"{out / 'domiot.yaml'} exists: use --force to replace it", file=sys.stderr)
+        return 1
+    try:
+        result = wokwi.import_diagram(diagram, out)
+    except wokwi.WokwiError as exc:
+        print(f"Cannot import: {exc}", file=sys.stderr)
+        return 1
+    parts = result.project.get("parts") or []
+    print(f"Wrote {out / 'domiot.yaml'}: {result.project['board']}, {len(parts)} part(s).")
+    for note in result.notes:
+        print(f"  note: {note}")
+    print(f"Next: add a scenario in {out / 'scenarios'}, then domiot check {out}")
+    return 0
+
+
 def _cmd_compare_runs(args: argparse.Namespace) -> int:
     from .runcompare import compare as compare_runs
     from .runcompare import load
@@ -453,6 +474,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--wait", action="store_true", help="run-until: return once the run has paused there"
     )
     ctl.set_defaults(func=_cmd_ctl)
+    wokwi = sub.add_parser(
+        "import-wokwi",
+        help="write a domiot.yaml from a Wokwi circuit (diagram.json)",
+        description="Follows the diagram's wires from each part to the board's GPIO and "
+        "writes the parts domiot knows; prints what it left out. The firmware next to "
+        "the diagram (platformio.ini, CMakeLists.txt, an ESPHome YAML) becomes the "
+        "project's firmware.",
+    )
+    wokwi.add_argument("diagram", help="Wokwi's diagram.json")
+    wokwi.add_argument("dir", nargs="?", help="the project folder (default: the diagram's folder)")
+    wokwi.add_argument("--force", action="store_true", help="replace an existing domiot.yaml")
+    wokwi.set_defaults(func=_cmd_import_wokwi)
     example = sub.add_parser(
         "example",
         help="copy an example project that comes with domIOT (without a name: list them)",
