@@ -323,10 +323,10 @@ WAV files the scenario says, a `speaker` part keeps what the firmware plays, and
 board: esp32-s3-devkitc-1
 parts:
   - {id: micro, type: microphone, pins: {ws: GPIO45, sck: GPIO17, sd: GPIO16},
-     sounds: {allume: sons/allume-la-lampe.wav}}
+     sounds: {allume: sons/allume-la-lumiere.wav}}
   - {id: haut_parleur, type: speaker, pins: {ws: GPIO45, sck: GPIO17, din: GPIO15}}
 services:
-  home_assistant: {config: home-assistant, watch: [light.lampe], assist: {language: fr}}
+  home_assistant: {config: home-assistant, watch: [light.lumiere], assist: {language: fr}}
 ```
 
 ```yaml
@@ -334,7 +334,7 @@ events:
   - {at: "day 1 20:05", do: bouton.press, for: 1s}
   - {at: "day 1 20:05:01", do: micro.say_allume}
 checks:
-  - ha_state of light.lampe within 60s after micro.say_allume
+  - ha_state of light.lumiere within 60s after micro.say_allume
   - output of haut_parleur within 90s after micro.say_allume
 ```
 

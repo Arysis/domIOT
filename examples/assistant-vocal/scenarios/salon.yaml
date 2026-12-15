@@ -1,7 +1,7 @@
 format: 1
 description: >
   Ten minutes in the living room. At 20:05 someone presses the button and says
-  "Allume la lampe": Assist turns the lamp on and answers on the speaker.
+  "Allume la lumière": Assist turns the lamp on and answers on the speaker.
 duration: 10min
 start: "2027-01-11T20:00:00+01:00"
 timezone: Europe/Paris
@@ -12,5 +12,5 @@ events:
   - at: day 1 20:05:01
     do: micro.say_allume
 checks:
-  - ha_state of light.lampe within 60s after micro.say_allume
+  - ha_state of light.lumiere within 60s after micro.say_allume
   - output of haut_parleur within 90s after micro.say_allume

@@ -53,7 +53,7 @@ Their models go in a Docker volume that later runs share. domIOT adds their Wyom
 entries as the user interface would, and points the preferred pipeline at them in
 the project's language.
 
-**A check names an entity**: `ha_state of light.lampe within 60s after
+**A check names an entity**: `ha_state of light.lumiere within 60s after
 micro.say_allume`.
 
 ## Consequences

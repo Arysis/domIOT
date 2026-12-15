@@ -88,22 +88,22 @@ def test_say_needs_a_sound_of_the_microphone(tmp_path):
     salon.write_text(salon.read_text().replace("micro.say_allume", "micro.say_eteins"))
     errors = [str(e) for e in check_project(folder).errors]
     assert any("cannot 'say_eteins', it can: say_allume" in e for e in errors), errors
-    (folder / "sons" / "allume-la-lampe.wav").unlink()
+    (folder / "sons" / "allume-la-lumiere.wav").unlink()
     errors = [str(e) for e in check_project(folder).errors]
-    assert any("no file 'sons/allume-la-lampe.wav'" in e for e in errors), errors
+    assert any("no file 'sons/allume-la-lumiere.wav'" in e for e in errors), errors
 
 
 def test_ha_state_of_an_entity():
-    check = grammar.parse_check("ha_state of light.lampe within 60s after micro.say_allume")
+    check = grammar.parse_check("ha_state of light.lumiere within 60s after micro.say_allume")
     assert isinstance(check, grammar.EventCheck)
-    assert (check.event, check.entity) == ("ha_state", "light.lampe")
+    assert (check.event, check.entity) == ("ha_state", "light.lumiere")
     applied = [(10 * NS, "micro.say_allume")]
 
     def results(values):
         return runchecks.evaluate(
-            ["ha_state of light.lampe within 60s after micro.say_allume"], applied, [],
+            ["ha_state of light.lumiere within 60s after micro.say_allume"], applied, [],
             600 * NS, False, str, ha_times=[], ha_state_times=[20 * NS], ha_values=values,
         )[0].status  # fmt: skip
 
-    assert results({"light.lampe": [(30 * NS, "on")]}) == "ok"
+    assert results({"light.lumiere": [(30 * NS, "on")]}) == "ok"
     assert results({"switch.autre": [(30 * NS, "on")]}) == "failed"
