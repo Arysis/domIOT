@@ -383,8 +383,9 @@ class _Services:
     (critical finding 2), and two runs at once never see each other."""
 
     def __init__(
-        self, opts: Options, inbox: queue.Queue, ntp_now: Any, ha_setup: HaSetup | None = None
-    ):
+        self, opts: Options, inbox: queue.Queue, ntp_now: Any, ha_setup: HaSetup | None = None,
+        logs: Path | None = None,
+    ):  # fmt: skip
         self.inbox = inbox
         self.redirects: list[services.Redirect] = []
         self.texts: dict[str, str] = {}
@@ -404,8 +405,19 @@ class _Services:
                 f"{services.HOST_ADDRESS}:{services.NTP_PORT} answers with the simulated date"
             )
         except BaseException:
+            if logs is not None:  # what went wrong, before the containers go
+                self.save_logs(logs)
             self.close()
             raise
+
+    def save_logs(self, folder: Path) -> None:
+        """Home Assistant's and the speech services' logs, into the run's folder."""
+        with contextlib.suppress(Exception):
+            if self.ha is not None:
+                self.ha.save_log(folder / "home-assistant.log")
+        with contextlib.suppress(Exception):
+            if self.speech is not None:
+                (folder / "speech.log").write_text(self.speech.logs(), encoding="utf-8")
 
     def _on_message(self, message: mqtt.Message) -> None:
         if self.ha is not None and message.topic in hass.OWN_TOPICS:
@@ -586,7 +598,7 @@ def _run(opts: Options, the_plan: _Plan, log: Log) -> int:
     flash, firmware_text = _firmware(opts, the_plan.project, opts.project, log)
     setup = ha_setup(the_plan.project, opts.project, log.clock.start, log.say)
     setup.esphome = _esphome_config(the_plan.project, opts.project)
-    player.services = _Services(opts, inbox, player.ntp_now, setup)
+    player.services = _Services(opts, inbox, player.ntp_now, setup, log.folder)
     if opts.api:
         player.api = control.Server(
             inbox, [log.folder / control.FILE, opts.project / ".domiot" / control.FILE], ui=opts.ui
@@ -604,8 +616,7 @@ def _run(opts: Options, the_plan: _Plan, log: Log) -> int:
     finally:
         if player.api is not None:
             player.api.close()
-        if player.services.ha is not None:
-            player.services.ha.save_log(log.folder / "home-assistant.log")
+        player.services.save_logs(log.folder)
         player.services.close()
 
 

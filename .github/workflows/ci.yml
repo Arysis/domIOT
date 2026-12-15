@@ -500,7 +500,8 @@ jobs:
             --qemu emulator/qemu-system-riscv32 --out run-voice | tee run-voice.txt || {
             echo "--- serial.log"; grep -iE "assist|voice|i2s|error|warn" run-voice/serial.log | head -n 200
             echo "--- Home Assistant"
-            grep -iE "esphome|assist|wyoming|pipeline|error" run-voice/home-assistant.log | head -n 120
+            grep -iE "esphome|assist|wyoming|pipeline|error|exception|traceback" -A3 run-voice/home-assistant.log | head -n 160
+            echo "--- Whisper and Piper"; tail -n 60 run-voice/speech.log
             exit 1
           }
           grep -q "qemu-system-xtensa" run-voice/qemu-command.txt

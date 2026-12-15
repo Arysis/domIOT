@@ -339,19 +339,24 @@ class Clock:
                     raise web.HTTPBadGateway(
                         text=f"Wyoming {host}:{port}: {result.get('errors') or result}"
                     )
-            await self.hass.async_block_till_done()
-            found = [
-                e.entity_id
-                for e in er.async_entries_for_config_entry(er.async_get(self.hass), entry.entry_id)
-                if e.domain == kind
-            ]
+            found: list[str] = []
+            end = time.monotonic() + 60
+            while not found and time.monotonic() < end:  # the entry sets its entities up
+                await asyncio.sleep(0.1)
+                found = [
+                    e.entity_id
+                    for e in er.async_entries_for_config_entry(
+                        er.async_get(self.hass), entry.entry_id
+                    )
+                    if e.domain == kind
+                ]
             if not found:
                 raise web.HTTPBadGateway(text=f"Wyoming {host}:{port} gave no {kind} entity")
             engines[kind] = found[0]
         # Piper's languages are fr_FR and the like: the first one of the language
-        from homeassistant.components.tts import async_get_text_to_speech_entity
+        from homeassistant.components.tts.const import DATA_COMPONENT
 
-        entity = async_get_text_to_speech_entity(self.hass, engines["tts"])
+        entity = self.hass.data[DATA_COMPONENT].get_entity(engines["tts"])
         choices = list(getattr(entity, "supported_languages", None) or [])
         tts_language = next(
             (c for c in choices if c.replace("-", "_").split("_")[0] == language), language
