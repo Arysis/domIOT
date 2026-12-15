@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import time
 from collections import Counter
@@ -53,7 +54,8 @@ SETTLE_TURNS = 50
 STUCK_TURNS = 200
 # Housekeeping timers that come back every few seconds and change nothing a
 # scenario can see: the clock does not stop for each of them, they run at the next
-# stop, at most LAZY_S (5 minutes) late. Any other timer stops the clock exactly (automations
+# stop, at most LAZY_S (5 minutes) late: on a grid of LAZY_S of the simulated clock,
+# so that they all run at the same stop. Any other timer stops the clock exactly (automations
 # with for:, time triggers, sun, delays, debouncers...). Without this list, 12
 # simulated hours take 57,000 stops instead of about 1,300.
 LAZY_S = float(os.environ.get("DOMIOT_HA_LAZY_S", "300"))
@@ -99,16 +101,20 @@ def earliest(
     """Wall time (simulated) of the event loop's earliest timer, and the timer; with
     lazy, a housekeeping timer counts LAZY_S later than it is due."""
     # _scheduled is private to asyncio, unchanged for ten years: tested in domIOT's CI
-    now = loop.time()
-    pending = [
-        (h.when() + (LAZY_S if lazy and _lazy(h) else 0.0), h)
-        for h in loop._scheduled  # type: ignore[attr-defined]
-        if not h.cancelled()
-    ]
+    now, wall = loop.time(), time.time()
+
+    def due(h: asyncio.TimerHandle) -> float:
+        at = wall + (h.when() - now)
+        if lazy and _lazy(h):
+            # On a grid of LAZY_S: the housekeeping timers wait for the same stop
+            # instead of one stop each, a few seconds apart
+            at = math.ceil(at / LAZY_S) * LAZY_S
+        return at
+
+    pending = [(due(h), h) for h in loop._scheduled if not h.cancelled()]  # type: ignore[attr-defined]
     if not pending:
         return None
-    when, handle = min(pending, key=lambda item: item[0])
-    return time.time() + (when - now), handle
+    return min(pending, key=lambda item: item[0])
 
 
 def next_timer(loop: asyncio.AbstractEventLoop) -> float | None:
