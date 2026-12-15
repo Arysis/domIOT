@@ -1573,6 +1573,10 @@ class _Player:
                 f"  Home Assistant     {notes} notification(s){changes}; its clock: "
                 f"{self.ha_steps:,} stops, {_minutes(self.ha_seconds)}"
             )
+            ha = self.services.ha if self.services is not None else None
+            if ha is not None and ha.stop_names:
+                top = ", ".join(f"{n} {c:,}" for n, c in ha.stop_names.most_common(3))
+                log.say(f"  its clock stopped  most for {top}")
         if model is not None:
             for line in energy.summary_lines(model, log.clock.label):
                 log.say(f"  {line}")
