@@ -48,6 +48,15 @@ project files or the API, and says so here).
 - The `display of <part> shows "TEXT" at end | within W after part.action` check.
 - `services.home_assistant.watch`: entities whose changes count for `ha_state` checks.
 - `examples/minitel`: a Minitel showing Home Assistant's states over MQTT.
+- The ESP32-S3 (M11, ADR 0019): the `esp32-s3-devkitc-1` board, run in
+  `qemu-system-xtensa` on the emulated Ethernet (ESPHome's `ethernet: type: OPENETH`).
+- I2S audio: the `microphone` part plays the project's WAV files (`sounds:`, the
+  scenario's `say_<name>`), the `speaker` part saves what the firmware plays as
+  `speaker-<id>.wav` (needs DomIOT-qemu with the bridge's `i2s` feature).
+- `services.home_assistant.assist`: Whisper and Piper in Docker for Home Assistant's
+  Assist, in the project's language.
+- The `ha_state of <entity> within W after part.action` check.
+- `examples/assistant-vocal`: a voice assistant in ESPHome that turns a lamp on.
 
 ## [0.1.0]
 

@@ -36,6 +36,12 @@ page's keyboard): UART2 at 1200 baud 7E1 to a Minitel, Wi-Fi and MQTT to Home
 Assistant. Its deep sleep is ported from the C3 and tested by the fork's own tests,
 not by an example yet.
 
+The ESP32-S3 (ADR 0019), with ESPHome 2026.11.3 (ESP-IDF 5.5) in
+`examples/assistant-vocal` (job `voice`, ten minutes): Ethernet `OPENETH` instead of
+Wi-Fi, `i2s_audio` full duplex with a microphone and a speaker at 16 kHz, 16-bit,
+`voice_assistant` with Home Assistant's Assist on Whisper (`tiny-int8`) and Piper
+(`fr_FR-siwis-low`). No deep sleep, no codec (ES7210, ES8311) and no screen yet.
+
 Host systems: the CI runs the README's quick start, from the wheel to the example's
 week, on Ubuntu 24.04 and Windows Server 2025 (job `new-user`). macOS has an emulator
 build but no end-to-end run yet.
