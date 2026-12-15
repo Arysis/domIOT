@@ -15,5 +15,5 @@ parts:
 services:
   mosquitto: {}
   home_assistant:
-    config: home-assistant # the lamp, mqtt_statestream and the automation of key 1
+    config: home-assistant # the lamp and the automations of the Minitel
     watch: [light.salon]   # its changes count for the ha_state checks

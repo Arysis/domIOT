@@ -1,18 +1,20 @@
-# "1" then Envoi on the Minitel: the dongle publishes minitel/touche = 1
-- id: minitel_lampe_salon
-  alias: "Minitel : allumer ou éteindre la lampe du salon"
+# What the Minitel shows: these states, published on maison/<domain>/<object>/state
+# (as mqtt_statestream would: its YAML set-up needs MQTT before Home Assistant
+# starts, which the MQTT integration set up from the user interface is not).
+- id: minitel_etats
+  alias: "Minitel : publier les états affichés"
   triggers:
-    - trigger: mqtt
-      topic: minitel/touche
-      payload: "1"
+    - trigger: state
+      entity_id: [light.salon, sun.sun]
   actions:
-    - action: light.toggle
-      target:
-        entity_id: light.salon
+    - action: mqtt.publish
+      data:
+        topic: "maison/{{ trigger.entity_id | replace('.', '/') }}/state"
+        payload: "{{ trigger.to_state.state }}"
+        retain: true
 
-# The dongle says hello once connected: Home Assistant sends it the states now.
-# mqtt_statestream only publishes changes, so a dongle that has just started would
-# otherwise wait for the next one.
+# The dongle says hello once connected: Home Assistant sends it the states now,
+# whatever they were before it started.
 - id: minitel_bonjour
   alias: "Minitel : envoyer les états au démarrage du dongle"
   triggers:
@@ -27,3 +29,15 @@
       data:
         topic: maison/sun/sun/state
         payload: "{{ states('sun.sun') }}"
+
+# "1" then Envoi on the Minitel: the dongle publishes minitel/touche = 1
+- id: minitel_lampe_salon
+  alias: "Minitel : allumer ou éteindre la lampe du salon"
+  triggers:
+    - trigger: mqtt
+      topic: minitel/touche
+      payload: "1"
+  actions:
+    - action: light.toggle
+      target:
+        entity_id: light.salon

@@ -431,7 +431,8 @@ jobs:
             echo "--- serial.log"; head -n 250 run-minitel/serial.log
             echo "--- the Minitel's screens"
             grep -E '"kind": "(output|scenario|ha_state)"' run-minitel/events.jsonl | head -n 60
-            echo "--- Home Assistant"; tail -n 80 run-minitel/home-assistant.log
+            echo "--- Home Assistant"
+            grep -iE "mqtt|automation|error" run-minitel/home-assistant.log | head -n 60
             exit 1
           }
           grep -q "qemu-system-xtensa" run-minitel/qemu-command.txt

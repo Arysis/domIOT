@@ -17,10 +17,10 @@ through a regulator.
 
 How it talks to Home Assistant, over MQTT:
 
-- Home Assistant publishes the states the page shows (`mqtt_statestream`, topics
-  `maison/<domain>/<object>/state`): `light.salon` and `sun.sun`;
-- once connected, the dongle publishes `minitel/bonjour`: an automation sends it the
-  states at once (`mqtt_statestream` only publishes changes);
+- an automation publishes the states the page shows when they change, retained, on
+  `maison/<domain>/<object>/state`: `light.salon` and `sun.sun`;
+- once connected, the dongle publishes `minitel/bonjour`: another automation sends it
+  the states at once;
 - `1` + **Envoi** publishes `minitel/touche` = `1`: an automation toggles `light.salon`.
 
 In the simulator, `light.salon` is a template light on `input_boolean.lampe_salon`. At

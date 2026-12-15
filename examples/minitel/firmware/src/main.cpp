@@ -7,7 +7,7 @@
  *
  * Ce que fait le programme :
  *   - il affiche une page Vidéotex avec l'état de la lampe du salon et du soleil, que
- *     Home Assistant publie sur MQTT (mqtt_statestream, sujets maison/<domaine>/<objet>/state),
+ *     Home Assistant publie sur MQTT (sujets maison/<domaine>/<objet>/state),
  *     et l'heure ;
  *   - une fois connecté, il publie minitel/bonjour : Home Assistant lui renvoie les états ;
  *   - « 1 » puis Envoi publie minitel/touche = 1 : une automatisation de Home Assistant

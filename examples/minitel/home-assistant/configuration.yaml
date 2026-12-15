@@ -31,12 +31,4 @@ template:
             target:
               entity_id: input_boolean.lampe_salon
 
-# What the Minitel shows: these states, published on maison/<domain>/<object>/state
-mqtt_statestream:
-  base_topic: maison
-  include:
-    entities:
-      - light.salon
-      - sun.sun
-
 automation: !include automations.yaml
