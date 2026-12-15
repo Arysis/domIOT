@@ -1,0 +1,92 @@
+name: domIOT run
+description: >-
+  Run an ESP32 firmware in domIOT's emulator, play a scenario at simulated time and
+  fail the job when a check of the scenario fails.
+author: Arysis
+branding:
+  icon: cpu
+  color: green
+inputs:
+  project:
+    description: The domIOT project folder (where domiot.yaml is).
+    default: "."
+  scenario:
+    description: The scenario to play, its file name in scenarios/ without .yaml (default, the first one).
+    default: ""
+  days:
+    description: Simulate this many days instead of the scenario's duration.
+    default: ""
+  flash:
+    description: A ready flash image instead of building the firmware.
+    default: ""
+  args:
+    description: More options for domiot run, for example "--seed 1 --details".
+    default: ""
+  tools:
+    description: >-
+      What the build needs, installed with pip: for example "platformio" or
+      "esphome==2026.11.3". ESP-IDF projects build in Docker without it.
+    default: ""
+  out:
+    description: The folder for the run's logs, uploaded as an artifact.
+    default: domiot-run
+  artifact:
+    description: The artifact's name; empty for none.
+    default: domiot-run
+  python-version:
+    description: The Python that runs domiot.
+    default: "3.12"
+outputs:
+  log:
+    description: The folder with the run's logs (events.jsonl, serial.log, ...).
+    value: ${{ inputs.out }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Install domiot and the emulator it pins
+      shell: bash
+      env:
+        TOOLS: ${{ inputs.tools }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        if [ "$RUNNER_OS" = "Linux" ]; then
+          sudo apt-get update -q
+          sudo apt-get install -y -q libpixman-1-0 libgcrypt20
+        fi
+        python -m pip install -q "$ACTION_PATH" $TOOLS
+        domiot emulator install
+    - name: domiot run
+      shell: bash
+      env:
+        PROJECT: ${{ inputs.project }}
+        SCENARIO: ${{ inputs.scenario }}
+        DAYS: ${{ inputs.days }}
+        FLASH: ${{ inputs.flash }}
+        ARGS: ${{ inputs.args }}
+        OUT: ${{ inputs.out }}
+      run: |
+        set -o pipefail
+        cmd=(domiot run "$PROJECT" --out "$OUT")
+        [ -n "$SCENARIO" ] && cmd+=(--scenario "$SCENARIO")
+        [ -n "$DAYS" ] && cmd+=(--days "$DAYS")
+        [ -n "$FLASH" ] && cmd+=(--flash "$FLASH")
+        # shellcheck disable=SC2206
+        [ -n "$ARGS" ] && cmd+=($ARGS)
+        status=0
+        "${cmd[@]}" 2>&1 | tee domiot-run.txt || status=$?
+        {
+          echo "### domIOT run of $PROJECT"
+          echo '```'
+          sed -n '/^Checks of the scenario:/,$p' domiot-run.txt
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+        mkdir -p "$OUT" && mv domiot-run.txt "$OUT/"
+        exit $status
+    - if: ${{ !cancelled() && inputs.artifact != '' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ inputs.out }}
