@@ -23,3 +23,4 @@ To propose a new one, copy `template.md`, give it the next number, and open a pu
 | [0016](0016-part-contract-and-i2c.md) | Part contract v1, I2C parts and the simulated world | Accepted |
 | [0017](0017-outputs.md) | Outputs, timed single-wire parts and SPI, over the bridge | Accepted |
 | [0018](0018-classic-esp32-and-minitel.md) | The classic ESP32, raw UARTs and the Minitel | Accepted |
+| [0019](0019-esp32-s3-and-voice.md) | The ESP32-S3, I2S audio and Assist | Proposed |

@@ -25,6 +25,7 @@ Checks::
     batterie.soc >= 20 % at end
     ha_notification within 30s after reed_trappe.open
     ha_state within 30s after reed_trappe.open
+    ha_state of light.lampe within 60s after micro.say_allume
     mqtt_message within 5s after reed_porte.open
     sensor.station_temperature follows world.temperature within 0.1 °C
     display of minitel shows "allumée" within 30s after minitel.envoi
@@ -59,7 +60,8 @@ _QUANTITY_CHECK = re.compile(
     rf" (?P<when>always|at end|at \S.*)$"
 )
 _EVENT_CHECK = re.compile(
-    r"^(?P<event>ha_notification|ha_state|mqtt_message|output(?: of (?P<of>[a-z][a-z0-9_]*))?)"
+    r"^(?P<event>ha_notification|ha_state(?: of (?P<entity>[a-z_]+\.[a-z0-9_]+))?|mqtt_message"
+    r"|output(?: of (?P<of>[a-z][a-z0-9_]*))?)"
     rf" within (?P<within>\S+) after (?P<after>{_REF})$"
 )
 EVENT_CHECKS = ("ha_notification", "ha_state", "mqtt_message", "output")
@@ -189,6 +191,7 @@ class EventCheck:
     after_part: str
     after_action: str
     of: str | None = None  # output of <part> (M9): that part only
+    entity: str | None = None  # ha_state of <entity> (M11): that entity only
 
 
 @dataclass(frozen=True)
@@ -232,7 +235,7 @@ def parse_check(text: str) -> QuantityCheck | EventCheck | FollowCheck | ShowsCh
         part, action = match.group("after").split(".")
         event = match.group("event").split(" ")[0]
         within = parse_duration(match.group("within"))
-        return EventCheck(event, within, part, action, match.group("of"))
+        return EventCheck(event, within, part, action, match.group("of"), match.group("entity"))
     if match := _QUANTITY_CHECK.match(text):
         part, quantity = match.group("ref").split(".")
         when, at = match.group("when"), None

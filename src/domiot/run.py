@@ -54,7 +54,7 @@ from . import (
 )
 from . import homeassistant as hass
 from . import scenario as grammar
-from .parts import Env, minitel
+from .parts import Env, microphone, minitel
 from .project import check_project
 from .timeline import PIN_ACTIONS, Action, Clock, expand, span
 from .world import World, WorldError
@@ -104,6 +104,10 @@ ACTION_SOURCES = ("scenario", "api")
 # With the API, the machine stops at least once per simulated second while the chip is
 # awake, so that a pause or an action from the API takes effect within that second
 API_SLICE_NS = 1_000_000_000
+# While an ESPHome device is awake and connected, Home Assistant's clock follows it in
+# steps of this much: the device idles ahead at once, and one long move of Home
+# Assistant's clock would let its keep-alive pings time out with the device paused
+HA_SLICE_NS = 10_000_000_000
 PACE_REAL_S = 0.2  # with a speed, the machine stops at least this often in real time
 
 
@@ -117,6 +121,8 @@ class PinAction:
     level: bool
     uart: int = -1
     data: bytes = b""
+    # A sound for an I2S microphone (M11): its port, rate and 16-bit mono samples
+    sound: tuple[int, int, bytes] | None = None
 
 
 class RunError(Exception):
@@ -145,6 +151,12 @@ def plan(project: dict, actions: list[Action]) -> tuple[list[PinAction], list[Ac
     on_pins, later = [], []
     for action in actions:
         part = parts.get(action.target)
+        if part is not None and part.get("type") == "microphone":
+            mic = microphone.Model(part, Env(world=None))  # type: ignore[arg-type]
+            heard = mic.sound(action.action)
+            if heard is not None:
+                on_pins.append(PinAction(action, -1, False, sound=(mic.port, *heard)))
+                continue
         if part is not None and part.get("type") == "minitel":
             keys = minitel.Model.key(action.action)
             if keys is not None:
@@ -350,6 +362,9 @@ def run(opts: Options, out: IO[str] = sys.stdout) -> int:
         print("The project has errors: fix them first (domiot check).", file=sys.stderr)
         return 1
     project = checked.project or {}
+    for part in project.get("parts") or []:
+        if part.get("type") == "microphone":
+            part["_folder"] = str(folder)  # its sounds are files of the project
     board = catalogue.boards().get(str(project.get("board")))
     if board is not None and not board.emulated:
         print(
@@ -385,8 +400,9 @@ class _Services:
     (critical finding 2), and two runs at once never see each other."""
 
     def __init__(
-        self, opts: Options, inbox: queue.Queue, ntp_now: Any, ha_setup: HaSetup | None = None
-    ):
+        self, opts: Options, inbox: queue.Queue, ntp_now: Any, ha_setup: HaSetup | None = None,
+        logs: Path | None = None,
+    ):  # fmt: skip
         self.inbox = inbox
         self.redirects: list[services.Redirect] = []
         self.texts: dict[str, str] = {}
@@ -395,6 +411,7 @@ class _Services:
         self.builtin: mqtt.Broker | None = None
         self.ntp: services.NtpServer | None = None
         self.ha: hass.HomeAssistant | None = None
+        self.speech: services.Speech | None = None
         try:
             self._mqtt(opts.broker)
             if ha_setup is not None:
@@ -405,8 +422,19 @@ class _Services:
                 f"{services.HOST_ADDRESS}:{services.NTP_PORT} answers with the simulated date"
             )
         except BaseException:
+            if logs is not None:  # what went wrong, before the containers go
+                self.save_logs(logs)
             self.close()
             raise
+
+    def save_logs(self, folder: Path) -> None:
+        """Home Assistant's and the speech services' logs, into the run's folder."""
+        with contextlib.suppress(Exception):
+            if self.ha is not None:
+                self.ha.save_log(folder / "home-assistant.log")
+        with contextlib.suppress(Exception):
+            if self.speech is not None:
+                (folder / "speech.log").write_text(self.speech.logs(), encoding="utf-8")
 
     def _on_message(self, message: mqtt.Message) -> None:
         if self.ha is not None and message.topic in hass.OWN_TOPICS:
@@ -466,6 +494,8 @@ class _Services:
             f"{hass.HA_VERSION} in Docker ({self.ha.name}), on the simulated clock, "
             f"configuration {setup.config}"
         )
+        if setup.assist is not None:
+            self._assist(setup)
         if setup.esphome is not None:
             device = setup.esphome
             try:
@@ -482,6 +512,30 @@ class _Services:
                 f"at {services.HOST_ADDRESS}:{port} (native API)"
             )
 
+    def _assist(self, setup: HaSetup) -> None:
+        """Whisper and Piper for Home Assistant's Assist (M11), on the run's network."""
+        assert self.ha is not None and self.mosquitto is not None and setup.assist is not None
+        language = str(setup.assist.get("language") or "en")
+        try:
+            self.speech = services.Speech(
+                self.mosquitto.exe, self.mosquitto.name, self.mosquitto.network, language,
+                setup.assist.get("voice"), str(setup.assist.get("model") or services.WHISPER_MODEL),
+            )  # fmt: skip
+            setup.say(
+                f"Starting Whisper and Piper ({self.speech.voice}) for Assist: the first "
+                "run downloads their models..."
+            )
+            self.speech.start()
+            done = self.ha.add_assist(
+                language, ("whisper", services.WHISPER_PORT), ("piper", services.PIPER_PORT)
+            )
+        except (services.ServiceError, OSError) as exc:
+            raise emulator.SetupError(f"Assist's speech services: {exc}") from None
+        self.texts["Assist"] = (
+            f"{done.get('stt')} (Whisper {self.speech.model}) and {done.get('tts')} "
+            f"(Piper {self.speech.voice}), in {language}"
+        )
+
     def sync(self) -> int:
         """Mosquitto hands over what it received before now (the built-in broker
         hands each message over before acknowledging it); the number of domiot's
@@ -494,6 +548,7 @@ class _Services:
     def close(self) -> None:
         for close in (
             self.ha and self.ha.close,
+            self.speech and self.speech.close,
             self.subscriber and self.subscriber.close,
             self.mosquitto and self.mosquitto.close,
             self.builtin and self.builtin.close,
@@ -513,6 +568,7 @@ class HaSetup:
     say: Any = print
     esphome: esphome.Config | None = None  # an ESPHome firmware, which dials in
     watch: list[str] = field(default_factory=list)  # entities followed for ha_state
+    assist: dict | None = None  # services.home_assistant.assist: speech for Assist (M11)
 
     def missing(self) -> str | None:
         if self.config is None:
@@ -530,7 +586,11 @@ def ha_setup(project: dict, folder: Path, start: datetime | None, say: Any) -> H
     if isinstance(ha, dict) and ha.get("config"):
         config = folder / str(ha["config"])
     watch = [str(e) for e in (ha.get("watch") or [])] if isinstance(ha, dict) else []
-    return HaSetup(config, None if start is None else start.timestamp(), say, watch=watch)
+    assist = ha.get("assist") if isinstance(ha, dict) else None
+    return HaSetup(
+        config, None if start is None else start.timestamp(), say, watch=watch,
+        assist=assist if isinstance(assist, dict) else ({} if assist is True else None),
+    )  # fmt: skip
 
 
 def _connect_subscriber(on_message: Any, port: int, timeout: float = 30) -> mqtt.Subscriber:
@@ -555,7 +615,7 @@ def _run(opts: Options, the_plan: _Plan, log: Log) -> int:
     flash, firmware_text = _firmware(opts, the_plan.project, opts.project, log)
     setup = ha_setup(the_plan.project, opts.project, log.clock.start, log.say)
     setup.esphome = _esphome_config(the_plan.project, opts.project)
-    player.services = _Services(opts, inbox, player.ntp_now, setup)
+    player.services = _Services(opts, inbox, player.ntp_now, setup, log.folder)
     if opts.api:
         player.api = control.Server(
             inbox, [log.folder / control.FILE, opts.project / ".domiot" / control.FILE], ui=opts.ui
@@ -573,8 +633,7 @@ def _run(opts: Options, the_plan: _Plan, log: Log) -> int:
     finally:
         if player.api is not None:
             player.api.close()
-        if player.services.ha is not None:
-            player.services.ha.save_log(log.folder / "home-assistant.log")
+        player.services.save_logs(log.folder)
         player.services.close()
 
 
@@ -854,6 +913,10 @@ class _Player:
         elif msg["msg"] == "spi" and self.sensors is not None:
             data = bytes.fromhex(str(msg["data"]))
             self._display(t, self.sensors.spi(t, data, self.out_levels))
+        elif msg["msg"] == "i2s" and self.outputs is not None:
+            data = bytes.fromhex(str(msg["data"]))
+            fmt = int(msg["rate"]), int(msg["bits"]), int(msg["channels"])
+            self._outputs_changed(t, self.outputs.i2s(t, int(msg["port"]), *fmt, data))
         elif msg["msg"] == "uart" and self.outputs is not None:
             data = bytes.fromhex(str(msg["data"]))
             changed = self.outputs.uart(t, int(msg["uart"]), data)
@@ -934,6 +997,16 @@ class _Player:
 
     def play_pin(self, now: int, p: PinAction) -> None:
         self.kicked = True
+        if p.sound is not None:
+            port, rate, samples = p.sound
+            self.machine.i2s_in(port, rate, samples)
+            seconds = len(samples) / 2 / rate
+            text = f"{p.action.ref} (I2S{port}, {seconds:.1f} s at {rate} Hz)"
+            self.applied.append((now, p.action.ref))
+            self.log.event(now, "scenario", text, action=p.action.ref, i2s=port, seconds=seconds)
+            if self.view:
+                self.view.scenario(now, p.action.ref)
+            return
         if p.uart >= 0:
             self.machine.uart_in(p.uart, p.data)
             text = f"{p.action.ref} (UART{p.uart} {p.data.hex(' ')})"
@@ -1061,6 +1134,9 @@ class _Player:
             target = min(target, self.check_in(now))
         if self.sensors is not None and (self.kicked or self.chip == "awake"):
             target = min(target, now + sensors.SLICE_NS)  # the tables follow the world
+        ha = self.services.ha if self.services is not None else None
+        if self.esphome and ha is not None and (self.kicked or self.chip == "awake"):
+            target = min(target, now + HA_SLICE_NS)
         if target > now:
             self.machine.gate(target)
         return target
@@ -1587,6 +1663,8 @@ class _Player:
         if self.outputs is not None:
             for path in self.outputs.save_displays(log.folder):
                 log.say(f"  display            {path}")
+            for path in self.outputs.save_sounds(log.folder):
+                log.say(f"  sound              {path}")
         if results:
             log.say("Checks of the scenario:")
             for result in results:

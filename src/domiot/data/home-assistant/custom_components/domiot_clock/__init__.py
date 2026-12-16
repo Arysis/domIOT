@@ -18,6 +18,9 @@ Docker Desktop on Windows, where a shared file would be slow:
 - ``POST /api/domiot/esphome {"mac", "name", "title", "noise_psk"}``: the ESPHome
   integration for one device, as the user interface would add it (M7). The device
   dials in (``api: outgoing_connection``) on port 6054.
+- ``POST /api/domiot/assist {"stt": [host, port], "tts": [host, port], "language"}``:
+  the Wyoming speech-to-text and text-to-speech services of the run, as the user
+  interface would add them, and the preferred Assist pipeline on them (M11).
 - ``GET /api/domiot/states?since=N``: the state changes of ESPHome entities (and of
   those listed under ``domiot_clock: watch:``) since
   the N-th one, with their simulated time.
@@ -326,6 +329,64 @@ class Clock:
         await self.hass.config_entries.async_add(entry)
         return {"entry_id": entry.entry_id, "state": str(entry.state)}
 
+    async def add_assist(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Wyoming STT and TTS, then the preferred pipeline on them, in the language."""
+        from homeassistant.components.assist_pipeline.pipeline import (
+            async_get_pipeline,
+            async_update_pipeline,
+        )
+        from homeassistant.config_entries import SOURCE_USER
+        from homeassistant.helpers import entity_registry as er
+
+        language = str(body.get("language") or self.hass.config.language)
+        engines: dict[str, str] = {}
+        for kind in ("stt", "tts"):
+            host, port = body[kind]
+            entry = next(
+                (e for e in self.hass.config_entries.async_entries("wyoming")
+                 if e.data.get("host") == host and int(e.data.get("port", 0)) == int(port)),
+                None,
+            )  # fmt: skip
+            if entry is None:
+                result = await self.hass.config_entries.flow.async_init(
+                    "wyoming", context={"source": SOURCE_USER},
+                    data={"host": str(host), "port": int(port)},
+                )  # fmt: skip
+                entry = result.get("result")
+                if entry is None:
+                    raise web.HTTPBadGateway(
+                        text=f"Wyoming {host}:{port}: {result.get('errors') or result}"
+                    )
+            found: list[str] = []
+            end = time.monotonic() + 60
+            while not found and time.monotonic() < end:  # the entry sets its entities up
+                await asyncio.sleep(0.1)
+                found = [
+                    e.entity_id
+                    for e in er.async_entries_for_config_entry(
+                        er.async_get(self.hass), entry.entry_id
+                    )
+                    if e.domain == kind
+                ]
+            if not found:
+                raise web.HTTPBadGateway(text=f"Wyoming {host}:{port} gave no {kind} entity")
+            engines[kind] = found[0]
+        # Piper's languages are fr_FR and the like: the first one of the language
+        from homeassistant.components.tts.const import DATA_COMPONENT
+
+        entity = self.hass.data[DATA_COMPONENT].get_entity(engines["tts"])
+        choices = list(getattr(entity, "supported_languages", None) or [])
+        tts_language = next(
+            (c for c in choices if c.replace("-", "_").split("_")[0] == language), language
+        )
+        pipeline = async_get_pipeline(self.hass)
+        await async_update_pipeline(
+            self.hass, pipeline, language=language, conversation_language=language,
+            stt_engine=engines["stt"], stt_language=language,
+            tts_engine=engines["tts"], tts_language=tts_language,
+        )  # fmt: skip
+        return {"pipeline": pipeline.id, **engines, "tts_language": tts_language}
+
 
 class AdvanceView(HomeAssistantView):
     url = "/api/domiot/advance"
@@ -386,6 +447,17 @@ class EsphomeView(HomeAssistantView):
         return self.json(await self.clock.add_esphome(await request.json()))
 
 
+class AssistView(HomeAssistantView):
+    url = "/api/domiot/assist"
+    name = "api:domiot:assist"
+
+    def __init__(self, clock: Clock) -> None:
+        self.clock = clock
+
+    async def post(self, request: web.Request) -> web.Response:
+        return self.json(await self.clock.add_assist(await request.json()))
+
+
 class StatesView(HomeAssistantView):
     url = "/api/domiot/states"
     name = "api:domiot:states"
@@ -405,7 +477,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.bus.async_listen(EVENT_STATE_CHANGED, clock.on_state)
     views = (
         AdvanceView(clock), MqttView(clock), ClockView(clock), NotificationsView(clock),
-        EsphomeView(clock), StatesView(clock),
+        EsphomeView(clock), StatesView(clock), AssistView(clock),
     )  # fmt: skip
     for view in views:
         hass.http.register_view(view)

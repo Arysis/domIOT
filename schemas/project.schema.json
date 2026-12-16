@@ -23,7 +23,7 @@
     },
     "board": {
       "type": "string",
-      "description": "Board identifier: esp32-c3-devkitm-1, esp32-c6-devkitc-1, esp32-devkitc-v4."
+      "description": "Board identifier: esp32-c3-devkitm-1, esp32-c6-devkitc-1, esp32-devkitc-v4, esp32-s3-devkitc-1."
     },
     "firmware": {
       "type": "object",
@@ -218,6 +218,27 @@
                 "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
               },
               "description": "Entities whose state changes count for ha_state checks, besides those of an ESPHome device (light.salon)."
+            },
+            "assist": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Speech for Home Assistant's Assist (M11): Whisper and Piper in Docker, and the preferred pipeline on them. Its models are downloaded on the first run.",
+              "properties": {
+                "language": {
+                  "type": "string",
+                  "default": "en",
+                  "description": "Language of the pipeline: fr, en..."
+                },
+                "voice": {
+                  "type": "string",
+                  "description": "Piper voice (fr_FR-siwis-low); one per language by default."
+                },
+                "model": {
+                  "type": "string",
+                  "default": "tiny-int8",
+                  "description": "Whisper model."
+                }
+              }
             }
           }
         }
@@ -765,6 +786,38 @@
           },
           "then": {
             "$ref": "#/$defs/part_minitel"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "microphone"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_microphone"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "speaker"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_speaker"
           }
         },
         {
@@ -1900,6 +1953,115 @@
           ],
           "default": 2,
           "description": "The UART the firmware talks to the Minitel on: Serial2 of Arduino is UART2."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_microphone": {
+      "type": "object",
+      "description": "I2S MEMS microphone (INMP441, ICS-43434, SPH0645; the ESP32-S3-BOX-3's), on the ESP32-S3. It hears the WAV files of the scenario.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "microphone"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "ws",
+            "sck",
+            "sd"
+          ],
+          "properties": {
+            "ws": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "sck": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "sd": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "port": {
+          "enum": [
+            0,
+            1
+          ],
+          "default": 0,
+          "description": "The I2S peripheral the firmware reads it with (ESPHome's i2s_audio: the first one is 0)."
+        },
+        "sounds": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "name: WAV file, from the project folder (16-bit PCM, mono or stereo, any rate). The scenario action say_<name> plays it into the microphone."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_speaker": {
+      "type": "object",
+      "description": "I2S amplifier and its speaker (MAX98357A; the ESP32-S3-BOX-3's), on the ESP32-S3. What the firmware plays is saved in the run's folder as speaker-<id>.wav.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "speaker"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "ws",
+            "sck",
+            "din"
+          ],
+          "properties": {
+            "ws": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "sck": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "din": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "port": {
+          "enum": [
+            0,
+            1
+          ],
+          "default": 0,
+          "description": "The I2S peripheral the firmware plays on (ESPHome's i2s_audio: the first one is 0)."
         }
       },
       "additionalProperties": false

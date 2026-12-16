@@ -98,10 +98,13 @@ def evaluate(
             changed = outs.get(check.of, [])
         else:
             changed = [t for times_ in outs.values() for t in times_]
+        states = ha_state_times
+        if check.entity is not None:
+            states = [t for t, _ in (ha_values or {}).get(check.entity, [])]
         times = {
             "mqtt_message": mqtt_times,
             "ha_notification": ha_times,
-            "ha_state": ha_state_times,
+            "ha_state": states,
             "output": changed,
         }
         messages = sorted(times[check.event] or [])

@@ -242,6 +242,8 @@ class _Project:
     """What a scenario needs to know about the project."""
 
     parts: dict[str, catalogue.PartType | None]  # None: a custom part type
+    # The scenario actions of parts that make them up (a microphone's say_<sound>)
+    actions: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 def _pin_list(numbers: list[int]) -> str:
@@ -305,7 +307,13 @@ class _ProjectChecker:
         self._services()
         self._firmware()
         self._wifi()
-        return _Project(parts)
+        actions = {}
+        for part in _list(self.data.get("parts")):
+            if isinstance(part, dict) and part.get("type") == "microphone":
+                sounds = part.get("sounds")
+                names = sounds if isinstance(sounds, dict) else {}
+                actions[str(part.get("id"))] = tuple(f"say_{k}" for k in names)
+        return _Project(parts, actions)
 
     def _board(self) -> catalogue.Board | None:
         boards = catalogue.boards()
@@ -404,6 +412,8 @@ class _ProjectChecker:
             parts[pid] = part_type
             if part_type is not None:
                 self._params(where, part, part_type)
+            if type_name == "microphone":
+                self._sounds(where, part)
             if isinstance(part.get("pin"), str) and not self.file.broken(where + ["pin"]):
                 shared = "1-Wire" if type_name == "ds18b20" else None
                 info = self._use_pin(where + ["pin"], part["pin"], f"part {pid!r}", shared)
@@ -412,7 +422,10 @@ class _ProjectChecker:
             pins = part.get("pins")
             for role, pin in pins.items() if isinstance(pins, dict) else ():
                 if isinstance(pin, str) and not self.file.broken(where + ["pins", role]):
-                    self._use_pin(where + ["pins", role], pin, f"part {pid!r} ({role})")
+                    # An I2S bus's clocks go to its microphone and its speaker alike
+                    i2s = type_name in ("microphone", "speaker") and role in ("ws", "sck")
+                    self._use_pin(where + ["pins", role], pin, f"part {pid!r} ({role})",
+                                  f"I2S {role}" if i2s else None)  # fmt: skip
             if part_type and part_type.bus and not self.file.broken(where + ["bus"]):
                 bus = buses.get(str(part.get("bus")))
                 if bus is None:
@@ -429,6 +442,23 @@ class _ProjectChecker:
                 elif part_type.bus == "i2c":
                     self._address(where, part, part_type, taken)
         return parts
+
+    def _sounds(self, where: list, part: dict) -> None:
+        """A microphone's sounds (M11): 16-bit WAV files of the project."""
+        from .parts.microphone import SoundError, read_wav
+
+        sounds = part.get("sounds")
+        for name, rel in sounds.items() if isinstance(sounds, dict) else ():
+            path = where + ["sounds", name]
+            if not isinstance(rel, str) or self.file.broken(path):
+                continue
+            if not (self.folder / rel).is_file():
+                self.file.error(path, f"no file {rel!r} in the project")
+                continue
+            try:
+                read_wav(self.folder / rel)
+            except SoundError as exc:
+                self.file.error(path, str(exc))
 
     def _address(self, where: list, part: dict, part_type: catalogue.PartType, taken: dict) -> None:
         """An I2C part's address: one the chip can take, free on its bus."""
@@ -804,6 +834,8 @@ class _ScenarioChecker:
             if not found or part_type is None:
                 return
             allowed, what = part_type.actions, f"a {part_type.name}"
+            if self.project is not None and target in self.project.actions:
+                allowed = self.project.actions[target]
         if action not in allowed:
             if allowed:
                 self.file.error(

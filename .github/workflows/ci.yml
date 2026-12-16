@@ -11,7 +11,7 @@ permissions:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: 5e15dfc7ed9a31438757de4b6ba6bb807dc4b29e
+  QEMU_REF: ce51573ce506b50022b9e20e3c7db9d5c8c4a493
 
 jobs:
   python:
@@ -118,7 +118,8 @@ jobs:
           ninja qemu-system-riscv32 qemu-system-xtensa
           mkdir ../../emulator
           cp qemu-system-riscv32 qemu-system-xtensa ../pc-bios/esp32c3-rom.bin \
-            ../pc-bios/esp32-v3-rom.bin ../pc-bios/esp32-v3-rom-app.bin ../../emulator/
+            ../pc-bios/esp32-v3-rom.bin ../pc-bios/esp32-v3-rom-app.bin \
+            ../pc-bios/esp32s3_rev0_rom.bin ../../emulator/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: emulator
@@ -521,6 +522,63 @@ jobs:
             run-minitel.txt
             run-minitel-ui/
             run-minitel-ui.txt
+
+  voice:
+    name: The voice assistant (M11), ESP32-S3
+    needs: [emulator]
+    if: ${{ !cancelled() && needs.emulator.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Prerequisites
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*; sudo apt-get update
+          sudo apt-get install -y libpixman-1-0 libgcrypt20
+          pip install -e . "esphome==2026.11.3"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: emulator
+          path: emulator
+      - name: domiot build examples/assistant-vocal (esphome compile)
+        timeout-minutes: 30
+        run: domiot build examples/assistant-vocal
+      - name: domiot's Home Assistant image
+        timeout-minutes: 15
+        run: python3 -c "from domiot import homeassistant as h, services as s; print(h.HomeAssistant(s.docker(), 'ci', 'none').image())"
+      - name: Whisper and Piper images, for Assist
+        timeout-minutes: 15
+        run: |
+          docker pull -q "$(python3 -c 'from domiot import services as s; print(s.WHISPER_IMAGE)')"
+          docker pull -q "$(python3 -c 'from domiot import services as s; print(s.PIPER_IMAGE)')"
+      - name: domiot run examples/assistant-vocal
+        timeout-minutes: 20
+        env:
+          DOMIOT_I2S_TRACE: "1"   # the emulator's I2S and GDMA streams, in qemu.log
+        run: |
+          set -o pipefail
+          chmod +x emulator/qemu-system-*
+          domiot run examples/assistant-vocal --seed 1 --no-build \
+            --qemu emulator/qemu-system-riscv32 --out run-voice | tee run-voice.txt || {
+            echo "--- serial.log"; tail -n 120 run-voice/serial.log
+            echo "--- Home Assistant"
+            grep -iE "aioesphomeapi|esphome|assist|wyoming|pipeline" run-voice/home-assistant.log | grep -v "go2rtc" | head -n 250
+            echo "--- Whisper and Piper"; tail -n 60 run-voice/speech.log
+            echo "--- the emulator's I2S"; grep -E "domiot (i2s|gdma)" run-voice/qemu.log | head -n 60
+            exit 1
+          }
+          grep -q "qemu-system-xtensa" run-voice/qemu-command.txt
+          grep -iE "Assist (heard|answers)" run-voice/serial.log
+          python3 -c "import wave; w = wave.open('run-voice/speaker-haut_parleur.wav'); print('speaker:', w.getnframes() / w.getframerate(), 's at', w.getframerate(), 'Hz')"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: domiot-run-log-voice
+          path: |
+            run-voice/
+            run-voice.txt
 
   release:
     name: The pinned emulator, installed (${{ matrix.os }})

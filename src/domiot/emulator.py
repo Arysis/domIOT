@@ -56,6 +56,7 @@ class Chip:
     device: str  # the prefix of its QEMU devices (misc.<device>.rtc_cntl)
     wifi_model: str
     efuse: bool  # domiot writes its eFuse file (the MAC ESPHome needs)
+    sleep: bool = True  # its RTC skips deep sleeps on the virtual clock (domIOT's port)
 
 
 CHIPS = {
@@ -67,6 +68,12 @@ CHIPS = {
     "esp32": Chip(
         "esp32", "xtensa", "qemu-system-xtensa", "esp32-picsimlab", "esp32-v3-rom.bin",
         "esp32", "esp32_wifi", False,
+    ),
+    # The ESP32-S3 (M11): Espressif's machine, without Wi-Fi: its network is the
+    # OpenCores Ethernet MAC (ESPHome's ethernet type OPENETH). No deep sleep yet
+    "esp32s3": Chip(
+        "esp32s3", "xtensa", "qemu-system-xtensa", "esp32s3", "esp32s3_rev0_rom.bin",
+        "esp32s3", "open_eth", True, sleep=False,
     ),
 }  # fmt: skip
 C3 = CHIPS["esp32c3"]
@@ -83,6 +90,8 @@ def chip_of(project: dict) -> Chip:
 
 
 FLASH_SIZE = 4 * 1024 * 1024
+# Samples per i2s_in message: 4 hex digits each, well under the bridge's 64 KiB lines
+I2S_IN_SAMPLES = 8000
 EFUSE_BASE = 0x2C  # EFUSE_RD_WR_DIS: first register stored in the eFuse file
 GATE = "/machine/timegate"
 # What domiot drives, checked when the emulator starts
@@ -540,7 +549,7 @@ class Bridge:
         elif kind == "stop":
             self.stopped = msg  # before the STOP entry: the run reads it there
             self.events.put(("qmp", {"event": "STOP", "data": {}}))
-        elif kind in ("pin", "power", "i2c", "pwm", "rmt", "spi", "uart"):
+        elif kind in ("pin", "power", "i2c", "pwm", "rmt", "spi", "uart", "i2s"):
             self.events.put(("bridge", msg))
         elif kind == "reply":
             self.replies.put(msg)
@@ -621,13 +630,15 @@ def qemu_command(
             "-global",
             f"driver=nvram.{dev}.efuse,property=drive,value=efuse",
         ]
+    cmd += ["-global", f"driver=timer.{dev}.timg,property=wdt_disable,value=true"]
+    if chip.sleep:
+        cmd += [
+            "-global",
+            f"driver=misc.{dev}.rtc_cntl,property=sleep-mode,value=jump",
+            "-global",
+            f"driver=misc.{dev}.rtc_cntl,property=pause-on-sleep,value=on",
+        ]
     cmd += [
-        "-global",
-        f"driver=timer.{dev}.timg,property=wdt_disable,value=true",
-        "-global",
-        f"driver=misc.{dev}.rtc_cntl,property=sleep-mode,value=jump",
-        "-global",
-        f"driver=misc.{dev}.rtc_cntl,property=pause-on-sleep,value=on",
         # A closed network by default; services.nic() adds the run's services
         "-nic",
         nic.replace("model=esp32c3_wifi", f"model={chip.wifi_model}"),
@@ -820,6 +831,15 @@ class Machine:
         if self.bridge is None:
             raise RuntimeError("the UARTs are fed over the bridge (--link bridge)")
         self.bridge.send("uart_in", uart=uart, data=data.hex())
+
+    def i2s_in(self, port: int, rate: int, samples: bytes) -> None:
+        """16-bit mono samples for an I2S microphone (M11): the bridge only. Sent in
+        pieces that keep each line of the bridge under its 64 KiB."""
+        if self.bridge is None:
+            raise RuntimeError("the microphones are fed over the bridge (--link bridge)")
+        step = I2S_IN_SAMPLES * 2
+        for i in range(0, len(samples), step):
+            self.bridge.send("i2s_in", port=port, rate=rate, data=samples[i : i + step].hex())
 
     def set_adc(self, channel: int, raw: int) -> None:
         """An ADC1 channel's raw reading (0 to 4095): the bridge only."""

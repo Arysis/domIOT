@@ -102,6 +102,22 @@ class Outputs:
         hit = [p for p in self.terminals() if p.uart == uart and p.receive(t_ns, data)]
         return self._changed(hit)
 
+    def i2s(
+        self, t_ns: int, port: int, rate: int, bits: int, channels: int, data: bytes
+    ) -> list[OutputPart]:
+        """Audio the firmware played on an I2S port (M11): the speakers on it."""
+        hit = [
+            p for p in self.speakers() if p.port == port and p.i2s(t_ns, rate, bits, channels, data)
+        ]
+        return self._changed(hit)
+
+    def speakers(self) -> list[Any]:
+        return [p for p in self.parts if hasattr(p, "i2s") and hasattr(p, "save")]
+
+    def save_sounds(self, folder: Path) -> list[Path]:
+        saved = [p.save(folder) for p in self.speakers()]
+        return [path for path in saved if path is not None]
+
     def terminals(self) -> list[Any]:
         """The parts on a UART, which take bytes and send keys (the Minitel)."""
         return [p for p in self.parts if hasattr(p, "receive") and hasattr(p, "uart")]

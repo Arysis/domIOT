@@ -1,0 +1,41 @@
+# Home Assistant configuration of the voice assistant example. The ESPHome
+# integration is not set here: Home Assistant only adds a device from its user
+# interface. In the simulator, domIOT adds the assistant, which dials in.
+default_config:
+
+homeassistant:
+  name: domIOT
+  time_zone: Europe/Paris
+  unit_system: metric
+  country: FR
+  language: fr
+
+# The lamp Assist turns on: a switch of Home Assistant shown as a light. At home,
+# it is a real lamp's entity.
+input_boolean:
+  lampe:
+    name: Interrupteur de la lampe
+
+template:
+  - light:
+      - name: Lumière
+        unique_id: domiot_assistant_lampe
+        state: "{{ is_state('input_boolean.lampe', 'on') }}"
+        turn_on:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.lampe
+        turn_off:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.lampe
+
+# The ESPHome connection and Assist's pipeline in home-assistant.log of each run
+logger:
+  default: warning
+  logs:
+    homeassistant.components.esphome: info
+    aioesphomeapi: info
+    aioesphomeapi.connection: debug
+    homeassistant.components.assist_pipeline: debug
+    homeassistant.components.wyoming: info

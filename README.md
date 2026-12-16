@@ -312,6 +312,36 @@ checks:
 `examples/minitel` shows Home Assistant's states and switches a lamp over MQTT
 ([ADR 0018](docs/adr/0018-classic-esp32-and-minitel.md)).
 
+### A voice assistant on an ESP32-S3
+
+The `esp32-s3-devkitc-1` board runs an ESP32-S3 (`qemu-system-xtensa`), on the
+emulated Ethernet (ESPHome's `ethernet: type: OPENETH`). A `microphone` part hears the
+WAV files the scenario says, a `speaker` part keeps what the firmware plays, and
+`assist` starts Whisper and Piper in Docker for Home Assistant's Assist:
+
+```yaml
+board: esp32-s3-devkitc-1
+parts:
+  - {id: micro, type: microphone, pins: {ws: GPIO45, sck: GPIO17, sd: GPIO16},
+     sounds: {allume: sons/allume-la-lumiere.wav}}
+  - {id: haut_parleur, type: speaker, pins: {ws: GPIO45, sck: GPIO17, din: GPIO15}}
+services:
+  home_assistant: {config: home-assistant, watch: [light.lumiere], assist: {language: fr}}
+```
+
+```yaml
+events:
+  - {at: "day 1 20:05", do: bouton.press, for: 1s}
+  - {at: "day 1 20:05:01", do: micro.say_allume}
+checks:
+  - ha_state of light.lumiere within 60s after micro.say_allume
+  - output of haut_parleur within 90s after micro.say_allume
+```
+
+The answer is saved as `speaker-haut_parleur.wav` in the run's folder. The first run
+downloads Whisper's and Piper's models. `examples/assistant-vocal` is the whole
+assistant in ESPHome ([ADR 0019](docs/adr/0019-esp32-s3-and-voice.md)).
+
 ### From a Wokwi circuit
 
 `domiot import-wokwi diagram.json` writes a `domiot.yaml` from a Wokwi project: the
