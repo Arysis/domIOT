@@ -214,7 +214,10 @@ def _cmd_edit(args: argparse.Namespace) -> int:
         print(f"Cannot open the project: {exc}", file=sys.stderr)
         return 1
     server = editor.Server(project, port=args.port)
-    print(f"The editor is open at {server.url}\nIt saves to {project.file}. Ctrl+C to stop.")
+    print(
+        f"The editor is open at {server.url}\nIt saves to {project.file}. Ctrl+C to stop.",
+        flush=True,  # read by scripts through a pipe
+    )
     if not args.no_browser:
         with contextlib.suppress(webbrowser.Error):
             webbrowser.open(server.url)

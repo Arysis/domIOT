@@ -74,7 +74,10 @@ def main() -> int:
     )  # fmt: skip
     try:
         assert server.stdout is not None
-        line = server.stdout.readline()
+        line = server.stdout.readline()  # the CLI flushes its link
+        if " at " not in line:
+            print(f"domiot edit did not print its link: {line!r}")
+            return 1
         url = line.split(" at ", 1)[1].strip()
         errors: list[str] = []
         with sync_playwright() as pw:
