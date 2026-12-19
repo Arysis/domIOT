@@ -20,7 +20,9 @@ examples instead.
 `domiot edit my-project` draws `domiot.yaml` instead of writing it: drag the parts onto
 the sheet, wire their pins to the board's, fill in their settings; `domiot check` runs as
 you draw. Ctrl+S saves `domiot.yaml` and `editor.json` (where the parts are on the
-sheet); only the comments at the top of `domiot.yaml` are kept.
+sheet); only the comments at the top of `domiot.yaml` are kept. Its Run button saves
+and plays a scenario: each part shows its state on the drawing, and a part's form
+offers its actions. Import Wokwi… takes the wiring of a Wokwi `diagram.json`.
 
 What the emulator runs:
 

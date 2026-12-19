@@ -46,6 +46,12 @@ jobs:
           pip install playwright
           python3 -m playwright install --with-deps chromium
           python3 tests/e2e/editor_draw.py --screenshot editor/editor.png
+      - name: The editor (M15) runs the mailbox's day with the stand-in emulator
+        timeout-minutes: 10
+        run: |
+          python3 -c "open('flash.bin', 'wb').write(b'\xff' * 4194304)"
+          python3 tests/e2e/editor_run.py --screenshot editor/run-stand-in.png \
+            --run-args "--qemu $PWD/tests/fake_qemu.py --flash $PWD/flash.bin --days 1"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -267,6 +273,12 @@ jobs:
             --screenshot run-ui/ui.png || { tail -40 run-ui.txt; exit 1; }
           wait
           grep "  ui        http://127.0.0.1:" run-ui.txt
+      - name: The editor runs the mailbox's day in the emulator, Mosquitto and Home Assistant (M15)
+        if: matrix.env == 'esp32-c3'
+        timeout-minutes: 15
+        run: |
+          python3 tests/e2e/editor_run.py --screenshot run-ui/editor-run.png \
+            --run-args "--qemu $PWD/emulator/qemu-system-riscv32 --flash $PWD/fw/flash.bin --days 1 --seed 1"
       # M2a is done when two runs at once on a PC where Mosquitto runs each see only
       # their own messages, and the PC's broker none
       - name: Two runs at once, next to the PC's own Mosquitto (1 day each)

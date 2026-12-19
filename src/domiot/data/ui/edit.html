@@ -17,11 +17,31 @@
     </div>
     <div class="actions">
       <span id="state" class="pill">connecting</span>
+      <button id="import" title="The wiring of a Wokwi diagram.json">Import Wokwi…</button>
+      <input id="import-file" type="file" accept=".json,application/json" hidden>
       <button id="add-i2c" title="A shared I2C bus">+ I2C bus</button>
       <button id="add-spi" title="A shared SPI bus">+ SPI bus</button>
       <button id="save" class="primary" disabled title="Ctrl+S">Save</button>
     </div>
   </header>
+  <div class="runbar">
+    <select id="scenario" aria-label="Scenario"></select>
+    <button id="run" disabled title="Saves, then runs the scenario in the emulator">▶ Run</button>
+    <span id="run-live" hidden>
+      <strong id="run-time">–</strong>
+      <span id="run-state" class="pill">starting</span>
+      <button id="run-play">Play</button>
+      <button id="run-pause">Pause</button>
+      <select id="run-speed" aria-label="Speed">
+        <option value="max" selected>as fast as possible</option>
+        <option value="1">real time</option>
+        <option value="60">1 min per second</option>
+        <option value="3600">1 hour per second</option>
+      </select>
+      <button id="run-stop" class="danger">Stop</button>
+    </span>
+    <span id="run-note" class="muted"></span>
+  </div>
   <p id="message" role="alert"></p>
   <main>
     <aside class="palette card">
@@ -54,6 +74,10 @@
       <div class="card">
         <h2>Problems <span id="count" class="pill">0</span></h2>
         <ul id="issues"></ul>
+      </div>
+      <div class="card" id="events-card" hidden>
+        <h2>Run</h2>
+        <ul id="events"></ul>
       </div>
     </aside>
   </main>

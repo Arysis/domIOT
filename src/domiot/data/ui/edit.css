@@ -86,3 +86,19 @@ h2 { font-size: .95rem; margin: 0 0 .5rem; display: flex; justify-content: space
 .wire.dragging { stroke: var(--accent); stroke-dasharray: 5 4; pointer-events: none; }
 .wire-hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; }
 @media (max-width: 1000px) { main { grid-template-columns: 1fr; } #canvas { min-height: 60vh; } }
+
+/* Running (M15) */
+.runbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .4rem 1.2rem 0; }
+#run-live { display: inline-flex; align-items: center; gap: .5rem; }
+#run-live[hidden] { display: none; }
+#run-time { font: 600 1.05rem/1 ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.pill.running { background: var(--accent); color: #fff; }
+.pill.paused { background: var(--warn); color: #fff; }
+#events { list-style: none; margin: 0; padding: 0; font-size: .8rem; max-height: 16rem; overflow: auto; }
+#events li { padding: .15rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+#events li b { color: var(--accent); font-weight: 600; margin-right: .3rem; }
+#events li .t { color: var(--muted); margin-right: .3rem; font-variant-numeric: tabular-nums; }
+.node text.live { fill: var(--accent); font-weight: 600; font-size: 11px; }
+.wire.high { stroke: var(--ok); stroke-width: 3.2; }
+body.running .palette, body.running #add-i2c, body.running #add-spi, body.running #import { opacity: .5; pointer-events: none; }
+#form .actions-row { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; }

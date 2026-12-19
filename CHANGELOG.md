@@ -20,6 +20,14 @@ project files or the API, and says so here).
   a bus or to each other's power connectors; a form sets them up; `domiot check` runs
   as one draws. Saving writes `domiot.yaml` (only its top comments are kept) and
   `editor.json`, where the parts sit on the sheet.
+- Running from the editor (M15): Run saves the drawing and plays a scenario of the
+  project (`domiot run --ui` underneath); the parts show their state on the drawing
+  (switches, outputs, sensors, the battery), pin wires turn green when high, the form
+  of a part offers its actions (post a letter by hand), the run's events scroll by.
+  Play, Pause, speed and Stop as in the run's page. `domiot edit --run-args` passes
+  arguments to these runs (`--qemu`, `--flash`, `--days`...).
+- Import Wokwi in the editor (M15): a `diagram.json`'s board and wiring replace the
+  drawing's, for review before saving; the firmware and services stay.
 - The voice assistant example shows what Assist heard and answered on the BOX-3's
   screen, and its button (BOOT, GPIO0) is read by interrupt: the ESP32-S3's GPIO
   interrupts and GPSPI2 are emulated (DomIOT-qemu).
