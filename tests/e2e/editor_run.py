@@ -8,6 +8,9 @@ letter's MQTT message and the run's checks pass. `--run-args` goes to `domiot ed
 (the emulator and the firmware). Needs `pip install playwright` and its Chromium.
 
     python3 tests/e2e/editor_run.py --run-args "--qemu Q --flash F --days 1" [--chrome PATH]
+
+With the stand-in emulator (tests/fake_qemu.py), add --home-assistant none: it sends
+no notification.
 """
 
 from __future__ import annotations
