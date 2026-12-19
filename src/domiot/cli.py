@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import shlex
 import sys
 from pathlib import Path
@@ -193,6 +194,40 @@ def _cmd_new(args: argparse.Namespace) -> int:
         f"{newproject.TEMPLATES[args.chip].board}, in ESPHome.\n"
         f"Check it with: domiot check {dest}\nRun it with: domiot run {dest} --ui"
     )
+    return 0
+
+
+def _cmd_edit(args: argparse.Namespace) -> int:
+    import time
+    import webbrowser
+
+    from . import editor
+
+    folder = Path(args.dir)
+    if folder.exists() and not folder.is_dir():
+        print(f"{folder} is not a folder", file=sys.stderr)
+        return 1
+    project = editor.Project(folder, board=args.board)
+    try:
+        project.load()
+    except editor.EditorError as exc:
+        print(f"Cannot open the project: {exc}", file=sys.stderr)
+        return 1
+    server = editor.Server(project, port=args.port)
+    print(
+        f"The editor is open at {server.url}\nIt saves to {project.file}. Ctrl+C to stop.",
+        flush=True,  # read by scripts through a pipe
+    )
+    if not args.no_browser:
+        with contextlib.suppress(webbrowser.Error):
+            webbrowser.open(server.url)
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.close()
     return 0
 
 
@@ -520,6 +555,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     new.add_argument("--name", help="the device's name (default: from the folder's name)")
     new.set_defaults(func=_cmd_new)
+    edit = sub.add_parser(
+        "edit",
+        help="draw a project with the mouse in the browser; it writes domiot.yaml",
+        description="Opens the editor in your browser: drag parts onto the board, wire "
+        "them, set them up; domiot check runs as you draw. Saving writes domiot.yaml and "
+        "editor.json (where the parts are on the sheet). Comments at the top of "
+        "domiot.yaml are kept, the others are not.",
+    )
+    edit.add_argument("dir", nargs="?", default=".", help="the project folder (default: here)")
+    edit.add_argument(
+        "--board",
+        default="esp32-c3-devkitm-1",
+        help="the board of a new project (default: esp32-c3-devkitm-1)",
+    )
+    edit.add_argument("--port", type=int, default=0, help="the local port (default: any free one)")
+    edit.add_argument("--no-browser", action="store_true", help="only print the editor's link")
+    edit.set_defaults(func=_cmd_edit)
     example = sub.add_parser(
         "example",
         help="copy an example project that comes with domIOT (without a name: list them)",

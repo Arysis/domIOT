@@ -85,6 +85,7 @@ where you can post letters yourself.
 
 ```console
 $ domiot new my-project        # ESPHome on an ESP32-C3: a button, a LED, Home Assistant
+$ domiot edit my-project       # add your parts with the mouse, in the browser
 $ domiot run my-project --ui
 ```
 

@@ -17,6 +17,11 @@ push button toggles a LED, and Home Assistant sees both. Add your parts to `domi
 and to the firmware, with the same pins. `domiot example NAME DIR` copies one of the
 examples instead.
 
+`domiot edit my-project` draws `domiot.yaml` instead of writing it: drag the parts onto
+the sheet, wire their pins to the board's, fill in their settings; `domiot check` runs as
+you draw. Ctrl+S saves `domiot.yaml` and `editor.json` (where the parts are on the
+sheet); only the comments at the top of `domiot.yaml` are kept.
+
 What the emulator runs:
 
 | Board (`board:`) | Chip | Network | Deep sleep | Firmware tested |
