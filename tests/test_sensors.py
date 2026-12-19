@@ -348,3 +348,57 @@ def test_an_epaper_on_spi_shows_its_ram_at_activation() -> None:
     assert frame["ink"] and frame["bits"] == "ff00" + "0000" * 3
     png = sensors.png(frame)
     assert png.startswith(b"\x89PNG")
+
+
+def test_a_tft_keeps_what_the_firmware_draws_and_shows_it_once_a_second() -> None:
+    import base64
+    import zlib
+
+    project = {"parts": [
+        {"id": "ecran", "type": "tft", "bus": "spi0", "width": 4, "height": 3,
+         "pins": {"cs": "GPIO5", "dc": "GPIO4"}},
+    ]}  # fmt: skip
+    parts = Sensors(project, World(None, None, None))
+    assert parts.text() == "ecran (tft SPI, CS GPIO5)"
+    cmd, data = {5: False, 4: False}, {5: False, 4: True}
+    second = 10**9
+
+    def send(t: int, levels: dict[int, bool], *payload: int):
+        return parts.spi(t, bytes(payload), levels)
+
+    send(0, cmd, 0x01)  # software reset
+    send(0, cmd, 0x3A)
+    send(0, data, 0x55)  # 16-bit pixels
+    send(0, cmd, 0x29)  # display on
+    # A red 2 x 2 square at column 1, row 1, sent in two transfers
+    send(0, cmd, 0x2A)
+    send(0, data, 0, 1, 0, 2)
+    send(0, cmd, 0x2B)
+    send(0, data, 0, 1, 0, 2)
+    send(0, cmd, 0x2C)
+    send(0, data, 0xF8, 0x00, 0xF8, 0x00, 0xF8)
+    send(0, data, 0x00, 0xF8, 0x00, 0xAA, 0xAA)  # the last pixel is past the window
+    shown = send(second, cmd, 0x2A)  # the burst ends: a new picture
+    assert shown is not None and shown.id == "ecran"
+    frame = shown.frame()
+    assert frame["format"] == "png" and (frame["width"], frame["height"]) == (4, 3)
+    png = base64.b64decode(frame["png"])
+    raw = zlib.decompress(png[png.index(b"IDAT") + 4 : png.index(b"IEND") - 8])
+    rows = [raw[i * 13 + 1 : (i + 1) * 13] for i in range(3)]
+    red, black = b"\xff\x00\x00", b"\x00\x00\x00"
+    assert rows[0] == black * 4
+    assert rows[1] == black + red + red + black
+    assert rows[2] == black + red + red + black
+    # A change within a second of the last picture waits for a burst after it
+    half = second // 2
+    send(second + half, data, 0, 0, 0, 0)
+    send(second + half, cmd, 0x2B)
+    send(second + half, data, 0, 0, 0, 0)
+    send(second + half, cmd, 0x2C)
+    send(second + half, data, 0xFF, 0xFF)
+    assert send(second + half, cmd, 0x2A) is None
+    assert send(2 * second + half, cmd, 0x29) is not None  # the next command, a second on
+    # The same picture drawn again later: not shown again
+    send(5 * second, cmd, 0x2C)
+    send(5 * second, data, 0xFF, 0xFF)
+    assert send(5 * second, cmd, 0x2A) is None

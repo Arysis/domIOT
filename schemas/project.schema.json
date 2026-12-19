@@ -761,6 +761,22 @@
             "type": "object",
             "properties": {
               "type": {
+                "const": "tft"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_tft"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
                 "const": "lcd1602"
               }
             },
@@ -1862,6 +1878,79 @@
           "minimum": 8,
           "maximum": 800,
           "default": 200
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_tft": {
+      "type": "object",
+      "description": "Colour TFT screen on SPI with an ILI9341, ILI9342C (the ESP32-S3-BOX-3's) or ST7789 controller.",
+      "required": [
+        "id",
+        "type",
+        "pins",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "tft"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "cs",
+            "dc"
+          ],
+          "properties": {
+            "cs": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "dc": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "reset": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "backlight": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the spi bus."
+        },
+        "controller": {
+          "enum": [
+            "ili9341",
+            "ili9342",
+            "st7789"
+          ],
+          "default": "ili9341",
+          "description": "The controller; they take the same commands for what domIOT shows."
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 480,
+          "default": 320,
+          "description": "Pixels across, as the firmware draws (after its rotation)."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 480,
+          "default": 240
         }
       },
       "additionalProperties": false
