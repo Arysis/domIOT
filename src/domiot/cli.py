@@ -179,6 +179,23 @@ def _cmd_example(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_new(args: argparse.Namespace) -> int:
+    from . import newproject
+
+    dest = Path(args.dir)
+    try:
+        newproject.create(dest, chip=args.chip, name=args.name)
+    except newproject.NewProjectError as exc:
+        print(f"Cannot create the project: {exc}", file=sys.stderr)
+        return 1
+    print(
+        f"Created the project in {dest}: a push button and a LED on an "
+        f"{newproject.TEMPLATES[args.chip].board}, in ESPHome.\n"
+        f"Check it with: domiot check {dest}\nRun it with: domiot run {dest} --ui"
+    )
+    return 0
+
+
 def _cmd_emulator(args: argparse.Namespace) -> int:
     from . import emulator_release as release
 
@@ -486,6 +503,23 @@ def build_parser() -> argparse.ArgumentParser:
     wokwi.add_argument("dir", nargs="?", help="the project folder (default: the diagram's folder)")
     wokwi.add_argument("--force", action="store_true", help="replace an existing domiot.yaml")
     wokwi.set_defaults(func=_cmd_import_wokwi)
+    new = sub.add_parser(
+        "new",
+        help="create a project to start from: an ESPHome device with a button and a LED",
+        description="Writes a small project that domiot check --strict takes: domiot.yaml, "
+        "the ESPHome firmware, a scenario and the Home Assistant configuration. Add your "
+        "parts to it.",
+    )
+    new.add_argument("dir", help="the project folder (new, or empty)")
+    new.add_argument(
+        "--chip",
+        choices=("c3", "s3"),
+        default="c3",
+        help="c3: ESP32-C3-DevKitM-1 over Wi-Fi (the default); s3: ESP32-S3-DevKitC-1 "
+        "over the emulated Ethernet",
+    )
+    new.add_argument("--name", help="the device's name (default: from the folder's name)")
+    new.set_defaults(func=_cmd_new)
     example = sub.add_parser(
         "example",
         help="copy an example project that comes with domIOT (without a name: list them)",

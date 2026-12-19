@@ -1283,7 +1283,8 @@ class _Player:
                     self._drain()
                     self.home_assistant(self.duration)
                     return True
-                if self.api is not None or self.sensors is not None:
+                if (self.api is not None or self.sensors is not None) and self.chip_spec.sleep:
+                    # A chip without the sleep port (the S3) has no sleep state: awake
                     self.chip = str(machine.rtc("sleep-state"))
             else:
                 deadline = self.asleep(now)

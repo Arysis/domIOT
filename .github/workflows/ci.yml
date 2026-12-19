@@ -11,7 +11,7 @@ permissions:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: ce51573ce506b50022b9e20e3c7db9d5c8c4a493
+  QEMU_REF: 1f94b9a9f0277e1749d3897b75fbee0d7dfeac96
 
 jobs:
   python:
@@ -379,6 +379,18 @@ jobs:
           grep '"kind": "output"' run-veilleuse/events.jsonl | head -n 20
           cat run-veilleuse/display-afficheur.txt
           grep -q "Lumiere" run-veilleuse/display-afficheur.txt
+      # M13: domiot new builds and runs as it is
+      - name: domiot new, build and run
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          domiot new nouveau
+          domiot check --strict nouveau
+          domiot build nouveau
+          domiot run nouveau --seed 1 --no-build \
+            --qemu emulator/qemu-system-riscv32 --out run-new | tee run-new.txt || {
+            echo "--- serial.log"; tail -n 120 run-new/serial.log; exit 1
+          }
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -390,6 +402,8 @@ jobs:
             run-station.txt
             run-veilleuse/
             run-veilleuse.txt
+            run-new/
+            run-new.txt
 
   idf:
     name: ESP-IDF without Arduino (M12), the night light
@@ -572,6 +586,21 @@ jobs:
           grep -q "qemu-system-xtensa" run-voice/qemu-command.txt
           grep -iE "Assist (heard|answers)" run-voice/serial.log
           python3 -c "import wave; w = wave.open('run-voice/speaker-haut_parleur.wav'); print('speaker:', w.getnframes() / w.getframerate(), 's at', w.getframerate(), 'Hz')"
+          # M13: the BOX-3's screen (GPSPI2 of the S3, the tft part)
+          test -s run-voice/display-ecran.png
+          grep -c '"kind": "display"' run-voice/events.jsonl
+      # M13: domiot new --chip s3 builds and runs as it is (the button by interrupt)
+      - name: domiot new --chip s3, build and run
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          domiot new nouveau-s3 --chip s3
+          domiot check --strict nouveau-s3
+          domiot build nouveau-s3
+          domiot run nouveau-s3 --seed 1 --no-build \
+            --qemu emulator/qemu-system-riscv32 --out run-new-s3 | tee run-new-s3.txt || {
+            echo "--- serial.log"; tail -n 120 run-new-s3/serial.log; exit 1
+          }
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -579,6 +608,8 @@ jobs:
           path: |
             run-voice/
             run-voice.txt
+            run-new-s3/
+            run-new-s3.txt
 
   release:
     name: The pinned emulator, installed (${{ matrix.os }})

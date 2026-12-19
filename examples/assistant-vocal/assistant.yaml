@@ -1,7 +1,7 @@
 # Voice assistant, for the simulator (milestone M11): an ESP32-S3 in ESPHome with an
 # I2S microphone and speaker, on the pins of the ESP32-S3-BOX-3. Its button is the
 # "talk" button: what the microphone hears goes to Home Assistant's Assist, and
-# its answer plays on the speaker.
+# its answer plays on the speaker. The screen says what Assist heard and answered.
 #
 # The simulator's ESP32-S3 has no Wi-Fi: the network is the emulated OpenCores
 # Ethernet (type OPENETH, ESP-IDF only). On the real board, replace ethernet: with
@@ -10,6 +10,9 @@
 esphome:
   name: assistant
   friendly_name: Assistant vocal
+  on_boot:
+    - output.turn_on: retroeclairage
+    - component.update: ecran
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -73,10 +76,14 @@ voice_assistant:
     - logger.log:
         format: "Assist heard: %s"
         args: [x.c_str()]
+    - lambda: id(entendu) = x;
+    - component.update: ecran
   on_tts_start:
     - logger.log:
         format: "Assist answers: %s"
         args: [x.c_str()]
+    - lambda: id(reponse) = x;
+    - component.update: ecran
   on_error:
     - logger.log:
         format: "Assist error %s: %s"
@@ -86,10 +93,44 @@ binary_sensor:
   - platform: gpio
     id: bouton
     name: Bouton
-    pin: {number: GPIO4, mode: {input: true, pullup: true}, inverted: true}
-    # The emulator's ESP32-S3 GPIO has the classic ESP32's interrupt registers:
-    # ESPHome reads the pin in its loop instead
-    use_interrupt: false
+    pin: {number: GPIO0, mode: {input: true, pullup: true}, inverted: true}
     on_press:
       - voice_assistant.start:
 
+
+# The BOX-3's screen: what Assist heard and answered
+globals:
+  - id: entendu
+    type: std::string
+    initial_value: '"Appuie et parle"'
+  - id: reponse
+    type: std::string
+    initial_value: '""'
+
+spi:
+  clk_pin: GPIO7
+  mosi_pin: GPIO6
+
+output:
+  - platform: gpio
+    id: retroeclairage
+    pin: GPIO47
+
+font:
+  - file: "gfonts://Roboto"
+    id: police
+    size: 20
+
+display:
+  - platform: ili9xxx
+    id: ecran
+    model: S3BOX
+    cs_pin: GPIO5
+    dc_pin: GPIO4
+    invert_colors: false
+    update_interval: never
+    lambda: |-
+      it.fill(Color(0, 0, 60));
+      it.print(10, 10, id(police), Color(255, 255, 255), "Assistant vocal");
+      it.printf(10, 80, id(police), Color(255, 220, 80), "%s", id(entendu).c_str());
+      it.printf(10, 150, id(police), Color(120, 255, 120), "%s", id(reponse).c_str());

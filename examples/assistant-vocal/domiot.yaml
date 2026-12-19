@@ -1,16 +1,26 @@
 # Voice assistant in ESPHome (milestone M11): an ESP32-S3 with an I2S microphone and
 # speaker that reaches Home Assistant over the emulated Ethernet. Its button starts
-# Assist; the microphone hears the WAV files of the scenario.
+# Assist; the microphone hears the WAV files of the scenario; the BOX-3's screen
+# (M13) says what Assist heard and answered.
 format: 1
 name: assistant-vocal
 board: esp32-s3-devkitc-1
 firmware:
   esphome: assistant.yaml
+buses:
+  spi0: {type: spi, mosi: GPIO6, sclk: GPIO7}
 parts:
-  - id: bouton             # the "talk" button, to ground
+  - id: bouton             # the BOX-3's top left button (BOOT), to ground: "talk"
     type: push_button
-    pin: GPIO4
+    pin: GPIO0
     pull: up
+  - id: ecran              # the BOX-3's 2.4" screen, 320 x 240, ILI9342C
+    type: tft
+    controller: ili9342
+    bus: spi0
+    pins: {cs: GPIO5, dc: GPIO4, backlight: GPIO47}
+    width: 320
+    height: 240
   - id: micro              # INMP441-like I2S microphone
     type: microphone
     pins: {ws: GPIO45, sck: GPIO17, sd: GPIO16}
