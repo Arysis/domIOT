@@ -10,7 +10,7 @@ GUIDE = Path(__file__).resolve().parents[1] / "docs" / "fr" / "creer-un-projet.m
 
 def _checked_blocks() -> list[str]:
     text = GUIDE.read_text(encoding="utf-8")
-    return re.findall(r"<!-- [^>]*tests/test_docs\.py -->\n```yaml\n(.*?)```", text, re.S)
+    return re.findall(r"<!-- [^>]*tests/test_docs\.py -->\n```yaml\n(.*?)```", text, re.DOTALL)
 
 
 def test_the_guides_living_room_sensor_passes_the_strict_check(tmp_path: Path) -> None:
