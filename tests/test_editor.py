@@ -131,3 +131,33 @@ def test_the_pins_come_right_after_the_type_and_units_are_not_quoted() -> None:
         "    pull: down\n"
         "    pull_resistor: 100 kohm\n"
     )
+
+
+def test_a_wokwi_diagram_comes_to_the_page_and_nothing_is_written(tmp_path: Path) -> None:
+    from test_wokwi import DIAGRAM
+
+    server = Server(Project(tmp_path))
+    try:
+        reply = server.handle({"cmd": "import_wokwi", "diagram": json.dumps(DIAGRAM)})
+        assert reply["project"]["parts"] and reply["project"]["board"]
+        assert isinstance(reply["notes"], list)
+        assert not (tmp_path / "domiot.yaml").exists()
+        with pytest.raises(editor.EditorError, match="not JSON"):
+            server.handle({"cmd": "import_wokwi", "diagram": "{"})
+    finally:
+        server.close()
+
+
+def test_a_run_needs_a_project_without_errors_and_takes_only_run_commands(tmp_path: Path) -> None:
+    server = Server(Project(tmp_path))
+    try:
+        draft = {"format": 1, "name": "x", "board": "esp32-c3-devkitm-1", "parts": []}
+        with pytest.raises(editor.EditorError, match="fix the problems first"):
+            server.handle({"cmd": "run_start", "project": draft})
+        with pytest.raises(editor.EditorError, match="does not take"):
+            server.handle({"cmd": "run_cmd", "run": {"cmd": "stop"}})
+        with pytest.raises(editor.EditorError, match="no run is going"):
+            server.handle({"cmd": "run_cmd", "run": {"cmd": "state"}})
+        assert server.project.load()["scenarios"] == []
+    finally:
+        server.close()

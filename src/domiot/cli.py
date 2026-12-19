@@ -213,7 +213,7 @@ def _cmd_edit(args: argparse.Namespace) -> int:
     except editor.EditorError as exc:
         print(f"Cannot open the project: {exc}", file=sys.stderr)
         return 1
-    server = editor.Server(project, port=args.port)
+    server = editor.Server(project, port=args.port, run_args=shlex.split(args.run_args or ""))
     print(
         f"The editor is open at {server.url}\nIt saves to {project.file}. Ctrl+C to stop.",
         flush=True,  # read by scripts through a pipe
@@ -571,6 +571,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     edit.add_argument("--port", type=int, default=0, help="the local port (default: any free one)")
     edit.add_argument("--no-browser", action="store_true", help="only print the editor's link")
+    edit.add_argument(
+        "--run-args",
+        metavar="ARGS",
+        help="more arguments for the runs started from the editor, in one string, like "
+        "'--qemu path/qemu-system-riscv32 --no-build'",
+    )
     edit.set_defaults(func=_cmd_edit)
     example = sub.add_parser(
         "example",

@@ -5,9 +5,14 @@ project from this server over a WebSocket on 127.0.0.1, sends each change back t
 checked by `domiot check`'s own rules, and saves `domiot.yaml`. Where each part sits
 on the drawing is kept next to it, in `editor.json`.
 
+Running (M15): the page's Run button saves, then starts `domiot run --ui` on the
+project in a child process; this server talks to the run's control API (api.Client)
+and relays its state and events to the page, which shows them on the drawing. The
+page never reaches the run's API itself: one origin, one token.
+
 Security as the run's API (ADR 0012): 127.0.0.1 only, a random token in the page's
 fragment, the Host header checked, no other origin. The server writes two files of
-the project folder, and nothing else.
+the project folder, and starts one program: domiot run, on this project.
 """
 
 from __future__ import annotations
@@ -17,13 +22,18 @@ import hmac
 import json
 import re
 import secrets
+import shlex
+import subprocess
+import sys
 import threading
+import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from . import catalogue, wsock, yaml12
+from . import api, catalogue, wokwi, wsock, yaml12
 from .project import PROJECT_FILE, check_project
 
 LAYOUT_FILE = "editor.json"
@@ -34,6 +44,8 @@ PAGES = {
     "/edit.js": ("edit.js", "text/javascript; charset=utf-8"),
     "/edit.css": ("edit.css", "text/css; charset=utf-8"),
 }
+RUN_COMMANDS = ("state", "pause", "resume", "run_until", "speed", "trigger", "type", "extend")
+RUN_START_S = 900  # building the firmware the first time can be long
 TOP_KEYS = ("format", "name", "board", "firmware", "buses", "parts", "power", "wifi", "services")
 _PLAIN = re.compile(r"^[A-Za-z0-9_.+-][A-Za-z0-9_ .:/+%-]*$")  # and read back the same
 _SPECIAL = {"true", "false", "null", "yes", "no", "on", "off", "~", ""}
@@ -216,6 +228,7 @@ class Project:
             "header": header,
             "exists": self.file.exists(),
             "folder": str(self.folder.resolve()),
+            "scenarios": sorted(p.stem for p in (self.folder / "scenarios").glob("*.yaml")),
         }
 
     def check(self, project: dict, header: str = "") -> list[dict[str, Any]]:
@@ -240,15 +253,128 @@ class Project:
         return [PROJECT_FILE, LAYOUT_FILE]
 
 
+# --- A run started from the editor (M15) ----------------------------------------------
+
+
+class Runner:
+    """`domiot run --ui --no-browser` on the project, in a child process, and a
+    connection to its API. send() gets each message of the run for the page."""
+
+    def __init__(self, folder: Path, extra: list[str], send: Any):
+        self.folder = folder
+        self.extra = extra
+        self.send = send
+        self.proc: subprocess.Popen[bytes] | None = None
+        self.client: api.Client | None = None
+        self.out: Path | None = None
+        self.lock = threading.Lock()
+
+    @property
+    def running(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None
+
+    def start(self, scenario: str | None = None) -> dict[str, Any]:
+        if self.running:
+            raise EditorError("a run is already going: stop it first")
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        self.out = self.folder / ".domiot" / "runs" / f"editor-{stamp}"
+        self.out.mkdir(parents=True, exist_ok=True)
+        cmd = [sys.executable, "-m", "domiot", "run", str(self.folder), "--ui", "--no-browser"]
+        cmd += ["--out", str(self.out)]
+        if scenario:
+            cmd += ["--scenario", scenario]
+        cmd += self.extra
+        log = (self.out / "editor-run.txt").open("wb")
+        self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=self.folder)
+        log.close()
+        threading.Thread(target=self._follow, daemon=True).start()
+        return {"out": str(self.out), "command": shlex.join(cmd[1:])}
+
+    def _tail(self, lines: int = 30) -> str:
+        if self.out is None:
+            return ""
+        with contextlib.suppress(OSError):
+            text = (self.out / "editor-run.txt").read_text(encoding="utf-8", errors="replace")
+            return "\n".join(text.splitlines()[-lines:])
+        return ""
+
+    def _follow(self) -> None:
+        """Wait for the run's API, then relay the run to the page until its end."""
+        proc, out = self.proc, self.out
+        assert proc is not None and out is not None
+        path = out / api.FILE
+        deadline = time.monotonic() + RUN_START_S
+        self.send({"msg": "run_starting", "out": str(out)})
+        while not path.exists() and proc.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.2)
+        client = None
+        if path.exists():
+            for _ in range(50):  # the file comes just before the server listens
+                try:
+                    client = api.Client.from_file(path)
+                    break
+                except (OSError, ValueError, KeyError, wsock.Closed):
+                    time.sleep(0.1)
+        if client is None:
+            if proc.poll() is None:
+                proc.terminate()
+            code = proc.wait()
+            self.send({"msg": "run_exit", "code": code, "tail": self._tail()})
+            return
+        with self.lock:
+            self.client = client
+        self.send({"msg": "run_started", "out": str(out)})
+        with contextlib.suppress(Exception):
+            self.command({"cmd": "state", "id": "state"})
+        try:
+            while True:
+                message = client.next()
+                self.send({"msg": "run", "data": message})
+        except (wsock.Closed, OSError, ValueError):
+            pass
+        with self.lock:
+            self.client = None
+        try:
+            code = proc.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            code = proc.wait()
+        self.send({"msg": "run_exit", "code": code, "tail": self._tail()})
+
+    def command(self, message: dict[str, Any]) -> None:
+        """A command of the page for the run; its reply comes back as a run message."""
+        cmd = message.get("cmd")
+        if cmd not in RUN_COMMANDS:
+            raise EditorError(f"the run does not take {cmd!r} from the editor")
+        with self.lock:
+            if self.client is None:
+                raise EditorError("no run is going")
+            self.client.conn.send(json.dumps(message, ensure_ascii=False))
+
+    def stop(self) -> None:
+        with self.lock:
+            client = self.client
+        if client is not None:
+            with contextlib.suppress(Exception):
+                client.conn.send(json.dumps({"id": "stop", "cmd": "stop"}))
+        proc = self.proc
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.terminate()
+
+
 # --- The server -----------------------------------------------------------------------
 
 
 class Server:
-    def __init__(self, project: Project, port: int = 0):
+    def __init__(self, project: Project, port: int = 0, run_args: list[str] | None = None):
         self.project = project
         self.token = secrets.token_urlsafe(32)
         self.lock = threading.Lock()  # one save or check at a time
         self.ws = wsock.Server(self._accept, self._message, port=port, http=self._page)
+        self.runner = Runner(project.folder, list(run_args or []), self.broadcast)
         self.port = self.ws.port
         self.url = f"http://127.0.0.1:{self.port}/#token={self.token}"
 
@@ -306,8 +432,22 @@ class Server:
         with contextlib.suppress(OSError, wsock.Closed):
             conn.send(json.dumps(reply, ensure_ascii=False))
 
+    def broadcast(self, message: dict[str, Any]) -> None:
+        self.ws.broadcast(json.dumps(message, ensure_ascii=False))
+
     def handle(self, message: dict[str, Any]) -> dict[str, Any]:
         cmd = message.get("cmd")
+        if cmd == "run_cmd":
+            inner = message.get("run")
+            if not isinstance(inner, dict):
+                raise EditorError("run_cmd needs the run's command")
+            self.runner.command(inner)
+            return {}
+        if cmd == "run_stop":
+            threading.Thread(target=self.runner.stop, daemon=True).start()
+            return {}
+        if cmd == "import_wokwi":
+            return self.import_wokwi(message.get("diagram"))
         with self.lock:
             if cmd == "hello":
                 return {"catalogue": catalogue_data(), **self.project.load()}
@@ -323,7 +463,34 @@ class Server:
                     project, layout if isinstance(layout, dict) else {}, header
                 )
                 return {"saved": saved, "issues": self.project.check(project, header)}
-        raise EditorError(f"unknown command {cmd!r} (hello, check, save)")
+            if cmd == "run_start":
+                # The run reads the files: save what is drawn first
+                layout = message.get("layout")
+                self.project.save(project, layout if isinstance(layout, dict) else {}, header)
+                issues = self.project.check(project, header)
+                if any(i["severity"] == "error" for i in issues):
+                    raise EditorError("fix the problems first: domiot run would refuse them")
+                scenario = message.get("scenario")
+                return self.runner.start(str(scenario) if scenario else None)
+        raise EditorError(
+            f"unknown command {cmd!r} (hello, check, save, run_start, run_cmd, run_stop, "
+            "import_wokwi)"
+        )
+
+    def import_wokwi(self, text: Any) -> dict[str, Any]:
+        """A Wokwi diagram.json's wiring, for the page to show; nothing is written."""
+        try:
+            diagram = json.loads(str(text))
+        except ValueError as exc:
+            raise EditorError(f"not JSON: {exc}") from None
+        if not isinstance(diagram, dict):
+            raise EditorError("not a Wokwi diagram")
+        try:
+            imported = wokwi.convert(diagram, self.project.folder.resolve().name)
+        except wokwi.WokwiError as exc:
+            raise EditorError(str(exc)) from None
+        return {"project": _plain(imported.project), "notes": imported.notes}
 
     def close(self) -> None:
+        self.runner.stop()
         self.ws.close()

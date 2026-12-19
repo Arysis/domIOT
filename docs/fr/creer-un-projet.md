@@ -60,6 +60,12 @@ on tire un fil de leur broche vers celle de la carte, on remplit leurs réglages
 (et `editor.json`, la place des composants sur la feuille). Seuls les commentaires du haut
 du fichier sont gardés.
 
+Le bouton « ▶ Run » de l'éditeur enregistre puis lance le scénario choisi : chaque composant
+affiche son état sous son cadre (contact ouvert ou fermé, LED allumée, mesures, batterie), les
+fils des broches à l'état haut passent en vert, et le formulaire d'un composant propose ses
+actions (ouvrir la trappe à la main, par exemple). « Import Wokwi… » reprend le câblage d'un
+`diagram.json` de Wokwi, à vérifier avant d'enregistrer.
+
 <!-- domiot.yaml du capteur de salon, vérifié par tests/test_docs.py -->
 ```yaml
 # Un capteur de salon sur batterie.

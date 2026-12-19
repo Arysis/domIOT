@@ -24,6 +24,11 @@ let selected = null;       // {kind: "part", id} | {kind: "bus", id} | {kind: "w
 let checking = null;       // debounce timer
 let checkSeq = 0;
 let conns = new Map();     // connector key -> connector, filled by draw()
+let runActive = false;     // a run started from here is going: the drawing is read-only
+let live = null;           // the run's last state
+let runIds = 0;
+const runWaiting = new Map();
+let stateTimer = null;
 
 // --- Connection ------------------------------------------------------------------------
 
@@ -41,7 +46,7 @@ function connect() {
   socket.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     const w = waiting.get(msg.id);
-    if (!w) return;
+    if (!w) { pushed(msg); return; }
     waiting.delete(msg.id);
     msg.ok ? w.resolve(msg) : w.reject(new Error(msg.error));
   };
@@ -68,6 +73,7 @@ function start(msg) {
   document.title = `${project.name || "project"} · domIOT editor`;
   fillBoards();
   fillPalette();
+  fillScenarios(msg.scenarios || []);
   $("name").value = project.name || "";
   setState(msg.exists ? "saved" : "new file", msg.exists ? "saved" : "dirty");
   dirty = !msg.exists;
@@ -116,6 +122,7 @@ function freshId(base) {
 }
 
 function addPart(typeName, x, y) {
+  if (runActive) return;
   const t = cat.parts[typeName];
   const part = { id: freshId(typeName), type: typeName };
   for (const [key, p] of Object.entries(t.params)) {
@@ -190,7 +197,7 @@ function removeBus(id) {
 }
 
 function removeSelected() {
-  if (!selected) return;
+  if (!selected || runActive) return;
   if (selected.kind === "part") removePart(selected.id);
   else if (selected.kind === "bus") removeBus(selected.id);
   else if (selected.kind === "wire") unwire(selected.wire);
@@ -356,7 +363,7 @@ function draw() {
       const at = { x: 460, y: stack };
       return at;
     });
-    stack = Math.max(stack, p.y + 40 + ROW * connectorsOf(part).length);
+    stack = Math.max(stack, p.y + 60 + ROW * connectorsOf(part).length);
     drawPart(nodes, part, p, bad.has(`part:${part.id}`));
   }
   const ws = $("wires");
@@ -369,7 +376,8 @@ function draw() {
     used.add(w.a); used.add(w.b);
     const d = curve(a, b);
     const sel = selected && selected.kind === "wire" && sameWire(selected.wire, w);
-    el("path", { d, class: `wire ${w.kind}${sel ? " selected" : ""}` }, ws);
+    const high = live && w.kind === "gpio" && w.part && levelOf(w.part) === 1 ? " high" : "";
+    el("path", { d, class: `wire ${w.kind}${sel ? " selected" : ""}${high}` }, ws);
     const hit = el("path", { d, class: "wire-hit" }, ws);
     hit.addEventListener("pointerdown", (e) => {
       e.stopPropagation();
@@ -478,6 +486,8 @@ function drawPart(parent, part, p, bad) {
   el("rect", { class: "body", width: w, height: HEAD + list.length * ROW + 4 }, g);
   text(g, 10, 14, part.id, "head");
   text(g, 10, 29, part.type + (type(part) ? "" : " (custom)"), "kind");
+  const shown = liveText(part.id);
+  if (shown) text(g, 0, HEAD + list.length * ROW + 16, shown, "live");
   list.forEach((c, i) => {
     const y = HEAD + 6 + i * ROW;
     const key = c.kind === "power" ? `part:${part.id}:port:${c.port}` : c.kind === "partbus" ? `part:${part.id}:bus`
@@ -544,6 +554,7 @@ function startMove(e, key, select) {
 
 function startWire(e, conn) {
   e.stopPropagation();
+  if (runActive) return;
   $("canvas").focus();
   fail("");
   const path = $("drag-wire");
@@ -760,7 +771,23 @@ function showForm() {
     p.textContent = `Kept as written in the file: ${others.join(", ")}.`;
     form.appendChild(p);
   }
-  form.appendChild(buttons([["Delete the part", removeSelected, "danger"]]));
+  if (runActive) {
+    for (const input of form.querySelectorAll("input, select")) input.disabled = true;
+    const actions = liveActions(part.id);
+    if (actions.length) {
+      const row = buttons(actions.map((a) => [a, () => runCall("trigger", { action: `${part.id}.${a}` })]));
+      row.className = "actions-row";
+      form.appendChild(row);
+    }
+    const shown = liveText(part.id);
+    if (shown) {
+      const p = document.createElement("p");
+      p.textContent = `Now: ${shown}`;
+      form.appendChild(p);
+    }
+  } else {
+    form.appendChild(buttons([["Delete the part", removeSelected, "danger"]]));
+  }
 }
 
 function busForm(form, id) {
@@ -842,6 +869,168 @@ function showIssues(list) {
   draw();
 }
 
+// --- Running (M15): the run's state on the drawing -------------------------------------
+
+function fillScenarios(names) {
+  const sel = $("scenario");
+  sel.replaceChildren();
+  for (const n of names) {
+    const o = document.createElement("option");
+    o.value = n;
+    o.textContent = `scenario ${n}`;
+    sel.appendChild(o);
+  }
+  $("run").disabled = !names.length;
+  $("run").title = names.length ? "Saves, then runs the scenario in the emulator" : "Add a scenario in scenarios/ to run";
+}
+
+function startRun() {
+  fail("");
+  $("run").disabled = true;
+  $("run-note").textContent = "Saving, then starting the run (the first build of the firmware can take minutes)…";
+  call("run_start", { project, header, layout, scenario: $("scenario").value }).then(() => {
+    dirty = false;
+    setState("saved", "saved");
+    setRunning(true);
+  }, (e) => { $("run").disabled = false; $("run-note").textContent = ""; fail(e.message); });
+}
+
+function setRunning(on) {
+  runActive = on;
+  document.body.classList.toggle("running", on);
+  $("run-live").hidden = !on;
+  $("run").disabled = on;
+  if (on) { $("events").replaceChildren(); $("events-card").hidden = false; }
+  if (!on) { live = null; clearTimeout(stateTimer); }
+  showForm();
+  draw();
+}
+
+function runCall(cmd, args = {}) {
+  const id = `r${++runIds}`;
+  return new Promise((resolve, reject) => {
+    runWaiting.set(id, { resolve, reject });
+    call("run_cmd", { run: { id, cmd, ...args } }).catch((e) => { runWaiting.delete(id); reject(e); fail(e.message); });
+  });
+}
+
+function refresh() {
+  clearTimeout(stateTimer);
+  stateTimer = setTimeout(() => runCall("state").then((r) => showLive(r.state), () => {}), 150);
+}
+
+function pushed(msg) {
+  switch (msg.msg) {
+    case "run_starting":
+      $("run-note").textContent = `Starting the run in ${msg.out}…`;
+      return;
+    case "run_started":
+      $("run-note").textContent = "Press Play.";
+      $("run-state").textContent = "paused";
+      $("run-state").className = "pill paused";
+      refresh();
+      return;
+    case "run_exit":
+      setRunning(false);
+      $("run").disabled = !$("scenario").options.length;
+      $("run-note").textContent = msg.code === 0 ? "The run ended: its checks passed." : `The run ended with code ${msg.code}.`;
+      if (msg.code !== 0 && msg.tail) fail(msg.tail.split("\n").slice(-6).join("\n"));
+      return;
+    case "run": return runMessage(msg.data);
+  }
+}
+
+function runMessage(m) {
+  if (m.msg === "reply") {
+    const w = runWaiting.get(m.id);
+    if (m.id === "state" && m.ok) { showLive(m.state); return; }
+    if (!w) { if (!m.ok) fail(m.error); return; }
+    runWaiting.delete(m.id);
+    m.ok ? w.resolve(m) : w.reject(new Error(m.error));
+    if (!m.ok) fail(m.error);
+    return;
+  }
+  if (m.msg === "event") { logEvent(m.event); refresh(); return; }
+  if (m.msg === "paused" || m.msg === "resumed") {
+    const paused = m.msg === "paused";
+    $("run-state").textContent = paused ? (m.at_end ? "at the end" : "paused") : "running";
+    $("run-state").className = `pill ${paused ? "paused" : "running"}`;
+    if (paused && m.at_end) $("run-note").textContent = "The scenario is over: Play ends the run.";
+    refresh();
+  }
+}
+
+const SHOWN_KINDS = new Set(["wake", "sleep", "scenario", "mqtt", "ha", "output", "check"]);
+
+function logEvent(e) {
+  if (e.time) $("run-time").textContent = e.time;
+  if (!SHOWN_KINDS.has(e.kind)) return;
+  const li = document.createElement("li");
+  const t = document.createElement("span");
+  t.className = "t";
+  t.textContent = e.time || "";
+  const b = document.createElement("b");
+  b.textContent = e.kind;
+  const rest = Object.entries(e).filter(([k]) => !["t_ns", "time", "wall", "kind"].includes(k))
+    .map(([k, v]) => (typeof v === "object" ? `${k}: ${JSON.stringify(v)}` : `${k}: ${v}`)).join(", ");
+  li.append(t, b, document.createTextNode(rest));
+  const ul = $("events");
+  const bottom = ul.scrollTop + ul.clientHeight >= ul.scrollHeight - 4;
+  ul.appendChild(li);
+  while (ul.children.length > 300) ul.firstChild.remove();
+  if (bottom) ul.scrollTop = ul.scrollHeight;
+}
+
+function showLive(state) {
+  if (!runActive || !state) return;
+  live = state;
+  $("run-time").textContent = state.time;
+  draw();
+  if (selected && selected.kind === "part") showForm();
+}
+
+function levelOf(id) {
+  const p = live && (live.parts || []).find((x) => x.id === id);
+  return p ? p.level : null;
+}
+
+function liveActions(id) {
+  const p = live && (live.parts || []).find((x) => x.id === id);
+  return p ? p.actions : [];
+}
+
+function liveText(id) {
+  if (!live) return "";
+  const bits = [];
+  const p = (live.parts || []).find((x) => x.id === id);
+  if (p && p.state) bits.push(p.state);
+  else if (p && p.level !== null) bits.push(p.level ? "high" : "low");
+  const out = live.outputs && live.outputs[id];
+  if (out && out.shows) bits.push(out.shows);
+  const sensor = live.sensors && live.sensors[id];
+  if (sensor) bits.push(Object.entries(sensor).map(([k, v]) => `${k} ${typeof v === "number" ? +v.toFixed(2) : v}`).join(", "));
+  if (live.battery && live.battery.part === id) bits.push(`${live.battery.soc_pct.toFixed(1)} %, ${live.battery.voltage_v.toFixed(3)} V`);
+  const shown = bits.join(" · ");
+  return shown.length > 40 ? `${shown.slice(0, 39)}…` : shown;
+}
+
+// --- Wokwi ------------------------------------------------------------------------------
+
+function importWokwi(file) {
+  file.text().then((textValue) => call("import_wokwi", { diagram: textValue })).then((r) => {
+    // The wiring comes from the diagram; the firmware, services and the rest stay
+    for (const key of ["board", "buses", "parts", "power"]) {
+      if (key in r.project) project[key] = r.project[key]; else delete project[key];
+    }
+    layout.nodes = {};
+    selected = null;
+    fillBoards();
+    showForm();
+    changed();
+    $("run-note").textContent = r.notes.length ? `Imported, with notes: ${r.notes.join("; ")}` : "Imported: check the wiring, then save.";
+  }, (e) => fail(e.message));
+}
+
 // --- Start -----------------------------------------------------------------------------
 
 function setup() {
@@ -866,6 +1055,20 @@ function setup() {
   });
   window.addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });
   $("save").addEventListener("click", save);
+  $("run").addEventListener("click", startRun);
+  $("run-play").addEventListener("click", () => runCall("resume").catch(() => {}));
+  $("run-pause").addEventListener("click", () => runCall("pause").catch(() => {}));
+  $("run-stop").addEventListener("click", () => call("run_stop").catch((e) => fail(e.message)));
+  $("run-speed").addEventListener("change", (e) => {
+    const v = e.target.value;
+    runCall("speed", { x: v === "max" ? null : Number(v) }).catch(() => {});
+  });
+  $("import").addEventListener("click", () => $("import-file").click());
+  $("import-file").addEventListener("change", (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (f) importWokwi(f);
+  });
   $("filter").addEventListener("input", () => cat && fillPalette());
   $("name").addEventListener("change", () => { project.name = $("name").value.trim(); changed(); });
   $("board").addEventListener("change", () => { project.board = $("board").value; changed(); });
