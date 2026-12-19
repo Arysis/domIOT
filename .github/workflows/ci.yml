@@ -40,6 +40,18 @@ jobs:
           mkdir -p broken && printf 'format: 1\nname: Broken\n' > broken/domiot.yaml
           set +e; /tmp/wheel/bin/domiot check broken; code=$?; set -e
           test "$code" -eq 1
+      - name: The editor (M14), the mailbox drawn with the mouse saves the example's project
+        timeout-minutes: 10
+        run: |
+          pip install playwright
+          python3 -m playwright install --with-deps chromium
+          python3 tests/e2e/editor_draw.py --screenshot editor/editor.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: editor
+          path: editor/
+          if-no-files-found: ignore
 
   firmware:
     name: Mailbox firmware (${{ matrix.env }})

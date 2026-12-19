@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>domIOT editor</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/edit.css">
+  <script src="/edit.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="title">
+      <strong>domIOT editor</strong>
+      <input id="name" aria-label="Project name" spellcheck="false">
+      <select id="board" aria-label="Board"></select>
+    </div>
+    <div class="actions">
+      <span id="state" class="pill">connecting</span>
+      <button id="add-i2c" title="A shared I2C bus">+ I2C bus</button>
+      <button id="add-spi" title="A shared SPI bus">+ SPI bus</button>
+      <button id="save" class="primary" disabled title="Ctrl+S">Save</button>
+    </div>
+  </header>
+  <p id="message" role="alert"></p>
+  <main>
+    <aside class="palette card">
+      <h2>Parts</h2>
+      <input id="filter" type="search" placeholder="Filter" aria-label="Filter the parts">
+      <div id="types"></div>
+    </aside>
+    <section class="sheet card">
+      <svg id="canvas" tabindex="0" aria-label="Wiring">
+        <defs>
+          <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="1" class="dot"></circle>
+          </pattern>
+        </defs>
+        <rect class="grid" x="-5000" y="-5000" width="10000" height="10000" fill="url(#grid)"></rect>
+        <g id="wires"></g>
+        <g id="nodes"></g>
+        <path id="drag-wire" class="wire dragging" d=""></path>
+      </svg>
+      <p class="help">Drag a part from the list onto the sheet. Drag from a part's connector
+        to a board pin, a bus or another part's power connector to wire it. Click a wire
+        and press Delete to remove it. Your YAML comments inside the file are not kept,
+        only the ones at the top.</p>
+    </section>
+    <aside class="side">
+      <div class="card">
+        <h2 id="form-title">Selection</h2>
+        <div id="form"><p class="muted">Click a part or a bus to set it up.</p></div>
+      </div>
+      <div class="card">
+        <h2>Problems <span id="count" class="pill">0</span></h2>
+        <ul id="issues"></ul>
+      </div>
+    </aside>
+  </main>
+</body>
+</html>

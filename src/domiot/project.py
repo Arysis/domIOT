@@ -109,9 +109,10 @@ def _where(path: list) -> str:
 class _File:
     """The issues of one file, each with the line of the value it is about."""
 
-    def __init__(self, path: Path, result: CheckResult):
+    def __init__(self, path: Path, result: CheckResult, text: str | None = None):
         self.path = path
         self.result = result
+        self.text = text  # what to check instead of the file (the editor's draft)
         self.data: Any = None
         self.schema_errors: list[tuple] = []
 
@@ -132,7 +133,7 @@ class _File:
 
     def load(self) -> dict | None:
         try:
-            text = self.path.read_text(encoding="utf-8")
+            text = self.text if self.text is not None else self.path.read_text(encoding="utf-8")
         except FileNotFoundError:
             self.error([], "file not found")
             return None
@@ -914,11 +915,12 @@ class _ScenarioChecker:
 # --- Entry point ------------------------------------------------------------------------
 
 
-def check_project(folder: str | Path) -> CheckResult:
-    """Check a project folder: domiot.yaml and every file in scenarios/."""
+def check_project(folder: str | Path, text: str | None = None) -> CheckResult:
+    """Check a project folder: domiot.yaml and every file in scenarios/. With text,
+    that text stands for domiot.yaml (the editor's draft, M14)."""
     folder = Path(folder)
     result = CheckResult()
-    project_file = _File(folder / PROJECT_FILE, result)
+    project_file = _File(folder / PROJECT_FILE, result, text)
     project = None
     if project_file.load() is not None:
         if project_file.validate(_project_schema()):

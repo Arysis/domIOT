@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""The criterion of M14: the ESPHome mailbox, redrawn with the mouse in the editor,
+saves the same project.
+
+Starts from the example's folder with only its firmware and services in domiot.yaml,
+runs `domiot edit --no-browser`, then, in a headless browser, drags each part from
+the list onto the sheet, names it, fills its settings, wires its pin to the board and
+the power parts to each other, saves with Ctrl+S and compares the YAML with the
+example's. Needs `pip install playwright` and its Chromium (or --chrome PATH).
+
+    python3 tests/e2e/editor_draw.py [--screenshot FILE] [--chrome /usr/bin/google-chrome]
+"""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+EXAMPLE = ROOT / "examples" / "boite-aux-lettres-esphome"
+
+# id, type, where on the sheet, settings as typed in the form
+PARTS = [
+    ("reed_trappe", "reed_switch", 330, 40, {"pull": "down", "pull_resistor": "100 kohm", "wake": True}),
+    ("reed_porte", "reed_switch", 330, 140, {"pull": "down", "pull_resistor": "100 kohm", "wake": True}),
+    ("led", "led", 330, 240, {}),
+    ("pont_batterie", "voltage_divider", 330, 330,
+     {"r_top": "1 Mohm", "r_bottom": "1 Mohm", "capacitor": "100"}),  # 100 -> 100 nF
+    ("batterie", "li_ion_18650", 560, 330, {"capacity": "3000"}),
+    ("panneau", "solar_panel", 780, 40, {"power": "1 W", "tilt": "30"}),
+    ("chargeur", "cn3791", 780, 160, {}),
+    ("regulateur", "ldo_ht7333", 780, 330, {}),
+]  # fmt: skip
+PINS = [
+    ("reed_trappe", "GPIO5"),
+    ("reed_porte", "GPIO3"),
+    ("led", "GPIO10"),
+    ("pont_batterie", "GPIO4"),
+]
+POWER = [
+    ("part:panneau:port:out", "part:chargeur:port:in"),
+    ("part:chargeur:port:bat", "part:batterie:port:bat"),
+    ("part:batterie:port:bat", "part:regulateur:port:in"),
+    ("rail:3v3", "part:regulateur:port:out"),  # either way round
+    ("part:batterie:port:bat", "part:pont_batterie:port:in"),
+]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--screenshot", type=Path)
+    parser.add_argument("--chrome", help="a Chrome to use instead of Playwright's Chromium")
+    args = parser.parse_args()
+
+    from playwright.sync_api import sync_playwright
+
+    from domiot import editor, yaml12
+
+    folder = Path(tempfile.mkdtemp()) / "boite"
+    shutil.copytree(EXAMPLE, folder)
+    want = yaml12.load((EXAMPLE / "domiot.yaml").read_text(encoding="utf-8"))
+    start = {k: want[k] for k in ("format", "name", "board", "firmware", "services")}
+    (folder / "domiot.yaml").write_text(
+        editor.to_yaml(start, "# drawn in the editor\n"), encoding="utf-8"
+    )
+
+    server = subprocess.Popen(
+        [sys.executable, "-m", "domiot", "edit", str(folder), "--no-browser"],
+        stdout=subprocess.PIPE, text=True,
+    )  # fmt: skip
+    try:
+        assert server.stdout is not None
+        line = server.stdout.readline()
+        url = line.split(" at ", 1)[1].strip()
+        errors: list[str] = []
+        with sync_playwright() as pw:
+            browser = (
+                pw.chromium.launch(executable_path=args.chrome)
+                if args.chrome
+                else pw.chromium.launch()
+            )
+            page = browser.new_page(viewport={"width": 1700, "height": 1000})
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("console", lambda m: m.type == "error" and errors.append(m.text))
+            page.goto(url)
+            page.wait_for_selector("#state.saved")
+            canvas = page.locator("#canvas")
+
+            def center(key: str) -> tuple[float, float]:
+                box = page.locator(f'[data-conn="{key}"] circle').bounding_box()
+                assert box, key
+                return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+            def wire(a: str, b: str) -> None:
+                page.mouse.move(*center(a))
+                page.mouse.down()
+                x, y = center(b)
+                page.mouse.move(x - 20, y - 5, steps=5)
+                page.mouse.move(x, y, steps=3)
+                page.mouse.up()
+                assert not page.locator("#message").inner_text(), page.locator(
+                    "#message"
+                ).inner_text()
+
+            for pid, kind, x, y, settings in PARTS:
+                page.locator("#types .type", has_text=kind).first.drag_to(
+                    canvas, target_position={"x": x, "y": y}
+                )
+                name = page.locator("#form label", has_text="name").locator("input")
+                name.fill(pid)
+                name.press("Enter")
+                page.wait_for_selector(f'[data-node="part:{pid}"]')
+                for key, value in settings.items():
+                    field = page.locator("#form label").filter(
+                        has=page.locator(f"span:text-is('{key}')")
+                    )
+                    box = field.locator("input, select")
+                    tag = box.evaluate("e => e.tagName + ':' + e.type")
+                    if tag == "INPUT:checkbox":
+                        box.check()
+                    elif tag.startswith("SELECT"):
+                        box.select_option(str(value))
+                    else:
+                        box.fill(str(value))
+                        box.press("Enter")
+            for pid, pin in PINS:
+                wire(f"part:{pid}:pin", f"board:{pin}")
+            for a, b in POWER:
+                wire(a, b)
+            page.keyboard.press("Control+s")
+            page.wait_for_selector("#state.saved")
+            page.wait_for_function("document.querySelector('#count').textContent === '0'")
+            if args.screenshot:
+                args.screenshot.parent.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(args.screenshot))
+            browser.close()
+    finally:
+        server.terminate()
+        server.wait(10)
+    text = (folder / "domiot.yaml").read_text(encoding="utf-8")
+    print(text)
+    if errors:
+        print("Script errors in the page:", *errors, sep="\n  ")
+        return 1
+    if yaml12.load(text) != want:
+        print("The drawn project is not the example's")
+        return 1
+    if not text.startswith("# drawn in the editor\n") or not (folder / "editor.json").exists():
+        print("The header comment or editor.json is missing")
+        return 1
+    print("The mailbox drawn with the mouse is the example's project.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
