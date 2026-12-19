@@ -1,0 +1,24 @@
+format: 1
+description: A dry week in spring, two rainy days, the air shut in at night; watered by hand on day 2.
+duration: 7d
+start: "2027-04-12T00:00:00+02:00"
+timezone: Europe/Paris
+world:
+  temperature: {mean: 18 °C, swing: 8 °C, peak: "15:00"}
+  humidity: {mean: 65 %, swing: 15 %, peak: "05:00"}
+  co2: {mean: 700 ppm, swing: 300 ppm, peak: "06:00"}
+  soil_moisture:
+    points: {"00:00": 55 %, "day 3 00:00": 38 %, "day 4 00:00": 60 %, "day 8 00:00": 22 %}
+  rain:
+    points: {"day 3 06:00": 0 %, "day 3 09:00": 70 %, "day 4 18:00": 60 %, "day 4 21:00": 0 %}
+events:
+  - at: day 2 17:30
+    do: bouton.touch
+    for: 2s
+checks:
+  - sensor.serre_connectee_humidite_du_sol follows world.soil_moisture within 1 %
+  - sensor.serre_connectee_co2 follows world.co2 within 1 ppm
+  - sensor.serre_connectee_temperature follows world.temperature within 0.1 °C
+  # The pad wakes the chip, the valve opens at once, Home Assistant sees it
+  - output of vanne within 5s after bouton.touch
+  - ha_state of switch.serre_connectee_arrosage within 30s after bouton.touch

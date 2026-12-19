@@ -320,7 +320,7 @@ jobs:
             run-d.txt
 
   esphome:
-    name: ESPHome, the mailbox (M7), the weather station (M8), the night light (M9)
+    name: ESPHome, the mailbox (M7), the weather station (M8), the night light (M9), the greenhouse (M16)
     needs: [emulator]
     if: ${{ !cancelled() && needs.emulator.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -403,6 +403,23 @@ jobs:
           grep '"kind": "output"' run-veilleuse/events.jsonl | head -n 20
           cat run-veilleuse/display-afficheur.txt
           grep -q "Lumiere" run-veilleuse/display-afficheur.txt
+      # M16's criterion: the greenhouse (soil and rain on the ADC, SCD40, valve) over a
+      # simulated week; the sensors follow the world, the touch pad opens the valve
+      - name: domiot build examples/serre-connectee (esphome compile)
+        timeout-minutes: 30
+        run: domiot build examples/serre-connectee
+      - name: domiot run examples/serre-connectee (7 days)
+        timeout-minutes: 40
+        run: |
+          set -o pipefail
+          domiot run examples/serre-connectee --seed 1 --no-build \
+            --qemu emulator/qemu-system-riscv32 --out run-serre | tee run-serre.txt || {
+            echo "--- serial.log"; head -n 300 run-serre/serial.log
+            echo "--- the bridge's outputs"
+            grep -E '"kind": "(output|pin)"' run-serre/events.jsonl | head -n 60
+            exit 1
+          }
+          grep -q "sol (soil_moisture ADC GPIO0), pluie (rain_sensor ADC GPIO1), air (scd40 0x62)" run-serre.txt
       # M13: domiot new builds and runs as it is
       - name: domiot new, build and run
         timeout-minutes: 30

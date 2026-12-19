@@ -1,0 +1,32 @@
+# Connected greenhouse in ESPHome (milestone M16): a capacitive soil moisture probe
+# and a rain plate on the ADC, a SCD40 (CO2, temperature, humidity) on I2C, a
+# solenoid valve behind a MOSFET and a touch pad to water by hand. It wakes every
+# hour, measures, waters for 30 s when the soil is dry and it does not rain (or when
+# the pad woke it), hands the values to Home Assistant and sleeps.
+format: 1
+name: serre-connectee
+board: esp32-c3-devkitm-1
+firmware:
+  esphome: serre-connectee.yaml
+buses:
+  i2c0: {type: i2c, sda: GPIO6, scl: GPIO7}
+parts:
+  - id: sol               # capacitive probe v1.2, in the tomatoes' pot
+    type: soil_moisture
+    pin: GPIO0
+  - id: pluie             # YL-83 plate on the roof, its board's analog output
+    type: rain_sensor
+    pin: GPIO1
+  - id: air               # CO2, temperature and humidity of the air inside
+    type: scd40
+    bus: i2c0
+  - id: vanne             # 12 V solenoid valve behind a logic-level MOSFET
+    type: solenoid_valve
+    pin: GPIO10
+  - id: bouton            # TTP223 pad: water now (wakes the chip, GPIO0 to GPIO5)
+    type: touch_sensor
+    pin: GPIO3
+    wake: true
+services:
+  home_assistant:
+    config: home-assistant

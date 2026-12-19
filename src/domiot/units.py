@@ -32,6 +32,7 @@ DIMENSIONS = {
     "degC": "a temperature",
     "lx": "an illuminance",
     "Pa": "a pressure",
+    "ppm": "a concentration",
 }
 # °C before °: the order counts
 _ALIASES = {"°C": "degC", "Ω": "ohm", "°": "deg"}
@@ -44,7 +45,7 @@ _PREFIXES = {
     "M": Fraction(10**6),
     "h": Fraction(100),  # hPa only
 }
-_NO_PREFIX = {"%", "deg", "degC"}
+_NO_PREFIX = {"%", "deg", "degC", "ppm"}
 _TEXT = re.compile(r"^(?P<number>-?\d+(?:\.\d+)?)\s*(?P<unit>[A-Za-zµΩ°%]+)$")
 # The same rule for JSON Schema (it cannot tell units apart: domiot check does).
 PATTERN = r"^-?[0-9]+(\.[0-9]+)?\s*[A-Za-zµΩ°%]+$"

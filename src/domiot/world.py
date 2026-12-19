@@ -13,11 +13,13 @@ A scenario describes each quantity under ``world:``, in one of three ways::
 - points, joined by straight lines and held flat before the first and after the
   last; a point's time is a scenario time (``day 2 06:00``, ``06:00``, ``2h``).
 
-Left out: 20 °C, 50 %, 1013.25 hPa; the light follows the sun of the scenario's
+Also (M16): soil_moisture (%), rain (% of the rain plate wet), co2 and gas (ppm).
+
+Left out: 20 °C, 50 %, 1013.25 hPa, soil 40 %, no rain, 420 ppm of CO2, no gas; the light follows the sun of the scenario's
 weather file when there is one (irradiance x 110 lx per W/m², the daylight
 efficacy), else 0 lx.
 
-Values are in the base units: °C, %, Pa, lx.
+Values are in the base units: °C, %, Pa, lx, ppm.
 """
 
 from __future__ import annotations
@@ -31,8 +33,28 @@ from datetime import datetime
 from . import scenario as grammar
 from . import units
 
-QUANTITIES = {"temperature": "degC", "humidity": "%", "pressure": "Pa", "light": "lx"}
-DEFAULTS = {"temperature": 20.0, "humidity": 50.0, "pressure": 101325.0, "light": 0.0}
+QUANTITIES = {
+    "temperature": "degC",
+    "humidity": "%",
+    "pressure": "Pa",
+    "light": "lx",
+    # M16: the soil's water (0 % dry, 100 % in water), the rain on a rain plate (0 %
+    # dry, 100 % streaming), the air's CO2 and a combustible gas (smoke, LPG)
+    "soil_moisture": "%",
+    "rain": "%",
+    "co2": "ppm",
+    "gas": "ppm",
+}
+DEFAULTS = {
+    "temperature": 20.0,
+    "humidity": 50.0,
+    "pressure": 101325.0,
+    "light": 0.0,
+    "soil_moisture": 40.0,
+    "rain": 0.0,
+    "co2": 420.0,
+    "gas": 0.0,
+}
 LUX_PER_W_M2 = 110.0  # daylight's luminous efficacy, about 100 to 120 lm/W
 
 

@@ -56,7 +56,7 @@ from . import homeassistant as hass
 from . import scenario as grammar
 from .parts import Env, microphone, minitel
 from .project import check_project
-from .timeline import PIN_ACTIONS, Action, Clock, expand, span
+from .timeline import ACTIVE_LOW, PIN_ACTIONS, Action, Clock, expand, span
 from .world import World, WorldError
 
 DOMIOT_PREFIX = "[domiot]"
@@ -166,12 +166,24 @@ def plan(project: dict, actions: list[Action]) -> tuple[list[PinAction], list[Ac
         if part is None or action.action not in levels or "pin" not in part:
             later.append(action)
             continue
-        active_high = part.get("pull", "down") == "down"
-        if part.get("normally") == "closed":
-            active_high = not active_high
-        level = levels[action.action] == active_high
+        level = levels[action.action] == active_high(part)
         on_pins.append(PinAction(action, _gpio(part["pin"]), level))
     return on_pins, later
+
+
+def active_high(part: dict) -> bool:
+    """Whether the pin of an input the scenario drives is high while it is active:
+    a contact pulls against its pull resistor (and ``normally: closed`` turns that
+    around); a module drives its output, high unless ``active: low`` (or a module
+    that is active low by default, like the flame sensor)."""
+    if "pull" in part:
+        high = bool(part["pull"] == "down")
+    else:
+        default = "low" if part.get("type") in ACTIVE_LOW else "high"
+        high = bool(part.get("active", default) == "high")
+    if part.get("normally") == "closed":
+        high = not high
+    return high
 
 
 def waits_for(project: dict, action: Action) -> str:
@@ -214,10 +226,7 @@ def rest_levels(project: dict) -> dict[int, bool]:
     levels = {}
     for part in project.get("parts") or []:
         if part.get("type") in PIN_ACTIONS and "pin" in part:
-            at_rest_high = part.get("pull", "down") == "up"
-            if part.get("normally") == "closed":
-                at_rest_high = not at_rest_high
-            levels[_gpio(part["pin"])] = at_rest_high
+            levels[_gpio(part["pin"])] = not active_high(part)
     return levels
 
 

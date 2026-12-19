@@ -98,6 +98,36 @@ class WirePart:
         return None
 
 
+class AnalogPart:
+    """A sensor with an analog output on an ADC pin (M16): soil moisture, rain, gas.
+    ``volts(t)`` is its output at t; the run sets the pin's ADC reading from it at
+    each pause, as for the battery's divider."""
+
+    def __init__(self, part: dict, env: Env):
+        self.id = str(part["id"])
+        self.type = str(part["type"])
+        self.part = part
+        self.env = env
+        self.gpio = int(str(part["pin"]).removeprefix("GPIO"))
+
+    def param(self, name: str, unit: str, default: str) -> float:
+        return float(units.parse(str(self.part.get(name, default))).to(unit))
+
+    def volts(self, t_ns: int) -> float:
+        raise NotImplementedError
+
+    def device(self, t_ns: int) -> dict[str, Any]:
+        from ..energy import mv_to_raw
+
+        return {"raw": mv_to_raw(max(0.0, self.volts(t_ns)) * 1000)}
+
+    def readings(self, t_ns: int) -> dict[str, float]:
+        return {"voltage": round(self.volts(t_ns), 4)}
+
+    def frame(self) -> dict[str, Any] | None:
+        return None
+
+
 class SpiPart:
     """A part on a SPI bus (M9). The emulator sends each transaction's bytes; the
     run hands them to the part whose chip select is low, with the level of its

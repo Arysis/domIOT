@@ -402,3 +402,73 @@ def test_a_tft_keeps_what_the_firmware_draws_and_shows_it_once_a_second() -> Non
     send(5 * second, cmd, 0x2C)
     send(5 * second, data, 0xFF, 0xFF)
     assert send(5 * second, cmd, 0x2A) is None
+
+
+# --- M16: analog parts and the SCD40 ------------------------------------------------------
+
+
+def _model(type_name: str, world: World, **fields: object):
+    from domiot import catalogue
+    from domiot.parts import model
+
+    part_type = catalogue.part_types()[type_name]
+    assert part_type.model is not None
+    return model(part_type.model)({"id": "p", "type": type_name, **fields}, Env(world))
+
+
+def test_soil_moisture_falls_from_dry_to_wet() -> None:
+    for moisture, volts in [("0 %", 2.5), ("50 %", 1.8), ("100 %", 1.1), ("120 %", 1.1)]:
+        part = _model("soil_moisture", World({"soil_moisture": moisture}), pin="GPIO2")
+        assert part.volts(0) == pytest.approx(volts)
+    part = _model("soil_moisture", World({"soil_moisture": "40 %"}), pin="GPIO2")
+    assert part.readings(0) == {"soil_moisture": 40.0, "voltage": pytest.approx(1.94)}
+
+
+def test_rain_sensor_pulls_its_output_down() -> None:
+    dry = _model("rain_sensor", World({"rain": "0 %"}), pin="GPIO3")
+    wet = _model("rain_sensor", World({"rain": "100 %"}), pin="GPIO3")
+    assert dry.volts(0) == pytest.approx(3.3) and wet.volts(0) == pytest.approx(0.66)
+
+
+def test_mq_sensors_rise_with_their_gas() -> None:
+    clean = _model("mq2", World(None), pin="GPIO4").volts(0)
+    smoke = _model("mq2", World({"gas": "1000 ppm"}), pin="GPIO4").volts(0)
+    assert clean == pytest.approx(5 / 10.8 * 0.6667, rel=1e-3) and smoke > 2 * clean
+    outdoor = _model("mq135", World(None), pin="GPIO4").volts(0)  # 420 ppm
+    stuffy = _model("mq135", World({"co2": "2000 ppm"}), pin="GPIO4").volts(0)
+    assert 0.5 < outdoor < stuffy < 3.1
+
+
+def test_scd40_answers_like_esphome_reads_it() -> None:
+    world = World({"co2": "800 ppm", "temperature": "21.5 °C", "humidity": "40 %"})
+    scd = _model("scd40", world, bus="i2c0")
+    replies = scd.device(0)["replies"]
+    data = bytes.fromhex(replies["ec05"])
+    assert len(data) == 9 and all(crc8(data[i : i + 2]) == data[i + 2] for i in (0, 3, 6))
+    co2, temp, rh = (int.from_bytes(data[i : i + 2], "big") for i in (0, 3, 6))
+    assert co2 == 800
+    assert -45 + 175 * temp / 65535 == pytest.approx(21.5, abs=0.01)
+    assert 100 * rh / 65535 == pytest.approx(40, abs=0.01)
+    assert int.from_bytes(bytes.fromhex(replies["e4b8"])[:2], "big") & 0x07FF  # ready
+
+
+def test_analog_parts_set_their_adc_pin() -> None:
+    project = {"parts": [{"id": "sol", "type": "soil_moisture", "pin": "GPIO2"},
+                         {"id": "co2", "type": "scd40", "bus": "i2c0"}]}  # fmt: skip
+    world = World({"soil_moisture": {"points": {"0h": "20 %", "10h": "80 %"}}})
+    parts = Sensors(project, world)
+    assert parts.text() == "sol (soil_moisture ADC GPIO2), co2 (scd40 0x62)"
+    adc, i2c = [], []
+
+    class Machine:
+        def set_adc(self, channel: int, raw: int) -> None:
+            adc.append((channel, raw))
+
+        def i2c_dev(self, **fields: object) -> None:
+            i2c.append(fields)
+
+    parts.feed(Machine(), 0)
+    parts.feed(Machine(), 0)
+    parts.feed(Machine(), 5 * H)
+    assert [c for c, _ in adc] == [2, 2] and adc[1][1] < adc[0][1]  # wetter: lower
+    assert len(i2c) == 1  # its world did not change

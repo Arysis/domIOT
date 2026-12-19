@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from . import catalogue
-from .parts import Env, I2cPart, SpiPart, WirePart, model
+from .parts import AnalogPart, Env, I2cPart, SpiPart, WirePart, model
 from .world import World
 
 # While the chip is awake, the run pauses this often to bring the tables up to date
@@ -33,12 +33,12 @@ class Sensors:
             electric = lambda: (energy.voltage(), energy.battery_current())
         env = Env(world, electric)
         types = catalogue.part_types()
-        self.parts: list[I2cPart | WirePart | SpiPart] = []
+        self.parts: list[I2cPart | WirePart | SpiPart | AnalogPart] = []
         for part in project.get("parts") or []:
             part_type = types.get(str(part.get("type")))
             if part_type is None or part_type.model is None:
                 continue
-            if not part_type.bus and not part_type.wire:
+            if not part_type.bus and not part_type.wire and not part_type.adc:
                 continue
             try:
                 self.parts.append(model(part_type.model)(part, env))
@@ -53,7 +53,9 @@ class Sensors:
         return bool(self.parts)
 
     def text(self) -> str:
-        def where(p: I2cPart | WirePart | SpiPart) -> str:
+        def where(p: I2cPart | WirePart | SpiPart | AnalogPart) -> str:
+            if isinstance(p, AnalogPart):
+                return f"ADC GPIO{p.gpio}"
             if isinstance(p, WirePart):
                 return f"GPIO{p.gpio}"
             if isinstance(p, SpiPart):
@@ -70,7 +72,9 @@ class Sensors:
             fields = part.device(t_ns)
             if self.sent.get(part.id) == fields:
                 continue
-            if isinstance(part, WirePart):
+            if isinstance(part, AnalogPart):
+                machine.set_adc(part.gpio, fields["raw"])
+            elif isinstance(part, WirePart):
                 machine.wire_dev(gpio=part.gpio, **fields)
             else:
                 machine.i2c_dev(bus=part.bus, addr=part.address, report=True, **fields)

@@ -31,9 +31,26 @@ PIN_ACTIONS: dict[str, dict[str, bool]] = {
     "hall_sensor": {"magnet_near": True, "magnet_away": False},
     "push_button": {"press": True, "release": False},
     "pir": {"motion": True, "still": False},
+    "vibration_sensor": {"shake": True, "still": False},
+    "touch_sensor": {"touch": True, "release": False},
+    "flame_sensor": {"flame": True, "no_flame": False},
+    "tilt_switch": {"tilt": True, "level": False},
+    "sound_sensor": {"noise": True, "quiet": False},
 }
+# Modules whose output is low while they sense (unless the part says active: high)
+ACTIVE_LOW = {"flame_sensor"}
 # What undoes an action at the end of its "for"
-_UNDO = {"open": "close", "magnet_near": "magnet_away", "press": "release", "motion": "still"}
+_UNDO = {
+    "open": "close",
+    "magnet_near": "magnet_away",
+    "press": "release",
+    "motion": "still",
+    "shake": "still",
+    "touch": "release",
+    "flame": "no_flame",
+    "tilt": "level",
+    "noise": "quiet",
+}
 
 
 @dataclass(frozen=True, order=True)

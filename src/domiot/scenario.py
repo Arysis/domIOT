@@ -70,7 +70,7 @@ _SHOWS_CHECK = re.compile(
     rf"(?: (?P<end>at end)| within (?P<within>\S+) after (?P<after>{_REF}))$"
 )
 _FOLLOW_CHECK = re.compile(
-    r"^(?P<entity>[a-z_]+\.[a-z0-9_]+) follows world\.(?P<quantity>[a-z]+)"
+    r"^(?P<entity>[a-z_]+\.[a-z0-9_]+) follows world\.(?P<quantity>[a-z][a-z0-9_]*)"
     r" within (?P<value>\d+(?:\.\d+)?) ?(?P<unit>%|°C|[a-zA-Z°]+)$"
 )
 

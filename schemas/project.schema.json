@@ -393,6 +393,22 @@
             "type": "object",
             "properties": {
               "type": {
+                "const": "solenoid_valve"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_solenoid_valve"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
                 "const": "servo"
               }
             },
@@ -441,6 +457,86 @@
             "type": "object",
             "properties": {
               "type": {
+                "const": "vibration_sensor"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_vibration_sensor"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "touch_sensor"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_touch_sensor"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "flame_sensor"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_flame_sensor"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "tilt_switch"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_tilt_switch"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "sound_sensor"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_sound_sensor"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
                 "const": "voltage_divider"
               }
             },
@@ -450,6 +546,70 @@
           },
           "then": {
             "$ref": "#/$defs/part_voltage_divider"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "soil_moisture"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_soil_moisture"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "rain_sensor"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_rain_sensor"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "mq2"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_mq2"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "mq135"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_mq135"
           }
         },
         {
@@ -674,6 +834,22 @@
           },
           "then": {
             "$ref": "#/$defs/part_bh1750"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "scd40"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_scd40"
           }
         },
         {
@@ -1163,6 +1339,43 @@
       },
       "additionalProperties": false
     },
+    "part_solenoid_valve": {
+      "type": "object",
+      "description": "Solenoid valve on its own supply, switched through a MOSFET or a relay; open while its pin is active.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "solenoid_valve"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        },
+        "board_current": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "A",
+          "description": "What it takes from the board's 5 V rail (a relay module's coil). In A or the same unit with another prefix, like '1 A' (at least 0 A).",
+          "default": "0 mA"
+        }
+      },
+      "additionalProperties": false
+    },
     "part_servo": {
       "type": "object",
       "description": "Hobby servo (SG90, MG90S) on a PWM channel, 50 Hz.",
@@ -1257,6 +1470,178 @@
       },
       "additionalProperties": false
     },
+    "part_vibration_sensor": {
+      "type": "object",
+      "description": "Vibration switch module (SW-420); its output is high while it shakes.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "vibration_sensor"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        },
+        "wake": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_touch_sensor": {
+      "type": "object",
+      "description": "Capacitive touch module (TTP223); its output is high while it is touched.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "touch_sensor"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high",
+          "description": "low with the module's B pad bridged."
+        },
+        "wake": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_flame_sensor": {
+      "type": "object",
+      "description": "Infrared flame sensor module (KY-026, digital output); its output is low while it sees a flame.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "flame_sensor"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "low"
+        },
+        "wake": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_tilt_switch": {
+      "type": "object",
+      "description": "Tilt or ball switch (SW-520D); it closes when tilted.",
+      "required": [
+        "id",
+        "type",
+        "pin",
+        "pull"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "tilt_switch"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "pull": {
+          "enum": [
+            "down",
+            "up"
+          ]
+        },
+        "pull_resistor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm)."
+        },
+        "wake": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_sound_sensor": {
+      "type": "object",
+      "description": "Sound sensor module (KY-038, digital output); its output is high while the noise is above its threshold.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "sound_sensor"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        },
+        "wake": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
     "part_voltage_divider": {
       "type": "object",
       "description": "Resistor divider read by the ADC, for example on the battery.",
@@ -1296,6 +1681,147 @@
           "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
           "x-unit": "nF",
           "description": "Capacitor from the ADC pin to ground; needed above about 200 kohm in total. In nF or the same unit with another prefix, like '100 nF' (at least 0 nF)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_soil_moisture": {
+      "type": "object",
+      "description": "Capacitive soil moisture sensor (v1.2), analog output; follows the world's soil_moisture.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "soil_moisture"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "dry": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "V",
+          "description": "Output in dry air. In V or the same unit with another prefix, like '3.3 V' (at least 0 V).",
+          "default": "2.5 V"
+        },
+        "wet": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "V",
+          "description": "Output in water. In V or the same unit with another prefix, like '3.3 V' (at least 0 V).",
+          "default": "1.1 V"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_rain_sensor": {
+      "type": "object",
+      "description": "Rain sensor plate with its board (YL-83, FC-37), analog output; follows the world's rain.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "rain_sensor"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "supply": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "V",
+          "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0 V).",
+          "default": "3.3 V"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_mq2": {
+      "type": "object",
+      "description": "MQ-2 smoke and LPG sensor module, analog output; follows the world's gas.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "mq2"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "supply": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "V",
+          "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0 V).",
+          "default": "5 V"
+        },
+        "scale": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.6667,
+          "description": "Divider between the module's output and the ADC pin."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_mq135": {
+      "type": "object",
+      "description": "MQ-135 air quality sensor module, analog output; follows the world's co2.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "mq135"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "supply": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "V",
+          "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0 V).",
+          "default": "5 V"
+        },
+        "scale": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.6667,
+          "description": "Divider between the module's output and the ADC pin."
         }
       },
       "additionalProperties": false
@@ -1683,6 +2209,35 @@
           "maximum": 127,
           "default": 35,
           "description": "0x23 with ADDR to ground, 0x5C to 3V3."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_scd40": {
+      "type": "object",
+      "description": "SCD40/SCD41 CO2, temperature and humidity sensor (Sensirion).",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "scd40"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 98
         }
       },
       "additionalProperties": false
