@@ -75,16 +75,16 @@ def main() -> int:
             # A letter by hand, from the flap's form
             page.locator('[data-node="part:reed_trappe"] rect.grab').click()
             page.wait_for_selector("#form .actions-row button")
-            page.locator("#form .actions-row button", has_text="open").click()
-            page.wait_for_function(
-                "document.querySelector('#events').textContent.includes('reed_trappe.open')"
-            )
-            page.locator(
-                "#form .actions-row button", has_text="close"
-            ).click()  # the flap falls back
-            page.wait_for_function(
-                "document.querySelector('#events').textContent.includes('reed_trappe.close')"
-            )
+            if not args.no_letter:
+                buttons = page.locator("#form .actions-row button")
+                buttons.filter(has_text="open").click()
+                page.wait_for_function(
+                    "document.querySelector('#events').textContent.includes('reed_trappe.open')"
+                )
+                buttons.filter(has_text="close").click()  # the flap falls back
+                page.wait_for_function(
+                    "document.querySelector('#events').textContent.includes('reed_trappe.close')"
+                )
             page.click("#run-play")
             page.wait_for_function(
                 "document.querySelector('#run-state').textContent === 'at the end'"
@@ -103,7 +103,9 @@ def main() -> int:
     finally:
         server.terminate()
         server.wait(30)
-    print(events[-2000:])
+    print(events[:1500])
+    print("...")
+    print(events[-1500:])
     print(note, message)
     if errors:
         print("Script errors in the page:", *errors, sep="\n  ")
