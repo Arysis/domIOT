@@ -53,6 +53,13 @@ Lancez-le une première fois tel quel, avant de changer quoi que ce soit.
 `domiot.yaml` décrit le câblage. Les unités s'écrivent dans les valeurs (`100 kohm`,
 `3000 mAh`). Exemple : un capteur de salon sur batterie.
 
+Plutôt que de l'écrire à la main, on peut aussi le dessiner : `domiot edit mon-projet`
+ouvre l'éditeur dans le navigateur. On glisse les composants de la liste sur la feuille,
+on tire un fil de leur broche vers celle de la carte, on remplit leurs réglages, et la liste
+« Problems » montre en direct ce que `domiot check` en pense. Ctrl+S écrit `domiot.yaml`
+(et `editor.json`, la place des composants sur la feuille). Seuls les commentaires du haut
+du fichier sont gardés.
+
 <!-- domiot.yaml du capteur de salon, vérifié par tests/test_docs.py -->
 ```yaml
 # Un capteur de salon sur batterie.

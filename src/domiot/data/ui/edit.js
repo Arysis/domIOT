@@ -1,0 +1,877 @@
+// domIOT's editor (M14): draw a project with the mouse, it writes domiot.yaml.
+// The page holds the project as the YAML's data; the sheet is redrawn from it after
+// every change, so what is drawn is always what will be saved. Positions go in
+// editor.json, next to domiot.yaml.
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const SVG = "http://www.w3.org/2000/svg";
+const ROW = 18;
+const HEAD = 38;
+const ID_RE = /^[a-z][a-z0-9_]*$/;
+
+let socket = null;
+let ids = 0;
+const waiting = new Map();
+
+let cat = null;            // {parts, boards}
+let project = null;        // the YAML's data
+let header = "";           // comment lines at the top of domiot.yaml, kept as they are
+let layout = { nodes: {}, view: { x: 0, y: 0, zoom: 1 } };
+let issues = [];
+let dirty = false;
+let selected = null;       // {kind: "part", id} | {kind: "bus", id} | {kind: "wire", wire}
+let checking = null;       // debounce timer
+let checkSeq = 0;
+let conns = new Map();     // connector key -> connector, filled by draw()
+
+// --- Connection ------------------------------------------------------------------------
+
+function connect() {
+  const token = new URLSearchParams(location.hash.slice(1)).get("token")
+    || sessionStorage.getItem("domiot-editor-token");
+  if (!token) {
+    fail("This page needs the editor's link with its token: domiot edit prints it.");
+    return;
+  }
+  sessionStorage.setItem("domiot-editor-token", token);
+  history.replaceState(null, "", location.pathname);
+  socket = new WebSocket(`ws://${location.host}/editor?token=${encodeURIComponent(token)}`);
+  socket.onopen = () => call("hello").then(start, (e) => fail(e.message));
+  socket.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    const w = waiting.get(msg.id);
+    if (!w) return;
+    waiting.delete(msg.id);
+    msg.ok ? w.resolve(msg) : w.reject(new Error(msg.error));
+  };
+  socket.onclose = () => { setState("disconnected", "failed"); $("save").disabled = true; };
+}
+
+function call(cmd, args = {}) {
+  const id = ++ids;
+  socket.send(JSON.stringify({ id, cmd, ...args }));
+  return new Promise((resolve, reject) => waiting.set(id, { resolve, reject }));
+}
+
+function fail(text) { $("message").textContent = text; }
+function setState(text, kind = "") { const s = $("state"); s.textContent = text; s.className = `pill ${kind}`; }
+
+function start(msg) {
+  cat = msg.catalogue;
+  project = msg.project;
+  header = msg.header || "";
+  if (msg.layout && typeof msg.layout === "object") {
+    layout = { nodes: msg.layout.nodes || {}, view: msg.layout.view || { x: 0, y: 0, zoom: 1 } };
+  }
+  project.parts = Array.isArray(project.parts) ? project.parts : [];
+  document.title = `${project.name || "project"} · domIOT editor`;
+  fillBoards();
+  fillPalette();
+  $("name").value = project.name || "";
+  setState(msg.exists ? "saved" : "new file", msg.exists ? "saved" : "dirty");
+  dirty = !msg.exists;
+  $("save").disabled = false;
+  draw();
+  check();
+}
+
+// --- Changes ---------------------------------------------------------------------------
+
+function changed() {
+  dirty = true;
+  setState("not saved", "dirty");
+  draw();
+  clearTimeout(checking);
+  checking = setTimeout(check, 350);
+}
+
+function check() {
+  const seq = ++checkSeq;
+  call("check", { project, header }).then((r) => {
+    if (seq === checkSeq) showIssues(r.issues);
+  }, (e) => fail(e.message));
+}
+
+function save() {
+  if (!project) return;
+  fail("");
+  call("save", { project, header, layout }).then((r) => {
+    dirty = false;
+    setState("saved", "saved");
+    showIssues(r.issues);
+  }, (e) => { setState("not saved", "failed"); fail(e.message); });
+}
+
+const type = (part) => cat.parts[part.type] || null;
+const board = () => cat.boards[project.board] || null;
+const partById = (id) => project.parts.find((p) => p.id === id);
+const buses = () => (project.buses && typeof project.buses === "object" ? project.buses : {});
+
+function freshId(base) {
+  const stem = String(base).toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^[^a-z]+/, "") || "part";
+  const taken = new Set([...project.parts.map((p) => p.id), ...Object.keys(buses())]);
+  if (!taken.has(stem)) return stem;
+  for (let n = 2; ; n++) if (!taken.has(`${stem}_${n}`)) return `${stem}_${n}`;
+}
+
+function addPart(typeName, x, y) {
+  const t = cat.parts[typeName];
+  const part = { id: freshId(typeName), type: typeName };
+  for (const [key, p] of Object.entries(t.params)) {
+    // A required choice starts on its first value; other required values stay empty
+    // so that the problems list asks for them.
+    if (p.required && p.enum) part[key] = p.enum[0];
+  }
+  project.parts.push(part);
+  layout.nodes[`part:${part.id}`] = { x: snap(x), y: snap(y) };
+  selected = { kind: "part", id: part.id };
+  changed();
+  showForm();
+}
+
+function addBus(kind) {
+  project.buses = buses();
+  const id = freshId(`${kind}0`);
+  project.buses[id] = { type: kind };
+  const b = layout.nodes.board || { x: 40, y: 40 };
+  layout.nodes[`bus:${id}`] = { x: b.x + 230, y: b.y + 20 + 90 * (Object.keys(project.buses).length - 1) };
+  selected = { kind: "bus", id };
+  changed();
+  showForm();
+}
+
+function renamePart(part, id) {
+  const old = part.id;
+  if (id === old) return true;
+  if (!ID_RE.test(id)) { fail("A part's name starts with a letter, then lowercase letters, digits or _."); return false; }
+  if (partById(id) || id in buses()) { fail(`${id} is already used.`); return false; }
+  part.id = id;
+  for (const link of project.power || []) {
+    for (const end of ["from", "to"]) {
+      const [name, port] = String(link[end]).split(".");
+      if (name === old) link[end] = port ? `${id}.${port}` : id;
+    }
+  }
+  layout.nodes[`part:${id}`] = layout.nodes[`part:${old}`];
+  delete layout.nodes[`part:${old}`];
+  selected = { kind: "part", id };
+  return true;
+}
+
+function renameBus(old, id) {
+  if (id === old) return true;
+  if (!ID_RE.test(id)) { fail("A bus's name starts with a letter, then lowercase letters, digits or _."); return false; }
+  if (partById(id) || id in buses()) { fail(`${id} is already used.`); return false; }
+  const all = {};
+  for (const [k, v] of Object.entries(buses())) all[k === old ? id : k] = v;  // keeps the order
+  project.buses = all;
+  for (const p of project.parts) if (p.bus === old) p.bus = id;
+  layout.nodes[`bus:${id}`] = layout.nodes[`bus:${old}`];
+  delete layout.nodes[`bus:${old}`];
+  selected = { kind: "bus", id };
+  return true;
+}
+
+function removePart(id) {
+  project.parts = project.parts.filter((p) => p.id !== id);
+  if (project.power) {
+    project.power = project.power.filter((l) => !(String(l.from).split(".")[0] === id || String(l.to).split(".")[0] === id));
+    if (!project.power.length) delete project.power;
+  }
+  delete layout.nodes[`part:${id}`];
+}
+
+function removeBus(id) {
+  delete project.buses[id];
+  if (!Object.keys(project.buses).length) delete project.buses;
+  for (const p of project.parts) if (p.bus === id) delete p.bus;
+  delete layout.nodes[`bus:${id}`];
+}
+
+function removeSelected() {
+  if (!selected) return;
+  if (selected.kind === "part") removePart(selected.id);
+  else if (selected.kind === "bus") removeBus(selected.id);
+  else if (selected.kind === "wire") unwire(selected.wire);
+  selected = null;
+  showForm();
+  changed();
+}
+
+// --- Wires: what the YAML says, as lines between connectors ----------------------------
+
+// Connector keys: board:GPIO5, rail:3v3, part:<id>:pin, part:<id>:role:<r>,
+// part:<id>:bus, part:<id>:port:<p>, bus:<id>:<role>, bus:<id>:parts.
+
+function defaultPort(t, want) {
+  const fit = Object.entries(t.ports).filter(([, d]) => d === want || d === "both").map(([p]) => p);
+  const exact = fit.filter((p) => t.ports[p] === want);
+  if (exact.length === 1) return exact[0];
+  return fit.length === 1 ? fit[0] : null;
+}
+
+function endKey(text, want) {
+  const [name, port] = String(text).split(".");
+  if (name === "board") return `rail:${port}`;
+  const part = partById(name);
+  if (!part) return null;
+  const t = type(part);
+  const p = port || (t ? defaultPort(t, want) : null);
+  return p ? `part:${name}:port:${p}` : null;
+}
+
+function wires() {
+  const list = [];
+  for (const part of project.parts) {
+    if (typeof part.pin === "string") list.push({ kind: "gpio", a: `part:${part.id}:pin`, b: `board:${part.pin}`, part: part.id });
+    if (part.pins && typeof part.pins === "object") {
+      for (const [role, pin] of Object.entries(part.pins)) {
+        list.push({ kind: "gpio", a: `part:${part.id}:role:${role}`, b: `board:${pin}`, part: part.id, role });
+      }
+    }
+    if (typeof part.bus === "string") list.push({ kind: "bus", a: `part:${part.id}:bus`, b: `bus:${part.bus}:parts`, part: part.id });
+  }
+  for (const [id, bus] of Object.entries(buses())) {
+    for (const role of busRoles(bus.type)) {
+      if (typeof bus[role] === "string") list.push({ kind: "gpio", a: `bus:${id}:${role}`, b: `board:${bus[role]}`, bus: id, role });
+    }
+  }
+  (project.power || []).forEach((link, i) => {
+    const a = endKey(link.from, "out");
+    const b = endKey(link.to, "in");
+    if (a && b) list.push({ kind: "power", a, b, power: i });
+  });
+  return list;
+}
+
+function busRoles(kind) {
+  return kind === "i2c" ? ["sda", "scl"] : kind === "spi" ? ["mosi", "sclk", "miso"] : [];
+}
+
+function unwire(w) {
+  if (w.power !== undefined) {
+    project.power.splice(w.power, 1);
+    if (!project.power.length) delete project.power;
+  } else if (w.bus !== undefined) {
+    delete project.buses[w.bus][w.role];
+  } else if (w.kind === "bus") {
+    delete partById(w.part).bus;
+  } else if (w.role !== undefined) {
+    const part = partById(w.part);
+    delete part.pins[w.role];
+    if (!Object.keys(part.pins).length) delete part.pins;
+  } else {
+    delete partById(w.part).pin;
+  }
+}
+
+function wireUp(from, to) {
+  // Put the two ends in a known order: the board or bus second
+  let [a, b] = [from, to];
+  const rank = { board: 3, rail: 3, busparts: 2 };
+  if ((rank[a.kind] || 0) > (rank[b.kind] || 0)) [a, b] = [b, a];
+  if (b.kind === "board" && (a.kind === "gpio" || a.kind === "buspin")) {
+    if (a.kind === "buspin") project.buses[a.owner][a.role] = b.pin;
+    else {
+      const part = partById(a.owner);
+      if (a.role) { part.pins = part.pins || {}; part.pins[a.role] = b.pin; } else part.pin = b.pin;
+    }
+    return true;
+  }
+  if (a.kind === "partbus" && b.kind === "busparts") {
+    const part = partById(a.owner);
+    const want = type(part).bus;
+    const have = project.buses[b.owner].type;
+    if (want !== have) { fail(`${part.id} needs an ${want.toUpperCase()} bus, ${b.owner} is ${have.toUpperCase()}.`); return false; }
+    part.bus = b.owner;
+    return true;
+  }
+  if (a.kind === "power" && (b.kind === "power" || b.kind === "rail")) {
+    if (b.kind === "power" && a.owner === b.owner) { fail("Wire a part's power to another part."); return false; }
+    // The link goes from an output to an input; a "both" port can be either end
+    let [src, dst] = [a, b];
+    if (b.kind === "rail" || src.dir === "in" || dst.dir === "out") {
+      if (b.kind !== "rail") [src, dst] = [dst, src];
+    }
+    if (src.dir === "in" || (dst.kind !== "rail" && dst.dir === "out")) {
+      fail(`${label(src)} and ${label(dst)} cannot be linked: an output goes to an input.`);
+      return false;
+    }
+    const name = (c, want) => (c.kind === "rail" ? `board.${c.rail}` :
+      defaultPort(type(partById(c.owner)), want) === c.port ? c.owner : `${c.owner}.${c.port}`);
+    project.power = project.power || [];
+    project.power.push({ from: name(src, "out"), to: name(dst, "in") });
+    return true;
+  }
+  fail(`${label(from)} cannot be wired to ${label(to)}.`);
+  return false;
+}
+
+function label(c) {
+  if (c.kind === "board") return c.pin;
+  if (c.kind === "rail") return `the ${c.rail} rail`;
+  if (c.kind === "busparts") return `bus ${c.owner}`;
+  return `${c.owner}.${c.role || c.port || c.kind}`;
+}
+
+// --- Drawing ---------------------------------------------------------------------------
+
+function el(name, attrs = {}, parent = null) {
+  const e = document.createElementNS(SVG, name);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+function text(parent, x, y, value, cls = "", anchor = "start") {
+  const t = el("text", { x, y, class: cls, "text-anchor": anchor, "dominant-baseline": "middle" }, parent);
+  t.textContent = value;
+  return t;
+}
+
+const snap = (v) => Math.round(v / 10) * 10;
+
+function pos(key, fallback) {
+  if (!layout.nodes[key]) layout.nodes[key] = fallback();
+  return layout.nodes[key];
+}
+
+function draw() {
+  if (!project) return;
+  const nodes = $("nodes");
+  nodes.replaceChildren();
+  conns = new Map();
+  const bad = issueOwners();
+  drawBoard(nodes);
+  let n = 0;
+  for (const [id, bus] of Object.entries(buses())) {
+    const p = pos(`bus:${id}`, () => ({ x: 270, y: 40 + 100 * n }));
+    drawBus(nodes, id, bus, p, bad.has(`bus:${id}`));
+    n++;
+  }
+  let stack = 40;
+  for (const part of project.parts) {
+    const p = pos(`part:${part.id}`, () => {
+      const at = { x: 460, y: stack };
+      return at;
+    });
+    stack = Math.max(stack, p.y + 40 + ROW * connectorsOf(part).length);
+    drawPart(nodes, part, p, bad.has(`part:${part.id}`));
+  }
+  const ws = $("wires");
+  ws.replaceChildren();
+  const used = new Set();
+  for (const w of wires()) {
+    const a = conns.get(w.a);
+    const b = conns.get(w.b);
+    if (!a || !b) continue;  // a pin the board doesn't have: the problems list says so
+    used.add(w.a); used.add(w.b);
+    const d = curve(a, b);
+    const sel = selected && selected.kind === "wire" && sameWire(selected.wire, w);
+    el("path", { d, class: `wire ${w.kind}${sel ? " selected" : ""}` }, ws);
+    const hit = el("path", { d, class: "wire-hit" }, ws);
+    hit.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      selected = { kind: "wire", wire: w };
+      showForm();
+      draw();
+    });
+  }
+  for (const key of used) conns.get(key).g.classList.add("used");
+  applyView();
+}
+
+function sameWire(x, y) { return x.a === y.a && x.b === y.b && x.power === y.power; }
+
+function curve(a, b) {
+  const pull = Math.max(40, Math.abs(b.x - a.x) / 2);
+  const out = (c) => ({ l: [-pull, 0], r: [pull, 0], t: [0, -pull] })[c.side];
+  const [ax, ay] = out(a);
+  const [bx, by] = out(b);
+  return `M${a.x},${a.y} C${a.x + ax},${a.y + ay} ${b.x + bx},${b.y + by} ${b.x},${b.y}`;
+}
+
+function nodeGroup(parent, key, p, cls) {
+  const g = el("g", { class: `node ${cls}`, transform: `translate(${p.x},${p.y})` }, parent);
+  g.dataset.node = key;
+  return g;
+}
+
+function connector(g, p, x, y, side, info, name, cls = "", title = "") {
+  const c = el("g", { class: `pin ${cls}` }, g);
+  el("circle", { cx: x, cy: y, r: 5 }, c);
+  if (name) {
+    const lx = side === "l" ? x + 9 : side === "r" ? x - 9 : x;
+    const ly = side === "t" ? y + 13 : y;
+    text(c, lx, ly, name, "", side === "r" ? "end" : side === "t" ? "middle" : "start");
+  }
+  if (title) el("title", {}, c).textContent = title;
+  const conn = { ...info, x: p.x + x, y: p.y + y, side, g: c };
+  c.dataset.conn = info.key;
+  conns.set(info.key, conn);
+  c.addEventListener("pointerdown", (e) => startWire(e, conn));
+  return c;
+}
+
+function drawBoard(parent) {
+  const b = board();
+  const p = pos("board", () => ({ x: 40, y: 40 }));
+  const g = nodeGroup(parent, "board", p, "board");
+  const pins = b ? Object.keys(b.pins) : [];
+  // One column of pins on the right, where the parts are: the wires don't cross the board
+  const w = 190;
+  const h = HEAD + 30 + pins.length * ROW;
+  el("rect", { class: "body", width: w, height: h }, g);
+  text(g, 10, 14, b ? b.name : `unknown board ${project.board}`, "head");
+  text(g, 10, 29, b ? `${b.chip}${b.emulated ? "" : " · not simulated yet"}` : "", "kind");
+  const rails = b ? b.rails : [];
+  rails.forEach((r, i) => {
+    connector(g, p, 30 + i * ((w - 60) / Math.max(1, rails.length - 1)), HEAD + 4, "t",
+      { key: `rail:${r}`, kind: "rail", rail: r }, r, "power");
+  });
+  pins.forEach((pin, i) => {
+    const info = b.pins[pin];
+    const warn = info.strapping || info.reserved || info.board ? "warn" : "";
+    const note = [info.strapping, info.reserved && `reserved: ${info.reserved}`, info.board, info.note,
+      info.adc ? `ADC${info.adc}` : "", info.wake ? "can wake the chip" : ""].filter(Boolean).join(" · ");
+    const c = connector(g, p, w, HEAD + 34 + i * ROW, "r", { key: `board:${pin}`, kind: "board", pin },
+      pin, warn, `${pin}${note ? ": " + note : ""}`);
+    if (note) text(c, 10, HEAD + 34 + i * ROW, note.length > 22 ? `${note.slice(0, 21)}…` : note, "kind");
+  });
+  grab(g, "board", w, 34);
+}
+
+function drawBus(parent, id, bus, p, bad) {
+  const roles = busRoles(bus.type);
+  const w = 130;
+  const sel = selected && selected.kind === "bus" && selected.id === id;
+  const g = nodeGroup(parent, `bus:${id}`, p, `bus${sel ? " selected" : ""}${bad ? " issue" : ""}`);
+  el("rect", { class: "body", width: w, height: HEAD + roles.length * ROW + 4 }, g);
+  text(g, 10, 14, id, "head");
+  text(g, 10, 29, `${String(bus.type).toUpperCase()} bus`, "kind");
+  connector(g, p, w, 20, "r", { key: `bus:${id}:parts`, kind: "busparts", owner: id }, "", "bus", "Wire the bus's parts here");
+  roles.forEach((role, i) => connector(g, p, 0, HEAD + 6 + i * ROW, "l",
+    { key: `bus:${id}:${role}`, kind: "buspin", owner: id, role }, role + (role === "miso" ? "?" : "")));
+  grab(g, `bus:${id}`, w, 34, { kind: "bus", id });
+}
+
+function connectorsOf(part) {
+  const t = type(part);
+  const list = [];
+  if (!t) {
+    if (part.pin !== undefined) list.push({ kind: "gpio", name: "pin" });
+    return list;
+  }
+  if (t.pin !== "none") list.push({ kind: "gpio", name: "pin" });
+  for (const r of t.roles) list.push({ kind: "gpio", name: r, role: r.replace("?", "") });
+  if (t.bus) list.push({ kind: "partbus", name: t.bus.toUpperCase() });
+  for (const [port, dir] of Object.entries(t.ports)) list.push({ kind: "power", name: port, port, dir });
+  return list;
+}
+
+function drawPart(parent, part, p, bad) {
+  const w = 150;
+  const list = connectorsOf(part);
+  const sel = selected && selected.kind === "part" && selected.id === part.id;
+  const g = nodeGroup(parent, `part:${part.id}`, p, `part${sel ? " selected" : ""}${bad ? " issue" : ""}`);
+  el("rect", { class: "body", width: w, height: HEAD + list.length * ROW + 4 }, g);
+  text(g, 10, 14, part.id, "head");
+  text(g, 10, 29, part.type + (type(part) ? "" : " (custom)"), "kind");
+  list.forEach((c, i) => {
+    const y = HEAD + 6 + i * ROW;
+    const key = c.kind === "power" ? `part:${part.id}:port:${c.port}` : c.kind === "partbus" ? `part:${part.id}:bus`
+      : c.role ? `part:${part.id}:role:${c.role}` : `part:${part.id}:pin`;
+    const side = c.kind === "power" && c.dir !== "in" ? "r" : "l";
+    const name = c.kind === "power" ? `${c.name} (${c.dir === "both" ? "in/out" : c.dir})` : c.name;
+    connector(g, p, side === "l" ? 0 : w, y, side,
+      { key, kind: c.kind, owner: part.id, role: c.role, port: c.port, dir: c.dir }, name,
+      c.kind === "power" ? "power" : c.kind === "partbus" ? "bus" : "");
+  });
+  grab(g, `part:${part.id}`, w, 34, { kind: "part", id: part.id });
+}
+
+function grab(g, key, w, h, select = null) {
+  const r = el("rect", { class: "grab", width: w, height: h }, g);
+  r.addEventListener("pointerdown", (e) => startMove(e, key, select));
+}
+
+// --- Mouse -----------------------------------------------------------------------------
+
+function svgPoint(e) {
+  const r = $("canvas").getBoundingClientRect();
+  const v = layout.view;
+  return { x: v.x + (e.clientX - r.left) / v.zoom, y: v.y + (e.clientY - r.top) / v.zoom };
+}
+
+function applyView() {
+  const c = $("canvas");
+  const r = c.getBoundingClientRect();
+  const v = layout.view;
+  c.setAttribute("viewBox", `${v.x} ${v.y} ${Math.max(1, r.width / v.zoom)} ${Math.max(1, r.height / v.zoom)}`);
+}
+
+function follow(e, move, end) {
+  e.preventDefault();
+  const up = (ev) => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    end(ev);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+}
+
+function startMove(e, key, select) {
+  e.stopPropagation();
+  $("canvas").focus();
+  if (select) { selected = select; showForm(); }
+  const p = layout.nodes[key];
+  const from = svgPoint(e);
+  const at = { x: p.x, y: p.y };
+  let moved = false;
+  draw();
+  follow(e, (ev) => {
+    const now = svgPoint(ev);
+    p.x = snap(at.x + now.x - from.x);
+    p.y = snap(at.y + now.y - from.y);
+    moved = true;
+    draw();
+  }, () => {
+    if (moved) { dirty = true; setState("not saved", "dirty"); }
+  });
+}
+
+function startWire(e, conn) {
+  e.stopPropagation();
+  $("canvas").focus();
+  fail("");
+  const path = $("drag-wire");
+  let target = null;
+  follow(e, (ev) => {
+    const at = svgPoint(ev);
+    path.setAttribute("d", curve(conn, { x: at.x, y: at.y, side: at.x < conn.x ? "r" : "l" }));
+    const under = document.elementFromPoint(ev.clientX, ev.clientY);
+    const g = under && under.closest("[data-conn]");
+    if (target) target.classList.remove("target");
+    target = g && g.dataset.conn !== conn.key ? g : null;
+    if (target) target.classList.add("target");
+  }, () => {
+    path.setAttribute("d", "");
+    if (target) {
+      target.classList.remove("target");
+      const other = conns.get(target.dataset.conn);
+      if (other && wireUp(conn, other)) changed();
+    }
+  });
+}
+
+function startPan(e) {
+  if (e.button !== 0) return;
+  selected = null;
+  showForm();
+  draw();
+  const from = { x: e.clientX, y: e.clientY };
+  const v = layout.view;
+  const at = { x: v.x, y: v.y };
+  follow(e, (ev) => {
+    v.x = at.x - (ev.clientX - from.x) / v.zoom;
+    v.y = at.y - (ev.clientY - from.y) / v.zoom;
+    applyView();
+  }, () => {});
+}
+
+function zoom(e) {
+  e.preventDefault();
+  const v = layout.view;
+  const before = svgPoint(e);
+  v.zoom = Math.min(3, Math.max(0.3, v.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
+  const after = svgPoint(e);
+  v.x += before.x - after.x;
+  v.y += before.y - after.y;
+  applyView();
+}
+
+// --- Palette, form, problems -----------------------------------------------------------
+
+function group(t) {
+  if (Object.keys(t.ports).length && !t.bus) return "Power";
+  if (t.bus) return `${t.bus.toUpperCase()} parts`;
+  if (t.roles.length) return "Several pins";
+  return "One pin";
+}
+
+function fillPalette() {
+  const box = $("types");
+  const filter = $("filter").value.trim().toLowerCase();
+  box.replaceChildren();
+  const groups = new Map();
+  for (const [name, t] of Object.entries(cat.parts)) {
+    if (filter && !`${name} ${t.description}`.toLowerCase().includes(filter)) continue;
+    const g = group(t);
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push([name, t]);
+  }
+  for (const [g, list] of groups) {
+    const h = document.createElement("h3");
+    h.textContent = g;
+    box.appendChild(h);
+    for (const [name, t] of list) {
+      const d = document.createElement("div");
+      d.className = "type";
+      d.draggable = true;
+      d.title = t.description;
+      d.textContent = name;
+      const small = document.createElement("small");
+      small.textContent = t.description.split(/[.(;]/)[0];
+      d.appendChild(small);
+      d.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/x-domiot-part", name));
+      d.addEventListener("dblclick", () => {
+        const v = layout.view;
+        addPart(name, v.x + 460, v.y + 60);
+      });
+      box.appendChild(d);
+    }
+  }
+}
+
+function fillBoards() {
+  const sel = $("board");
+  sel.replaceChildren();
+  const known = Object.entries(cat.boards);
+  if (!cat.boards[project.board]) known.unshift([project.board, { name: project.board, emulated: false }]);
+  for (const [id, b] of known) {
+    const o = document.createElement("option");
+    o.value = id;
+    o.textContent = `${b.name}${b.emulated ? "" : " (not simulated yet)"}`;
+    sel.appendChild(o);
+  }
+  sel.value = project.board;
+}
+
+function field(form, labelText, input, help = "") {
+  const l = document.createElement("label");
+  const s = document.createElement("span");
+  s.textContent = labelText;
+  if (help) l.title = help;
+  l.append(s, input);
+  form.appendChild(l);
+  return input;
+}
+
+function inputFor(spec, value) {
+  if (spec.enum) {
+    const s = document.createElement("select");
+    const options = spec.required ? spec.enum : ["", ...spec.enum];
+    for (const v of options) {
+      const o = document.createElement("option");
+      o.value = String(v);
+      o.textContent = v === "" ? `default${spec.default !== undefined ? ` (${spec.default})` : ""}` : String(v);
+      s.appendChild(o);
+    }
+    s.value = value === undefined ? "" : String(value);
+    return s;
+  }
+  const i = document.createElement("input");
+  if (spec.type === "boolean") {
+    i.type = "checkbox";
+    i.checked = value === true;
+    return i;
+  }
+  i.value = value === undefined ? "" : spec.type === "integer" && /address/.test(spec.description || "") ? hex(value) : String(value);
+  const def = spec.default !== undefined ? `default ${spec.type === "integer" && spec.minimum === 0 && spec.maximum === 127 ? hex(spec.default) : spec.default}` : "";
+  i.placeholder = [spec.required ? "required" : def, spec.unit ? `in ${spec.unit}` : ""].filter(Boolean).join(", ");
+  return i;
+}
+
+const hex = (v) => (typeof v === "number" ? `0x${v.toString(16)}` : String(v));
+
+function readValue(spec, input) {
+  if (spec.type === "boolean") return input.checked ? true : undefined;
+  const raw = input.value.trim();
+  if (raw === "") return undefined;
+  if (spec.enum) {
+    const hit = spec.enum.find((v) => String(v) === raw);
+    return hit === undefined ? raw : hit;
+  }
+  if (spec.type === "integer") {
+    const n = /^0x[0-9a-f]+$/i.test(raw) ? parseInt(raw, 16) : /^-?\d+$/.test(raw) ? parseInt(raw, 10) : NaN;
+    return Number.isNaN(n) ? raw : n;
+  }
+  if (spec.type === "number") {
+    const n = Number(raw);
+    return Number.isNaN(n) ? raw : n;
+  }
+  if (spec.unit && /^-?\d+(\.\d+)?$/.test(raw)) return `${raw} ${spec.unit}`;  // 330 -> 330 ohm
+  return raw;
+}
+
+function showForm() {
+  const form = $("form");
+  form.replaceChildren();
+  fail("");
+  if (!selected) {
+    $("form-title").textContent = "Selection";
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "Click a part or a bus to set it up.";
+    form.appendChild(p);
+    return;
+  }
+  if (selected.kind === "wire") {
+    $("form-title").textContent = "Wire";
+    const w = selected.wire;
+    const p = document.createElement("p");
+    p.textContent = `${describe(w.a)} → ${describe(w.b)}`;
+    form.append(p, buttons([["Delete the wire", removeSelected, "danger"]]));
+    return;
+  }
+  if (selected.kind === "bus") return busForm(form, selected.id);
+  const part = partById(selected.id);
+  if (!part) { selected = null; return showForm(); }
+  const t = type(part);
+  $("form-title").textContent = part.id;
+  if (t) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = t.description;
+    form.appendChild(p);
+  }
+  const name = field(form, "name", document.createElement("input"));
+  name.value = part.id;
+  name.addEventListener("change", () => {
+    if (renamePart(part, name.value.trim())) { changed(); showForm(); } else name.value = part.id;
+  });
+  if (t) {
+    for (const [key, spec] of Object.entries(t.params)) {
+      const input = field(form, key, inputFor(spec, part[key]), spec.description || "");
+      input.addEventListener("change", () => {
+        const v = readValue(spec, input);
+        if (v === undefined) delete part[key]; else part[key] = v;
+        changed();
+      });
+    }
+  }
+  const known = new Set(["id", "type", "pin", "pins", "bus", ...(t ? Object.keys(t.params) : [])]);
+  const others = Object.keys(part).filter((k) => !known.has(k));
+  if (others.length) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = `Kept as written in the file: ${others.join(", ")}.`;
+    form.appendChild(p);
+  }
+  form.appendChild(buttons([["Delete the part", removeSelected, "danger"]]));
+}
+
+function busForm(form, id) {
+  const bus = buses()[id];
+  $("form-title").textContent = id;
+  const name = field(form, "name", document.createElement("input"));
+  name.value = id;
+  name.addEventListener("change", () => {
+    if (renameBus(id, name.value.trim())) { changed(); showForm(); } else name.value = id;
+  });
+  const spec = { unit: bus.type === "i2c" ? "kHz" : "MHz", default: bus.type === "i2c" ? "100 kHz" : "10 MHz" };
+  const freq = field(form, "frequency", inputFor(spec, bus.frequency));
+  freq.addEventListener("change", () => {
+    const v = readValue(spec, freq);
+    if (v === undefined) delete bus.frequency; else bus.frequency = v;
+    changed();
+  });
+  const p = document.createElement("p");
+  p.className = "muted";
+  p.textContent = `Wire ${busRoles(bus.type).join(", ")} to the board, then the parts to the bus's right connector.`;
+  form.append(p, buttons([["Delete the bus", removeSelected, "danger"]]));
+}
+
+function buttons(list) {
+  const row = document.createElement("div");
+  row.className = "row";
+  for (const [textValue, fn, cls] of list) {
+    const b = document.createElement("button");
+    b.textContent = textValue;
+    b.className = cls || "";
+    b.addEventListener("click", fn);
+    row.appendChild(b);
+  }
+  return row;
+}
+
+function describe(key) {
+  const c = conns.get(key);
+  return c ? label(c) : key;
+}
+
+function issueOwners() {
+  const owners = new Set();
+  for (const i of issues) {
+    if (i.severity !== "error" || i.file !== "domiot.yaml") continue;
+    const part = /^parts\[(\d+)\]/.exec(i.where || "");
+    if (part && project.parts[+part[1]]) owners.add(`part:${project.parts[+part[1]].id}`);
+    const bus = /^buses\.([a-z0-9_]+)/.exec(i.where || "");
+    if (bus) owners.add(`bus:${bus[1]}`);
+  }
+  return owners;
+}
+
+function showIssues(list) {
+  issues = list || [];
+  const ul = $("issues");
+  ul.replaceChildren();
+  const errors = issues.filter((i) => i.severity === "error").length;
+  $("count").textContent = String(issues.length);
+  $("count").className = `pill ${errors ? "bad" : issues.length ? "dirty" : "saved"}`;
+  for (const i of issues) {
+    const li = document.createElement("li");
+    li.className = i.severity;
+    const b = document.createElement("b");
+    b.textContent = `${i.where || i.file}: `;
+    li.append(b, document.createTextNode(i.message));
+    const m = /^parts\[(\d+)\]/.exec(i.where || "");
+    if (m && project.parts[+m[1]]) {
+      li.addEventListener("click", () => { selected = { kind: "part", id: project.parts[+m[1]].id }; showForm(); draw(); });
+    }
+    ul.appendChild(li);
+  }
+  if (!issues.length) {
+    const li = document.createElement("li");
+    li.className = "muted";
+    li.textContent = "domiot check finds nothing to fix.";
+    ul.appendChild(li);
+  }
+  draw();
+}
+
+// --- Start -----------------------------------------------------------------------------
+
+function setup() {
+  const canvas = $("canvas");
+  canvas.addEventListener("pointerdown", startPan);
+  canvas.addEventListener("wheel", zoom, { passive: false });
+  canvas.addEventListener("dragover", (e) => e.preventDefault());
+  canvas.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const name = e.dataTransfer.getData("text/x-domiot-part");
+    if (name && cat && cat.parts[name]) {
+      const at = svgPoint(e);
+      addPart(name, at.x, at.y);
+    }
+  });
+  window.addEventListener("resize", applyView);
+  window.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); return; }
+    const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+    if (!typing && (e.key === "Delete" || e.key === "Backspace") && selected) { e.preventDefault(); removeSelected(); }
+    if (e.key === "Escape") { selected = null; showForm(); draw(); }
+  });
+  window.addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });
+  $("save").addEventListener("click", save);
+  $("filter").addEventListener("input", () => cat && fillPalette());
+  $("name").addEventListener("change", () => { project.name = $("name").value.trim(); changed(); });
+  $("board").addEventListener("change", () => { project.board = $("board").value; changed(); });
+  $("add-i2c").addEventListener("click", () => project && addBus("i2c"));
+  $("add-spi").addEventListener("click", () => project && addBus("spi"));
+  connect();
+}
+
+setup();

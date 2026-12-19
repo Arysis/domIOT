@@ -15,6 +15,11 @@ project files or the API, and says so here).
   `docs/fr/creer-un-projet.md`, whose project the tests check.
 - The `tft` part (M13): a colour screen on SPI (ILI9341, ILI9342C, ST7789). The web UI
   and the run's folder get its picture as a PNG, at most once per simulated second.
+- `domiot edit [DIR]` (M14): the project's wiring, drawn with the mouse in the browser.
+  Parts are dragged from the catalogue onto the sheet and wired to the board's pins, to
+  a bus or to each other's power connectors; a form sets them up; `domiot check` runs
+  as one draws. Saving writes `domiot.yaml` (only its top comments are kept) and
+  `editor.json`, where the parts sit on the sheet.
 - The voice assistant example shows what Assist heard and answered on the BOX-3's
   screen, and its button (BOOT, GPIO0) is read by interrupt: the ESP32-S3's GPIO
   interrupts and GPSPI2 are emulated (DomIOT-qemu).
