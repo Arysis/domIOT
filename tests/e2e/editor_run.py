@@ -32,6 +32,12 @@ def main() -> int:
     parser.add_argument("--screenshot", type=Path)
     parser.add_argument("--chrome", help="a Chrome to use instead of Playwright's Chromium")
     parser.add_argument("--timeout", type=float, default=600, help="seconds for the run")
+    parser.add_argument(
+        "--no-letter",
+        action="store_true",
+        help="no letter by hand at the start (Home Assistant is not ready to notify at "
+        "day 1 00:00 yet, its check would miss it)",
+    )
     args = parser.parse_args()
 
     from playwright.sync_api import sync_playwright
@@ -68,6 +74,7 @@ def main() -> int:
             )
             # A letter by hand, from the flap's form
             page.locator('[data-node="part:reed_trappe"] rect.grab').click()
+            page.wait_for_selector("#form .actions-row button")
             page.locator("#form .actions-row button", has_text="open").click()
             page.wait_for_function(
                 "document.querySelector('#events').textContent.includes('reed_trappe.open')"

@@ -277,7 +277,7 @@ jobs:
         if: matrix.env == 'esp32-c3'
         timeout-minutes: 15
         run: |
-          python3 tests/e2e/editor_run.py --screenshot run-ui/editor-run.png \
+          python3 tests/e2e/editor_run.py --screenshot run-ui/editor-run.png --no-letter \
             --run-args "--qemu $PWD/emulator/qemu-system-riscv32 --flash $PWD/fw/flash.bin --days 1 --seed 1"
       # M2a is done when two runs at once on a PC where Mosquitto runs each see only
       # their own messages, and the PC's broker none
