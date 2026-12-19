@@ -1,0 +1,213 @@
+# Créer son propre projet domIOT
+
+Un projet domIOT est un dossier : un fichier `domiot.yaml` (la carte, les pièces et leurs
+broches, l'alimentation, les services), un firmware (ESPHome, PlatformIO ou ESP-IDF), un ou
+plusieurs scénarios et, si on veut, la configuration du Home Assistant de la simulation.
+
+Deux façons de démarrer :
+
+- `domiot new mon-projet` écrit un petit projet ESPHome qui marche tout de suite : un bouton
+  qui allume et éteint une LED, vus par Home Assistant. On y ajoute ses pièces.
+- `domiot example NOM mon-projet` copie l'exemple le plus proche de son idée.
+
+Les fichiers de ce guide sont vérifiés par les tests du dépôt (`tests/test_docs.py`) :
+ils passent `domiot check --strict`.
+
+## Ce que domIOT sait émuler
+
+| Carte (`board:`) | Puce | Réseau | Sommeil profond | Firmware testé |
+| --- | --- | --- | --- | --- |
+| `esp32-c3-devkitm-1` | ESP32-C3 | Wi-Fi ouvert | oui, réveil par GPIO0 à GPIO5 | ESPHome, Arduino, ESP-IDF |
+| `esp32-devkitc-v4` | ESP32 classique | Wi-Fi ouvert | oui | Arduino |
+| `esp32-s3-devkitc-1` | ESP32-S3 | Ethernet émulé (OPENETH) | non | ESPHome |
+
+`esp32-c6-devkitc-1` est connue mais pas émulée (sa radio 802.15.4 non plus).
+
+## Étape 1 : créer le dossier
+
+```
+domiot new mon-projet              # ESP32-C3 en Wi-Fi
+domiot new mon-projet --chip s3    # ESP32-S3, réseau par l'Ethernet émulé
+cd mon-projet
+domiot check
+domiot run --ui
+```
+
+Le dossier a cette forme :
+
+```
+mon-projet/
+  domiot.yaml            obligatoire : la carte, le firmware, les pièces, les services
+  mon-projet.yaml        le firmware ESPHome (ou un dossier firmware/ pour PlatformIO)
+  scenarios/             obligatoire : au moins un scénario
+    essai.yaml
+  home-assistant/        facultatif : configuration.yaml (+ automations.yaml...)
+  components/            ESP32-S3 seulement : un correctif d'ESPHome pour l'Ethernet émulé
+  .domiot/               créé par domiot : compilations et journaux des runs
+```
+
+Lancez-le une première fois tel quel, avant de changer quoi que ce soit.
+
+## Étape 2 : décrire son montage dans domiot.yaml
+
+`domiot.yaml` décrit le câblage. Les unités s'écrivent dans les valeurs (`100 kohm`,
+`3000 mAh`). Exemple : un capteur de salon sur batterie.
+
+<!-- domiot.yaml du capteur de salon, vérifié par tests/test_docs.py -->
+```yaml
+# Un capteur de salon sur batterie.
+format: 1                       # toujours 1
+name: capteur-salon             # minuscules, chiffres et tirets
+board: esp32-c3-devkitm-1
+firmware:                       # UNE seule source
+  esphome: capteur-salon.yaml   # ou platformio: firmware, ou idf: firmware
+
+buses:                          # seulement avec de l'I2C ou du SPI
+  i2c0: {type: i2c, sda: GPIO6, scl: GPIO7}
+
+parts:
+  - id: bouton                  # l'id sert dans le scénario : bouton.press
+    type: push_button
+    pin: GPIO1
+    pull: down                  # obligatoire pour un bouton ou un contact
+    wake: true                  # le firmware se réveille sur cette broche (C3 : GPIO0 à GPIO5)
+  - id: porte
+    type: reed_switch
+    pin: GPIO3
+    pull: down
+    pull_resistor: 100 kohm     # résistance externe ; sans cette ligne, celle de la puce
+    wake: true
+  - id: voyant
+    type: led
+    pin: GPIO10                 # pas GPIO8 : il pilote la LED RGB de la DevKitM-1
+    color: green
+  - id: bme280                  # température, humidité, pression
+    type: bme280
+    bus: i2c0
+    address: 0x76
+  - id: pont_batterie           # le firmware lit la batterie sur son ADC
+    type: voltage_divider
+    pin: GPIO4
+    r_top: 1 Mohm
+    r_bottom: 1 Mohm
+    capacitor: 100 nF
+  - id: batterie
+    type: li_ion_18650
+    capacity: 3000 mAh
+  - id: regulateur
+    type: ldo_ht7333
+
+power:                          # qui alimente qui, de la source vers la carte
+  - {from: batterie, to: regulateur}
+  - {from: regulateur, to: board.3v3}
+  - {from: batterie, to: pont_batterie}
+
+services:
+  home_assistant:
+    config: home-assistant      # dossier avec configuration.yaml
+```
+
+Règles que `domiot check` fait respecter, avec la ligne de l'erreur :
+
+- il refuse les broches dangereuses : GPIO2 avec un pull-down empêche le C3 de démarrer, et
+  il propose une autre broche ;
+- avec un panneau solaire, ajoutez `{from: panneau, to: chargeur}` et
+  `{from: chargeur, to: batterie}` (chargeur `cn3791` ou `tp4056`), comme dans l'exemple
+  `boite-aux-lettres` ;
+- un objet sur secteur n'a pas de section `power` : il ne dort jamais et sa batterie n'est
+  pas suivie.
+
+## Étape 3 : adapter le firmware au simulateur
+
+domIOT ne modifie jamais le firmware : c'est le vrai binaire. Il doit seulement viser le
+réseau fermé du run, où tout se trouve à 192.168.4.2.
+
+| Réglage | Dans le simulateur | Pourquoi |
+| --- | --- | --- |
+| Wi-Fi | SSID `Espressif` (ou celui de `wifi:` dans domiot.yaml), mot de passe vide | Le point d'accès émulé est ouvert : WPA2 n'est pas émulé |
+| Broker MQTT | 192.168.4.2, port 1883 | Le Mosquitto du run |
+| Heure (NTP) | 192.168.4.2 | Il répond avec la date simulée ; pas d'Internet |
+| Journal série | UART0, 115200 bauds | domiot lit les journaux là |
+| ESPHome | `api: outgoing_connection: {host: 192.168.4.2}` | L'appareil appelle le Home Assistant du run |
+
+Le firmware ESPHome écrit par `domiot new` contient déjà ces réglages, avec en commentaire ce
+qu'il faut changer pour la vraie carte (son Wi-Fi depuis `secrets.yaml`, et enlever
+`outgoing_connection`). Les broches de la configuration ESPHome doivent correspondre à
+`domiot.yaml`.
+
+En Arduino (PlatformIO), partez du `platformio.ini` de l'exemple `boite-aux-lettres` :
+l'environnement du simulateur passe ces réglages en `build_flags`, et un environnement
+`real` prend ceux de la maison dans `secrets.ini`.
+
+## Étape 4 : écrire le scénario et ses contrôles
+
+Un scénario dit ce qui arrive à l'objet et ce qui doit être vrai à la fin. Un fichier par
+histoire, dans `scenarios/`.
+
+<!-- scénario du capteur de salon, vérifié par tests/test_docs.py -->
+```yaml
+format: 1
+description: Trois jours, la porte s'ouvre matin et soir, on appuie une fois.
+duration: 3d                        # us, ms, s, min, h ou d
+start: "2027-01-11T00:00:00+01:00"  # date simulée du début
+timezone: Europe/Paris              # les heures suivent l'heure d'été, comme HA
+
+world:                              # ce que lisent les capteurs
+  temperature: {mean: 19 °C, swing: 3 °C, peak: "16:00"}
+  humidity: 55 %
+
+events:                             # <id de la pièce>.<action>
+  - every: day at 07:30
+    do: porte.open
+    for: 5s                         # l'action est défaite après 5 s
+  - every: day at 19:00
+    do: porte.open
+    for: 5s
+  - at: day 2 12:00
+    do: bouton.press
+    for: 200ms
+
+checks:                             # évalués à la fin ; un échec = code de sortie 1
+  - output of voyant within 2s after bouton.press
+  - ha_state within 30s after porte.open
+  - batterie.voltage > 3.4 V always
+```
+
+| Forme de contrôle | Exemple | Vrai quand |
+| --- | --- | --- |
+| Réaction à une action | `ha_state within 30s after porte.open` | Home Assistant voit un changement dans les 30 s, à chaque fois. Aussi `mqtt_message`, `ha_notification`, `output of <pièce>` |
+| Grandeur d'une pièce | `batterie.voltage > 3.4 V always` | Toujours vrai ; ou `at end`, `at day 2 12:00` |
+| Suivi du monde | `sensor.salon_temperature follows world.temperature within 0.1 °C` | L'entité suit la valeur simulée |
+| Écran | `display of minitel shows "Lampe" within 30s after minitel.envoi` | Le texte apparaît |
+
+Avec plusieurs scénarios, domiot prend le premier par ordre alphabétique ;
+`--scenario nom` en choisit un autre.
+
+## Étape 5 : le Home Assistant du projet
+
+Chaque run a son Home Assistant jetable, dans Docker, à l'heure simulée. Votre vrai Home
+Assistant n'est jamais touché.
+
+- MQTT et ESPHome : rien à configurer, domIOT branche l'intégration et ajoute l'appareil.
+- Automatisations : dans `automations.yaml`, comme chez vous. Vous pouvez y copier le YAML
+  de vos automatisations pour les essayer sur l'objet simulé.
+- `ha_state` avec MQTT : listez les entités suivies dans
+  `services.home_assistant.watch`.
+
+## Étape 6 : lancer, regarder, corriger
+
+1. `domiot check` vérifie domiot.yaml et les scénarios ; `--strict` refuse aussi les
+   avertissements.
+2. `domiot build` compile seulement le firmware.
+3. `domiot run --days 1` joue une seule journée.
+4. `domiot run --ui` ouvre la page web, en pause : Lecture, puis les boutons de chaque pièce.
+5. `--serial` affiche chaque ligne série ; chaque run laisse `events.jsonl`, `serial.log`,
+   `energy.csv` et `home-assistant.log` dans `.domiot/runs/`.
+
+## Pièges connus
+
+- Wi-Fi ouvert seulement, pas d'Internet : tout passe par 192.168.4.2.
+- L'ESP32-S3 n'a pas de Wi-Fi émulé : son réseau est l'Ethernet émulé (OPENETH, ESP-IDF
+  seulement), et il ne dort pas encore.
+- L'énergie est « non calibrée » tant que la carte n'a pas été mesurée (docs/bench.md).
+- Sur le C3, évitez GPIO2, GPIO8 et GPIO9 pour les contacts ; `domiot check` le signale.

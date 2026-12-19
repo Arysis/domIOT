@@ -9,6 +9,16 @@ project files or the API, and says so here).
 
 ### Added
 
+- `domiot new DIR [--chip c3|s3]` (M13): a small ESPHome project that runs at once and
+  passes `domiot check --strict` (a push button toggles a LED, Home Assistant sees
+  both), to add one's parts to. Guides: `docs/en/new-project.md` and, step by step,
+  `docs/fr/creer-un-projet.md`, whose project the tests check.
+- The `tft` part (M13): a colour screen on SPI (ILI9341, ILI9342C, ST7789). The web UI
+  and the run's folder get its picture as a PNG, at most once per simulated second.
+- The voice assistant example shows what Assist heard and answered on the BOX-3's
+  screen, and its button (BOOT, GPIO0) is read by interrupt: the ESP32-S3's GPIO
+  interrupts and GPSPI2 are emulated (DomIOT-qemu).
+
 - `domiot import-wokwi diagram.json [dir]` (M12): a `domiot.yaml` from a Wokwi circuit,
   following the wires (and resistors) from each part to the board's GPIO.
 - A GitHub Action (M12, `action.yml` at the root): `uses: Arysis/domIOT@<tag>` installs

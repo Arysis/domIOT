@@ -81,6 +81,17 @@ one line per wake-up of the chip, the MQTT messages, the battery, and the scenar
 checks at the end. `domiot run boite-aux-lettres --ui` plays it in your browser instead,
 where you can post letters yourself.
 
+## Your own project
+
+```console
+$ domiot new my-project        # ESPHome on an ESP32-C3: a button, a LED, Home Assistant
+$ domiot run my-project --ui
+```
+
+`domiot new` writes a small project that runs at once (`--chip s3` for an ESP32-S3); add
+your parts to it. See [docs/en/new-project.md](docs/en/new-project.md), and the step by step
+guide in French, [docs/fr/creer-un-projet.md](docs/fr/creer-un-projet.md).
+
 ## Project files (format v1, draft)
 
 A project is a folder with a `domiot.yaml` file and scenarios. See the

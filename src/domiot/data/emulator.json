@@ -1,26 +1,34 @@
 {
   "about": "The DomIOT-qemu pre-release this domiot is tested with (domiot emulator install). Written by tools/pin_emulator.py; the CI's QEMU_REF is its commit.",
   "repository": "Arysis/DomIOT-qemu",
-  "tag": "v9.2.2-domiot.9",
-  "commit": "ce51573ce506b50022b9e20e3c7db9d5c8c4a493",
+  "tag": "v9.2.2-domiot.10",
+  "commit": "1f94b9a9f0277e1749d3897b75fbee0d7dfeac96",
   "assets": {
     "linux-x86_64": {
-      "name": "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.9-x86_64-linux-gnu.tar.xz",
-      "sha256": "9c0ec31aaecc1143e70f2544f4e025291039be7c5ab6f82f7c2672693ac78354"
+      "name": "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.10-x86_64-linux-gnu.tar.xz",
+      "sha256": "70b9712732350569e25490845073082182cf08d6cb49686279cdec3171d7f9c7"
+    },
+    "macos-arm64": {
+      "name": "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.10-aarch64-apple-darwin.tar.xz",
+      "sha256": "e5598ac079d1a7fca33b8c5d6ad7bf0fa06595bdcf6e69b279faee632755063c"
     },
     "windows-x86_64": {
-      "name": "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.9-x86_64-w64-mingw32.tar.xz",
-      "sha256": "16c1fcb533f29acdbfd879beb3390d3647250b938f4171eb1a8a8de56b323a04"
+      "name": "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.10-x86_64-w64-mingw32.tar.xz",
+      "sha256": "afcfb715be9276ffd7191f0369126908ea0f69e7b6614b2c37b06798c27cccc1"
     }
   },
   "assets_xtensa": {
     "linux-x86_64": {
-      "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.9-x86_64-linux-gnu.tar.xz",
-      "sha256": "305037295be9cf7ae74c9266dc78cad33aa00c1c2d9fe8eabfab0423824bc58a"
+      "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.10-x86_64-linux-gnu.tar.xz",
+      "sha256": "b4a02ae51477afbcdab278da07409536c4bac39883febf1cef3ec83d848a411b"
+    },
+    "macos-arm64": {
+      "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.10-aarch64-apple-darwin.tar.xz",
+      "sha256": "5a59460a6e213ff865f637a986bf874bfbbc7277f3736ebf7a8f9c5d99558321"
     },
     "windows-x86_64": {
-      "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.9-x86_64-w64-mingw32.tar.xz",
-      "sha256": "c7c08fb63e8df8134b2b2bc6201b87bd11c359f32181830ccdd90da397e22715"
+      "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.10-x86_64-w64-mingw32.tar.xz",
+      "sha256": "15641f11830bc3c978322a4327092406565d38399f6f1a88737defcb4ed36fe6"
     }
   }
 }

@@ -7,6 +7,7 @@ the firmware will read them, and hands them the firmware's writes.
 
 from __future__ import annotations
 
+import base64
 import struct
 import zlib
 from pathlib import Path
@@ -113,6 +114,9 @@ class Sensors:
             if frame.get("format") == "text":  # a character LCD: its lines
                 path = folder / f"display-{name}.txt"
                 path.write_text("\n".join(frame["lines"]) + "\n", encoding="utf-8")
+            elif frame.get("format") == "png":  # a colour screen: its picture as it is
+                path = folder / f"display-{name}.png"
+                path.write_bytes(base64.b64decode(frame["png"]))
             else:
                 path = folder / f"display-{name}.png"
                 path.write_bytes(png(frame))

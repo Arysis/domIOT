@@ -271,6 +271,15 @@ parts:
     params:
       width: {type: integer, minimum: 8, maximum: 800, default: 200}
       height: {type: integer, minimum: 8, maximum: 800, default: 200}
+  tft:
+    description: Colour TFT screen on SPI with an ILI9341, ILI9342C (the ESP32-S3-BOX-3's) or ST7789 controller.
+    bus: spi
+    pins: [cs, dc, "reset?", "backlight?"]
+    model: tft
+    params:
+      controller: {enum: [ili9341, ili9342, st7789], default: ili9341, description: "The controller; they take the same commands for what domIOT shows."}
+      width: {type: integer, minimum: 8, maximum: 480, default: 320, description: "Pixels across, as the firmware draws (after its rotation)."}
+      height: {type: integer, minimum: 8, maximum: 480, default: 240}
   lcd1602:
     description: LCD 16 x 2 or 20 x 4 (HD44780) with its PCF8574 I2C backpack.
     pin: none

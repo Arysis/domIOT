@@ -248,6 +248,7 @@ function drawScreen(id, frame) {
   }
   if (frame.format === "text") return drawText(canvas, frame);
   if (frame.format === "videotex") return drawVideotex(id, canvas, frame);
+  if (frame.format === "png") return drawPicture(canvas, frame);
   const scale = 2;
   canvas.width = frame.width * scale;
   canvas.height = frame.height * scale;
@@ -263,6 +264,22 @@ function drawScreen(id, frame) {
       if ((byte >> (7 - (x & 7))) & 1) ctx.fillRect(x * scale, y * scale, scale, scale);
     }
   }
+}
+
+// A colour screen (TFT): the picture the run sends, as a PNG
+function drawPicture(canvas, frame) {
+  const image = new Image();
+  image.onload = () => {
+    canvas.width = frame.width;
+    canvas.height = frame.height;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(image, 0, 0);
+    if (!frame.on) {  // the screen is off: what it last showed, dimmed
+      ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+  };
+  image.src = `data:image/png;base64,${frame.png}`;
 }
 
 // A Minitel (M10): 40 x 25 cells, row 0 the status line, in the 8 Vidéotex colours
