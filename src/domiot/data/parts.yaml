@@ -86,6 +86,14 @@ parts:
       active: {enum: [high, low], default: high, description: "low for most opto-isolated modules."}
       coil_current: {unit: A, minimum: 0, default: 70 mA}
     quantities: {state: null, current: A}
+  solenoid_valve:
+    description: Solenoid valve on its own supply, switched through a MOSFET or a relay; open while its pin is active.
+    pin: required
+    model: valve
+    params:
+      active: {enum: [high, low], default: high}
+      board_current: {unit: A, minimum: 0, default: 0 mA, description: "What it takes from the board's 5 V rail (a relay module's coil)."}
+    quantities: {state: null, current: A}
   servo:
     description: Hobby servo (SG90, MG90S) on a PWM channel, 50 Hz.
     pin: required
@@ -108,6 +116,47 @@ parts:
       wake: {type: boolean, description: "The firmware wakes the chip up on this pin."}
     actions: [motion, still]
     quantities: {state: null}
+  vibration_sensor:
+    description: Vibration switch module (SW-420); its output is high while it shakes.
+    pin: required
+    params:
+      active: {enum: [high, low], default: high}
+      wake: {type: boolean}
+    actions: [shake, still]
+    quantities: {state: null}
+  touch_sensor:
+    description: Capacitive touch module (TTP223); its output is high while it is touched.
+    pin: required
+    params:
+      active: {enum: [high, low], default: high, description: "low with the module's B pad bridged."}
+      wake: {type: boolean}
+    actions: [touch, release]
+    quantities: {state: null}
+  flame_sensor:
+    description: Infrared flame sensor module (KY-026, digital output); its output is low while it sees a flame.
+    pin: required
+    params:
+      active: {enum: [high, low], default: low}
+      wake: {type: boolean}
+    actions: [flame, no_flame]
+    quantities: {state: null}
+  tilt_switch:
+    description: Tilt or ball switch (SW-520D); it closes when tilted.
+    pin: required
+    params:
+      pull: {enum: [down, up], required: true}
+      pull_resistor: {unit: ohm, minimum: 1000}
+      wake: {type: boolean}
+    actions: [tilt, level]
+    quantities: {state: null}
+  sound_sensor:
+    description: Sound sensor module (KY-038, digital output); its output is high while the noise is above its threshold.
+    pin: required
+    params:
+      active: {enum: [high, low], default: high}
+      wake: {type: boolean}
+    actions: [noise, quiet]
+    quantities: {state: null}
   voltage_divider:
     description: Resistor divider read by the ADC, for example on the battery.
     ports: {in: in}
@@ -118,6 +167,41 @@ parts:
       r_bottom: {unit: ohm, minimum: 1, required: true, description: "Resistor from the ADC pin to ground."}
       capacitor: {unit: nF, minimum: 0, description: "Capacitor from the ADC pin to ground; needed above about 200 kohm in total."}
     quantities: {voltage: V, current: uA}
+  soil_moisture:
+    description: Capacitive soil moisture sensor (v1.2), analog output; follows the world's soil_moisture.
+    pin: required
+    adc: true
+    model: soil_moisture
+    params:
+      dry: {unit: V, minimum: 0, default: 2.5 V, description: "Output in dry air."}
+      wet: {unit: V, minimum: 0, default: 1.1 V, description: "Output in water."}
+    quantities: {soil_moisture: "%", voltage: V}
+  rain_sensor:
+    description: Rain sensor plate with its board (YL-83, FC-37), analog output; follows the world's rain.
+    pin: required
+    adc: true
+    model: rain_sensor
+    params:
+      supply: {unit: V, minimum: 0, default: 3.3 V}
+    quantities: {rain: "%", voltage: V}
+  mq2:
+    description: MQ-2 smoke and LPG sensor module, analog output; follows the world's gas.
+    pin: required
+    adc: true
+    model: mq
+    params:
+      supply: {unit: V, minimum: 0, default: 5 V}
+      scale: {type: number, minimum: 0, maximum: 1, default: 0.6667, description: "Divider between the module's output and the ADC pin."}
+    quantities: {gas: ppm, voltage: V}
+  mq135:
+    description: MQ-135 air quality sensor module, analog output; follows the world's co2.
+    pin: required
+    adc: true
+    model: mq
+    params:
+      supply: {unit: V, minimum: 0, default: 5 V}
+      scale: {type: number, minimum: 0, maximum: 1, default: 0.6667, description: "Divider between the module's output and the ADC pin."}
+    quantities: {co2: ppm, voltage: V}
   li_ion_18650:
     description: Li-ion 18650 cell.
     ports: {bat: both}
@@ -228,6 +312,15 @@ parts:
     params:
       address: {type: integer, minimum: 0, maximum: 127, default: 0x23, description: "0x23 with ADDR to ground, 0x5C to 3V3."}
     quantities: {light: lx}
+  scd40:
+    description: SCD40/SCD41 CO2, temperature and humidity sensor (Sensirion).
+    pin: none
+    bus: i2c
+    model: scd40
+    addresses: [0x62]
+    params:
+      address: {type: integer, minimum: 0, maximum: 127, default: 0x62}
+    quantities: {co2: ppm, temperature: degC, humidity: "%"}
   ina219:
     description: INA219 current and voltage monitor (Texas Instruments), on the battery by default.
     pin: none
@@ -330,5 +423,13 @@ world:
     unit: Pa
   light:
     unit: lx
+  soil_moisture:
+    unit: "%"
+  rain:
+    unit: "%"
+  co2:
+    unit: ppm
+  gas:
+    unit: ppm
   weather:
     actions: [sunny, cloudy, overcast]

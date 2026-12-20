@@ -1,0 +1,131 @@
+# Connected greenhouse, for the simulator (milestone M16): soil moisture and rain on
+# the ADC, a SCD40 on I2C, a solenoid valve and a touch pad. It wakes every hour,
+# waters for 30 s when the soil is dry and it does not rain, or when the pad woke
+# it, reports to Home Assistant and sleeps.
+#
+# For the real greenhouse, change the Wi-Fi (your network and password, from
+# secrets.yaml) and remove outgoing_connection: on your network, Home Assistant
+# finds the device by itself.
+esphome:
+  name: serre-connectee
+  friendly_name: Serre connectee
+  on_boot:
+    priority: 600
+    then:
+      - lambda: |-
+          id(a_la_main) = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_GPIO;
+  on_shutdown:
+    then:
+      - lambda: |-
+          if (!id(pad).state) esp_deep_sleep_enable_gpio_wakeup(1ULL << 3, ESP_GPIO_WAKEUP_GPIO_HIGH);
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: UART0
+  baud_rate: 115200
+
+wifi:
+  ssid: Espressif   # the emulator's open access point
+  password: ""
+  fast_connect: true
+  reboot_timeout: 0s
+
+api:
+  encryption:
+    key: "+Z+e+3lhhboL6JJ/oAApy1sEgmcGxqBOJtsEaYU9ff8="   # a key for the simulator only
+  reboot_timeout: 0s
+  outgoing_connection:
+    host: 192.168.4.2
+    delay: 0s
+  on_client_connected:
+    - component.update: humidite_sol
+    - component.update: pluie_v
+    # The SCD40 is set up 1.5 s after the boot (ESPHome waits for it to go idle): a
+    # wake from deep sleep reaches Home Assistant sooner than that
+    - wait_until:
+        condition:
+          lambda: return millis() > 2000;
+        timeout: 3s
+    - component.update: air
+    - delay: 1s
+    - if:
+        condition:
+          lambda: |-
+            return id(a_la_main) ||
+                   (id(humidite_sol).state < 30 && !id(il_pleut).state);
+        then:
+          - switch.turn_on: arrosage
+          - delay: 30s
+          - switch.turn_off: arrosage
+    - delay: 2s
+    - deep_sleep.enter: dodo
+
+deep_sleep:
+  id: dodo
+  run_duration: 60s     # at most, when Home Assistant does not answer
+  sleep_duration: 1h
+
+globals:
+  - id: a_la_main
+    type: bool
+    initial_value: "false"
+
+i2c:
+  sda: GPIO6
+  scl: GPIO7
+  frequency: 100kHz
+
+sensor:
+  # Capacitive probe: 2.5 V in dry air, 1.1 V in water
+  - platform: adc
+    id: humidite_sol
+    name: Humidite du sol
+    pin: GPIO0
+    attenuation: 12db
+    update_interval: never
+    unit_of_measurement: "%"
+    accuracy_decimals: 1
+    filters:
+      - calibrate_linear:
+          - 2.5 -> 0.0
+          - 1.1 -> 100.0
+  # Rain plate: the supply when dry, lower as water bridges the tracks
+  - platform: adc
+    id: pluie_v
+    name: Pluie (tension)
+    pin: GPIO1
+    attenuation: 12db
+    update_interval: never
+    accuracy_decimals: 2
+  - platform: scd4x
+    id: air
+    update_interval: never
+    co2:
+      name: CO2
+    temperature:
+      name: Temperature
+      accuracy_decimals: 2
+    humidity:
+      name: Humidite
+      accuracy_decimals: 2
+
+binary_sensor:
+  - platform: template
+    id: il_pleut
+    name: Pluie
+    lambda: return id(pluie_v).state < 2.0;
+  - platform: gpio
+    id: pad
+    internal: true
+    pin: GPIO3
+
+switch:
+  - platform: gpio
+    id: arrosage
+    name: Arrosage
+    pin: GPIO10
+    restore_mode: ALWAYS_OFF

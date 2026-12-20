@@ -40,6 +40,7 @@ packages = ["src/domiot"]
 # domiot example boite-aux-lettres copies it (M6: the README's quick start)
 "examples/boite-aux-lettres" = "domiot/data/examples/boite-aux-lettres"
 "examples/boite-aux-lettres-esphome" = "domiot/data/examples/boite-aux-lettres-esphome"
+"examples/serre-connectee" = "domiot/data/examples/serre-connectee"
 "examples/station-meteo" = "domiot/data/examples/station-meteo"
 "examples/veilleuse" = "domiot/data/examples/veilleuse"
 "examples/veilleuse-idf" = "domiot/data/examples/veilleuse-idf"

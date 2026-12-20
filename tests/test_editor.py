@@ -86,6 +86,15 @@ def test_the_catalogue_has_the_boards_and_the_parts() -> None:
     json.dumps(data)
 
 
+def test_the_palette_has_the_parts_of_batch_a() -> None:
+    parts = editor.catalogue_data()["parts"]
+    batch_a = ["vibration_sensor", "touch_sensor", "flame_sensor", "tilt_switch",
+               "sound_sensor", "soil_moisture", "rain_sensor", "mq2", "mq135", "scd40",
+               "solenoid_valve"]  # fmt: skip
+    assert all(name in parts for name in batch_a)
+    assert parts["scd40"]["bus"] == "i2c"
+
+
 def test_the_server_wants_its_token_and_its_host(tmp_path: Path) -> None:
     server = Server(Project(tmp_path))
     try:

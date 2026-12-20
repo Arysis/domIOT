@@ -22,6 +22,7 @@ from dataclasses import dataclass
 
 from . import scenario as grammar
 from . import units
+from .world import QUANTITIES
 
 # The unit each quantity of the energy model is given in
 QUANTITY_UNITS = {"voltage": "V", "soc": "%", "current": "mA"}
@@ -170,7 +171,7 @@ def _follows(
 ) -> CheckResult:
     if ha_values is None or world is None:
         return CheckResult(text, "none", "not evaluated without Home Assistant")
-    unit = {"temperature": "degC", "humidity": "%", "pressure": "Pa", "light": "lx"}[check.quantity]
+    unit = QUANTITIES[check.quantity]
     # The entity's unit is the check's: hPa in the check reads the states in hPa
     scale = float(units.parse(f"1 {check.unit}").to(unit))
     within = check.within * scale

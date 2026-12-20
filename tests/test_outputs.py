@@ -201,3 +201,31 @@ def test_the_output_check() -> None:
     [none] = runchecks.evaluate(["output within 2s after pir.motion"], applied, [], 200 * s,
                                 False, str)  # fmt: skip
     assert none.status == "none"
+
+
+def test_a_solenoid_valve_opens_with_its_pin() -> None:
+    valve = _part("solenoid_valve", pin="GPIO6")
+    assert valve.text() == "closed" and valve.current() == 0
+    valve.level(1, "pin", True)
+    assert valve.text() == "open" and valve.state() == {"open": True, "changes": 1}
+
+
+@pytest.mark.parametrize(
+    "part, action, level, rest",
+    [
+        ({"type": "vibration_sensor"}, "shake", True, False),
+        ({"type": "touch_sensor", "active": "low"}, "touch", False, True),
+        ({"type": "flame_sensor"}, "flame", False, True),
+        ({"type": "flame_sensor", "active": "high"}, "flame", True, False),
+        ({"type": "tilt_switch", "pull": "up"}, "tilt", False, True),
+        ({"type": "sound_sensor"}, "noise", True, False),
+    ],
+)
+def test_digital_modules_are_driven_by_the_scenario(part, action, level, rest) -> None:
+    from domiot.run import plan, rest_levels
+    from domiot.timeline import Action
+
+    project = {"parts": [{"id": "s", "pin": "GPIO5", **part}]}
+    [on_pin], later = plan(project, [Action(5, 0, "s", action, -1)])
+    assert (on_pin.pin, on_pin.level, later) == (5, level, [])
+    assert rest_levels(project) == {5: rest}

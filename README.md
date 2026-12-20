@@ -301,6 +301,32 @@ The emulator tells each GPIO level, PWM duty and RMT transmission of the firmwar
 (`output  ruban 8 of 8 lit, #ff9933`), the web UI shows the colours, and the energy
 model counts what the parts draw. `examples/veilleuse` is a night light in ESPHome.
 
+### More inputs, analog sensors and a greenhouse
+
+Modules with a digital output are inputs the scenario drives like the PIR:
+`vibration_sensor`, `touch_sensor`, `flame_sensor` (active low), `tilt_switch` (with
+its pull) and `sound_sensor`. Analog sensors sit on an ADC pin and follow the world:
+`soil_moisture`, `rain_sensor`, `mq2` (the world's `gas`) and `mq135` (its `co2`); the
+`scd40` reads CO2, temperature and humidity on I2C; a `solenoid_valve` is an output.
+
+```yaml
+parts:
+  - {id: sol, type: soil_moisture, pin: GPIO0}
+  - {id: air, type: scd40, bus: i2c0}
+  - {id: vanne, type: solenoid_valve, pin: GPIO10}
+```
+
+```yaml
+world:
+  soil_moisture: {points: {"00:00": 55 %, "day 8 00:00": 22 %}}
+  co2: {mean: 700 ppm, swing: 300 ppm, peak: "06:00"}
+checks:
+  - sensor.serre_connectee_humidite_du_sol follows world.soil_moisture within 1 %
+```
+
+`examples/serre-connectee` waters a greenhouse in ESPHome when its soil is dry and it
+does not rain.
+
 ### A Minitel on a classic ESP32
 
 The `esp32-devkitc-v4` board runs a classic ESP32 (`qemu-system-xtensa`). A `minitel`

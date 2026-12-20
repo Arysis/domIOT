@@ -31,6 +31,15 @@ project files or the API, and says so here).
 - The voice assistant example shows what Assist heard and answered on the BOX-3's
   screen, and its button (BOOT, GPIO0) is read by interrupt: the ESP32-S3's GPIO
   interrupts and GPSPI2 are emulated (DomIOT-qemu).
+- Parts, batch A (M16). Inputs the scenario drives: `vibration_sensor` (SW-420,
+  `shake`/`still`), `touch_sensor` (TTP223, `touch`/`release`), `flame_sensor`
+  (`flame`/`no_flame`, active low), `tilt_switch` (`tilt`/`level`), `sound_sensor`
+  (KY-038, `noise`/`quiet`); a module's `active: low` turns its output around.
+  Analog sensors on an ADC pin, which follow the world: `soil_moisture`, `rain_sensor`,
+  `mq2` (gas) and `mq135` (CO2). The `scd40` on I2C (CO2, temperature, humidity) and
+  the `solenoid_valve`. The world gets `soil_moisture`, `rain`, `co2` and `gas`, and
+  `follows world.<quantity>` checks read them. `examples/serre-connectee`: a greenhouse
+  in ESPHome that waters itself, played over a week.
 
 - `domiot import-wokwi diagram.json [dir]` (M12): a `domiot.yaml` from a Wokwi circuit,
   following the wires (and resistors) from each part to the board's GPIO.

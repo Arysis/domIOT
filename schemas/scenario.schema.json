@@ -24,12 +24,16 @@
     "world": {
       "type": "object",
       "additionalProperties": false,
-      "description": "What the sensors read (M8). Left out: 20 °C, 50 %, 1013.25 hPa, and the light of the weather file's sun.",
+      "description": "What the sensors read (M8). Left out: 20 °C, 50 %, 1013.25 hPa, the light of the weather file's sun, a soil at 40 %, no rain, 420 ppm of CO2 and no gas.",
       "properties": {
         "temperature": {"$ref": "#/$defs/world_value", "description": "In °C."},
         "humidity": {"$ref": "#/$defs/world_value", "description": "In %."},
         "pressure": {"$ref": "#/$defs/world_value", "description": "In hPa or Pa."},
-        "light": {"$ref": "#/$defs/world_value", "description": "In lx."}
+        "light": {"$ref": "#/$defs/world_value", "description": "In lx."},
+        "soil_moisture": {"$ref": "#/$defs/world_value", "description": "In %: 0 dry, 100 in water (M16)."},
+        "rain": {"$ref": "#/$defs/world_value", "description": "In %: the share of a rain plate under water (M16)."},
+        "co2": {"$ref": "#/$defs/world_value", "description": "In ppm (M16)."},
+        "gas": {"$ref": "#/$defs/world_value", "description": "Smoke or LPG, in ppm (M16)."}
       }
     },
     "events": {"type": "array", "items": {"$ref": "#/$defs/event"}},

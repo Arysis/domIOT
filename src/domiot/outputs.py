@@ -39,7 +39,13 @@ class Outputs:
         self.parts: list[OutputPart] = []
         for part in project.get("parts") or []:
             part_type = types.get(str(part.get("type")))
-            if part_type is None or part_type.model is None or part_type.bus or part_type.wire:
+            if (
+                part_type is None
+                or part_type.model is None
+                or part_type.bus
+                or part_type.wire
+                or part_type.adc
+            ):
                 continue
             try:
                 self.parts.append(model(part_type.model)(part, env))  # type: ignore[arg-type]
