@@ -13,8 +13,9 @@ from . import Env, UartPart
 END = b"\xff\xff\xff"
 COMOK = b"comok 1,30601-0,NX4832T035_011R,163,61488,D264B8204F0E1828,16777216" + END
 READY = b"\x88" + END  # "ready" once it has started
-# ESPHome sends this nonsense before "connect": a Nextion says "invalid variable"
-WAKE = b"DRAKJHSUYDGBNCJHGJKSHBDN" + END
+# ESPHome sends nonsense before "connect" and reads the first answer: a Nextion
+# says "invalid variable" (0x1A), which ESPHome skips, not "done" (0x01)
+BOGUS = (b"boguscommand=0" + END, b"DRAKJHSUYDGBNCJHGJKSHBDN" + END)
 INVALID_VARIABLE = b"\x1a" + END
 _SET = re.compile(r"^(?:(?:p\[\d+\]|[\w]+)\.)?([\w]+)\.(txt|val|pco|bco)=(.*)$")
 _PAGE = re.compile(r"^page\s+(\w+)$")
@@ -32,7 +33,7 @@ class Model(UartPart):
         return {
             "replies": {
                 (b"connect" + END).hex(): (COMOK + READY).hex(),
-                WAKE.hex(): INVALID_VARIABLE.hex(),
+                **{bogus.hex(): INVALID_VARIABLE.hex() for bogus in BOGUS},
                 END.hex(): (b"\x01" + END).hex(),
             }
         }

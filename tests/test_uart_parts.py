@@ -80,7 +80,8 @@ def test_the_nextion_answers_and_keeps_its_components() -> None:
     replies = screen.device(0)["replies"]
     assert bytes.fromhex(replies[(b"connect\xff\xff\xff").hex()]).startswith(b"comok ")
     assert replies["ffffff"] == "01ffffff"
-    # ESPHome's line before "connect" must not answer it: a Nextion says 0x1A
+    # ESPHome's lines before "connect": a Nextion says 0x1A, which ESPHome skips
+    assert replies[(b"boguscommand=0\xff\xff\xff").hex()] == "1affffff"
     assert replies[(b"DRAKJHSUYDGBNCJHGJKSHBDN\xff\xff\xff").hex()] == "1affffff"
     end = b"\xff\xff\xff"
     assert screen.receive(0, b"page 1" + end + b't0.txt="1150 W"' + end + b"n0.val=42" + end)
