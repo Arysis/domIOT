@@ -47,6 +47,11 @@ project files or the API, and says so here).
   answers them by itself from tables domIOT sends (DomIOT-qemu's `uart_dev`), so a
   Modbus request gets its reply in time. `examples/atelier`: a workshop meter on an
   ESP32-S3, a PZEM on UART1 and a Nextion on UART2.
+- Motors and remote controls (M17): `stepper_a4988` (step and dir), `stepper_uln2003`
+  (a 28BYJ-48's four coils), `dc_motor` (a L298N channel: ENA's PWM, IN1 and IN2);
+  `ir_transmitter` and `rf_transmitter` on the RMT, which decode the NEC and RC Switch
+  codes the firmware sends and count them. `examples/salon`: two buttons send an
+  infrared and a 433 MHz code, start a fan and turn a curtain's stepper.
 
 - `domiot import-wokwi diagram.json [dir]` (M12): a `domiot.yaml` from a Wokwi circuit,
   following the wires (and resistors) from each part to the board's GPIO.

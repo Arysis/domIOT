@@ -78,6 +78,35 @@ parts:
     params:
       count: {type: integer, minimum: 1, maximum: 1024, default: 8, description: "Number of LEDs."}
     quantities: {lit: null, current: A}
+  stepper_a4988:
+    description: Stepper motor on a step/dir driver (A4988, DRV8825); a rising edge of STEP is a step, DIR high forward.
+    pins: [step, dir, "enable?"]
+    model: stepper
+    params:
+      steps_per_turn: {type: integer, minimum: 1, default: 200, description: "Steps a turn, microsteps included (200 for a 1.8 deg motor in full steps)."}
+    quantities: {state: null}
+  stepper_uln2003:
+    description: 28BYJ-48 stepper motor on its ULN2003 board, four coils on four pins.
+    pins: [in1, in2, in3, in4]
+    model: stepper
+    params:
+      steps_per_turn: {type: integer, minimum: 1, default: 4096, description: "Half steps a turn of the output shaft."}
+    quantities: {state: null, current: A}
+  dc_motor:
+    description: DC motor on one channel of a L298N driver (ENA the speed by PWM, IN1 and IN2 the direction); its own supply.
+    pins: ["ena?", in1, in2]
+    model: dc_motor
+    quantities: {state: null}
+  ir_transmitter:
+    description: Infrared LED driven by the RMT (ESPHome's remote_transmitter); decodes the NEC codes it sends.
+    pin: required
+    model: remote
+    quantities: {state: null}
+  rf_transmitter:
+    description: 433 MHz transmitter module (FS1000A) driven by the RMT; decodes the RC Switch codes it sends.
+    pin: required
+    model: remote
+    quantities: {state: null}
   relay:
     description: Relay module; its coil draws from the 5 V rail while it is on.
     pin: required

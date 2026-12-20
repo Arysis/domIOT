@@ -1,0 +1,98 @@
+# Living room remote, for the simulator (milestone M17): two buttons; infrared and
+# 433 MHz codes through the RMT, a stepper on an A4988, a DC motor on a L298N.
+#
+# For the real remote, change the Wi-Fi (your network and password, from
+# secrets.yaml) and remove outgoing_connection: on your network, Home Assistant
+# finds the device by itself.
+esphome:
+  name: salon
+  friendly_name: Salon
+  on_boot:
+    - output.turn_off: moteur_in2
+    - output.turn_on: moteur_in1   # one direction only: forward
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: UART0
+  baud_rate: 115200
+
+wifi:
+  ssid: Espressif   # the emulator's open access point
+  password: ""
+  fast_connect: true
+  reboot_timeout: 0s
+
+api:
+  encryption:
+    key: "+Z+e+3lhhboL6JJ/oAApy1sEgmcGxqBOJtsEaYU9ff8="   # a key for the simulator only
+  reboot_timeout: 0s
+  outgoing_connection:
+    host: 192.168.4.2
+    delay: 0s
+
+remote_transmitter:
+  - id: ir
+    pin: GPIO6
+    carrier_duty_percent: 50%
+  - id: rf
+    pin: GPIO7
+    carrier_duty_percent: 100%
+
+stepper:
+  - platform: a4988
+    id: rideau
+    step_pin: GPIO10
+    dir_pin: GPIO3
+    max_speed: 400 steps/s
+    acceleration: inf
+    deceleration: inf
+
+output:
+  - platform: ledc
+    id: moteur_pwm
+    pin: GPIO0
+    frequency: 1000Hz
+  - platform: gpio
+    id: moteur_in1
+    pin: GPIO1
+  - platform: gpio
+    id: moteur_in2
+    pin: GPIO2
+
+fan:
+  - platform: speed
+    id: ventilateur
+    name: Ventilateur
+    output: moteur_pwm
+    restore_mode: ALWAYS_OFF
+
+binary_sensor:
+  - platform: gpio
+    id: bouton_tv
+    name: Bouton TV
+    pin: {number: GPIO4, inverted: true, mode: {input: true, pullup: true}}
+    on_press:
+      - remote_transmitter.transmit_nec:
+          transmitter_id: ir
+          address: 0x00FF
+          command: 0xBA45      # "power", and its inverse
+      - fan.turn_on:
+          id: ventilateur
+          speed: 60
+  - platform: gpio
+    id: bouton_lampe
+    name: Bouton lampe
+    pin: {number: GPIO5, inverted: true, mode: {input: true, pullup: true}}
+    on_press:
+      - remote_transmitter.transmit_rc_switch_raw:
+          transmitter_id: rf
+          code: "000101010001010101010100"
+          protocol: 1
+          repeat: {times: 3}
+      - stepper.set_target:
+          id: rideau
+          target: !lambda "return id(rideau).target_position + 200;"
