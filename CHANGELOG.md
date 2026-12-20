@@ -40,6 +40,13 @@ project files or the API, and says so here).
   the `solenoid_valve`. The world gets `soil_moisture`, `rain`, `co2` and `gas`, and
   `follows world.<quantity>` checks read them. `examples/serre-connectee`: a greenhouse
   in ESPHome that waters itself, played over a week.
+- Parts on a UART (M17): `pzem004t` (a mains meter, Modbus RTU, which reads the
+  world's new `power`), `gps` (GGA and RMC sentences once a second), `dfplayer` (the
+  track, volume and play state it was told) and `nextion` (the page and the
+  components' texts and values; `display of ... shows` reads it). The emulator
+  answers them by itself from tables domIOT sends (DomIOT-qemu's `uart_dev`), so a
+  Modbus request gets its reply in time. `examples/atelier`: a workshop meter on an
+  ESP32-S3, a PZEM on UART1 and a Nextion on UART2.
 
 - `domiot import-wokwi diagram.json [dir]` (M12): a `domiot.yaml` from a Wokwi circuit,
   following the wires (and resistors) from each part to the board's GPIO.

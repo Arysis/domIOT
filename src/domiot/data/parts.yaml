@@ -383,6 +383,41 @@ parts:
       address: {type: integer, minimum: 0, maximum: 127, default: 0x27, description: "0x27 for the PCF8574T, 0x3F for the PCF8574AT."}
       columns: {enum: [16, 20], default: 16}
       rows: {enum: [2, 4], default: 2}
+  pzem004t:
+    description: PZEM-004T v3 mains meter (Modbus RTU at 9600 baud); reads the world's power.
+    pins: [rx, tx]
+    model: pzem004t
+    params:
+      uart: {enum: [0, 1, 2], default: 1, description: "The UART the firmware talks to it on (UART0 carries the log)."}
+      address: {type: integer, minimum: 1, maximum: 247, default: 1, description: "Its Modbus address."}
+      voltage: {unit: V, minimum: 0, default: 230 V}
+      frequency: {unit: Hz, minimum: 0, default: 50 Hz}
+      power_factor: {type: number, minimum: 0.01, maximum: 1, default: 1}
+    quantities: {power: W}
+  gps:
+    description: GPS module (u-blox NEO-6M) at 9600 baud; GGA and RMC sentences once a second.
+    pins: [rx, tx]
+    model: gps
+    params:
+      uart: {enum: [0, 1, 2], default: 1, description: "The UART the firmware talks to it on (UART0 carries the log)."}
+      latitude: {type: number, minimum: -90, maximum: 90, default: 45.0}
+      longitude: {type: number, minimum: -180, maximum: 180, default: 0.5}
+      altitude: {type: number, default: 50, description: "In metres above the sea."}
+      satellites: {type: integer, minimum: 0, maximum: 24, default: 8}
+  dfplayer:
+    description: DFPlayer Mini MP3 player (DFRobot) at 9600 baud; keeps the track, the volume and whether it plays.
+    pins: [rx, tx]
+    model: dfplayer
+    params:
+      uart: {enum: [0, 1, 2], default: 1, description: "The UART the firmware talks to it on (UART0 carries the log)."}
+    quantities: {state: null}
+  nextion:
+    description: Nextion HMI screen (Itead) on a UART; keeps the page and what the firmware sets on its components.
+    pins: [rx, tx]
+    model: nextion
+    params:
+      uart: {enum: [0, 1, 2], default: 1, description: "The UART the firmware talks to it on (UART0 carries the log)."}
+    quantities: {state: null}
   minitel:
     description: Minitel (1B and later) on its DIN socket, wired to a UART of the board (the iodeo dongle uses UART2, RX GPIO16 and TX GPIO17).
     pins: [rx, tx]
@@ -431,5 +466,7 @@ world:
     unit: ppm
   gas:
     unit: ppm
+  power:
+    unit: W
   weather:
     actions: [sunny, cloudy, overcast]

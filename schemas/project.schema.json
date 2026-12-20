@@ -969,6 +969,70 @@
             "type": "object",
             "properties": {
               "type": {
+                "const": "pzem004t"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_pzem004t"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "gps"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_gps"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "dfplayer"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_dfplayer"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "nextion"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_nextion"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
                 "const": "minitel"
               }
             },
@@ -2550,6 +2614,244 @@
             4
           ],
           "default": 2
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_pzem004t": {
+      "type": "object",
+      "description": "PZEM-004T v3 mains meter (Modbus RTU at 9600 baud); reads the world's power.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "pzem004t"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "rx",
+            "tx"
+          ],
+          "properties": {
+            "rx": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "tx": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "uart": {
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "default": 1,
+          "description": "The UART the firmware talks to it on (UART0 carries the log)."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 247,
+          "default": 1,
+          "description": "Its Modbus address."
+        },
+        "voltage": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "V",
+          "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0 V).",
+          "default": "230 V"
+        },
+        "frequency": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "Hz",
+          "description": "In Hz or the same unit with another prefix, like '100 Hz' (at least 0 Hz).",
+          "default": "50 Hz"
+        },
+        "power_factor": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1,
+          "default": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_gps": {
+      "type": "object",
+      "description": "GPS module (u-blox NEO-6M) at 9600 baud; GGA and RMC sentences once a second.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "gps"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "rx",
+            "tx"
+          ],
+          "properties": {
+            "rx": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "tx": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "uart": {
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "default": 1,
+          "description": "The UART the firmware talks to it on (UART0 carries the log)."
+        },
+        "latitude": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90,
+          "default": 45.0
+        },
+        "longitude": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "default": 0.5
+        },
+        "altitude": {
+          "type": "number",
+          "default": 50,
+          "description": "In metres above the sea."
+        },
+        "satellites": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24,
+          "default": 8
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_dfplayer": {
+      "type": "object",
+      "description": "DFPlayer Mini MP3 player (DFRobot) at 9600 baud; keeps the track, the volume and whether it plays.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "dfplayer"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "rx",
+            "tx"
+          ],
+          "properties": {
+            "rx": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "tx": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "uart": {
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "default": 1,
+          "description": "The UART the firmware talks to it on (UART0 carries the log)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_nextion": {
+      "type": "object",
+      "description": "Nextion HMI screen (Itead) on a UART; keeps the page and what the firmware sets on its components.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "nextion"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "rx",
+            "tx"
+          ],
+          "properties": {
+            "rx": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "tx": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "uart": {
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "default": 1,
+          "description": "The UART the firmware talks to it on (UART0 carries the log)."
         }
       },
       "additionalProperties": false

@@ -44,6 +44,8 @@ QUANTITIES = {
     "rain": "%",
     "co2": "ppm",
     "gas": "ppm",
+    # M17: the power a mains load draws (a PZEM meter reads it)
+    "power": "W",
 }
 DEFAULTS = {
     "temperature": 20.0,
@@ -54,6 +56,7 @@ DEFAULTS = {
     "rain": 0.0,
     "co2": 420.0,
     "gas": 0.0,
+    "power": 0.0,
 }
 LUX_PER_W_M2 = 110.0  # daylight's luminous efficacy, about 100 to 120 lm/W
 
@@ -119,6 +122,7 @@ class World:
         sun: Callable[[int], float] | None = None,
     ):
         self.start_tod_ns = 0
+        self.start = start
         if start is not None:
             self.start_tod_ns = ((start.hour * 60 + start.minute) * 60 + start.second) * grammar.S
         self.sun = sun

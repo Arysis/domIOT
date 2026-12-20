@@ -775,6 +775,8 @@ class _Player:
         """The I2C parts' tables for the time the firmware reads them: t."""
         if self.sensors is not None:
             self.sensors.feed(self.machine, max(t, self.now))
+        if self.outputs is not None:
+            self.outputs.feed(self.machine, max(t, self.now))
 
     def feed_adc(self) -> None:
         """The dividers' voltages on their ADC pins, before the machine runs on."""

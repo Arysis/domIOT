@@ -327,6 +327,22 @@ checks:
 `examples/serre-connectee` waters a greenhouse in ESPHome when its soil is dry and it
 does not rain.
 
+### Parts on a UART
+
+A `pzem004t` mains meter (Modbus, the world's `power`), a `gps`, a `dfplayer` MP3
+player and a `nextion` screen talk to the firmware on a UART; UART0 keeps the log.
+The emulator answers them from tables, at the speed of the firmware.
+
+```yaml
+parts:
+  - {id: compteur, type: pzem004t, uart: 1, pins: {rx: GPIO18, tx: GPIO17}}
+  - {id: ecran, type: nextion, uart: 2, pins: {rx: GPIO16, tx: GPIO15}}
+checks:
+  - 'display of ecran shows "t0: 450 W" at end'
+```
+
+`examples/atelier` is a workshop meter on an ESP32-S3.
+
 ### A Minitel on a classic ESP32
 
 The `esp32-devkitc-v4` board runs a classic ESP32 (`qemu-system-xtensa`). A `minitel`

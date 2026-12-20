@@ -1,0 +1,12 @@
+format: 1
+description: Half an hour in the workshop; the table saw runs ten minutes.
+duration: 30min
+start: "2027-01-11T18:00:00+01:00"
+timezone: Europe/Paris
+world:
+  power:
+    points: {"18:00": 120 W, "18:10": 120 W, "18:10:05": 2300 W, "18:20": 2300 W,
+             "18:20:05": 450 W}
+checks:
+  - sensor.atelier_puissance follows world.power within 1 W
+  - 'display of ecran shows "t0: 450 W" at end'

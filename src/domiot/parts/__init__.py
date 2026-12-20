@@ -226,3 +226,45 @@ class OutputPart:
 
     def text(self) -> str | None:
         return None
+
+
+class UartPart(OutputPart):
+    """A part on a UART of the board (M17): a Modbus meter, a GPS, a MP3 player, a
+    screen. ``receive()`` gets the bytes the firmware sends; ``device(t)`` is what
+    the emulator answers by itself, without waiting for the run: {"replies": {hex of
+    a request: hex}, "stream": hex, "period_ms": n}, or None."""
+
+    RAIL = "none"  # its own supply, or too little to count
+    UART = 1
+
+    def __init__(self, part: dict, env: Env):
+        super().__init__(part, env)
+        self.uart = int(part.get("uart", self.UART))
+        self.received = 0
+
+    def pins(self) -> dict[int, str]:
+        return {}  # it listens to its UART, not to GPIO levels
+
+    def receive(self, t_ns: int, data: bytes) -> bool:
+        """Bytes from the firmware; True if what a person sees changed."""
+        self.received += len(data)
+        return False
+
+    def device(self, t_ns: int) -> dict[str, Any] | None:
+        return None
+
+    def frame(self) -> dict[str, Any] | None:
+        return None
+
+    def screen(self) -> str:
+        return self.text() or ""
+
+
+def crc16_modbus(data: bytes) -> bytes:
+    """Modbus RTU's CRC, low byte first."""
+    crc = 0xFFFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+    return crc.to_bytes(2, "little")

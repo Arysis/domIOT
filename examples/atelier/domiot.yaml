@@ -1,0 +1,21 @@
+# Workshop meter in ESPHome (milestone M17): a PZEM-004T measures what the
+# workshop draws from the mains (Modbus on UART1), a Nextion screen shows it
+# (UART2) and Home Assistant gets it. The ESP32-S3 has three UARTs: UART0
+# carries the log. Mains powered, it never sleeps.
+format: 1
+name: atelier
+board: esp32-s3-devkitc-1
+firmware:
+  esphome: atelier.yaml
+parts:
+  - id: compteur           # PZEM-004T v3, its current transformer around the phase
+    type: pzem004t
+    uart: 1
+    pins: {rx: GPIO18, tx: GPIO17}
+  - id: ecran              # Nextion NX4832T035, page 0 with a text t0
+    type: nextion
+    uart: 2
+    pins: {rx: GPIO16, tx: GPIO15}
+services:
+  home_assistant:
+    config: home-assistant

@@ -11,7 +11,7 @@ permissions:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: 1f94b9a9f0277e1749d3897b75fbee0d7dfeac96
+  QEMU_REF: 25b146657ad5b23a3ba4f81ac284b8d9970f978a
 
 jobs:
   python:
@@ -632,6 +632,27 @@ jobs:
           # M13: the BOX-3's screen (GPSPI2 of the S3, the tft part)
           test -s run-voice/display-ecran.png
           grep -c '"kind": "display"' run-voice/events.jsonl
+      # M17's UART parts: a PZEM-004T (Modbus) and a Nextion screen on the S3's UART1
+      # and UART2, answered by the emulator from domIOT's tables (uart_dev)
+      - name: domiot build examples/atelier (esphome compile)
+        timeout-minutes: 30
+        run: domiot build examples/atelier
+      - name: domiot run examples/atelier (30 minutes, awake)
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          domiot run examples/atelier --seed 1 --no-build \
+            --qemu emulator/qemu-system-riscv32 --out run-atelier | tee run-atelier.txt || {
+            echo "--- serial.log"; head -n 300 run-atelier/serial.log
+            echo "--- the UART devices"
+            grep -E '"kind": "output"' run-atelier/events.jsonl | head -n 40
+            exit 1
+          }
+          cat run-atelier/display-ecran.txt
+          grep -q "t0: 450 W" run-atelier/display-ecran.txt || {
+            echo "--- the Nextion in serial.log"; grep -i nextion run-atelier/serial.log | head -n 60
+            exit 1
+          }
       # M13: domiot new --chip s3 builds and runs as it is (the button by interrupt)
       - name: domiot new --chip s3, build and run
         timeout-minutes: 30
