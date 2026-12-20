@@ -44,6 +44,12 @@ api:
   on_client_connected:
     - component.update: humidite_sol
     - component.update: pluie_v
+    # The SCD40 is set up 1.5 s after the boot (ESPHome waits for it to go idle): a
+    # wake from deep sleep reaches Home Assistant sooner than that
+    - wait_until:
+        condition:
+          lambda: return millis() > 2000;
+        timeout: 3s
     - component.update: air
     - delay: 1s
     - if:
