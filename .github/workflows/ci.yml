@@ -649,6 +649,10 @@ jobs:
             exit 1
           }
           cat run-atelier/display-ecran.txt
+          grep -q "t0: 450 W" run-atelier/display-ecran.txt || {
+            echo "--- the Nextion in serial.log"; grep -i nextion run-atelier/serial.log | head -n 60
+            exit 1
+          }
       # M13: domiot new --chip s3 builds and runs as it is (the button by interrupt)
       - name: domiot new --chip s3, build and run
         timeout-minutes: 30
