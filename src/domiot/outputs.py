@@ -56,6 +56,7 @@ class Outputs:
             for gpio, role in p.pins().items():
                 self.by_gpio.setdefault(gpio, []).append((p, role))
         self.shown = {p.id: p.text() for p in self.parts}
+        self.sent: dict[str, dict[str, Any]] = {}  # UART device -> the tables last sent
 
     def __bool__(self) -> bool:
         return bool(self.parts)
@@ -132,7 +133,19 @@ class Outputs:
         return sorted({p.uart for p in self.terminals()})
 
     def displays(self) -> dict[str, dict[str, Any]]:
-        return {p.id: p.frame() for p in self.terminals()}
+        frames = {p.id: p.frame() for p in self.terminals()}
+        return {pid: frame for pid, frame in frames.items() if frame is not None}
+
+    def feed(self, machine: Any, t_ns: int) -> None:
+        """The UART devices' tables for the time the firmware talks to them (M17),
+        when they changed."""
+        for p in self.terminals():
+            device = getattr(p, "device", None)
+            fields = device(t_ns) if device else None
+            if fields is None or self.sent.get(p.id) == fields:
+                continue
+            machine.uart_dev(uart=p.uart, **fields)
+            self.sent[p.id] = fields
 
     def save_displays(self, folder: Path) -> list[Path]:
         saved = []

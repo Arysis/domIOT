@@ -1,0 +1,70 @@
+# Workshop meter, for the simulator (milestone M17): a PZEM-004T on UART1 and a
+# Nextion screen on UART2; the power goes to Home Assistant and to the screen.
+#
+# For the real meter, take your board's network (Wi-Fi from secrets.yaml, or its
+# Ethernet) instead of OPENETH and remove outgoing_connection: on your network,
+# Home Assistant finds the device by itself.
+esphome:
+  name: atelier
+  friendly_name: Atelier
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: UART0
+  baud_rate: 115200
+
+ethernet:
+  type: OPENETH
+
+external_components:
+  - source: {type: local, path: components}
+    components: [openeth_s3]
+openeth_s3:
+
+api:
+  encryption:
+    key: "bLC5dH+iD+NWQisCsFDmuHWskcAzR5AFqVktbBUMtzA="   # a key for the simulator only
+  reboot_timeout: 0s
+  outgoing_connection:
+    host: 192.168.4.2
+    delay: 0s
+
+uart:
+  - id: uart_compteur      # the first UART after the logger's: UART1
+    tx_pin: GPIO17
+    rx_pin: GPIO18
+    baud_rate: 9600
+  - id: uart_ecran         # UART2
+    tx_pin: GPIO15
+    rx_pin: GPIO16
+    baud_rate: 9600
+
+modbus:
+  uart_id: uart_compteur
+
+sensor:
+  - platform: pzemac
+    update_interval: 10s
+    power:
+      id: puissance
+      name: Puissance
+      accuracy_decimals: 1
+    voltage:
+      name: Tension
+    current:
+      name: Courant
+    energy:
+      name: Energie
+
+display:
+  - platform: nextion
+    id: ecran
+    uart_id: uart_ecran
+    update_interval: 5s
+    lambda: |-
+      if (id(puissance).has_state())
+        it.set_component_text_printf("t0", "%.0f W", id(puissance).state);

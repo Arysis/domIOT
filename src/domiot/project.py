@@ -41,6 +41,10 @@ ERROR = "error"
 WARNING = "warning"
 
 
+# The parts whose text a "display of ... shows" check reads (M10, M17)
+TEXT_SCREENS = ("minitel", "nextion")
+
+
 @dataclass
 class Issue:
     file: Path
@@ -863,9 +867,9 @@ class _ScenarioChecker:
             if check.after_part is not None:
                 self._action(path, f"{check.after_part}.{check.after_action}")
             found, part_type = self._part(path, check.part)
-            if found and part_type is not None and part_type.name != "minitel":
+            if found and part_type is not None and part_type.name not in TEXT_SCREENS:
                 self.file.error(path, f"{check.part} is a {part_type.name}: 'shows' reads "
-                                "the screen of a Minitel")  # fmt: skip
+                                "the screen of a Minitel or a Nextion")  # fmt: skip
             return
         if isinstance(check, grammar.FollowCheck):
             quantities = catalogue.world_quantities()
