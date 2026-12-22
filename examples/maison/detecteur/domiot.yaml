@@ -1,0 +1,10 @@
+# The hall's motion detector: a PIR on GPIO4. Mains powered, it never sleeps.
+format: 1
+name: detecteur
+board: esp32-c3-devkitm-1
+firmware:
+  esphome: detecteur.yaml
+parts:
+  - id: pir
+    type: pir
+    pin: GPIO4

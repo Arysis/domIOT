@@ -1,0 +1,16 @@
+format: 1
+description: Ten minutes in the evening; someone walks in the hall twice.
+duration: 10min
+start: "2027-01-11T20:00:00+01:00"
+timezone: Europe/Paris
+events:
+  - at: day 1 20:02
+    do: pir.motion
+  - at: day 1 20:03
+    do: pir.still
+  - at: day 1 20:06
+    do: pir.motion
+  - at: day 1 20:07
+    do: pir.still
+checks:
+  - ha_state of binary_sensor.detecteur_mouvement within 3s after pir.motion

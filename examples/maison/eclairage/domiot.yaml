@@ -1,0 +1,11 @@
+# The hall's light: an LED on GPIO3, which follows the detector's entity in Home
+# Assistant. Mains powered, it never sleeps.
+format: 1
+name: eclairage
+board: esp32-c3-devkitm-1
+firmware:
+  esphome: eclairage.yaml
+parts:
+  - id: couloir
+    type: led
+    pin: GPIO3

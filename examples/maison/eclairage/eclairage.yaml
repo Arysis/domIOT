@@ -1,0 +1,53 @@
+# The hall's light, for the simulator (milestone M17): it follows the detector's
+# entity in Home Assistant (binary_sensor.detecteur_mouvement), so the two devices
+# talk through Home Assistant.
+#
+# For the real device, change the Wi-Fi (your network and password, from
+# secrets.yaml) and remove outgoing_connection.
+esphome:
+  name: eclairage
+  friendly_name: Éclairage
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: UART0
+  baud_rate: 115200
+
+wifi:
+  ssid: Espressif   # the emulator's open access point
+  password: ""
+  fast_connect: true
+  reboot_timeout: 0s
+
+api:
+  encryption:
+    key: "dRSWkXbPPmp50ky0ei4x3LkLNox68COAuQsR5gezQDE="   # a key for the simulator only
+  reboot_timeout: 0s
+  outgoing_connection:
+    host: 192.168.4.2
+    delay: 0s
+
+output:
+  - platform: gpio
+    id: couloir_out
+    pin: GPIO3
+
+light:
+  - platform: binary
+    id: couloir
+    name: Couloir
+    output: couloir_out
+    restore_mode: ALWAYS_OFF
+
+binary_sensor:
+  - platform: homeassistant
+    id: mouvement_couloir
+    entity_id: binary_sensor.detecteur_mouvement
+    on_press:
+      - light.turn_on: couloir
+    on_release:
+      - light.turn_off: couloir

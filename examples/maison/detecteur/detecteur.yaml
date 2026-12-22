@@ -1,0 +1,38 @@
+# The hall's motion detector, for the simulator (milestone M17). Home Assistant
+# gets its state; the light, another device, follows it there.
+#
+# For the real device, change the Wi-Fi (your network and password, from
+# secrets.yaml) and remove outgoing_connection.
+esphome:
+  name: detecteur
+  friendly_name: Détecteur
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: UART0
+  baud_rate: 115200
+
+wifi:
+  ssid: Espressif   # the emulator's open access point
+  password: ""
+  fast_connect: true
+  reboot_timeout: 0s
+
+api:
+  encryption:
+    key: "sY9d8ONczIs/HXilt9R2J2MAx+1ovB+wVoqsglCPYTI="   # a key for the simulator only
+  reboot_timeout: 0s
+  outgoing_connection:
+    host: 192.168.4.2
+    delay: 0s
+
+binary_sensor:
+  - platform: gpio
+    id: mouvement
+    name: Mouvement
+    device_class: motion
+    pin: GPIO4

@@ -1,0 +1,7 @@
+format: 1
+description: The same ten minutes; the light answers the other device's detector.
+duration: 10min
+start: "2027-01-11T20:00:00+01:00"
+timezone: Europe/Paris
+checks:
+  - output of couloir within 5s after detecteur/pir.motion
