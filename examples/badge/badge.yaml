@@ -1,0 +1,64 @@
+# Door badge reader, for the simulator (milestone M17): an RC522 on SPI; Alice's
+# card opens the strike for three seconds.
+#
+# For the real reader, change the Wi-Fi (your network and password, from
+# secrets.yaml), remove outgoing_connection, and put your cards' UIDs: the log
+# prints each card it reads.
+esphome:
+  name: badge
+  friendly_name: Badge
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: UART0
+  baud_rate: 115200
+
+wifi:
+  ssid: Espressif   # the emulator's open access point
+  password: ""
+  fast_connect: true
+  reboot_timeout: 0s
+
+api:
+  encryption:
+    key: "+Z+e+3lhhboL6JJ/oAApy1sEgmcGxqBOJtsEaYU9ff8="   # a key for the simulator only
+  reboot_timeout: 0s
+  outgoing_connection:
+    host: 192.168.4.2
+    delay: 0s
+
+spi:
+  clk_pin: GPIO4
+  mosi_pin: GPIO6
+  miso_pin: GPIO5
+
+rc522_spi:
+  cs_pin: GPIO7
+  update_interval: 500ms
+  on_tag:
+    - logger.log:
+        format: "card %s"
+        args: ["x.c_str()"]
+    - if:
+        condition:
+          lambda: 'return x == "DE-AD-BE-EF";'
+        then:
+          - switch.turn_on: gache
+          - delay: 3s
+          - switch.turn_off: gache
+
+binary_sensor:
+  - platform: rc522
+    uid: DE-AD-BE-EF
+    name: Badge Alice
+
+switch:
+  - platform: gpio
+    id: gache
+    name: Gâche
+    pin: GPIO10
+    restore_mode: ALWAYS_OFF

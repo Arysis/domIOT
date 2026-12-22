@@ -67,18 +67,27 @@ class Sensors:
     def feed(self, machine: Any, t_ns: int) -> None:
         """Each part's table for the time the firmware reads it, when it changed."""
         for part in self.parts:
-            if isinstance(part, SpiPart):
-                continue  # it only listens
-            fields = part.device(t_ns)
+            device = getattr(part, "device", None)
+            if device is None:
+                continue  # a SPI part that only listens
+            fields = device(t_ns)
             if self.sent.get(part.id) == fields:
                 continue
-            if isinstance(part, AnalogPart):
+            if isinstance(part, SpiPart):
+                machine.spi_dev(**fields)
+            elif isinstance(part, AnalogPart):
                 machine.set_adc(part.gpio, fields["raw"])
             elif isinstance(part, WirePart):
                 machine.wire_dev(gpio=part.gpio, **fields)
             else:
                 machine.i2c_dev(bus=part.bus, addr=part.address, report=True, **fields)
             self.sent[part.id] = fields
+
+    def hold_card(self, part_id: str, uid: str) -> None:
+        """A card on an RC522 reader (its UID in hex), or none ("")."""
+        for part in self.spi_parts:
+            if part.id == part_id:
+                part.uid = uid  # type: ignore[attr-defined]
 
     def write(self, t_ns: int, bus: int, addr: int, data: bytes) -> I2cPart | None:
         """A write of the firmware; the part, when it is a display whose picture changed."""

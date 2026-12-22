@@ -1033,6 +1033,22 @@
             "type": "object",
             "properties": {
               "type": {
+                "const": "rc522"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_rc522"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
                 "const": "lcd1602"
               }
             },
@@ -2840,6 +2856,59 @@
           "minimum": 8,
           "maximum": 480,
           "default": 240
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_rc522": {
+      "type": "object",
+      "description": "RC522 RFID reader (MFRC522, 13.56 MHz) on SPI, and the MIFARE cards and tags held to it.",
+      "required": [
+        "id",
+        "type",
+        "pins",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "rc522"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "cs"
+          ],
+          "properties": {
+            "cs": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "reset": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "irq": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the spi bus."
+        },
+        "cards": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "name: the card's UID, 4 bytes in hex (DE-AD-BE-EF). The scenario action present_<name> holds it to the reader, remove takes it away."
         }
       },
       "additionalProperties": false

@@ -402,6 +402,14 @@ parts:
       controller: {enum: [ili9341, ili9342, st7789], default: ili9341, description: "The controller; they take the same commands for what domIOT shows."}
       width: {type: integer, minimum: 8, maximum: 480, default: 320, description: "Pixels across, as the firmware draws (after its rotation)."}
       height: {type: integer, minimum: 8, maximum: 480, default: 240}
+  rc522:
+    description: RC522 RFID reader (MFRC522, 13.56 MHz) on SPI, and the MIFARE cards and tags held to it.
+    bus: spi
+    pins: [cs, "reset?", "irq?"]
+    model: rc522
+    params:
+      cards: {type: object, additionalProperties: {type: string}, description: "name: the card's UID, 4 bytes in hex (DE-AD-BE-EF). The scenario action present_<name> holds it to the reader, remove takes it away."}
+    actions: [present, remove]
   lcd1602:
     description: LCD 16 x 2 or 20 x 4 (HD44780) with its PCF8574 I2C backpack.
     pin: none

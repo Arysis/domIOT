@@ -43,6 +43,7 @@ def test_domiot_example_copies_the_mailbox(
     assert capsys.readouterr().out.split() == [
         "assistant-vocal",
         "atelier",
+        "badge",
         "boite-aux-lettres",
         "boite-aux-lettres-esphome",
         "minitel",
@@ -60,5 +61,5 @@ def test_domiot_example_copies_the_mailbox(
     assert main(["check", str(dest)]) == 0
     assert main(["example", "boite-aux-lettres", str(dest)]) == 1
     assert main(["example", "nothing"]) == 1
-    assert "examples: assistant-vocal, atelier, boite-aux-lettres" in capsys.readouterr().err
+    assert "examples: assistant-vocal, atelier, badge, boite-aux-lettres" in capsys.readouterr().err
     assert examples.folder() == ROOT / "examples"

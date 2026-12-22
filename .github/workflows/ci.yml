@@ -11,7 +11,7 @@ permissions:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: 25b146657ad5b23a3ba4f81ac284b8d9970f978a
+  QEMU_REF: d50afad6774a7d74e45aa99213824ba83fdc15fd
 
 jobs:
   python:
@@ -439,6 +439,21 @@ jobs:
           }
           grep -E "output +tv NEC address 0x00FF command 0x45" run-salon.txt
           grep -E "output +prise RC switch 000101010001010101010100" run-salon.txt
+      # M17: an RC522 on SPI that the emulator answers; Alice's card opens the strike
+      - name: domiot build examples/badge (esphome compile)
+        timeout-minutes: 30
+        run: domiot build examples/badge
+      - name: domiot run examples/badge (10 minutes, awake)
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          domiot run examples/badge --seed 1 --no-build \
+            --qemu emulator/qemu-system-riscv32 --out run-badge | tee run-badge.txt || {
+            echo "--- serial.log"; head -n 300 run-badge/serial.log
+            exit 1
+          }
+          grep -E "card DE-AD-BE-EF" run-badge/serial.log
+          grep -E "card 12-34-56-78" run-badge/serial.log
       # M13: domiot new builds and runs as it is
       - name: domiot new, build and run
         timeout-minutes: 30
@@ -464,6 +479,8 @@ jobs:
             run-veilleuse.txt
             run-new/
             run-new.txt
+            run-badge/
+            run-badge.txt
 
   idf:
     name: ESP-IDF without Arduino (M12), the night light
