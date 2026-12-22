@@ -883,7 +883,8 @@ class _ScenarioChecker:
             self.file.error(path, str(exc))
             return
         if isinstance(check, grammar.EventCheck):
-            self._action(path, f"{check.after_part}.{check.after_action}")
+            if "/" not in check.after_part:  # another device's: the system checks it
+                self._action(path, f"{check.after_part}.{check.after_action}")
             if check.of is not None:
                 found, part_type = self._part(path, check.of)
                 if found and part_type is not None and (part_type.model is None or part_type.bus):

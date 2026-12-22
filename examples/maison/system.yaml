@@ -1,0 +1,10 @@
+# Two devices in one house (milestone M17): a motion detector in the hall and the
+# hall's light, on two ESP32-C3. They do not know each other: the detector tells
+# Home Assistant, and the light follows Home Assistant's entity. domiot run on
+# this folder plays both on one clock, with one Home Assistant.
+format: 1
+name: maison
+devices: [detecteur, eclairage]
+services:
+  home_assistant:
+    config: home-assistant

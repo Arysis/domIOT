@@ -62,8 +62,8 @@ _QUANTITY_CHECK = re.compile(
 _EVENT_CHECK = re.compile(
     r"^(?P<event>ha_notification|ha_state(?: of (?P<entity>[a-z_]+\.[a-z0-9_]+))?|mqtt_message"
     r"|output(?: of (?P<of>[a-z][a-z0-9_]*))?)"
-    rf" within (?P<within>\S+) after (?P<after>{_REF})$"
-)
+    rf" within (?P<within>\S+) after (?P<after>(?:[a-z][a-z0-9_-]*/)?{_REF})$"
+)  # in a system (M17), "after <device>/<part>.<action>": another device's action
 EVENT_CHECKS = ("ha_notification", "ha_state", "mqtt_message", "output")
 _SHOWS_CHECK = re.compile(
     rf'^display of (?P<of>[a-z][a-z0-9_]*) shows "(?P<text>[^"]+)"'

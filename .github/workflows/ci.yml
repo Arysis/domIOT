@@ -473,6 +473,24 @@ jobs:
           grep -E "Received NEC: address=0x00FF, command=0xB946" run-telecommande/serial.log
           grep -E "Received RCSwitch Raw: protocol=1 data='000101010001010101010100'" \
             run-telecommande/serial.log
+      # M17: two devices on one clock, which talk through Home Assistant
+      - name: domiot build examples/maison (two esphome compiles)
+        timeout-minutes: 40
+        run: |
+          domiot build examples/maison/detecteur
+          domiot build examples/maison/eclairage
+      - name: domiot run examples/maison (two devices, 10 minutes)
+        timeout-minutes: 25
+        run: |
+          set -o pipefail
+          domiot run examples/maison --seed 1 --no-build \
+            --qemu emulator/qemu-system-riscv32 --out run-maison | tee run-maison.txt || {
+            for d in detecteur eclairage; do
+              echo "--- $d/serial.log"; head -n 200 run-maison/$d/serial.log
+            done
+            grep -iE "esphome|mouvement|couloir" run-maison/home-assistant.log | head -n 60
+            exit 1
+          }
       # M13: domiot new builds and runs as it is
       - name: domiot new, build and run
         timeout-minutes: 30

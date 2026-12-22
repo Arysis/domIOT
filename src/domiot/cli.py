@@ -20,7 +20,31 @@ def _plural(count: int, word: str) -> str:
     return f"{count} {word}{'' if count == 1 else 's'}"
 
 
+def _check_system(args: argparse.Namespace) -> int:
+    from . import system
+
+    data, devices, errors = system.load(Path(args.project))
+    _, more = system.common_scenario(devices, None) if not errors else ("", [])
+    # Several shared scenarios are fine here; domiot run --scenario picks one
+    errors += [e for e in more if not e.startswith("choose a scenario")]
+    for issue in errors:
+        print(issue, file=sys.stderr)
+    if errors:
+        print(f"{_plural(len(errors), 'error')}.", file=sys.stderr)
+        return 1
+    print(f"System {data.get('name')!r}: {_plural(len(devices), 'device')}.")
+    for d in devices:
+        print(f"  - {d.name}: {d.project.get('name')!r} on {d.project.get('board')}, "
+              f"{_plural(len(d.project.get('parts') or []), 'part')}")  # fmt: skip
+    print("OK")
+    return 0
+
+
 def _cmd_check(args: argparse.Namespace) -> int:
+    from . import system
+
+    if system.is_system(Path(args.project)):
+        return _check_system(args)
     result = check_project(args.project)
     for issue in result.issues:
         print(issue, file=sys.stderr)

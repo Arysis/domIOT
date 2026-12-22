@@ -28,7 +28,11 @@ def names() -> list[str]:
     root = folder()
     if root is None:
         return []
-    return sorted(p.name for p in root.iterdir() if (p / "domiot.yaml").is_file())
+    return sorted(
+        p.name
+        for p in root.iterdir()
+        if (p / "domiot.yaml").is_file() or (p / "system.yaml").is_file()
+    )
 
 
 def copy(name: str, dest: Path) -> Path:

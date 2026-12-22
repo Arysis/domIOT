@@ -378,6 +378,10 @@ class _Plan:
 
 def run(opts: Options, out: IO[str] = sys.stdout) -> int:
     folder = opts.project
+    from . import system
+
+    if system.is_system(folder):  # several devices on one clock (M17)
+        return system.run_system(opts, out)
     checked = check_project(folder)
     if checked.errors:
         for issue in checked.errors:
@@ -519,19 +523,23 @@ class _Services:
         )
         if setup.assist is not None:
             self._assist(setup)
+        devices = list(setup.devices)
         if setup.esphome is not None:
-            device = setup.esphome
+            devices.append((setup.esphome, emulator.DEVICE_MAC))
+        for device, mac in devices:
             try:
                 self.ha.add_esphome(
-                    esphome.mac_text(emulator.DEVICE_MAC), device.name, device.friendly_name,
+                    esphome.mac_text(mac), device.name, device.friendly_name,
                     device.encryption_key,
                 )  # fmt: skip
             except (services.ServiceError, OSError) as exc:
                 raise emulator.SetupError(f"Home Assistant's ESPHome set-up: {exc}") from None
+        if devices:
             port = esphome.OUTGOING_PORT
             self.redirects.append(services.Redirect("tcp", port, self.ha.dial_in_port))
+            names = ", ".join(f"{d.name} ({esphome.mac_text(mac)})" for d, mac in devices)
             self.texts["ESPHome"] = (
-                f"{device.name} ({esphome.mac_text(emulator.DEVICE_MAC)}) dials Home Assistant "
+                f"{names} dial{'s' if len(devices) == 1 else ''} Home Assistant "
                 f"at {services.HOST_ADDRESS}:{port} (native API)"
             )
 
@@ -592,6 +600,9 @@ class HaSetup:
     esphome: esphome.Config | None = None  # an ESPHome firmware, which dials in
     watch: list[str] = field(default_factory=list)  # entities followed for ha_state
     assist: dict | None = None  # services.home_assistant.assist: speech for Assist (M11)
+    # Several ESPHome devices (a system, M17): each one's firmware and MAC
+    # (esphome.Config, MAC): the field above hides the module's name
+    devices: list[tuple[Any, bytes]] = field(default_factory=list)
 
     def missing(self) -> str | None:
         if self.config is None:
@@ -677,6 +688,7 @@ class _Player:
         self.wakes: Counter[str] = Counter()
         self.unfinished: dict[int, tuple[int, str]] = {}  # UART -> (time, start of a line)
         self.applied: list[tuple[int, str]] = []  # (time, part.action) played
+        self.others: list[tuple[int, str]] = []  # a system's other devices': device/part.action
         self.mqtt_times: list[int] = []
         self.ha_times: list[int] = []  # Home Assistant's notifications
         self.ha_state_times: list[int] = []  # state changes of ESPHome entities
@@ -711,6 +723,10 @@ class _Player:
         self.moved = (-1, time.monotonic())  # (virtual ns, real s)
         self.next_probe = 0.0
         self.services: _Services | None = None
+        # Several devices on one clock (M17): the conductor holds each machine at its
+        # limit until all are there; wants is where this one would go next on its own
+        self.conductor: Any = None
+        self.wants = 0
         self.energy, self.energy_text = self._energy(opts, the_plan, log)
         self.ha_values: defaultdict[str, list[tuple[int, str]]] = defaultdict(list)
         self.world, self.sensors, self.sensors_text = self._sensors(opts, the_plan, log)
@@ -1107,7 +1123,13 @@ class _Player:
         except (services.ServiceError, OSError) as exc:
             raise HomeAssistantGone(str(exc)) from None
         self.ha_seconds += time.monotonic() - real
+        self.ha_events(states, notes)
+
+    def ha_events(self, states: list[Any], notes: list[Any]) -> None:
+        """Home Assistant's state changes and notifications since its last move, into
+        the log and the checks."""
         self.moved = (self.moved[0], time.monotonic())  # Home Assistant's time is not a stall
+        assert self.start_unix_ns is not None
         for change in states:
             at = round(change.t_unix * 1e9) - self.start_unix_ns
             if at < 0:
@@ -1184,6 +1206,9 @@ class _Player:
         ha = self.services.ha if self.services is not None else None
         if self.esphome and ha is not None and (self.kicked or self.chip == "awake"):
             target = min(target, now + HA_SLICE_NS)
+        self.wants = target
+        if self.conductor is not None:
+            target = min(target, max(self.conductor.limit, now))
         if target > now:
             self.machine.gate(target)
         return target
@@ -1279,6 +1304,10 @@ class _Player:
         finally:
             self.finish_lines()
             self.machine.close()
+            if self.conductor is not None:
+                self.conductor.done(self)
+        if ended and self.conductor is not None:
+            self.conductor.finish(self)  # Home Assistant's last move, for all the checks
         return self.summary() if ended else self.stopped()
 
     def _loop(self) -> bool:
@@ -1293,7 +1322,8 @@ class _Player:
         self.fired = machine.gate_fired()
         self.between(0)
         self.arm(0)
-        self.home_assistant(0)
+        if self.conductor is None:
+            self.home_assistant(0)
         self.feed_adc()
         self.feed_i2c(0)
         self.go()
@@ -1328,7 +1358,8 @@ class _Player:
                     self.at_end = False
                 if now >= self.duration:
                     self._drain()
-                    self.home_assistant(self.duration)
+                    if self.conductor is None:
+                        self.home_assistant(self.duration)
                     return True
                 if (self.api is not None or self.sensors is not None) and self.chip_spec.sleep:
                     # A chip without the sleep port (the S3) has no sleep state: awake
@@ -1344,7 +1375,16 @@ class _Player:
                 if deadline is None:
                     deadline = int(machine.rtc("wake-deadline-ns"))
                 wakes = min(gate, deadline) if deadline >= 0 else gate
-            self.home_assistant(max(now, wakes))
+            if self.conductor is None:
+                self.home_assistant(max(now, wakes))
+            elif now >= self.conductor.limit:
+                # The other devices catch up; Home Assistant follows them all. A
+                # sleeping chip wants to go on until its wake-up
+                asleep = not self.kicked and self.chip != "awake"
+                if asleep and deadline is not None and deadline > now:
+                    self.wants = min(self.wants, deadline)
+                self.conductor.reached(self, now)
+                gate = self.arm(now)
             self.feed_adc()
             self.feed_i2c(wakes)
             self.go()
@@ -1647,7 +1687,7 @@ class _Player:
             )  # fmt: skip
         results = runchecks.evaluate(
             [str(c) for c in self.plan.scenario.get("checks") or []],
-            self.applied,
+            self.applied + self.others,
             self.mqtt_times,
             duration,
             self.opts.broker != "none",

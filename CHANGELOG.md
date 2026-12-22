@@ -9,6 +9,12 @@ project files or the API, and says so here).
 
 ### Added
 
+- Several devices on one clock (M17): `domiot run` on a folder with a `system.yaml`
+  plays its projects together, each on its own emulator, with one Mosquitto and one
+  Home Assistant (each ESPHome device with its own MAC). A check may wait for another
+  device's action (`after detecteur/pir.motion`). `examples/maison`: a motion
+  detector and, on a second ESP32-C3, the light that follows it through Home
+  Assistant.
 - `domiot new DIR [--chip c3|s3]` (M13): a small ESPHome project that runs at once and
   passes `domiot check --strict` (a push button toggles a LED, Home Assistant sees
   both), to add one's parts to. Guides: `docs/en/new-project.md` and, step by step,

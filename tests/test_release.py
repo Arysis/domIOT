@@ -46,6 +46,7 @@ def test_domiot_example_copies_the_mailbox(
         "badge",
         "boite-aux-lettres",
         "boite-aux-lettres-esphome",
+        "maison",
         "minitel",
         "salon",
         "serre-connectee",

@@ -45,6 +45,7 @@ packages = ["src/domiot"]
 "examples/salon" = "domiot/data/examples/salon"
 "examples/serre-connectee" = "domiot/data/examples/serre-connectee"
 "examples/telecommande" = "domiot/data/examples/telecommande"
+"examples/maison" = "domiot/data/examples/maison"
 "examples/station-meteo" = "domiot/data/examples/station-meteo"
 "examples/veilleuse" = "domiot/data/examples/veilleuse"
 "examples/veilleuse-idf" = "domiot/data/examples/veilleuse-idf"

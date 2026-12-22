@@ -372,6 +372,26 @@ events:
 `rmt_symbols: 48`: the two receive channels share two RAM blocks.
 `examples/telecommande` has both.
 
+### Several devices
+
+A folder with a `system.yaml` holds several projects, one per device; `domiot run`
+plays them on one virtual clock, each on its own emulator, with one Mosquitto and one
+Home Assistant, so that they talk to each other as at home:
+
+```yaml
+format: 1
+name: maison
+devices: [detecteur, eclairage]      # folders, each a domIOT project
+services:
+  home_assistant: {config: home-assistant}
+```
+
+Each device plays its own scenario of the same name (same start and duration); a
+check may wait for another device's action, `after detecteur/pir.motion`. Each
+device's log is in its own folder of the run. `examples/maison`: a motion detector
+and, on another ESP32-C3, the light that follows it through Home Assistant. Radios
+between devices (LoRa, nRF24) come later.
+
 ### A Minitel on a classic ESP32
 
 The `esp32-devkitc-v4` board runs a classic ESP32 (`qemu-system-xtensa`). A `minitel`
