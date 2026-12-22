@@ -457,6 +457,38 @@
             "type": "object",
             "properties": {
               "type": {
+                "const": "ir_receiver"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_ir_receiver"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "rf_receiver"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_rf_receiver"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
                 "const": "relay"
               }
             },
@@ -1647,6 +1679,66 @@
         "pin": {
           "type": "string",
           "pattern": "^GPIO[0-9]{1,2}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_ir_receiver": {
+      "type": "object",
+      "description": "Infrared receiver (TSOP38238, VS1838B) read by the RMT (ESPHome's remote_receiver, pin inverted); hears the NEC codes of the scenario.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "ir_receiver"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "codes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "name: an NEC code, NEC <address> <command> (NEC 0x00FF 0x45). The scenario action receive_<name> sends it to the receiver."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_rf_receiver": {
+      "type": "object",
+      "description": "433 MHz receiver module (RXB6, SRX882) read by the RMT; hears the RC Switch codes of the scenario (protocol 1, sent four times).",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "rf_receiver"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "codes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "name: an RC Switch code, its bits (000101010001010101010100). The scenario action receive_<name> sends it to the receiver."
         }
       },
       "additionalProperties": false

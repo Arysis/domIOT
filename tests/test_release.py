@@ -50,6 +50,7 @@ def test_domiot_example_copies_the_mailbox(
         "salon",
         "serre-connectee",
         "station-meteo",
+        "telecommande",
         "veilleuse",
         "veilleuse-idf",
     ]

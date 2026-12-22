@@ -1,0 +1,30 @@
+# Remote controls in ESPHome (milestone M17): an infrared receiver hears the TV
+# remote and a 433 MHz receiver hears a wall button. The TV remote's "power" key
+# toggles the lamp, a relay; the wall button toggles the hall's LED. The RMT reads
+# both receivers. Mains powered, it never sleeps.
+format: 1
+name: telecommande
+board: esp32-c3-devkitm-1
+firmware:
+  esphome: telecommande.yaml
+parts:
+  - id: ir                 # TSOP38238: its output idles high
+    type: ir_receiver
+    pin: GPIO4
+    codes:
+      power: NEC 0x00FF 0x45
+      volume: NEC 0x00FF 0x46
+  - id: rf                 # RXB6 433 MHz receiver
+    type: rf_receiver
+    pin: GPIO5
+    codes:
+      bouton: "000101010001010101010100"
+  - id: lampe
+    type: relay
+    pin: GPIO10
+  - id: couloir
+    type: led
+    pin: GPIO3
+services:
+  home_assistant:
+    config: home-assistant

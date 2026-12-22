@@ -1,0 +1,82 @@
+# Remote controls, for the simulator (milestone M17): an infrared receiver and a
+# 433 MHz receiver on the RMT; the TV remote's "power" toggles the lamp, the wall
+# button the hall's LED.
+#
+# For the real device, change the Wi-Fi (your network and password, from
+# secrets.yaml), remove outgoing_connection, and put your remotes' codes: the log
+# prints each code it hears (dump).
+esphome:
+  name: telecommande
+  friendly_name: Télécommande
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: UART0
+  baud_rate: 115200
+
+wifi:
+  ssid: Espressif   # the emulator's open access point
+  password: ""
+  fast_connect: true
+  reboot_timeout: 0s
+
+api:
+  encryption:
+    key: "+Z+e+3lhhboL6JJ/oAApy1sEgmcGxqBOJtsEaYU9ff8="   # a key for the simulator only
+  reboot_timeout: 0s
+  outgoing_connection:
+    host: 192.168.4.2
+    delay: 0s
+
+remote_receiver:
+  - id: ir_rx
+    pin: {number: GPIO4, inverted: true}
+    rmt_symbols: 48      # one RAM block each: the ESP32-C3 has two for receiving
+    dump: nec
+  - id: rf_rx
+    pin: GPIO5
+    rmt_symbols: 48
+    dump: rc_switch
+
+binary_sensor:
+  - platform: remote_receiver
+    receiver_id: ir_rx
+    id: touche_power
+    name: Télécommande power
+    nec:
+      address: 0x00FF
+      command: 0xBA45
+    on_press:
+      - switch.toggle: lampe
+  - platform: remote_receiver
+    receiver_id: rf_rx
+    id: bouton_mural
+    name: Bouton mural
+    rc_switch_raw:
+      code: "000101010001010101010100"
+      protocol: 1
+    on_press:
+      - light.toggle: couloir
+
+switch:
+  - platform: gpio
+    id: lampe
+    name: Lampe
+    pin: GPIO10
+    restore_mode: ALWAYS_OFF
+
+output:
+  - platform: gpio
+    id: couloir_out
+    pin: GPIO3
+
+light:
+  - platform: binary
+    id: couloir
+    name: Couloir
+    output: couloir_out
+    restore_mode: ALWAYS_OFF
