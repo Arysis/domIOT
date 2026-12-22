@@ -1,0 +1,33 @@
+# Living room remote in ESPHome (milestone M17): two buttons. The first sends the
+# TV's "power" in infrared (NEC) and starts the ceiling fan, a DC motor on a L298N;
+# the second switches a 433 MHz socket (RC Switch) and turns the curtain's stepper
+# one turn. The RMT drives both transmitters. Mains powered, it never sleeps.
+format: 1
+name: salon
+board: esp32-c3-devkitm-1
+firmware:
+  esphome: salon.yaml
+parts:
+  - id: bouton_tv          # to ground, the internal pull-up
+    type: push_button
+    pin: GPIO4
+    pull: up
+  - id: bouton_lampe
+    type: push_button
+    pin: GPIO5
+    pull: up
+  - id: tv                 # IR LED behind a transistor
+    type: ir_transmitter
+    pin: GPIO6
+  - id: prise              # FS1000A 433 MHz transmitter
+    type: rf_transmitter
+    pin: GPIO7
+  - id: rideau             # NEMA 17 on an A4988, 200 steps a turn
+    type: stepper_a4988
+    pins: {step: GPIO10, dir: GPIO3}
+  - id: ventilateur        # DC motor on a L298N's channel A
+    type: dc_motor
+    pins: {ena: GPIO0, in1: GPIO1, in2: GPIO2}
+services:
+  home_assistant:
+    config: home-assistant

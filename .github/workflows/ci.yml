@@ -422,6 +422,23 @@ jobs:
           grep -q "sol (soil_moisture ADC GPIO0), pluie (rain_sensor ADC GPIO1), air (scd40 0x62)" run-serre.txt
           # The SCD40 is read at each hourly wake, not only at the first boot
           grep -E "serre_connectee_co2 follows .*: 1[0-9]{2} values" run-serre.txt
+      # M17: infrared and 433 MHz codes through the RMT, a stepper and a DC motor
+      - name: domiot build examples/salon (esphome compile)
+        timeout-minutes: 30
+        run: domiot build examples/salon
+      - name: domiot run examples/salon (10 minutes, awake)
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          domiot run examples/salon --seed 1 --no-build \
+            --qemu emulator/qemu-system-riscv32 --out run-salon | tee run-salon.txt || {
+            echo "--- serial.log"; head -n 300 run-salon/serial.log
+            echo "--- the outputs"
+            grep -E '"kind": "(output|rmt)"' run-salon/events.jsonl | head -n 60
+            exit 1
+          }
+          grep -E "output +tv NEC address 0x00FF command 0x45" run-salon.txt
+          grep -E "output +prise RC switch 000101010001010101010100" run-salon.txt
       # M13: domiot new builds and runs as it is
       - name: domiot new, build and run
         timeout-minutes: 30

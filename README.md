@@ -343,6 +343,13 @@ checks:
 
 `examples/atelier` is a workshop meter on an ESP32-S3.
 
+### Motors and remote controls
+
+`stepper_a4988`, `stepper_uln2003` and `dc_motor` (a L298N channel) follow the pins
+the firmware drives; `ir_transmitter` and `rf_transmitter` decode the NEC and RC
+Switch codes it sends through the RMT (`output of tv within 2s after bouton_tv.press`).
+`examples/salon` has both.
+
 ### A Minitel on a classic ESP32
 
 The `esp32-devkitc-v4` board runs a classic ESP32 (`qemu-system-xtensa`). A `minitel`

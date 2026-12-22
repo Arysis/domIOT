@@ -377,6 +377,86 @@
             "type": "object",
             "properties": {
               "type": {
+                "const": "stepper_a4988"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_stepper_a4988"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "stepper_uln2003"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_stepper_uln2003"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "dc_motor"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_dc_motor"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "ir_transmitter"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_ir_transmitter"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "rf_transmitter"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_rf_transmitter"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
                 "const": "relay"
               }
             },
@@ -1361,6 +1441,196 @@
           "maximum": 1024,
           "default": 8,
           "description": "Number of LEDs."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_stepper_a4988": {
+      "type": "object",
+      "description": "Stepper motor on a step/dir driver (A4988, DRV8825); a rising edge of STEP is a step, DIR high forward.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "stepper_a4988"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "step",
+            "dir"
+          ],
+          "properties": {
+            "step": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "dir": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "enable": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "steps_per_turn": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 200,
+          "description": "Steps a turn, microsteps included (200 for a 1.8 deg motor in full steps)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_stepper_uln2003": {
+      "type": "object",
+      "description": "28BYJ-48 stepper motor on its ULN2003 board, four coils on four pins.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "stepper_uln2003"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "in1",
+            "in2",
+            "in3",
+            "in4"
+          ],
+          "properties": {
+            "in1": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "in2": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "in3": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "in4": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "steps_per_turn": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 4096,
+          "description": "Half steps a turn of the output shaft."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_dc_motor": {
+      "type": "object",
+      "description": "DC motor on one channel of a L298N driver (ENA the speed by PWM, IN1 and IN2 the direction); its own supply.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "dc_motor"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "in1",
+            "in2"
+          ],
+          "properties": {
+            "ena": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "in1": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "in2": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_ir_transmitter": {
+      "type": "object",
+      "description": "Infrared LED driven by the RMT (ESPHome's remote_transmitter); decodes the NEC codes it sends.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "ir_transmitter"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_rf_transmitter": {
+      "type": "object",
+      "description": "433 MHz transmitter module (FS1000A) driven by the RMT; decodes the RC Switch codes it sends.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "rf_transmitter"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
         }
       },
       "additionalProperties": false

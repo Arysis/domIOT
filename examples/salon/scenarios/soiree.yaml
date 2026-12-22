@@ -1,0 +1,20 @@
+format: 1
+description: Ten minutes in the evening; the TV goes on, then the lamp, twice.
+duration: 10min
+start: "2027-01-11T20:00:00+01:00"
+timezone: Europe/Paris
+events:
+  - at: day 1 20:01
+    do: bouton_tv.press
+    for: 300ms
+  - at: day 1 20:03
+    do: bouton_lampe.press
+    for: 300ms
+  - at: day 1 20:06
+    do: bouton_lampe.press
+    for: 300ms
+checks:
+  - output of tv within 2s after bouton_tv.press
+  - output of ventilateur within 2s after bouton_tv.press
+  - output of prise within 2s after bouton_lampe.press
+  - output of rideau within 5s after bouton_lampe.press
