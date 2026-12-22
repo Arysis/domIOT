@@ -247,7 +247,8 @@ class _Project:
     """What a scenario needs to know about the project."""
 
     parts: dict[str, catalogue.PartType | None]  # None: a custom part type
-    # The scenario actions of parts that make them up (a microphone's say_<sound>)
+    # The scenario actions of parts that make them up (a microphone's say_<sound>,
+    # an RC522's present_<card>)
     actions: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
@@ -318,6 +319,10 @@ class _ProjectChecker:
                 sounds = part.get("sounds")
                 names = sounds if isinstance(sounds, dict) else {}
                 actions[str(part.get("id"))] = tuple(f"say_{k}" for k in names)
+            if isinstance(part, dict) and part.get("type") == "rc522":
+                cards = part.get("cards")
+                names = cards if isinstance(cards, dict) else {}
+                actions[str(part.get("id"))] = (*(f"present_{k}" for k in names), "remove")
         return _Project(parts, actions)
 
     def _board(self) -> catalogue.Board | None:

@@ -52,6 +52,10 @@ project files or the API, and says so here).
   `ir_transmitter` and `rf_transmitter` on the RMT, which decode the NEC and RC Switch
   codes the firmware sends and count them. `examples/salon`: two buttons send an
   infrared and a 433 MHz code, start a fan and turn a curtain's stepper.
+- An RFID reader (M17): `rc522` on SPI, with the cards of the project (`cards:`, a
+  name and a 4-byte UID each). The scenario's `present_<card>` holds a card to it and
+  `remove` takes it away; the emulator answers the firmware's reads by itself
+  (DomIOT-qemu's `spi_dev`). `examples/badge`: Alice's card opens a door's strike.
 
 - `domiot import-wokwi diagram.json [dir]` (M12): a `domiot.yaml` from a Wokwi circuit,
   following the wires (and resistors) from each part to the board's GPIO.

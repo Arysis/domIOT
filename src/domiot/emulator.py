@@ -869,6 +869,18 @@ class Machine:
             )
         self.bridge.send("uart_dev", **fields)
 
+    def spi_dev(self, **fields: Any) -> None:
+        """A device on SPI that answers the firmware (M17, the RC522): DomIOT-qemu
+        with "spi_dev"."""
+        if self.bridge is None:
+            raise RuntimeError("the SPI devices are played over the bridge (--link bridge)")
+        if "spi_dev" not in self.bridge.hello.get("features", []):
+            raise SetupError(
+                f"this DomIOT-qemu's bridge has no SPI devices: take a newer build from "
+                f"{QEMU_SOURCE}"
+            )
+        self.bridge.send("spi_dev", **fields)
+
     def wire_dev(self, **fields: Any) -> None:
         """A 1-Wire or DHT part on a GPIO (M9): DomIOT-qemu with the bridge's "wire"."""
         if self.bridge is None:

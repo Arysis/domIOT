@@ -1,0 +1,25 @@
+# Door badge reader in ESPHome (milestone M17): an RC522 on SPI reads the MIFARE
+# cards held to it; Alice's card opens the door's strike (a relay) for three
+# seconds, any other card does not. Home Assistant sees each card. Mains powered,
+# it never sleeps.
+format: 1
+name: badge
+board: esp32-c3-devkitm-1
+firmware:
+  esphome: badge.yaml
+buses:
+  spi0: {type: spi, sclk: GPIO4, mosi: GPIO6, miso: GPIO5}
+parts:
+  - id: lecteur            # RC522 module, 3.3 V
+    type: rc522
+    bus: spi0
+    pins: {cs: GPIO7}
+    cards:
+      alice: DE-AD-BE-EF
+      inconnu: 12-34-56-78
+  - id: gache              # the door's electric strike, on a relay module
+    type: relay
+    pin: GPIO10
+services:
+  home_assistant:
+    config: home-assistant

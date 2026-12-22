@@ -350,6 +350,20 @@ the firmware drives; `ir_transmitter` and `rf_transmitter` decode the NEC and RC
 Switch codes it sends through the RMT (`output of tv within 2s after bouton_tv.press`).
 `examples/salon` has both.
 
+### An RFID reader
+
+An `rc522` on a SPI bus reads the cards listed under its `cards`; the scenario holds
+one to it with `present_<card>` and takes it away with `remove`.
+
+```yaml
+parts:
+  - {id: lecteur, type: rc522, bus: spi0, pins: {cs: GPIO7}, cards: {alice: DE-AD-BE-EF}}
+events:
+  - {at: day 1 08:05, do: lecteur.present_alice}
+```
+
+`examples/badge` opens a door's strike for Alice's card.
+
 ### A Minitel on a classic ESP32
 
 The `esp32-devkitc-v4` board runs a classic ESP32 (`qemu-system-xtensa`). A `minitel`

@@ -1,0 +1,16 @@
+format: 1
+description: Ten minutes in the morning; a stranger's card, then Alice's.
+duration: 10min
+start: "2027-01-11T08:00:00+01:00"
+timezone: Europe/Paris
+events:
+  - at: day 1 08:02
+    do: lecteur.present_inconnu
+  - at: day 1 08:02:05
+    do: lecteur.remove
+  - at: day 1 08:05
+    do: lecteur.present_alice
+  - at: day 1 08:05:05
+    do: lecteur.remove
+checks:
+  - output of gache within 3s after lecteur.present_alice
