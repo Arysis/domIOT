@@ -162,9 +162,9 @@ def plan(project: dict, actions: list[Action]) -> tuple[list[PinAction], list[Ac
                 on_pins.append(PinAction(action, -1, False, sound=(mic.port, *heard)))
                 continue
         if part is not None and part.get("type") in ("ir_receiver", "rf_receiver"):
-            heard = receiver.pulses(part, action.action)
-            if heard is not None and "pin" in part:
-                on_pins.append(PinAction(action, -1, False, pulses=(_gpio(part["pin"]), heard)))
+            line = receiver.pulses(part, action.action)
+            if line is not None and "pin" in part:
+                on_pins.append(PinAction(action, -1, False, pulses=(_gpio(part["pin"]), line)))
                 continue
         if part is not None and part.get("type") == "rc522":
             uid = rc522.Model.card(part, action.action)
