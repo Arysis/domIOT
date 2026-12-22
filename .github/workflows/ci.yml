@@ -11,7 +11,7 @@ permissions:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: d50afad6774a7d74e45aa99213824ba83fdc15fd
+  QEMU_REF: 4b1fbb8b36a433690250416b01af6a60c94f3fd5
 
 jobs:
   python:
@@ -450,6 +450,8 @@ jobs:
           domiot run examples/badge --seed 1 --no-build \
             --qemu emulator/qemu-system-riscv32 --out run-badge | tee run-badge.txt || {
             echo "--- serial.log"; head -n 300 run-badge/serial.log
+            echo "--- the reader"; grep -E "rc522" run-badge/serial.log | sed -n '1,40p;/08:05:0/p' | head -n 120
+            grep -E "card|lecteur" run-badge/events.jsonl | head -n 20
             exit 1
           }
           grep -E "card DE-AD-BE-EF" run-badge/serial.log

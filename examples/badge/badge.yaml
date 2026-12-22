@@ -16,6 +16,15 @@ esp32:
 logger:
   hardware_uart: UART0
   baud_rate: 115200
+  level: VERBOSE
+  logs:
+    rc522: VERBOSE
+    wifi: DEBUG
+    api: DEBUG
+    api.connection: DEBUG
+    api.service: DEBUG
+    scheduler: DEBUG
+    component: DEBUG
 
 wifi:
   ssid: Espressif   # the emulator's open access point
