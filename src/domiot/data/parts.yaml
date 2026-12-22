@@ -107,6 +107,18 @@ parts:
     pin: required
     model: remote
     quantities: {state: null}
+  ir_receiver:
+    description: Infrared receiver (TSOP38238, VS1838B) read by the RMT (ESPHome's remote_receiver, pin inverted); hears the NEC codes of the scenario.
+    pin: required
+    params:
+      codes: {type: object, additionalProperties: {type: string}, description: "name: an NEC code, NEC <address> <command> (NEC 0x00FF 0x45). The scenario action receive_<name> sends it to the receiver."}
+    actions: [receive]
+  rf_receiver:
+    description: 433 MHz receiver module (RXB6, SRX882) read by the RMT; hears the RC Switch codes of the scenario (protocol 1, sent four times).
+    pin: required
+    params:
+      codes: {type: object, additionalProperties: {type: string}, description: "name: an RC Switch code, its bits (000101010001010101010100). The scenario action receive_<name> sends it to the receiver."}
+    actions: [receive]
   relay:
     description: Relay module; its coil draws from the 5 V rail while it is on.
     pin: required

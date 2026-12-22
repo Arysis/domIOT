@@ -364,6 +364,14 @@ events:
 
 `examples/badge` opens a door's strike for Alice's card.
 
+### Remote control receivers
+
+`ir_receiver` and `rf_receiver` hear the codes listed under their `codes` (NEC
+`NEC 0x00FF 0x45`, or the bits of an RC Switch code); the scenario sends one with
+`receive_<code>`. On the ESP32-C3, give each ESPHome `remote_receiver`
+`rmt_symbols: 48`: the two receive channels share two RAM blocks.
+`examples/telecommande` has both.
+
 ### A Minitel on a classic ESP32
 
 The `esp32-devkitc-v4` board runs a classic ESP32 (`qemu-system-xtensa`). A `minitel`

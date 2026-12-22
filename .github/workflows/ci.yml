@@ -11,7 +11,7 @@ permissions:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: 4b1fbb8b36a433690250416b01af6a60c94f3fd5
+  QEMU_REF: f7b5f8430a29fd8101f450902c16fca6b5506e1e
 
 jobs:
   python:
@@ -456,6 +456,23 @@ jobs:
           }
           grep -E "card DE-AD-BE-EF" run-badge/serial.log
           grep -E "card 12-34-56-78" run-badge/serial.log
+      # M17: infrared and 433 MHz receivers the emulator's RMT records
+      - name: domiot build examples/telecommande (esphome compile)
+        timeout-minutes: 30
+        run: domiot build examples/telecommande
+      - name: domiot run examples/telecommande (10 minutes, awake)
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          domiot run examples/telecommande --seed 1 --no-build \
+            --qemu emulator/qemu-system-riscv32 --out run-telecommande | tee run-telecommande.txt || {
+            echo "--- serial.log"; head -n 300 run-telecommande/serial.log
+            grep -iE "remote|nec|rc_switch|rmt" run-telecommande/serial.log | head -n 60
+            exit 1
+          }
+          grep -E "Received NEC: address=0x00FF, command=0xB946" run-telecommande/serial.log
+          grep -E "Received RCSwitch Raw: protocol=1 data='000101010001010101010100'" \
+            run-telecommande/serial.log
       # M13: domiot new builds and runs as it is
       - name: domiot new, build and run
         timeout-minutes: 30
@@ -483,6 +500,8 @@ jobs:
             run-new.txt
             run-badge/
             run-badge.txt
+            run-telecommande/
+            run-telecommande.txt
 
   idf:
     name: ESP-IDF without Arduino (M12), the night light

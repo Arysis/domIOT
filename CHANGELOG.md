@@ -56,6 +56,11 @@ project files or the API, and says so here).
   name and a 4-byte UID each). The scenario's `present_<card>` holds a card to it and
   `remove` takes it away; the emulator answers the firmware's reads by itself
   (DomIOT-qemu's `spi_dev`). `examples/badge`: Alice's card opens a door's strike.
+- Remote control receivers (M17): `ir_receiver` (NEC codes) and `rf_receiver` (RC
+  Switch protocol 1), with the codes of the project (`codes:`). The scenario's
+  `receive_<code>` sends one; the emulator's RMT records it for the firmware
+  (DomIOT-qemu's `rmt_in`). `examples/telecommande`: a TV remote toggles a lamp and
+  a 433 MHz wall button a LED.
 
 - `domiot import-wokwi diagram.json [dir]` (M12): a `domiot.yaml` from a Wokwi circuit,
   following the wires (and resistors) from each part to the board's GPIO.

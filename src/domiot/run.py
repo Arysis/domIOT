@@ -54,7 +54,7 @@ from . import (
 )
 from . import homeassistant as hass
 from . import scenario as grammar
-from .parts import Env, microphone, minitel, rc522
+from .parts import Env, microphone, minitel, rc522, receiver
 from .project import check_project
 from .timeline import ACTIVE_LOW, PIN_ACTIONS, Action, Clock, expand, span
 from .world import World, WorldError
@@ -125,6 +125,8 @@ class PinAction:
     sound: tuple[int, int, bytes] | None = None
     # A card held to an RC522 (M17): the reader's part id and the card's UID, "" for none
     card: tuple[str, str] | None = None
+    # Pulses for a remote receiver (M17): its GPIO and the line's pulses (ns, + high)
+    pulses: tuple[int, list[int]] | None = None
 
 
 class RunError(Exception):
@@ -158,6 +160,11 @@ def plan(project: dict, actions: list[Action]) -> tuple[list[PinAction], list[Ac
             heard = mic.sound(action.action)
             if heard is not None:
                 on_pins.append(PinAction(action, -1, False, sound=(mic.port, *heard)))
+                continue
+        if part is not None and part.get("type") in ("ir_receiver", "rf_receiver"):
+            heard = receiver.pulses(part, action.action)
+            if heard is not None and "pin" in part:
+                on_pins.append(PinAction(action, -1, False, pulses=(_gpio(part["pin"]), heard)))
                 continue
         if part is not None and part.get("type") == "rc522":
             uid = rc522.Model.card(part, action.action)
@@ -1022,6 +1029,17 @@ class _Player:
             text = f"{p.action.ref} (I2S{port}, {seconds:.1f} s at {rate} Hz)"
             self.applied.append((now, p.action.ref))
             self.log.event(now, "scenario", text, action=p.action.ref, i2s=port, seconds=seconds)
+            if self.view:
+                self.view.scenario(now, p.action.ref)
+            return
+        if p.pulses is not None:
+            gpio, pulses = p.pulses
+            self.machine.rmt_in(gpio, pulses)
+            ms = sum(abs(x) for x in pulses) / 1e6
+            text = f"{p.action.ref} (GPIO{gpio}, {len(pulses)} pulses, {ms:.0f} ms)"
+            self.applied.append((now, p.action.ref))
+            self.log.event(now, "scenario", text, action=p.action.ref, pin=gpio,
+                           pulses=len(pulses))  # fmt: skip
             if self.view:
                 self.view.scenario(now, p.action.ref)
             return

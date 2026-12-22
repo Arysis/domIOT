@@ -107,3 +107,52 @@ class Model(OutputPart):
 
     def text(self) -> str:
         return self.last if not self.sent else f"{self.last} (#{self.sent})"
+
+
+# --- What the receivers hear (M17) ------------------------------------------------
+
+US = 1000  # ns
+
+
+def nec_pulses(address: int, command: int) -> list[int]:
+    """An NEC frame as marks (positive) and spaces (negative), in ns. A command of
+    8 bits gets its inverse, as ESPHome's 16-bit commands carry it."""
+    if command <= 0xFF:
+        command |= (command ^ 0xFF) << 8
+    data = (address & 0xFFFF) | (command & 0xFFFF) << 16
+    out = [9000 * US, -4500 * US]
+    for i in range(32):
+        out += [560 * US, -(1690 if data >> i & 1 else 560) * US]
+    return out + [560 * US]
+
+
+def rc_switch_pulses(code: str, repeats: int = 4, t_us: int = 350) -> list[int]:
+    """RC Switch protocol 1 sent ``repeats`` times: each bit a high and a low of 1T
+    and 3T (0) or 3T and 1T (1), each code followed by its sync (1T high, 31T low)."""
+    t = t_us * US
+    out: list[int] = []
+    for _ in range(repeats):
+        for bit in code:
+            out += [3 * t, -t] if bit == "1" else [t, -3 * t]
+        out += [t, -31 * t]
+    return out
+
+
+def parse_code(type_name: str, text: Any) -> list[int]:
+    """The pulses of a receiver's code: "NEC 0x00FF 0x45" for an ir_receiver, the
+    bits ("000101...") of an RC Switch code for an rf_receiver."""
+    words = str(text).split()
+    if type_name == "ir_receiver":
+        if len(words) != 3 or words[0].upper() != "NEC":
+            raise ValueError(f"code {text!r}: NEC <address> <command>, such as NEC 0x00FF 0x45")
+        try:
+            address, command = int(words[1], 0), int(words[2], 0)
+        except ValueError:
+            raise ValueError(f"code {text!r}: numbers such as 0x00FF and 0x45") from None
+        if not (0 <= address <= 0xFFFF and 0 <= command <= 0xFFFF):
+            raise ValueError(f"code {text!r}: a 16-bit address and command")
+        return nec_pulses(address, command)
+    bits = str(text).strip()
+    if not 8 <= len(bits) <= 64 or set(bits) - {"0", "1"}:
+        raise ValueError(f"code {text!r}: the code's 8 to 64 bits, such as 000101010001")
+    return rc_switch_pulses(bits)

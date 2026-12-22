@@ -248,7 +248,7 @@ class _Project:
 
     parts: dict[str, catalogue.PartType | None]  # None: a custom part type
     # The scenario actions of parts that make them up (a microphone's say_<sound>,
-    # an RC522's present_<card>)
+    # an RC522's present_<card>, a remote receiver's receive_<code>)
     actions: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
@@ -319,6 +319,10 @@ class _ProjectChecker:
                 sounds = part.get("sounds")
                 names = sounds if isinstance(sounds, dict) else {}
                 actions[str(part.get("id"))] = tuple(f"say_{k}" for k in names)
+            if isinstance(part, dict) and part.get("type") in ("ir_receiver", "rf_receiver"):
+                codes = part.get("codes")
+                names = codes if isinstance(codes, dict) else {}
+                actions[str(part.get("id"))] = tuple(f"receive_{k}" for k in names)
             if isinstance(part, dict) and part.get("type") == "rc522":
                 cards = part.get("cards")
                 names = cards if isinstance(cards, dict) else {}
@@ -424,6 +428,8 @@ class _ProjectChecker:
                 self._params(where, part, part_type)
             if type_name == "microphone":
                 self._sounds(where, part)
+            if type_name in ("ir_receiver", "rf_receiver", "rc522"):
+                self._codes(where, part, str(type_name))
             if isinstance(part.get("pin"), str) and not self.file.broken(where + ["pin"]):
                 shared = "1-Wire" if type_name == "ds18b20" else None
                 info = self._use_pin(where + ["pin"], part["pin"], f"part {pid!r}", shared)
@@ -468,6 +474,22 @@ class _ProjectChecker:
             try:
                 read_wav(self.folder / rel)
             except SoundError as exc:
+                self.file.error(path, str(exc))
+
+    def _codes(self, where: list, part: dict, type_name: str) -> None:
+        """A remote receiver's codes, an RC522's cards (M17)."""
+        from .parts.rc522 import uid_hex
+        from .parts.remote import parse_code
+
+        key = "cards" if type_name == "rc522" else "codes"
+        codes = part.get(key)
+        for name, code in codes.items() if isinstance(codes, dict) else ():
+            path = where + [key, name]
+            if self.file.broken(path):
+                continue
+            try:
+                uid_hex(code) if type_name == "rc522" else parse_code(type_name, code)
+            except ValueError as exc:
                 self.file.error(path, str(exc))
 
     def _address(self, where: list, part: dict, part_type: catalogue.PartType, taken: dict) -> None:

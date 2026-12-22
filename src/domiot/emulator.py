@@ -869,6 +869,17 @@ class Machine:
             )
         self.bridge.send("uart_dev", **fields)
 
+    def rmt_in(self, gpio: int, pulses: list[int]) -> None:
+        """Pulses for the RMT receive channel on a GPIO (M17: ns, positive high):
+        DomIOT-qemu with "rmt_in"."""
+        if self.bridge is None:
+            raise RuntimeError("the receivers are played over the bridge (--link bridge)")
+        if "rmt_in" not in self.bridge.hello.get("features", []):
+            raise SetupError(
+                f"this DomIOT-qemu's RMT receives nothing: take a newer build from {QEMU_SOURCE}"
+            )
+        self.bridge.send("rmt_in", gpio=gpio, pulses=pulses)
+
     def spi_dev(self, **fields: Any) -> None:
         """A device on SPI that answers the firmware (M17, the RC522): DomIOT-qemu
         with "spi_dev"."""
