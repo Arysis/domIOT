@@ -153,6 +153,7 @@ def main() -> int:
             if args.screenshot:
                 args.screenshot.parent.mkdir(parents=True, exist_ok=True)
                 page.click("#tab-code")
+                page.locator("#files li", has_text="veilleuse.yaml").click()
                 page.wait_for_selector("#file-name:text-is('veilleuse.yaml')")
                 page.screenshot(path=str(args.screenshot))
             browser.close()
