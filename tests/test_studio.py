@@ -179,3 +179,56 @@ def test_a_system_runs_from_the_studio(tmp_path: Path) -> None:
     assert got[-1] == {"msg": "system_exit", "system": "duo", "code": 0}, lines[-20:]
     assert "System duo: 2 devices, all their checks passed." in lines
     assert any(line.startswith("[gauche] ") for line in lines)
+
+
+def test_on_a_server_the_studio_asks_for_its_password(tmp_path: Path) -> None:
+    import json
+
+    from domiot import editor, wsock
+
+    s = Server(None, workspace=studio.Workspace(tmp_path), public_url="https://domiot.example.org",
+               password="un-long-mot-de-passe")  # fmt: skip
+    url = f"ws://127.0.0.1:{s.port}{editor.PATH}"
+
+    def ask(conn: wsock.Connection, **message: object) -> dict:
+        conn.send(json.dumps({"id": 1, **message}))
+        return json.loads(conn.receive())
+
+    try:
+        # Through the proxy: its Host and Origin
+        proxy = {"Host": "domiot.example.org", "Origin": "https://domiot.example.org"}
+        conn = wsock.connect(url, headers=proxy)
+        assert ask(conn, cmd="hello")["error"] == "log in first"
+        assert ask(conn, cmd="login", password="faux")["error"] == "wrong password"
+        session = ask(conn, cmd="login", password="un-long-mot-de-passe")["session"]
+        assert ask(conn, cmd="hello")["ok"] is True
+        conn.close()
+        again = wsock.connect(url, headers=proxy)
+        assert ask(again, cmd="session", session="autre")["error"] == "log in again"
+        assert ask(again, cmd="session", session=session)["ok"] is True
+        assert ask(again, cmd="projects")["projects"] == []
+        again.close()
+        with pytest.raises(wsock.HandshakeError):
+            wsock.connect(
+                url, headers={"Host": "domiot.example.org", "Origin": "https://evil.example"}
+            )
+        page = s._page("GET", "/", {"host": "domiot.example.org"})
+        assert page is not None and page[0] == "200 OK"
+        assert "wss://domiot.example.org" in page[1]["Content-Security-Policy"]
+        assert s._page("GET", "/", {"host": "evil.example"})[0] == "403 Forbidden"
+    finally:
+        s.close()
+
+
+def test_the_logins_slow_down_and_stop_after_ten_failures(monkeypatch: pytest.MonkeyPatch) -> None:
+    from domiot import editor
+
+    monkeypatch.setattr(editor.time, "sleep", lambda s: None)
+    logins = editor.Logins("un-long-mot-de-passe")
+    for _ in range(editor.Logins.FAILURES):
+        with pytest.raises(EditorError, match="wrong"):
+            logins.login("faux")
+    with pytest.raises(EditorError, match="too many"):
+        logins.login("un-long-mot-de-passe")
+    with pytest.raises(EditorError, match="10 characters"):
+        editor.Logins("court")

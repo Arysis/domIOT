@@ -18,3 +18,4 @@ secrets.ini
 
 # ESPHome builds
 .esphome/
+deploy/.env

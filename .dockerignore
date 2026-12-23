@@ -1,0 +1,7 @@
+.git
+**/.domiot
+**/.esphome
+**/.pio
+**/__pycache__
+.venv
+deploy/.env

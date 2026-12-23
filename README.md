@@ -104,6 +104,8 @@ wiring (the editor); its **Code** tab edits the firmware (ESPHome YAML, Arduino 
 ESP-IDF code), the scenarios and Home Assistant's configuration; **Run** plays a
 scenario in the emulator and shows it on the drawing. Like the editor, it listens on
 127.0.0.1 only, with a token in its link, and reaches only the projects' text files.
+On a server, behind HTTPS and with a password: [docs/en/vps.md](docs/en/vps.md)
+(`deploy/` has a Docker Compose with Caddy).
 
 ## Project files (format v1, draft)
 

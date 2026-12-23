@@ -35,14 +35,50 @@ let stateTimer = null;
 function connect() {
   const token = new URLSearchParams(location.hash.slice(1)).get("token")
     || sessionStorage.getItem("domiot-editor-token");
+  const scheme = location.protocol === "https:" ? "wss" : "ws";
   if (!token) {
-    fail("This page needs the editor's link with its token: domiot edit prints it.");
+    // The studio on a server: a password, then the session the page keeps
+    socket = new WebSocket(`${scheme}://${location.host}/editor`);
+    socket.onopen = () => {
+      const session = localStorage.getItem("domiot-studio-session");
+      if (session) call("session", { session }).then(loggedIn, () => askLogin());
+      else askLogin();
+    };
+    socket.onerror = () => fail("This page needs the editor's link with its token: domiot edit prints it.");
+    wire();
     return;
   }
   sessionStorage.setItem("domiot-editor-token", token);
   history.replaceState(null, "", location.pathname);
-  socket = new WebSocket(`ws://${location.host}/editor?token=${encodeURIComponent(token)}`);
+  socket = new WebSocket(`${scheme}://${location.host}/editor?token=${encodeURIComponent(token)}`);
   socket.onopen = () => call("hello").then(start, (e) => fail(e.message));
+  wire();
+}
+
+function askLogin() {
+  for (const id of ["home", "system", "code", "wiring"]) $(id).hidden = true;
+  document.querySelector(".runbar").hidden = true;
+  for (const id of ["tabs", "name", "board", "state", "import", "add-i2c", "add-spi", "save"]) $(id).hidden = true;
+  $("login").hidden = false;
+  $("login-password").focus();
+}
+
+function loggedIn(r) {
+  localStorage.setItem("domiot-studio-session", r.session);
+  $("login").hidden = true;
+  fail("");
+  call("hello").then(start, (e) => fail(e.message));
+}
+
+function login(e) {
+  e.preventDefault();
+  call("login", { password: $("login-password").value }).then((r) => {
+    $("login-password").value = "";
+    loggedIn(r);
+  }, (err) => fail(err.message));
+}
+
+function wire() {
   socket.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     const w = waiting.get(msg.id);
@@ -1403,6 +1439,7 @@ function setup() {
   $("go-home").addEventListener("click", goHome);
   $("tab-wiring").addEventListener("click", () => show("wiring"));
   $("tab-code").addEventListener("click", () => show("code"));
+  $("login-form").addEventListener("submit", login);
   $("new-form").addEventListener("submit", createProject);
   $("new-system").addEventListener("submit", createSystem);
   $("add-device").addEventListener("submit", addDevice);

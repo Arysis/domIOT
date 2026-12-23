@@ -19,6 +19,11 @@ project files or the API, and says so here).
   `domiot edit` gets the Code tab too. Systems too: a new one (its devices from the
   template), a device more, `system.yaml` in the page, and a run of all the devices
   with their console lines.
+- The studio on a server: `--public-url https://…` (behind an HTTPS proxy; the studio
+  still listens on 127.0.0.1) and a password (`DOMIOT_STUDIO_PASSWORD` or
+  `--password-file`) instead of the link's token, with 30-day sessions and wrong
+  passwords slowed down then refused. `deploy/`: a Dockerfile and a Docker Compose
+  with Caddy for HTTPS. Guides: `docs/fr/vps.md`, `docs/en/vps.md`.
 
 ## [0.3.0] - 2026-12-23
 

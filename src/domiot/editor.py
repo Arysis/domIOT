@@ -18,6 +18,7 @@ the project folder, and starts one program: domiot run, on this project.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import hmac
 import json
 import re
@@ -30,6 +31,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -415,22 +417,88 @@ class SystemRunner:
 # --- The server -----------------------------------------------------------------------
 
 
+class Logins:
+    """The studio on a server (a VPS behind an HTTPS proxy): a password instead of the
+    link's token. A right password gives a session token, which the page keeps; the
+    failures are slowed down and, past FAILURES in WINDOW_S, refused for WINDOW_S."""
+
+    FAILURES = 10
+    WINDOW_S = 600.0
+    SESSION_S = 30 * 86400.0
+
+    def __init__(self, password: str):
+        if len(password) < 10:
+            raise EditorError("the studio's password needs 10 characters or more")
+        self.digest = hashlib.sha256(password.encode()).digest()
+        self.sessions: dict[str, float] = {}
+        self.failures: list[float] = []
+        self.lock = threading.Lock()
+
+    def login(self, password: str) -> str:
+        now = time.monotonic()
+        with self.lock:
+            self.failures = [t for t in self.failures if now - t < self.WINDOW_S]
+            if len(self.failures) >= self.FAILURES:
+                raise EditorError("too many wrong passwords: wait ten minutes")
+        given = hashlib.sha256(str(password).encode()).digest()
+        if not hmac.compare_digest(given, self.digest):
+            with self.lock:
+                self.failures.append(now)
+            time.sleep(1)  # this connection's thread only
+            raise EditorError("wrong password")
+        session = secrets.token_urlsafe(32)
+        with self.lock:
+            self.sessions[session] = now + self.SESSION_S
+        return session
+
+    def valid(self, session: str) -> bool:
+        now = time.monotonic()
+        with self.lock:
+            self.sessions = {k: v for k, v in self.sessions.items() if v > now}
+            return any(hmac.compare_digest(session.encode(), k.encode()) for k in self.sessions)
+
+    def logout(self, session: str) -> None:
+        with self.lock:
+            self.sessions.pop(session, None)
+
+
 class Server:
     """The editor's server: one project (domiot edit), or the studio's folder of
     projects (domiot studio), where the page opens one project after another."""
 
     def __init__(
         self, project: Project | None, port: int = 0, run_args: list[str] | None = None,
-        workspace: studio.Workspace | None = None,
+        workspace: studio.Workspace | None = None, public_url: str | None = None,
+        password: str | None = None,
     ):  # fmt: skip
+        """public_url: where an HTTPS proxy serves this server (https://host), whose
+        Host and Origin are then accepted too; password: log in with it instead of the
+        link's token. The server itself still listens on 127.0.0.1 only."""
         if project is None and workspace is None:
             raise EditorError("the editor needs a project or a studio folder")
+        self.public: tuple[str, str] | None = None  # (host, origin)
+        if public_url:
+            parsed = urlsplit(public_url)
+            if (
+                parsed.scheme not in ("https", "http")
+                or not parsed.netloc
+                or parsed.path not in ("", "/")
+            ):
+                raise EditorError(
+                    f"{public_url!r}: the public address is like https://domiot.example.org"
+                )
+            self.public = (parsed.netloc.lower(), f"{parsed.scheme}://{parsed.netloc.lower()}")
+        self.logins = Logins(password) if password else None
+        self.authed: set[wsock.Connection] = set()  # with a password: the logged-in pages
         self.project = project
         self.workspace = workspace
         self.run_args = list(run_args or [])
         self.token = secrets.token_urlsafe(32)
         self.lock = threading.Lock()  # one save or check at a time
-        self.ws = wsock.Server(self._accept, self._message, port=port, http=self._page)
+        self.ws = wsock.Server(
+            self._accept, self._message, port=port, http=self._page,
+            on_close=self.authed.discard,
+        )  # fmt: skip
         self.runner = Runner(
             project.folder if project else Path("."), self.run_args, self.broadcast
         )
@@ -528,7 +596,12 @@ class Server:
         }
 
     def _hosts(self) -> set[str]:
-        return {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
+        hosts = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
+        return hosts | {self.public[0]} if self.public else hosts
+
+    def _origins(self) -> set[str]:
+        local = {f"http://{h}" for h in (f"127.0.0.1:{self.port}", f"localhost:{self.port}")}
+        return local | {self.public[1]} if self.public else local
 
     def _page(self, method: str, path: str, headers: dict[str, str]) -> wsock.Page | None:
         if headers.get("host", "").lower() not in self._hosts():
@@ -537,6 +610,9 @@ class Server:
             return ("404 Not Found", {"Content-Type": "text/plain"}, b"not found\n")
         name, kind = PAGES[path]
         origins = f"ws://127.0.0.1:{self.port} ws://localhost:{self.port}"
+        if self.public:
+            scheme = "wss" if self.public[1].startswith("https") else "ws"
+            origins += f" {scheme}://{self.public[0]}"
         return (
             "200 OK",
             {
@@ -560,8 +636,10 @@ class Server:
         if headers.get("host", "").lower() not in self._hosts():
             return "the Host header must be 127.0.0.1 or localhost on the editor's port"
         origin = headers.get("origin")
-        if origin is not None and origin.lower() not in {f"http://{h}" for h in self._hosts()}:
+        if origin is not None and origin.lower() not in self._origins():
             return "connections from web pages of other origins are refused"
+        if self.logins is not None:
+            return None  # the page logs in on the connection: nothing passes before
         given = (query.get("token") or [""])[0]
         if not given or not hmac.compare_digest(given.encode(), self.token.encode()):
             return "a valid token is needed"
@@ -574,15 +652,46 @@ class Server:
             if not isinstance(message, dict):
                 raise EditorError("a command is a JSON object")
             mid = message.get("id")
-            reply = self.handle(message)
+            if self.logins is not None and conn not in self.authed:
+                reply = self._login(conn, message)
+            elif message.get("cmd") == "logout" and self.logins is not None:
+                self.logins.logout(str(message.get("session") or ""))
+                self.authed.discard(conn)
+                reply = {}
+            else:
+                reply = self.handle(message)
             reply = {"msg": "reply", "id": mid, "ok": True, **reply}
         except (EditorError, studio.StudioError, ValueError, OSError) as exc:
             reply = {"msg": "reply", "id": mid, "ok": False, "error": str(exc)}
         with contextlib.suppress(OSError, wsock.Closed):
             conn.send(json.dumps(reply, ensure_ascii=False))
 
+    def _login(self, conn: wsock.Connection, message: dict[str, Any]) -> dict[str, Any]:
+        """Before anything else on a connection, with a password: log in, or come
+        back with the session the page kept."""
+        assert self.logins is not None
+        cmd = message.get("cmd")
+        if cmd == "login":
+            session = self.logins.login(str(message.get("password") or ""))
+        elif cmd == "session" and self.logins.valid(str(message.get("session") or "")):
+            session = str(message.get("session"))
+        elif cmd == "session":
+            raise EditorError("log in again")
+        else:
+            raise EditorError("log in first")
+        self.authed.add(conn)
+        return {"session": session}
+
     def broadcast(self, message: dict[str, Any]) -> None:
-        self.ws.broadcast(json.dumps(message, ensure_ascii=False))
+        text = json.dumps(message, ensure_ascii=False)
+        if self.logins is None:
+            self.ws.broadcast(text)
+            return
+        for conn in list(self.authed):  # never to a page that has not logged in
+            try:
+                conn.send(text)
+            except (OSError, wsock.Closed):
+                self.authed.discard(conn)
 
     def handle(self, message: dict[str, Any]) -> dict[str, Any]:
         cmd = message.get("cmd")

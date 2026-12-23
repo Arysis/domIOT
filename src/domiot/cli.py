@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import os
 import shlex
 import sys
 from collections.abc import Callable
@@ -245,16 +246,30 @@ def _cmd_studio(args: argparse.Namespace) -> int:
         print(f"{root} is not a folder", file=sys.stderr)
         return 1
     root.mkdir(parents=True, exist_ok=True)
-    server = editor.Server(
-        None, port=args.port, run_args=shlex.split(args.run_args or ""),
-        workspace=studio.Workspace(root),
-    )  # fmt: skip
+    password = None
+    if args.password_file:
+        password = Path(args.password_file).read_text(encoding="utf-8").strip()
+    elif args.public_url:
+        password = os.environ.get("DOMIOT_STUDIO_PASSWORD") or None
+    if args.public_url and not password:
+        print("A studio on a server needs a password: DOMIOT_STUDIO_PASSWORD or "
+              "--password-file", file=sys.stderr)  # fmt: skip
+        return 1
+    try:
+        server = editor.Server(
+            None, port=args.port, run_args=shlex.split(args.run_args or ""),
+            workspace=studio.Workspace(root), public_url=args.public_url, password=password,
+        )  # fmt: skip
+    except editor.EditorError as exc:
+        print(f"Cannot start the studio: {exc}", file=sys.stderr)
+        return 1
+    url = f"{args.public_url.rstrip('/')}/" if args.public_url else server.url
     print(
-        f"The studio is open at {server.url}\nIts projects are the folders of "
+        f"The studio is open at {url}\nIts projects are the folders of "
         f"{root.resolve()}. Ctrl+C to stop.",
         flush=True,  # read by scripts through a pipe
     )
-    if not args.no_browser:
+    if not args.no_browser and not args.public_url:
         with contextlib.suppress(webbrowser.Error):
             webbrowser.open(server.url)
     _serve(server.close)
@@ -662,6 +677,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--run-args",
         metavar="ARGS",
         help="more arguments for the runs started from the studio, in one string",
+    )
+    studio_cmd.add_argument(
+        "--public-url",
+        metavar="URL",
+        help="on a server: the HTTPS address a proxy serves the studio at "
+        "(https://domiot.example.org). The studio still listens on 127.0.0.1 (--port), "
+        "and asks for a password: DOMIOT_STUDIO_PASSWORD or --password-file",
+    )
+    studio_cmd.add_argument(
+        "--password-file", metavar="FILE", help="a file holding the studio's password"
     )
     studio_cmd.set_defaults(func=_cmd_studio)
     example = sub.add_parser(
