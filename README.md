@@ -11,8 +11,7 @@ a real Home Assistant — on one shared virtual clock.
 
 ## Status
 
-**Phase 1, milestone M6: version 0.1** (see [CHANGELOG.md](CHANGELOG.md)) ([ADR 0003](docs/adr/0003-mvp.md)). Phase 0 is done
-([docs/phase0.md](docs/phase0.md)). `domiot run` plays a scenario on the real firmware
+**Version 0.3**, phases 1 to 3 done, and the studio (see [CHANGELOG.md](CHANGELOG.md)). `domiot run` plays a scenario on the real firmware
 in the emulator, on a closed network with its own Mosquitto and its own Home Assistant
 on the simulated clock, follows the battery with an energy model that the firmware
 reads through its ADC, and can be watched and driven from your browser (`domiot run --ui`) or a local API

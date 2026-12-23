@@ -15,6 +15,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from . import newproject, yaml12
 from .project import PROJECT_FILE
 
@@ -66,7 +68,7 @@ def _summary(folder: Path) -> dict[str, Any] | None:
     if (folder / SYSTEM_FILE).is_file():
         try:
             data = yaml12.load((folder / SYSTEM_FILE).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, yaml.YAMLError):
             data = {}
         devices = data.get("devices") if isinstance(data, dict) else None
         names = [str(d) for d in devices] if isinstance(devices, list) else []
@@ -74,7 +76,7 @@ def _summary(folder: Path) -> dict[str, Any] | None:
     if (folder / PROJECT_FILE).is_file():
         try:
             data = yaml12.load((folder / PROJECT_FILE).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, yaml.YAMLError):
             data = {}
         data = data if isinstance(data, dict) else {}
         firmware = data.get("firmware")
@@ -184,7 +186,10 @@ class System:
             raise StudioError(f"{device!r}: lowercase letters, digits and dashes")
         if (self.folder / device).exists():
             raise StudioError(f"there is already a folder {device} in {self.name}")
-        data = yaml12.load(self.file.read_text(encoding="utf-8"))
+        try:
+            data = yaml12.load(self.file.read_text(encoding="utf-8"))
+        except yaml.YAMLError as exc:
+            raise StudioError(f"{SYSTEM_FILE} is not valid YAML: {exc}") from None
         names = data.get("devices") if isinstance(data, dict) else None
         if not isinstance(names, list):
             raise StudioError(f"{SYSTEM_FILE} has no devices: [...] list to add to")

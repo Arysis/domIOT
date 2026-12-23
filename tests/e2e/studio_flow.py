@@ -116,6 +116,40 @@ def main() -> int:
             page.click("#go-home")
             page.locator("#projects li", has_text="veilleuse").click()
             page.wait_for_selector('[data-node="part:buzzer"]')
+            # A second page on another project: the first one still saves to its own
+            phone = browser.new_page()
+            phone.on("pageerror", lambda e: errors.append(str(e)))
+            phone.goto(url)
+            phone.locator("#projects li.device", has_text="maison/detecteur").click()
+            phone.wait_for_selector("#wiring:not([hidden])")
+            page.locator('[data-node="part:buzzer"] .grab').click()
+            page.click("#form button.danger")
+            page.keyboard.press("Control+s")
+            page.wait_for_selector("#state.saved")
+            page.reload()  # and it opens its project again
+            page.wait_for_selector("#wiring:not([hidden])")
+            assert page.locator("#name").input_value() == "veilleuse"
+            assert page.locator('[data-node="part:buzzer"]').count() == 0
+
+            # domiot.yaml broken in Code: the studio still opens, on the file to fix
+            page.click("#tab-code")
+            page.locator("#files li", has_text="domiot.yaml").click()
+            page.wait_for_selector("#file-name:text-is('domiot.yaml')")
+            good = text.input_value()
+            text.fill("name: [oups\n")
+            page.keyboard.press("Control+s")
+            page.wait_for_selector("#file-state.saved")
+            page.reload()
+            page.wait_for_selector("#file-name:text-is('domiot.yaml')")
+            assert "not valid YAML" in page.locator("#message").inner_text()
+            assert page.locator("#run").is_disabled()
+            page.click("#tab-wiring")
+            assert page.locator("#wiring").is_hidden()
+            text.fill(good)
+            page.keyboard.press("Control+s")
+            page.wait_for_selector("#file-state.saved")
+            page.click("#tab-wiring")
+            page.wait_for_selector('[data-node="part:voyant"]')
             if args.screenshot:
                 args.screenshot.parent.mkdir(parents=True, exist_ok=True)
                 page.click("#tab-code")
@@ -127,7 +161,9 @@ def main() -> int:
         assert firmware.endswith("# Written in the studio\n"), firmware[-80:]
         assert (folder / "scenarios" / "soiree.yaml").is_file()
         project = yaml12.load((folder / "domiot.yaml").read_text(encoding="utf-8"))
-        assert any(p["type"] == "buzzer" for p in project["parts"]), project
+        assert [p["id"] for p in project["parts"]] == ["bouton", "voyant"], project
+        other = yaml12.load((root / "maison" / "detecteur" / "domiot.yaml").read_text("utf-8"))
+        assert other["name"] == "detecteur", other
         assert (root / "maison" / "system.yaml").is_file()
         assert (root / "maison" / "eclairage" / "eclairage.yaml").is_file()
         if errors:

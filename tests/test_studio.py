@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 from pathlib import Path
 
 import pytest
 
-from domiot import studio
+from domiot import editor, studio, wsock
 from domiot.editor import EditorError, Project, Server
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -182,10 +183,6 @@ def test_a_system_runs_from_the_studio(tmp_path: Path) -> None:
 
 
 def test_on_a_server_the_studio_asks_for_its_password(tmp_path: Path) -> None:
-    import json
-
-    from domiot import editor, wsock
-
     s = Server(None, workspace=studio.Workspace(tmp_path), public_url="https://domiot.example.org",
                password="un-long-mot-de-passe")  # fmt: skip
     url = f"ws://127.0.0.1:{s.port}{editor.PATH}"
@@ -221,8 +218,6 @@ def test_on_a_server_the_studio_asks_for_its_password(tmp_path: Path) -> None:
 
 
 def test_the_logins_slow_down_and_stop_after_ten_failures(monkeypatch: pytest.MonkeyPatch) -> None:
-    from domiot import editor
-
     monkeypatch.setattr(editor.time, "sleep", lambda s: None)
     logins = editor.Logins("un-long-mot-de-passe")
     for _ in range(editor.Logins.FAILURES):
@@ -232,3 +227,161 @@ def test_the_logins_slow_down_and_stop_after_ten_failures(monkeypatch: pytest.Mo
         logins.login("un-long-mot-de-passe")
     with pytest.raises(EditorError, match="10 characters"):
         editor.Logins("court")
+    with pytest.raises(EditorError, match="example"):
+        editor.Logins("change-me-please")  # deploy/env.example's, once
+
+
+def test_the_example_env_has_no_password() -> None:
+    lines = (ROOT / "deploy" / "env.example").read_text("utf-8").splitlines()
+    assert "DOMIOT_STUDIO_PASSWORD=" in lines
+
+
+def test_wrong_passwords_block_only_their_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(editor.time, "sleep", lambda s: None)
+    logins = editor.Logins("un-long-mot-de-passe")
+    stranger = editor.client_address({"x-forwarded-for": "10.0.0.1, 203.0.113.9"})
+    assert stranger == "203.0.113.9"  # what the proxy wrote, not what the client claims
+    for _ in range(editor.Logins.FAILURES):
+        with pytest.raises(EditorError, match="wrong"):
+            logins.login("faux", stranger)
+    with pytest.raises(EditorError, match="too many"):
+        logins.login("un-long-mot-de-passe", stranger)
+    assert logins.login("un-long-mot-de-passe", "198.51.100.7")
+    v6 = [editor.client_address({"x-forwarded-for": f"2001:db8:1:2::{i}"}) for i in (1, 2)]
+    assert v6[0] == v6[1] == "2001:db8:1:2::/64"
+    assert editor.client_address({}) == editor.client_address({"x-forwarded-for": "?"}) == ""
+
+
+class _Page:
+    """A page of the studio, over its WebSocket."""
+
+    def __init__(self, s: Server):
+        self.conn = wsock.connect(f"ws://127.0.0.1:{s.port}{editor.PATH}?token={s.token}")
+        self.conn.sock.settimeout(30)
+        self.pushed: list[dict] = []
+
+    def ask(self, cmd: str, **args: object) -> dict:
+        self.conn.send(json.dumps({"id": 1, "cmd": cmd, **args}))
+        while True:
+            message = json.loads(self.conn.receive())
+            if message["msg"] == "reply":
+                return message
+            self.pushed.append(message)
+
+    def until(self, msg: str) -> dict:
+        while True:
+            message = json.loads(self.conn.receive())
+            self.pushed.append(message)
+            if message["msg"] == msg:
+                return message
+
+
+def test_two_pages_each_save_to_their_own_project(tmp_path: Path) -> None:
+    s = Server(None, workspace=studio.Workspace(tmp_path))
+    try:
+        pc, phone = _Page(s), _Page(s)
+        a = pc.ask("new_project", name="projet-a")
+        phone.ask("new_project", name="projet-b")
+        before = (tmp_path / "projet-b" / "domiot.yaml").read_text("utf-8")
+        a["project"]["parts"][1]["color"] = "red"
+        assert pc.ask("save", project=a["project"], header=a["header"], layout={})["ok"]
+        assert pc.ask("write_file", path="scenarios/essai.yaml", text="# de A")["ok"]
+        assert (tmp_path / "projet-b" / "domiot.yaml").read_text("utf-8") == before
+        assert "color: red" in (tmp_path / "projet-a" / "domiot.yaml").read_text("utf-8")
+        assert (tmp_path / "projet-b" / "scenarios" / "essai.yaml").read_text("utf-8") != "# de A"
+        # A page that has opened nothing works on nothing; reloaded, it asks for its last one
+        other = _Page(s)
+        assert other.ask("save", project=a["project"])["error"] == "open a project first"
+        assert other.ask("hello", open="projet-a")["opened"] == "projet-a"
+        assert other.ask("hello", open="disparu")["ok"] is True
+    finally:
+        s.close()
+
+
+def test_a_run_is_shown_to_the_pages_on_its_project(tmp_path: Path) -> None:
+    root = tmp_path / "ws"
+    for name in ("un", "deux"):
+        shutil.copytree(ROOT / "examples" / "boite-aux-lettres", root / name,
+                        ignore=shutil.ignore_patterns("firmware"))  # fmt: skip
+        (root / name / "firmware").mkdir()
+    flash = tmp_path / "flash.bin"
+    flash.write_bytes(b"\xff" * 4 * 1024 * 1024)
+    args = ["--qemu", str(ROOT / "tests" / "fake_qemu.py"), "--flash", str(flash),
+            "--broker", "builtin", "--home-assistant", "none"]  # fmt: skip
+    s = Server(None, workspace=studio.Workspace(root), run_args=args)
+    try:
+        pc, phone = _Page(s), _Page(s)
+        one = pc.ask("open", name="un")
+        assert one["running"] is None
+        two = phone.ask("open", name="deux")
+        assert pc.ask("run_start", project=one["project"], scenario=one["scenarios"][0])["ok"]
+        pc.until("run_started")
+        assert phone.ask("projects")["ok"] and phone.pushed == []
+        reply = phone.ask("run_start", project=two["project"], scenario=two["scenarios"][0])
+        assert reply["error"] == "a run of un is already going: stop it first"
+        assert phone.ask("run_stop")["error"] == "no run of this project is going"
+        again = _Page(s)  # the PC's page, reloaded
+        assert again.ask("hello", open="un")["running"] == "live"
+        assert again.ask("run_stop")["ok"]
+        again.until("run_exit")
+        assert again.ask("hello", open="un")["running"] is None
+    finally:
+        s.close()
+
+
+def test_invalid_yaml_does_not_lock_the_studio(tmp_path: Path) -> None:
+    s = Server(None, workspace=studio.Workspace(tmp_path))
+    try:
+        page = _Page(s)
+        good = page.ask("new_project", name="essai")
+        text = page.ask("read_file", path="domiot.yaml")["text"]
+        reply = page.ask("write_file", path="domiot.yaml", text="name: [oups\n")
+        assert reply["ok"] and "not valid YAML" in reply["broken"] and reply["project"] is None
+        again = _Page(s)
+        assert [p["name"] for p in again.ask("hello")["projects"]] == ["essai"]
+        assert "not valid YAML" in again.ask("open", name="essai")["broken"]
+        # The drawing does not overwrite what it could not read
+        reply = again.ask("save", project=good["project"])
+        assert "fix domiot.yaml in Code first" in reply["error"]
+        assert again.ask("read_file", path="domiot.yaml")["text"] == "name: [oups\n"
+        reply = again.ask("write_file", path="domiot.yaml", text=text)
+        assert reply["broken"] is None and reply["project"]["name"] == "essai"
+
+        page.ask("new_system", name="maison", devices=["un", "deux"])
+        reply = page.ask("write_system", name="maison", text="devices: [un\n")
+        assert reply["ok"] and reply["errors"]
+        assert "not valid YAML" in page.ask("add_device", name="maison", device="trois")["error"]
+        assert _Page(s).ask("hello")["ok"] and page.ask("open_system", name="maison")["ok"]
+    finally:
+        s.close()
+
+
+def test_a_bug_in_a_command_keeps_the_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    s = Server(None, workspace=studio.Workspace(tmp_path))
+    try:
+        page = _Page(s)
+        monkeypatch.setattr(s.workspace, "projects", lambda: {}["absent"])
+        assert "the studio failed: KeyError" in page.ask("projects")["error"]
+        monkeypatch.undo()
+        assert page.ask("projects")["ok"]
+    finally:
+        s.close()
+
+
+def test_connections_that_never_log_in_are_limited(tmp_path: Path) -> None:
+    s = Server(None, workspace=studio.Workspace(tmp_path), public_url="https://domiot.example.org",
+               password="un-long-mot-de-passe")  # fmt: skip
+    url = f"ws://127.0.0.1:{s.port}{editor.PATH}"
+    try:
+        owner = wsock.connect(url)
+        owner.send(json.dumps({"id": 1, "cmd": "login", "password": "un-long-mot-de-passe"}))
+        assert json.loads(owner.receive())["ok"]
+        idle = [wsock.connect(url) for _ in range(s.MAX_WAITING + 5)]
+        idle[0].sock.settimeout(10)
+        with pytest.raises((wsock.Closed, ConnectionError)):
+            idle[0].receive()  # the oldest went
+        assert len(s.waiting) <= s.MAX_WAITING
+        owner.send(json.dumps({"id": 2, "cmd": "projects"}))
+        assert json.loads(owner.receive())["ok"]
+    finally:
+        s.close()
