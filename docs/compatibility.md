@@ -49,4 +49,5 @@ build but no end-to-end run yet.
 The Arduino 4 build sometimes misses one MQTT send in a week (see the
 [changelog](../CHANGELOG.md)); its job does not block.
 
-Last update: 2026-12-10 (domIOT 0.1.0, emulator v9.2.2-domiot.3).
+Last update: 2026-12-23 (domIOT 0.3.0, emulator v9.2.2-domiot.13; its macOS build
+failed for want of a runner, so macOS has no emulator release for 0.3.0).

@@ -7,6 +7,16 @@ project files or the API, and says so here).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
+Milestones M7 to M17 (phases 2 and 3 of ADR 0015 and the phase 3 plan): ESPHome and
+Home Assistant, sensors and outputs, the Minitel, the voice assistant, the
+drag-and-drop editor, the parts of lots A and B, several devices on one clock. There
+is no 0.2.0 release: phase 2 was never tagged, its changes are in this one. Like
+0.1.0, it is on GitHub only (not on PyPI), and the Windows emulator is not signed
+(decision of 2026-12-22). The emulator it installs is DomIOT-qemu v9.2.2-domiot.13
+(Linux and Windows; no macOS build of it yet).
+
 ### Added
 
 - Several devices on one clock (M17): `domiot run` on a folder with a `system.yaml`
