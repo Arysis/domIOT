@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "domiot"
-version = "0.1.0"
+version = "0.3.0"
 description = "Simulate a whole connected object: real ESP32 firmware, sensors, energy, Wi-Fi/MQTT and Home Assistant on one virtual clock."
 readme = "README.md"
 license = "Apache-2.0"

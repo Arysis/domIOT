@@ -6,7 +6,7 @@ markers and runs them one by one in a new virtual environment and an empty folde
 with nothing of this repository on the path. --wheel installs domiot from a built
 wheel instead of the release's (before the release exists).
 
-    python3 tests/e2e/quick_start.py [--wheel dist/domiot-0.1.0-py3-none-any.whl]
+    python3 tests/e2e/quick_start.py [--wheel dist/domiot-0.3.0-py3-none-any.whl]
 """
 
 from __future__ import annotations

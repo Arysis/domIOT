@@ -68,7 +68,7 @@ macOS): with it, each run also has its own Mosquitto and Home Assistant.
 
 <!-- quick-start: the CI runs these commands as they are (tests/e2e/quick_start.py) -->
 ```console
-$ python -m pip install platformio https://github.com/Arysis/domIOT/releases/download/v0.1.0/domiot-0.1.0-py3-none-any.whl
+$ python -m pip install platformio https://github.com/Arysis/domIOT/releases/download/v0.3.0/domiot-0.3.0-py3-none-any.whl
 $ domiot emulator install
 $ domiot example boite-aux-lettres
 $ domiot run boite-aux-lettres
