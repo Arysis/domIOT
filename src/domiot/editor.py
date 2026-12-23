@@ -55,7 +55,7 @@ ART = {f"/art/{p.name}": p for p in sorted((UI_FOLDER / "art").glob("*.svg"))}
 RUN_COMMANDS = (
     "state", "pause", "resume", "run_until", "speed", "trigger", "set", "type", "extend"
 )  # fmt: skip
-RUN_START_S = 900  # building the firmware the first time can be long
+RUN_START_S = 3600  # building the firmware the first time can be long
 TOP_KEYS = ("format", "name", "board", "firmware", "buses", "parts", "power", "wifi", "services")
 _PLAIN = re.compile(r"^[A-Za-z0-9_.+-][A-Za-z0-9_ .:/+%-]*$")  # and read back the same
 _SPECIAL = {"true", "false", "null", "yes", "no", "on", "off", "~", ""}

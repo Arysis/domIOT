@@ -517,10 +517,11 @@ function afterFiles(r) {
     draw();
     if (was) fit();
     showForm();
-    check();
   }
   $("run").disabled = !canRun();
   if (broken) fail(fr(broken));
+  // The problems depend on the other files too (the firmware, the scenarios)
+  else if (project) check();
   fillFiles();
   showTabs();
   showState();
@@ -1831,7 +1832,7 @@ async function startRun() {
   try {
     if (!await save()) return;
     if (issues.some((i) => i.severity === "error")) { openPanel("issues"); fail("Corrige d'abord les erreurs de la liste des problèmes."); return; }
-    setNote("La simulation se prépare. La première compilation du programme peut prendre quelques minutes.");
+    setNote("La simulation se prépare. La première compilation du programme peut durer plus de dix minutes.");
     await call("run_start", { project, header, layout, scenario: $("scenario").value });
     setRunning(true);
   } catch (e) {
@@ -1865,6 +1866,7 @@ function runState(what) {
   $("run-state").textContent = { starting: "démarrage…", paused: "en pause", end: "fin du scénario" }[what] || "";
   $("run-play").hidden = !["paused", "end"].includes(what);
   $("run-pause").hidden = what !== "running";
+  for (const b of document.querySelectorAll("[data-action]")) b.disabled = what === "starting";
   $("run-play").title = what === "end" ? "Voir le bilan" : "Reprendre";
 }
 
@@ -1877,7 +1879,9 @@ function runCall(cmd, args = {}) {
 }
 
 const quietly = (cmd, args) => runCall(cmd, args).catch(() => {});
-const trigger = (action) => quietly("trigger", { action });
+// While the firmware is built, no run listens yet: it takes neither actions nor values
+const isStarting = () => runActive && $("run-state").dataset.state === "starting";
+const trigger = (action) => { if (!isStarting()) quietly("trigger", { action }); };
 
 function refresh() {
   if (stateTimer) return;
@@ -1918,7 +1922,7 @@ function pushed(msg) {
     case "run_starting":
       if (!project) return;
       if (!runActive) setRunning(true);  // started from another page on this project
-      setNote("La simulation se prépare. La première compilation du programme peut prendre quelques minutes.");
+      setNote("La simulation se prépare. La première compilation du programme peut durer plus de dix minutes.");
       return;
     case "run_started":
       if (project) runStarted();
@@ -2049,6 +2053,7 @@ function actionsOf(part) {
 function actionButtons(part) {
   return actionsOf(part).map(([a, text]) => {
     const b = make("button", { type: "button", class: text.length < 3 ? "small" : "", data: { action: `${part.id}.${a}` } }, text);
+    b.disabled = isStarting();
     b.addEventListener("click", () => trigger(`${part.id}.${a}`));
     return b;
   });
@@ -2153,6 +2158,7 @@ function syncSliders() {
   for (const { quantity, input, text, reset, scale } of sliders) {
     const preset = (layout.world || {})[quantity];
     const now = runActive ? world[quantity] : { value: preset ?? cat.fr.defaults[quantity], set: preset !== undefined };
+    input.disabled = isStarting();
     if (!now) { text.textContent = "–"; continue; }
     if (sending.has(quantity) && runActive) continue;
     if (document.activeElement !== input || !input.matches(":active")) input.value = scale.toPlace(now.value);
@@ -2273,7 +2279,7 @@ function setup() {
   on("run-speed", "change", (e) => {
     speed = e.target.value;
     localStorage.setItem("domiot-speed", speed);
-    if (runActive) setSpeed();
+    if (runActive && !isStarting()) setSpeed();  // else runStarted() sends it
   });
   on("scenario", "change", showTabs);
   on("import", "click", () => $("import-file").click());

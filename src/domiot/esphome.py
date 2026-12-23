@@ -32,6 +32,9 @@ import yaml
 # not installed)
 ESPHOME_VERSION = "2026.11.3"
 ESPHOME_IMAGE = f"ghcr.io/esphome/esphome:{ESPHOME_VERSION}"
+# ESP-IDF and the toolchains, tens of thousands of files, kept in a Docker volume for
+# all the projects: in the project's folder, a Windows disk takes them very slowly
+CACHE_VOLUME = "domiot-esphome-cache"
 # Where Home Assistant listens for devices that dial in (aioesphomeapi's default)
 OUTGOING_PORT = 6054
 
@@ -201,6 +204,7 @@ def build(
     elif docker is not None:
         command = [
             docker, "run", "--rm", "--volume", f"{folder.resolve()}:/config",
+            "--volume", f"{CACHE_VOLUME}:/cache",
             ESPHOME_IMAGE, "compile", f"/config/{config.path.name}",
         ]  # fmt: skip
         how = f"esphome compile in Docker ({ESPHOME_IMAGE})"

@@ -62,6 +62,13 @@ project files or the API, and says so here).
 - A system's run ends when Home Assistant stops answering, instead of waiting forever.
 - Wrong passwords only block the address they come from, and connections that never log
   in are limited to 50.
+- The first build of an ESPHome project with Docker took more than 15 minutes on Windows,
+  and the studio gave up: ESP-IDF and the toolchains are now in a Docker volume,
+  `domiot-esphome-cache`, shared by all the projects, and the studio waits up to an hour.
+- The editor sends nothing to a run before it is ready (the actions and the sliders wait),
+  and says that the firmware is being built.
+- The editor checks the project again when any file is saved in Code, not only
+  `domiot.yaml`: a corrected firmware no longer keeps its old error.
 
 ## [0.3.0] - 2026-12-23
 
