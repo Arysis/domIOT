@@ -58,6 +58,13 @@ DEFAULTS = {
     "gas": 0.0,
     "power": 0.0,
 }
+# What set() takes, where it is not just 0 or more
+LIMITS = {
+    "temperature": (-273.15, 1000.0),
+    "humidity": (0.0, 100.0),
+    "soil_moisture": (0.0, 100.0),
+    "rain": (0.0, 100.0),
+}
 LUX_PER_W_M2 = 110.0  # daylight's luminous efficacy, about 100 to 120 lm/W
 
 
@@ -127,6 +134,8 @@ class World:
             self.start_tod_ns = ((start.hour * 60 + start.minute) * 60 + start.second) * grammar.S
         self.sun = sun
         self.given: dict[str, object] = {}
+        # What a person set during the run: (from when, the value; None: the scenario's)
+        self.by_hand: dict[str, list[tuple[int, float | None]]] = {}
         spec = spec or {}
         if not isinstance(spec, dict):
             raise WorldError("world: a mapping of quantities, like temperature: 20 °C")
@@ -166,6 +175,11 @@ class World:
 
     def at(self, name: str, t_ns: int) -> float:
         """A quantity at a time of the scenario, in its base unit."""
+        for since, value in reversed(self.by_hand.get(name, [])):
+            if since <= t_ns:
+                if value is not None:
+                    return value
+                break
         given = self.given.get(name)
         if given is None:
             if name == "light" and self.sun is not None:
@@ -176,6 +190,22 @@ class World:
         if isinstance(given, _Points):
             return given.at(t_ns)
         return float(given)  # type: ignore[arg-type]
+
+    def set(self, name: str, value: float | None, t_ns: int) -> None:
+        """From t_ns on, the quantity stays at this value (in its base unit) whatever the
+        scenario says; None gives it back to the scenario."""
+        if name not in QUANTITIES:
+            raise WorldError(f"unknown quantity {name!r} (known: {', '.join(QUANTITIES)})")
+        if value is not None:
+            low, high = LIMITS.get(name, (0.0, math.inf))
+            if not math.isfinite(value) or not low <= value <= high:
+                raise WorldError(f"{name}: {value:g} {QUANTITIES[name]} is out of range")
+        self.by_hand.setdefault(name, []).append((t_ns, value))
+
+    def is_set(self, name: str) -> bool:
+        """A person's value holds now, not the scenario's."""
+        values = self.by_hand.get(name)
+        return values is not None and values[-1][1] is not None
 
     def all_at(self, t_ns: int) -> dict[str, float]:
         return {name: self.at(name, t_ns) for name in QUANTITIES}

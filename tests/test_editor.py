@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from domiot import editor, wsock, yaml12
+from domiot import editor, world, wsock, yaml12
 from domiot.editor import Project, Server, to_yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -112,6 +112,11 @@ def test_the_server_wants_its_token_and_its_host(tmp_path: Path) -> None:
         conn.close()
         page = server._page("GET", "/", {"host": f"127.0.0.1:{server.port}"})
         assert page is not None and page[0] == "200 OK"
+        led = server._page("GET", "/art/led-red.svg", {"host": f"127.0.0.1:{server.port}"})
+        assert led is not None and led[0] == "200 OK" and b"<svg" in led[2]
+        assert "default-src 'none'" in led[1]["Content-Security-Policy"]
+        lost = server._page("GET", "/art/../edit.html", {"host": f"127.0.0.1:{server.port}"})
+        assert lost is None or lost[0] != "200 OK"
         assert server._page("GET", "/", {"host": "evil.example"})[0] == "403 Forbidden"
     finally:
         server.close()
@@ -170,3 +175,58 @@ def test_a_run_needs_a_project_without_errors_and_takes_only_run_commands(tmp_pa
         assert server.project.load()["scenarios"] == []
     finally:
         server.close()
+
+
+# --- The studio's look: a drawing, French words and every connector for every part ------
+
+
+def test_every_part_and_board_has_its_drawing_and_its_pins() -> None:
+    data = editor.catalogue_data()
+    for name, t in data["parts"].items():
+        file = "led-red" if name == "led" else name
+        assert f"/art/{file}.svg" in editor.ART, name
+        got = {to for _label, to, _x, _y in data["art"][name]["pins"]}
+        want = {f"role:{r.rstrip('?')}" for r in t["roles"]} | {f"port:{p}" for p in t["ports"]}
+        if t["pin"] != "none":
+            want.add("pin")
+        if t["bus"] == "i2c":
+            want |= {"bus:sda", "bus:scl"}
+        if t["bus"] == "spi":
+            want |= {"bus:mosi", "bus:sclk"}
+        assert want <= got, f"{name}: no connector for {want - got}"
+    for name, b in data["boards"].items():
+        assert f"/art/{name}.svg" in editor.ART, name
+        got = {to for _label, to, _x, _y in data["art"][name]["pins"]}
+        assert {"3v3", "5v", "gnd"} <= got
+        lost = {pin for pin in b["pins"] if "reserved" not in b["pins"][pin]} - got
+        assert not lost, f"{name}: {lost}"
+
+
+def test_every_word_of_the_catalogue_is_in_french() -> None:
+    data = editor.catalogue_data()
+    words = data["fr"]
+    for name, t in data["parts"].items():
+        assert words["parts"][name]["group"] in words["groups"], name
+        assert set(t["params"]) <= set(words["params"]), name
+        assert set(t["actions"]) <= set(words["actions"]), name
+        for spec in t["params"].values():
+            texts = {v for v in spec.get("enum", []) if isinstance(v, str) and v.isalpha()}
+            assert texts <= set(words["values"]), name
+    assert set(words["parts"]) == set(data["parts"])
+    assert set(words["world"]) == set(words["defaults"]) == set(world.QUANTITIES)
+    assert words["defaults"] == world.DEFAULTS
+
+
+def test_saving_only_the_places_keeps_the_files_comments(tmp_path: Path) -> None:
+    text = (ROOT / "examples" / "boite-aux-lettres-esphome" / "domiot.yaml").read_text(
+        encoding="utf-8"
+    )
+    (tmp_path / "domiot.yaml").write_text(text, encoding="utf-8")
+    project = editor.Project(tmp_path)
+    now = project.load()
+    project.save(now["project"], {"v": 2, "nodes": {"board": {"x": 8, "y": 0}}}, now["header"])
+    assert (tmp_path / "domiot.yaml").read_text(encoding="utf-8") == text
+    assert project.load()["layout"]["nodes"]["board"]["x"] == 8
+    now["project"]["parts"].pop()
+    project.save(now["project"], {}, now["header"])
+    assert "id: regulateur" not in (tmp_path / "domiot.yaml").read_text(encoding="utf-8")

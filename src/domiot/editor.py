@@ -48,8 +48,13 @@ PAGES = {
     "/": ("edit.html", "text/html; charset=utf-8"),
     "/edit.js": ("edit.js", "text/javascript; charset=utf-8"),
     "/edit.css": ("edit.css", "text/css; charset=utf-8"),
+    "/fr.js": ("fr.js", "text/javascript; charset=utf-8"),
 }
-RUN_COMMANDS = ("state", "pause", "resume", "run_until", "speed", "trigger", "type", "extend")
+# The parts' and boards' drawings (tools/part_art.py)
+ART = {f"/art/{p.name}": p for p in sorted((UI_FOLDER / "art").glob("*.svg"))}
+RUN_COMMANDS = (
+    "state", "pause", "resume", "run_until", "speed", "trigger", "set", "type", "extend"
+)  # fmt: skip
 RUN_START_S = 900  # building the firmware the first time can be long
 TOP_KEYS = ("format", "name", "board", "firmware", "buses", "parts", "power", "wifi", "services")
 _PLAIN = re.compile(r"^[A-Za-z0-9_.+-][A-Za-z0-9_ .:/+%-]*$")  # and read back the same
@@ -180,6 +185,7 @@ def catalogue_data() -> dict[str, Any]:
             "adc": t.adc,
             "params": _plain(t.params),
             "actions": list(t.actions),
+            "quantities": list(t.quantities),
             "ports": dict(t.ports),
             "roles": list(t.roles),
             "addresses": list(t.addresses),
@@ -193,7 +199,9 @@ def catalogue_data() -> dict[str, Any]:
             "rails": list(b.rails),
             "pins": {pin: _plain(info) for pin, info in b.pins.items()},
         }
-    return {"parts": types, "boards": boards}
+    art = json.loads((UI_FOLDER / "art" / "art.json").read_text(encoding="utf-8"))
+    words = json.loads((UI_FOLDER / "fr.json").read_text(encoding="utf-8"))
+    return {"parts": types, "boards": boards, "art": art, "fr": words}
 
 
 class Project:
@@ -251,11 +259,21 @@ class Project:
 
     def save(self, project: dict, layout: dict, header: str = "") -> list[str]:
         self.folder.mkdir(parents=True, exist_ok=True)
-        self.file.write_text(to_yaml(project, header), encoding="utf-8", newline="\n")
+        if not self._same(project, header):
+            self.file.write_text(to_yaml(project, header), encoding="utf-8", newline="\n")
         (self.folder / LAYOUT_FILE).write_text(
             json.dumps(layout, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
         )
         return [PROJECT_FILE, LAYOUT_FILE]
+
+    def _same(self, project: dict, header: str) -> bool:
+        """domiot.yaml says this already: it stays as its author wrote it (its comments),
+        when only the places of the parts changed or a run starts."""
+        try:
+            now = self.load()
+        except (EditorError, ValueError, OSError):
+            return False
+        return bool(now["exists"]) and now["project"] == project and now["header"] == header
 
     def load_text(self) -> dict[str, Any]:
         """load(), also when domiot.yaml cannot be read as a project: "broken" says why,
@@ -703,6 +721,15 @@ class Server:
     def _page(self, method: str, path: str, headers: dict[str, str]) -> wsock.Page | None:
         if headers.get("host", "").lower() not in self._hosts():
             return ("403 Forbidden", {"Content-Type": "text/plain"}, b"bad Host header\n")
+        if method == "GET" and path in ART:
+            headers_ = {
+                "Content-Type": "image/svg+xml",
+                "Cache-Control": "max-age=3600",  # the sheet shows them again and again
+                "X-Content-Type-Options": "nosniff",
+                # Only a picture: its own styles, nothing else
+                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+            }
+            return ("200 OK", headers_, ART[path].read_bytes())
         if method != "GET" or path not in PAGES:
             return ("404 Not Found", {"Content-Type": "text/plain"}, b"not found\n")
         name, kind = PAGES[path]
@@ -842,7 +869,11 @@ class Server:
                 raise EditorError("the command needs the project")
             header = str(message.get("header") or "")
             if cmd == "check":
-                return {"issues": current.check(project, header)}
+                # The text too: the page shows domiot.yaml beside the drawing
+                return {
+                    "issues": current.check(project, header),
+                    "text": to_yaml(project, header),
+                }
             if cmd == "save":
                 current.drawable()
                 layout = message.get("layout")

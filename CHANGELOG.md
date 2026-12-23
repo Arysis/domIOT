@@ -12,9 +12,23 @@ project files or the API, and says so here).
 - **License: AGPL-3.0** instead of Apache-2.0 (ADR 0021). The examples and the files of a
   new project stay under Apache-2.0: your projects are yours. What was published before
   stays under Apache-2.0. The web pages link to the source code.
+- The studio and the editor have a new page, in French: the code on the left, the plan on
+  the right, a + button with the parts by category and a search. The boards and the 59
+  parts are drawn as they look (16 drawings from Wokwi Elements, MIT; the others are
+  domIOT's, `tools/part_art.py`). Bus parts wire to the board's pins like the others; the
+  supply wires are drawn by themselves; Ctrl+Z undoes. During a run the LEDs light up,
+  the screens show their picture, a click presses the drawn button and the log is at the
+  bottom. ▶ plays at once, in real time unless told otherwise. Parts placed with the
+  older editor are placed again (their places were for plain boxes). The command line and
+  the run page (`domiot run --ui`) stay in English.
+- Saving the plan no longer rewrites a `domiot.yaml` whose content did not change: it
+  keeps all its comments.
 
 ### Added
 
+- The control API's `set`: a quantity of the world (temperature, light…) by hand during a
+  run, `null` to follow the scenario again; the state has `world`, the log a `world`
+  event. The studio's sliders use it.
 - `domiot studio [DIR]`: a small server that stays open on a folder of projects. The
   page lists them (a system's devices too), creates a new one from `domiot new`'s
   template, opens one in the wiring editor, and edits its text files in a Code tab:

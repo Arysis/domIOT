@@ -218,6 +218,12 @@ def test_pause_speed_and_stop(tmp_path: Path) -> None:
         client.call("run_until", t="day 3 00:00:01")
     with pytest.raises(api.ApiError, match="unknown command"):
         client.call("fly")
+    with pytest.raises(api.ApiError, match="value is a number"):
+        client.call("set", quantity="temperature", value="warm")
+    client.call("set", quantity="temperature", value=31.5)
+    assert client.call("state")["state"]["world"]["temperature"] == {"value": 31.5, "set": True}
+    client.call("set", quantity="temperature", value=None)
+    assert client.call("state")["state"]["world"]["temperature"]["set"] is False
     # An hour per real second: about 2 s to day 1 02:00
     client.call("speed", x=3600)
     client.call("run_until", t="day 1 02:00")

@@ -57,7 +57,7 @@ from . import scenario as grammar
 from .parts import Env, microphone, minitel, rc522, receiver
 from .project import check_project
 from .timeline import ACTIVE_LOW, PIN_ACTIONS, Action, Clock, expand, span
-from .world import World, WorldError
+from .world import QUANTITIES, World, WorldError
 
 DOMIOT_PREFIX = "[domiot]"
 LOG_FORMAT = 1  # of events.jsonl; see docs/run-log.md
@@ -1526,6 +1526,10 @@ class _Player:
             "played": len(self.applied),
             "counts": dict(self.log.counts),
             "parts": self.parts(),
+            "world": {
+                name: {"value": round(value, 3), "set": self.world.is_set(name)}
+                for name, value in self.world.all_at(self.now).items()
+            },
         }
         if self.sensors is not None:
             state["displays"] = self.sensors.displays()
@@ -1610,6 +1614,21 @@ class _Player:
                 )
             self.injected.append(on_pins[0])
             return {"action": ref}
+        if cmd == "set":
+            # A quantity of the world by hand (the studio's sliders); null: the scenario's
+            name, value = str(message.get("quantity") or ""), message.get("value")
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, (int, float))
+            ):
+                raise control.ApiError("set: value is a number, or null for the scenario's")
+            try:
+                self.world.set(name, None if value is None else float(value), self.now)
+            except WorldError as exc:
+                raise control.ApiError(str(exc)) from None
+            unit = QUANTITIES[name]
+            shown = "back to the scenario" if value is None else f"{value:g} {unit}"
+            self.log.event(self.now, "world", f"{name} {shown}", quantity=name, value=value)
+            return {"quantity": name, "value": value}
         if cmd == "type":
             # Text typed on a terminal's keyboard (the Minitel, M10)
             pid, text = str(message.get("part") or ""), message.get("text")

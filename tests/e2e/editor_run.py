@@ -2,9 +2,9 @@
 """The criterion of M15: run a project from the editor and watch it on the drawing.
 
 Opens the mailbox (examples/boite-aux-lettres) in `domiot edit`, presses Run, checks
-that the run starts paused with the parts' state on the drawing, posts a letter by
-hand from the flap's form (open, then close), plays the day to its end and checks that the page saw the
-letter's MQTT message and the run's checks pass. `--run-args` goes to `domiot edit`
+that the parts' state is on the drawing, posts a letter by hand from the flap's form
+(open, then close), plays the day to its end at full speed and checks that the page saw
+the letter's MQTT message and the run's checks pass. `--run-args` goes to `domiot edit`
 (the emulator and the firmware). Needs `pip install playwright` and its Chromium.
 
     python3 tests/e2e/editor_run.py --run-args "--qemu Q --flash F --days 1" [--chrome PATH]
@@ -67,38 +67,36 @@ def main() -> int:
             page.goto(url)
             page.wait_for_selector("#state.saved")
             page.click("#run")
-            page.wait_for_selector("#run-state.paused")
-            # The parts' state on the drawing, before the first second
+            page.wait_for_selector("#run-pause:not([hidden])")  # it plays, in real time
+            # The parts' state on the drawing
             page.wait_for_function(
-                "[...document.querySelectorAll('text.live')].some(t => t.textContent.includes('%'))"
+                "[...document.querySelectorAll('text.live')].some(t => t.textContent.includes(' %'))"
             )
             # A letter by hand, from the flap's form
-            page.locator('[data-node="part:reed_trappe"] rect.grab').click()
+            page.locator('[data-node="part:reed_trappe"] .grab').click()
             page.wait_for_selector("#form .actions-row button")
             if not args.no_letter:
                 buttons = page.locator("#form .actions-row button")
-                buttons.filter(has_text="open").click()
+                buttons.filter(has_text="Ouvrir").click()
                 page.wait_for_function(
-                    "document.querySelector('#events').textContent.includes('reed_trappe.open')"
+                    "document.querySelector('#events [data-ref=\"reed_trappe.open\"]')"
                 )
-                buttons.filter(has_text="close").click()  # the flap falls back
+                buttons.filter(has_text="Fermer").click()  # the flap falls back
                 page.wait_for_function(
-                    "document.querySelector('#events').textContent.includes('reed_trappe.close')"
+                    "document.querySelector('#events [data-ref=\"reed_trappe.close\"]')"
                 )
-            page.click("#run-play")
-            page.wait_for_function(
-                "document.querySelector('#run-state').textContent === 'at the end'"
-            )
+            page.select_option("#run-speed", "max")
+            page.wait_for_selector('#run-state[data-state="end"]')
             if args.screenshot:
                 args.screenshot.parent.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(args.screenshot))
-            events = page.locator("#events").inner_text()
+            messages = page.locator("#events .mqtt").count()
             page.click("#run-play")  # the end of the scenario: Play ends the run
-            page.wait_for_function(
-                "document.querySelector('#run-note').textContent.startsWith('The run ended')"
-            )
+            page.wait_for_selector("#run:not([hidden])")
+            passed = page.locator("#run-note.passed").count() == 1
+            events = page.locator("#events").inner_text()
             note = page.locator("#run-note").inner_text()
-            message = page.locator("#message").inner_text()
+            message = page.locator("#message-text").text_content()
             browser.close()
     finally:
         server.terminate()
@@ -110,7 +108,7 @@ def main() -> int:
     if errors:
         print("Script errors in the page:", *errors, sep="\n  ")
         return 1
-    if "mqtt" not in events or "checks passed" not in note:
+    if not messages or not passed:
         print("The run from the editor did not end as expected")
         return 1
     print("The mailbox ran from the editor, its state on the drawing.")

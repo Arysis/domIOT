@@ -1,179 +1,213 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>domIOT editor</title>
+  <title>domIOT</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/edit.css">
+  <script src="/fr.js" defer></script>
   <script src="/edit.js" defer></script>
 </head>
 <body>
+  <!-- Icons: 24 x 24 strokes, used with <use> -->
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path class="full" d="M7 4.5v15l12-7.5z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect class="full" x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path class="thick" d="M9 6v12M15 6v12"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
+    <symbol id="i-turn" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v4h-4"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></symbol>
+  </svg>
   <header>
-    <div class="title">
-      <strong id="brand">domIOT editor</strong>
-      <button id="go-home" hidden title="All the projects of the studio">☰ Projects</button>
-      <nav class="tabs" id="tabs">
-        <button id="tab-wiring" class="tab on" title="The board, the parts and their wires">Wiring</button>
-        <button id="tab-code" class="tab" title="The firmware's code, the scenarios, Home Assistant">Code</button>
-      </nav>
-      <input id="name" aria-label="Project name" spellcheck="false">
-      <select id="board" aria-label="Board"></select>
-    </div>
-    <div class="actions">
-      <span id="state" class="pill">connecting</span>
-      <button id="import" title="The wiring of a Wokwi diagram.json">Import Wokwi…</button>
-      <input id="import-file" type="file" accept=".json,application/json" hidden>
-      <button id="add-i2c" title="A shared I2C bus">+ I2C bus</button>
-      <button id="add-spi" title="A shared SPI bus">+ SPI bus</button>
-      <button id="save" class="primary" disabled title="Ctrl+S">Save</button>
-      <a class="source" href="https://github.com/Arysis/domIOT" target="_blank" rel="noopener" title="domIOT is free software (AGPL-3.0): its source code">Source</a>
-    </div>
+    <strong id="brand">domIOT</strong>
+    <button id="go-home" class="soft" hidden><svg><use href="#i-grid"/></svg><span>Mes projets</span></button>
+    <input id="name" aria-label="Nom du projet" title="Nom du projet" spellcheck="false" hidden>
+    <select id="board" aria-label="Carte" title="Carte" hidden></select>
+    <span class="grow"></span>
+    <span id="state" role="status">connexion…</span>
+    <button id="import" class="plain" title="Reprendre le câblage d'un diagram.json de Wokwi" hidden>Importer de Wokwi</button>
+    <input id="import-file" type="file" accept=".json,application/json" hidden>
+    <a class="source" href="https://github.com/Arysis/domIOT" target="_blank" rel="noopener" title="domIOT est un logiciel libre (AGPL-3.0) : son code source">Code source</a>
+    <button id="save" class="light" disabled title="Ctrl+S" hidden>Enregistrer</button>
   </header>
-  <div class="runbar">
-    <select id="scenario" aria-label="Scenario"></select>
-    <button id="run" disabled title="Saves, then runs the scenario in the emulator">▶ Run</button>
-    <span id="run-live" hidden>
-      <strong id="run-time">–</strong>
-      <span id="run-state" class="pill">starting</span>
-      <button id="run-play">Play</button>
-      <button id="run-pause">Pause</button>
-      <select id="run-speed" aria-label="Speed">
-        <option value="max" selected>as fast as possible</option>
-        <option value="1">real time</option>
-        <option value="60">1 min per second</option>
-        <option value="3600">1 hour per second</option>
-      </select>
-      <button id="run-stop" class="danger">Stop</button>
-    </span>
-    <span id="run-note" class="muted"></span>
-  </div>
-  <p id="message" role="alert"></p>
+  <div id="message" role="alert" hidden><span id="message-text"></span><button id="message-close" aria-label="Fermer"><svg><use href="#i-close"/></svg></button></div>
+
   <section id="login" class="login" hidden>
     <form id="login-form" class="card">
-      <h2>domIOT studio</h2>
-      <label><span>Password</span><input id="login-password" type="password" required
-        autocomplete="current-password" aria-label="The studio's password"></label>
-      <button class="primary" type="submit">Log in</button>
+      <h1>Atelier domIOT</h1>
+      <label><span>Mot de passe</span><input id="login-password" type="password" required autocomplete="current-password"></label>
+      <button class="primary" type="submit">Se connecter</button>
     </form>
   </section>
+
   <section id="home" class="home" hidden>
-    <div class="card">
-      <h2>New project</h2>
-      <form id="new-form" class="new-form">
-        <label><span>Name</span><input id="new-name" required placeholder="ma-veilleuse"
-          pattern="[a-z0-9][a-z0-9\-]*" spellcheck="false" aria-label="The new project's name"></label>
-        <label><span>Chip</span><select id="new-chip" aria-label="Chip">
-          <option value="c3">ESP32-C3 (Wi-Fi)</option>
-          <option value="s3">ESP32-S3 (emulated Ethernet)</option>
-        </select></label>
-        <button class="primary" type="submit">Create</button>
-      </form>
-      <p class="help">A new project starts from a small ESPHome firmware (a button toggles a
-        LED, Home Assistant sees both), a scenario and Home Assistant's configuration. Draw
-        your parts in Wiring, write the firmware in Code, then Run.</p>
-    </div>
-    <div class="card">
-      <h2>New system <span class="muted">several devices on one clock</span></h2>
-      <form id="new-system" class="new-form">
-        <label><span>Name</span><input id="system-name" required placeholder="maison"
-          spellcheck="false" aria-label="The new system's name"></label>
-        <label><span>Devices</span><input id="system-devices" required placeholder="detecteur, eclairage"
-          spellcheck="false" aria-label="The devices' names, separated by commas"></label>
-        <label><span>Chip</span><select id="system-chip" aria-label="Chip">
-          <option value="c3">ESP32-C3 (Wi-Fi)</option>
-          <option value="s3">ESP32-S3 (emulated Ethernet)</option>
-        </select></label>
-        <button class="primary" type="submit">Create</button>
-      </form>
-      <p class="help">Each device is a project of its own; they share one Mosquitto and one
-        Home Assistant, and talk to each other through them.</p>
-    </div>
-    <div class="card">
-      <h2>Projects <span id="root" class="muted"></span></h2>
+    <div class="home-list">
+      <h1>Mes projets</h1>
+      <p id="root" class="muted"></p>
       <ul id="projects" class="projects"></ul>
     </div>
-  </section>
-  <section id="system" class="code" hidden>
-    <aside class="card files">
-      <h2 id="system-title">System</h2>
-      <ul id="system-devs" class="devs"></ul>
-      <form id="add-device" class="mini">
-        <input id="add-device-name" placeholder="garage" aria-label="A new device's name" spellcheck="false">
-        <button type="submit">+ Device</button>
+    <div class="home-new">
+      <form id="new-form" class="card">
+        <h2>Nouveau projet</h2>
+        <p class="muted">Il démarre avec un bouton, une LED, un programme ESPHome et un scénario d'essai.</p>
+        <label><span>Nom</span><input id="new-name" required placeholder="ma-veilleuse" pattern="[a-z0-9][a-z0-9\-]*" title="Minuscules, chiffres et tirets" spellcheck="false"></label>
+        <label><span>Puce</span><select id="new-chip">
+          <option value="c3">ESP32-C3 (Wi-Fi)</option>
+          <option value="s3">ESP32-S3 (réseau simulé par câble)</option>
+        </select></label>
+        <button class="primary" type="submit">Créer le projet</button>
       </form>
-      <p id="system-errors" class="help bad-text"></p>
+      <form id="new-system" class="card">
+        <h2>Nouveau système</h2>
+        <p class="muted">Plusieurs appareils à la même heure, avec un seul Home Assistant pour tous.</p>
+        <label><span>Nom</span><input id="system-name" required placeholder="maison" spellcheck="false"></label>
+        <label><span>Appareils, séparés par des virgules</span><input id="system-devices" required placeholder="detecteur, eclairage" spellcheck="false"></label>
+        <label><span>Puce</span><select id="system-chip">
+          <option value="c3">ESP32-C3 (Wi-Fi)</option>
+          <option value="s3">ESP32-S3 (réseau simulé par câble)</option>
+        </select></label>
+        <button type="submit">Créer le système</button>
+      </form>
+    </div>
+  </section>
+
+  <section id="system" class="system" hidden>
+    <aside>
+      <h1 id="system-title">Système</h1>
+      <ul id="system-devs" class="projects"></ul>
+      <form id="add-device" class="mini">
+        <input id="add-device-name" placeholder="garage" aria-label="Nom du nouvel appareil" spellcheck="false">
+        <button type="submit">Ajouter un appareil</button>
+      </form>
+      <p id="system-errors" class="bad-text"></p>
     </aside>
-    <div class="card editor">
-      <h2><span class="muted">system.yaml</span>
-        <span class="row"><span id="system-state" class="pill">saved</span>
-        <button id="system-save" class="primary" title="Ctrl+S">Save</button></span></h2>
-      <textarea id="system-text" class="short" spellcheck="false" aria-label="system.yaml"></textarea>
-      <h2 class="console-head"><span>Run all the devices</span>
-        <span class="row"><select id="system-scenario" aria-label="Scenario"></select>
-        <button id="system-run">▶ Run</button>
-        <button id="system-stop" class="danger" disabled>Stop</button></span></h2>
+    <div class="system-main">
+      <div class="bar"><h2>system.yaml</h2><span id="system-state" class="muted">Enregistré</span>
+        <span class="grow"></span><button id="system-save" title="Ctrl+S">Enregistrer</button></div>
+      <textarea id="system-text" spellcheck="false" aria-label="system.yaml"></textarea>
+      <div class="bar"><h2>Tous les appareils ensemble</h2><span class="grow"></span>
+        <select id="system-scenario" aria-label="Scénario"></select>
+        <button id="system-run" class="primary">Lancer</button>
+        <button id="system-stop" disabled>Arrêter</button></div>
       <pre id="system-out" class="console" aria-live="polite"></pre>
     </div>
   </section>
-  <section id="code" class="code" hidden>
-    <aside class="card files">
-      <h2>Files</h2>
-      <ul id="files"></ul>
-      <form id="new-file" class="mini">
-        <input id="new-file-name" placeholder="src/main.cpp" aria-label="A new file's path" spellcheck="false">
-        <button type="submit">+ File</button>
-      </form>
-      <form id="new-scenario" class="mini">
-        <input id="new-scenario-name" placeholder="soiree" aria-label="A new scenario's name" spellcheck="false">
-        <button type="submit">+ Scenario</button>
-      </form>
-    </aside>
-    <div class="card editor">
-      <h2><span id="file-name" class="muted">Choose a file</span>
-        <span class="row"><span id="file-state" class="pill">–</span>
-        <button id="file-delete" class="danger" disabled>Delete</button>
-        <button id="file-save" class="primary" disabled title="Ctrl+S">Save file</button></span></h2>
-      <textarea id="file-text" spellcheck="false" disabled aria-label="The file's text"></textarea>
-    </div>
-  </section>
-  <main id="wiring">
-    <aside class="palette card">
-      <h2>Parts</h2>
-      <input id="filter" type="search" placeholder="Filter" aria-label="Filter the parts">
-      <div id="types"></div>
-    </aside>
-    <section class="sheet card">
-      <svg id="canvas" tabindex="0" aria-label="Wiring">
-        <defs>
-          <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-            <circle cx="1" cy="1" r="1" class="dot"></circle>
-          </pattern>
-        </defs>
-        <rect class="grid" x="-5000" y="-5000" width="10000" height="10000" fill="url(#grid)"></rect>
-        <g id="wires"></g>
-        <g id="nodes"></g>
-        <path id="drag-wire" class="wire dragging" d=""></path>
-      </svg>
-      <p class="help">Drag a part from the list onto the sheet. Drag from a part's connector
-        to a board pin, a bus or another part's power connector to wire it. Click a wire
-        and press Delete to remove it. Your YAML comments inside the file are not kept,
-        only the ones at the top.</p>
+
+  <main id="workshop" hidden>
+    <nav id="sides" aria-label="Partie affichée">
+      <button id="side-code">Code</button><button id="side-plan" class="on">Plan</button>
+    </nav>
+    <section id="code" aria-label="Code">
+      <nav id="code-tabs" role="tablist"></nav>
+      <div id="files-pane" hidden>
+        <ul id="files"></ul>
+        <form id="new-file" class="mini">
+          <label><span>Nouveau fichier</span><input id="new-file-name" placeholder="src/main.cpp" spellcheck="false"></label>
+          <button type="submit">Créer</button>
+        </form>
+        <form id="new-scenario" class="mini">
+          <label><span>Nouveau scénario</span><input id="new-scenario-name" placeholder="soiree" spellcheck="false"></label>
+          <button type="submit">Créer</button>
+        </form>
+      </div>
+      <div id="editor-pane">
+        <div id="gutter" aria-hidden="true"></div>
+        <div class="text-area">
+          <pre id="colours" aria-hidden="true"></pre>
+          <textarea id="file-text" spellcheck="false" wrap="off" disabled aria-label="Texte du fichier"></textarea>
+        </div>
+      </div>
+      <footer>
+        <button id="problems" class="link" title="Voir les problèmes"></button>
+        <span class="grow"></span>
+        <span id="file-name"></span>
+        <span id="file-line"></span>
+        <button id="file-delete" class="link" hidden>Supprimer le fichier</button>
+      </footer>
     </section>
-    <aside class="side">
-      <div class="card">
-        <h2 id="form-title">Selection</h2>
-        <div id="form"><p class="muted">Click a part or a bus to set it up.</p></div>
+    <div id="split" role="separator" aria-orientation="vertical" aria-label="Largeur du code" tabindex="0"></div>
+    <section id="plan" aria-label="Plan">
+      <div id="sheet">
+        <svg id="canvas" tabindex="0" aria-label="Plan de câblage">
+          <defs>
+            <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".8" class="dot"></circle></pattern>
+          </defs>
+          <rect class="grid" x="-5000" y="-5000" width="10000" height="10000" fill="url(#grid)"></rect>
+          <g id="nodes"></g>
+          <g id="wires"></g>
+          <g id="pins"></g>
+          <g id="tags"></g>
+          <path id="drag-wire" class="wire dragging" d=""></path>
+        </svg>
+        <div id="tools">
+          <button id="run" class="round go" disabled aria-label="Lancer la simulation" title="Lancer la simulation"><svg><use href="#i-play"/></svg></button>
+          <button id="add" class="round dark" aria-label="Ajouter un composant" title="Ajouter un composant" aria-expanded="false"><svg><use href="#i-plus"/></svg></button>
+          <button id="run-stop" class="round go" hidden aria-label="Arrêter la simulation" title="Arrêter la simulation"><svg><use href="#i-stop"/></svg></button>
+          <button id="run-play" class="round" hidden aria-label="Reprendre" title="Reprendre"><svg><use href="#i-play"/></svg></button>
+          <button id="run-pause" class="round" hidden aria-label="Mettre en pause" title="Mettre en pause"><svg><use href="#i-pause"/></svg></button>
+          <div class="pill-box" id="run-box">
+            <span id="run-live" hidden><strong id="run-time">–</strong><span id="run-state">démarrage</span></span>
+            <select id="scenario" aria-label="Scénario" title="Scénario à jouer"></select>
+            <select id="run-speed" aria-label="Vitesse" title="Vitesse de la simulation">
+              <option value="1">Temps réel</option>
+              <option value="60">1 min par seconde</option>
+              <option value="3600">1 h par seconde</option>
+              <option value="max">Le plus vite possible</option>
+            </select>
+          </div>
+          <span class="grow"></span>
+          <div class="group">
+            <button id="undo" aria-label="Annuler" title="Annuler (Ctrl+Z)" disabled><svg><use href="#i-undo"/></svg></button>
+            <button id="zoom-out" aria-label="Dézoomer" title="Dézoomer"><svg><use href="#i-minus"/></svg></button>
+            <button id="zoom-in" aria-label="Zoomer" title="Zoomer"><svg><use href="#i-plus"/></svg></button>
+            <button id="fit" aria-label="Tout voir" title="Tout voir"><svg><use href="#i-fit"/></svg></button>
+          </div>
+        </div>
+        <p id="run-note" role="status" hidden></p>
+        <div id="picker" role="dialog" aria-label="Ajouter un composant" hidden>
+          <label class="search"><svg><use href="#i-search"/></svg><input id="filter" type="search" aria-label="Chercher un composant"></label>
+          <div class="picker-body">
+            <div id="groups"></div>
+            <div id="types"></div>
+          </div>
+          <p class="muted">Clique pour poser le composant sur le plan, ou fais-le glisser.</p>
+        </div>
+        <div id="hint" hidden></div>
+        <aside id="inspector" aria-label="Réglages" hidden>
+          <div class="bar"><h2 id="form-title"></h2><span id="form-kind" class="muted"></span><span class="grow"></span>
+            <button id="turn" class="icon" aria-label="Tourner" title="Tourner (R)"><svg><use href="#i-turn"/></svg></button>
+            <button id="remove" class="icon" aria-label="Supprimer" title="Supprimer (Suppr)"><svg><use href="#i-trash"/></svg></button>
+            <button id="unselect" class="icon" aria-label="Fermer" title="Fermer (Échap)"><svg><use href="#i-close"/></svg></button></div>
+          <div id="form"></div>
+        </aside>
       </div>
-      <div class="card">
-        <h2>Problems <span id="count" class="pill">0</span></h2>
-        <ul id="issues"></ul>
+      <div id="panel" hidden>
+        <div class="logs">
+          <nav role="tablist">
+            <button data-log="events" class="on">Journal</button>
+            <button data-log="ha">Home Assistant</button>
+            <button data-log="issues">Problèmes (<span id="count">0</span>)</button>
+            <span class="grow"></span>
+            <button id="panel-close" class="icon" aria-label="Fermer"><svg><use href="#i-close"/></svg></button>
+          </nav>
+          <ul id="events" class="log"></ul>
+          <ul id="ha" class="log" hidden></ul>
+          <ul id="issues" hidden></ul>
+        </div>
+        <aside id="act" hidden>
+          <h2>Agir sur les capteurs</h2>
+          <div id="sliders"></div>
+          <div id="actions"></div>
+        </aside>
       </div>
-      <div class="card" id="events-card" hidden>
-        <h2>Run</h2>
-        <ul id="events"></ul>
-      </div>
-    </aside>
+    </section>
   </main>
 </body>
 </html>

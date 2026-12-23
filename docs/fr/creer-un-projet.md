@@ -54,17 +54,19 @@ Lancez-le une première fois tel quel, avant de changer quoi que ce soit.
 `3000 mAh`). Exemple : un capteur de salon sur batterie.
 
 Plutôt que de l'écrire à la main, on peut aussi le dessiner : `domiot edit mon-projet`
-ouvre l'éditeur dans le navigateur. On glisse les composants de la liste sur la feuille,
-on tire un fil de leur broche vers celle de la carte, on remplit leurs réglages, et la liste
-« Problems » montre en direct ce que `domiot check` en pense. Ctrl+S écrit `domiot.yaml`
-(et `editor.json`, la place des composants sur la feuille). Seuls les commentaires du haut
-du fichier sont gardés.
+(ou `domiot studio`, pour tous tes projets) ouvre l'atelier dans le navigateur. Le code est
+à gauche, le plan à droite. Le bouton « + » montre les composants, rangés par catégorie,
+avec une recherche. Clique sur l'un d'eux pour le poser, puis tire un fil de sa broche
+jusqu'à une broche de la carte. L'alimentation (3V3, 5V, GND) se relie toute seule sur le
+dessin. `domiot.yaml` se remplit à mesure, et ses problèmes s'affichent sous le code.
+Ctrl+Z annule. Ctrl+S enregistre tout : le code, `domiot.yaml` et `editor.json` (la place
+des composants). Quand le montage change, seuls les commentaires du haut de `domiot.yaml`
+sont gardés.
 
-Le bouton « ▶ Run » de l'éditeur enregistre puis lance le scénario choisi : chaque composant
-affiche son état sous son cadre (contact ouvert ou fermé, LED allumée, mesures, batterie), les
-fils des broches à l'état haut passent en vert, et le formulaire d'un composant propose ses
-actions (ouvrir la trappe à la main, par exemple). « Import Wokwi… » reprend le câblage d'un
-`diagram.json` de Wokwi, à vérifier avant d'enregistrer.
+Le bouton ▶ enregistre puis lance le scénario choisi : les LED s'allument sur le plan, les
+écrans affichent, le journal défile en bas. Des curseurs changent la température, la
+lumière et les autres mesures pendant la simulation, et un clic sur le bouton dessiné
+l'enfonce. « Importer de Wokwi » reprend le câblage d'un `diagram.json` de Wokwi.
 
 <!-- domiot.yaml du capteur de salon, vérifié par tests/test_docs.py -->
 ```yaml
