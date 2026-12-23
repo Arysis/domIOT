@@ -1,6 +1,18 @@
 domIOT
 Copyright 2026 The domIOT contributors
 
-This product is licensed under the Apache License, Version 2.0.
+domIOT is free software: you can redistribute it and/or modify it under the terms of
+the GNU Affero General Public License, version 3, as published by the Free Software
+Foundation (see LICENSE). It is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.
+
+The examples (examples/) and the files that `domiot new` and the studio write in a new
+project are under the Apache License, Version 2.0 instead (see examples/LICENSE): a
+project started from them can have the license its author wants.
+
+Versions up to commit 19ee610 (2026-12-23) were published under the Apache License,
+Version 2.0, and stay available under it.
+
 The ESP32 emulator it drives (a fork of QEMU) is distributed separately
 under the GNU General Public License, version 2.

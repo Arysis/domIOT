@@ -65,3 +65,14 @@ def test_domiot_example_copies_the_mailbox(
     assert main(["example", "nothing"]) == 1
     assert "examples: assistant-vocal, atelier, badge, boite-aux-lettres" in capsys.readouterr().err
     assert examples.folder() == ROOT / "examples"
+
+
+def test_the_licenses() -> None:
+    """ADR 0021: domIOT under the AGPL, the examples under Apache-2.0, and a link to the
+    source code in each page (AGPL, section 13)."""
+    root = Path(__file__).resolve().parents[1]
+    assert "GNU AFFERO GENERAL PUBLIC LICENSE" in (root / "LICENSE").read_text("utf-8")
+    assert "Apache License" in (root / "examples" / "LICENSE").read_text("utf-8")
+    for page in ("index.html", "edit.html"):
+        text = (root / "src" / "domiot" / "data" / "ui" / page).read_text("utf-8")
+        assert 'href="https://github.com/Arysis/domIOT"' in text

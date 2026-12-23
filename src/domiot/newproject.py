@@ -2,7 +2,8 @@
 
 An ESPHome device on an emulated board: a push button turns a LED on and off, and
 Home Assistant sees both. The files say where to add parts, and what to change for
-the real device.
+the real device. What it writes is under Apache-2.0, not domIOT's AGPL-3.0 (ADR 0021):
+the project is its author's.
 """
 
 from __future__ import annotations

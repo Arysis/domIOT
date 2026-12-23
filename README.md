@@ -35,7 +35,7 @@ domIOT focuses on exactly these.
 flowchart TB
   cli[domiot command] --> api
   ui[Web UI] --> api
-  subgraph sim[domiot process - Python, Apache-2.0]
+  subgraph sim[domiot process - Python, AGPL-3.0]
     api[Control API] --> orch[Orchestrator: one virtual clock, scenario, report]
     orch --- bus[Bus router] & parts[Parts] & world[Simulated world] & rails[Power rails]
   end
@@ -557,5 +557,11 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md). All commits must be signed off (DCO).
 
 ## License
 
-Apache-2.0 for this repository. The QEMU fork that emulates the ESP32 is a separate
+[AGPL-3.0](LICENSE) for this repository: you can use, change and share domIOT, also
+commercially, but whoever distributes a changed version, or lets others use one over a
+network, gives them its source code. **Your projects are yours**: the
+[examples](examples/) and what `domiot new` writes are under
+[Apache-2.0](examples/LICENSE), and running a firmware in domIOT asks nothing of it.
+Versions before 2026-12-24 stay under Apache-2.0
+([ADR 0021](docs/adr/0021-agpl.md)). The QEMU fork that emulates the ESP32 is a separate
 repository under GPL-2.0; domIOT runs it as a separate process.

@@ -13,7 +13,7 @@ To propose a new one, copy `template.md`, give it the next number, and open a pu
 | [0006](0006-file-formats.md) | YAML 1.2 project and scenario files, catalogue and board files, scenario grammar | Accepted |
 | [0007](0007-time.md) | One virtual clock owned by the orchestrator, time gate, two levels of reproducibility | Accepted |
 | [0008](0008-real-services.md) | Real Mosquitto and Home Assistant in Docker | Accepted |
-| [0009](0009-licensing.md) | Apache-2.0 here, GPL-2.0 for the QEMU fork, separate processes | Accepted |
+| [0009](0009-licensing.md) | Apache-2.0 here, GPL-2.0 for the QEMU fork, separate processes | Superseded by 0021 |
 | [0010](0010-community.md) | DCO, English reference docs, French getting-started guide | Accepted |
 | [0011](0011-bridge.md) | Bridge between QEMU and the orchestrator: TCP, timestamps, sleep as a question, synchronous buses | Accepted |
 | [0012](0012-api-security.md) | Local control API: 127.0.0.1, random token, Origin and Host checks | Accepted |
@@ -24,3 +24,5 @@ To propose a new one, copy `template.md`, give it the next number, and open a pu
 | [0017](0017-outputs.md) | Outputs, timed single-wire parts and SPI, over the bridge | Accepted |
 | [0018](0018-classic-esp32-and-minitel.md) | The classic ESP32, raw UARTs and the Minitel | Accepted |
 | [0019](0019-esp32-s3-and-voice.md) | The ESP32-S3, I2S audio and Assist | Proposed |
+| [0020](0020-phase-3.md) | Phase 3: the wiring editor, more parts, several devices, version 0.3 | Accepted |
+| [0021](0021-agpl.md) | AGPL-3.0 for domIOT, Apache-2.0 for the examples and new projects | Accepted |

@@ -142,3 +142,4 @@ body.running .palette, body.running #add-i2c, body.running #add-spi, body.runnin
 .login { flex: 1; display: flex; align-items: center; justify-content: center; }
 .login form { display: flex; flex-direction: column; gap: .6rem; min-width: 300px; }
 .login label { display: flex; flex-direction: column; gap: .3rem; }
+.source { color: inherit; opacity: .7; font-size: .85rem; }

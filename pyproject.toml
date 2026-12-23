@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling>=1.25"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
@@ -7,7 +7,9 @@ name = "domiot"
 version = "0.3.0"
 description = "Simulate a whole connected object: real ESP32 firmware, sensors, energy, Wi-Fi/MQTT and Home Assistant on one virtual clock."
 readme = "README.md"
-license = "Apache-2.0"
+# domIOT itself; the examples in the wheel are Apache-2.0 (ADR 0021)
+license = "AGPL-3.0-only AND Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "examples/LICENSE"]
 requires-python = ">=3.12"
 authors = [{ name = "The domIOT contributors" }]
 classifiers = [
