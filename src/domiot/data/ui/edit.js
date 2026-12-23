@@ -408,9 +408,10 @@ function afterFiles(r) {
     $("name").value = project.name || "";
     fillBoards();
     draw();
-    check();
   }
   setBroken(r.broken);
+  // The problems depend on the other files too (the firmware, the scenarios)
+  if (project && !r.broken) check();
   fillFiles();
 }
 
@@ -1287,7 +1288,17 @@ function startRun() {
   }, (e) => { $("run").disabled = false; $("run-note").textContent = ""; fail(e.message); });
 }
 
+// Play, Pause and the speed go to the run: not before it listens (its firmware is built first)
+function setReady(on) {
+  for (const id of ["run-play", "run-pause", "run-speed"]) $(id).disabled = !on;
+}
+
 function setRunning(on) {
+  if (on && !runActive) {
+    setReady(false);
+    $("run-state").textContent = "starting";
+    $("run-state").className = "pill";
+  }
   runActive = on;
   document.body.classList.toggle("running", on);
   $("run-live").hidden = !on;
@@ -1324,9 +1335,10 @@ function pushed(msg) {
       return;
     case "run_starting":
       if (!runActive) setRunning(true);  // started from another page on this project
-      $("run-note").textContent = `Starting the run in ${msg.out}…`;
+      $("run-note").textContent = `Building the firmware, then starting the run: Play comes when it is ready (the first build can take many minutes). Its log: ${msg.out}`;
       return;
     case "run_started":
+      setReady(true);
       $("run-note").textContent = "Press Play.";
       $("run-state").textContent = "paused";
       $("run-state").className = "pill paused";
@@ -1387,6 +1399,7 @@ function showLive(state) {
   if (!runActive || !state) return;
   live = state;
   if ($("run-state").textContent === "starting" && "paused" in state) {  // a page reloaded during the run
+    setReady(true);
     $("run-state").textContent = state.paused ? "paused" : "running";
     $("run-state").className = `pill ${state.paused ? "paused" : "running"}`;
   }
