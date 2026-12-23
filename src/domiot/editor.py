@@ -365,6 +365,53 @@ class Runner:
                 proc.terminate()
 
 
+class SystemRunner:
+    """`domiot run` on a system (several devices) in a child process: its console
+    lines go to the page as they come (a system has no control API)."""
+
+    def __init__(self, send: Any, extra: list[str]):
+        self.send = send
+        self.extra = extra
+        self.proc: subprocess.Popen[str] | None = None
+        self.name = ""
+
+    @property
+    def running(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None
+
+    def start(self, name: str, folder: Path, scenario: str | None) -> dict[str, Any]:
+        if self.running:
+            raise EditorError("a system's run is already going: stop it first")
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        out = folder / ".domiot" / "runs" / f"studio-{stamp}"
+        cmd = [sys.executable, "-u", "-m", "domiot", "run", str(folder), "--out", str(out)]
+        if scenario:
+            cmd += ["--scenario", scenario]
+        cmd += self.extra
+        self.proc = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=folder, text=True,
+            encoding="utf-8", errors="replace",
+        )  # fmt: skip
+        self.name = name
+        threading.Thread(target=self._follow, args=(self.proc, name), daemon=True).start()
+        return {"out": str(out), "command": shlex.join(cmd[2:])}
+
+    def _follow(self, proc: subprocess.Popen[str], name: str) -> None:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            self.send({"msg": "system_line", "system": name, "line": line.rstrip("\n")})
+        self.send({"msg": "system_exit", "system": name, "code": proc.wait()})
+
+    def stop(self) -> None:
+        proc = self.proc
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
 # --- The server -----------------------------------------------------------------------
 
 
@@ -387,6 +434,7 @@ class Server:
         self.runner = Runner(
             project.folder if project else Path("."), self.run_args, self.broadcast
         )
+        self.system_runner = SystemRunner(self.broadcast, self.run_args)
         self.port = self.ws.port
         self.url = f"http://127.0.0.1:{self.port}/#token={self.token}"
 
@@ -415,7 +463,8 @@ class Server:
 
     def _studio(self, cmd: str, message: dict[str, Any]) -> dict[str, Any] | None:
         """The studio's commands: the list of projects and a project's text files."""
-        if cmd in ("projects", "new_project", "open") and self.workspace is None:
+        systems = ("new_system", "open_system", "write_system", "add_device", "run_system")
+        if cmd in ("projects", "new_project", "open", *systems) and self.workspace is None:
             raise EditorError("this is domiot edit, on one project: domiot studio lists them")
         if cmd == "projects":
             assert self.workspace is not None
@@ -427,6 +476,33 @@ class Server:
             return self._open(name)
         if cmd == "open":
             return self._open(str(message.get("name") or ""))
+        if cmd in systems:
+            assert self.workspace is not None
+            name = str(message.get("name") or "")
+            chip = str(message.get("chip") or "c3")
+            if cmd == "new_system":
+                devices = message.get("devices")
+                if not isinstance(devices, list):
+                    raise EditorError("new_system needs the devices' names")
+                made = studio.create_system(self.workspace, name, devices, chip)
+                return {**made.view(), "projects": self.workspace.projects()}
+            one = studio.System(self.workspace, name)
+            if cmd == "open_system":
+                return {**one.view(), "running": self.system_runner.running}
+            if cmd == "write_system":
+                return one.write(str(message.get("text") or ""))
+            if cmd == "add_device":
+                view = one.add_device(str(message.get("device") or ""), chip)
+                return {**view, "projects": self.workspace.projects()}
+            if self.runner.running:
+                raise EditorError("a project's run is going: stop it first")
+            view = one.view()
+            if view["errors"]:
+                raise EditorError("fix the system first: " + "; ".join(view["errors"]))
+            scenario = message.get("scenario")
+            return self.system_runner.start(
+                one.name, one.folder, str(scenario) if scenario else None
+            )
         if cmd not in ("files", "read_file", "write_file", "delete_file", "new_scenario"):
             return None
         if self.project is None:
@@ -516,6 +592,9 @@ class Server:
                 raise EditorError("run_cmd needs the run's command")
             self.runner.command(inner)
             return {}
+        if cmd == "stop_system":
+            threading.Thread(target=self.system_runner.stop, daemon=True).start()
+            return {}
         if cmd == "run_stop":
             threading.Thread(target=self.runner.stop, daemon=True).start()
             return {}
@@ -572,5 +651,6 @@ class Server:
         return {"project": _plain(imported.project), "notes": imported.notes}
 
     def close(self) -> None:
+        self.system_runner.stop()
         self.runner.stop()
         self.ws.close()

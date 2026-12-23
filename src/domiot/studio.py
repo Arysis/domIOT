@@ -45,6 +45,18 @@ checks: []
 """
 
 
+SYSTEM = """\
+# Several devices on one clock: each folder below is a domIOT project. They share
+# one Mosquitto and one Home Assistant, and talk through them.
+format: 1
+name: {name}
+devices: [{devices}]
+services:
+  home_assistant:
+    config: home-assistant
+"""
+
+
 class StudioError(Exception):
     pass
 
@@ -125,6 +137,102 @@ class Workspace:
         except newproject.NewProjectError as exc:
             raise StudioError(str(exc)) from None
         return dest
+
+
+class System:
+    """A system's folder: its system.yaml and its devices, for the page."""
+
+    def __init__(self, workspace: Workspace, name: str):
+        folder = workspace.folder(name)
+        if not (folder / SYSTEM_FILE).is_file():
+            raise StudioError(f"{name} is not a system")
+        self.workspace, self.name, self.folder = workspace, name, folder
+
+    @property
+    def file(self) -> Path:
+        return self.folder / SYSTEM_FILE
+
+    def view(self) -> dict[str, Any]:
+        from . import system as multi
+
+        _, devices, errors = multi.load(self.folder)
+        shared = sorted(set.intersection(*(set(d.scenarios) for d in devices))) if devices else []
+        return {
+            "system": self.name,
+            "text": self.file.read_text(encoding="utf-8"),
+            "devices": [
+                {
+                    "name": d.name,
+                    "board": str(d.project.get("board") or ""),
+                    "project": f"{self.name}/{d.name}",
+                }
+                for d in devices
+            ],
+            "scenarios": shared,
+            "errors": errors,
+        }
+
+    def write(self, text: str) -> dict[str, Any]:
+        if len(text.encode("utf-8")) > MAX_BYTES:
+            raise StudioError("too big")
+        self.file.write_text(text, encoding="utf-8", newline="\n")
+        return self.view()
+
+    def add_device(self, device: str, chip: str = "c3") -> dict[str, Any]:
+        """A new device: a project from the template, added to devices: [...]."""
+        if not _NAME.match(str(device)):
+            raise StudioError(f"{device!r}: lowercase letters, digits and dashes")
+        if (self.folder / device).exists():
+            raise StudioError(f"there is already a folder {device} in {self.name}")
+        data = yaml12.load(self.file.read_text(encoding="utf-8"))
+        names = data.get("devices") if isinstance(data, dict) else None
+        if not isinstance(names, list):
+            raise StudioError(f"{SYSTEM_FILE} has no devices: [...] list to add to")
+        try:
+            newproject.create(self.folder / device, chip=chip, name=device)
+        except newproject.NewProjectError as exc:
+            raise StudioError(str(exc)) from None
+        text = self.file.read_text(encoding="utf-8")
+        old = "devices: [" + ", ".join(str(n) for n in names) + "]"
+        if old in text:
+            text = text.replace(old, "devices: [" + ", ".join([*map(str, names), device]) + "]")
+        else:  # written by hand otherwise: the list in flow style, comments above kept
+            text = re.sub(r"(?m)^devices:.*(?:\n[ \t]+-.*)*", "devices: [" + ", ".join(
+                [*map(str, names), device]) + "]", text, count=1)  # fmt: skip
+        self.file.write_text(text, encoding="utf-8", newline="\n")
+        return self.view()
+
+
+def create_system(workspace: Workspace, name: str, devices: list[str], chip: str) -> System:
+    """A system folder with its devices, each from domiot new's template, and the
+    Home Assistant they share."""
+    if not _NAME.match(str(name)):
+        raise StudioError(f"{name!r}: lowercase letters, digits and dashes, 1 to 32 of them")
+    devices = [str(d).strip() for d in devices if str(d).strip()]
+    if len(devices) < 2:
+        raise StudioError("a system has two devices or more")
+    if len(set(devices)) < len(devices):
+        raise StudioError("each device needs a name of its own")
+    for d in devices:
+        if not _NAME.match(d):
+            raise StudioError(f"{d!r}: a device's name is lowercase letters, digits and dashes")
+    dest = workspace.root / name
+    if dest.exists():
+        raise StudioError(f"there is already a folder {name}")
+    dest.mkdir(parents=True)
+    for d in devices:
+        try:
+            newproject.create(dest / d, chip=chip, name=d)
+        except newproject.NewProjectError as exc:
+            raise StudioError(str(exc)) from None
+    (dest / "home-assistant").mkdir()
+    (dest / "home-assistant" / "configuration.yaml").write_text(
+        newproject._HA, encoding="utf-8", newline="\n"
+    )
+    (dest / SYSTEM_FILE).write_text(
+        SYSTEM.format(name=name, devices=", ".join(devices)), encoding="utf-8", newline="\n"
+    )
+    return System(workspace, name)
 
 
 def _safe(part: str) -> bool:

@@ -112,9 +112,10 @@ let codeDirty = false;
 function show(which) {
   view = which;
   $("home").hidden = which !== "home";
+  $("system").hidden = which !== "system";
   $("wiring").hidden = which !== "wiring";
   $("code").hidden = which !== "code";
-  const inProject = which !== "home";
+  const inProject = which !== "home" && which !== "system";
   for (const id of ["tabs", "name", "board", "state"]) $(id).hidden = !inProject;
   for (const id of ["import", "add-i2c", "add-spi", "save"]) $(id).hidden = which !== "wiring";
   document.querySelector(".runbar").hidden = !inProject;
@@ -129,6 +130,7 @@ function show(which) {
 }
 
 function leaving() {
+  if (view === "system" && sysDirty) { fail("system.yaml is not saved: save it first (Ctrl+S)."); return false; }
   if (runActive) { fail("A run is going: stop it first."); return false; }
   if (dirty) { fail("The wiring is not saved: save it first (Ctrl+S)."); return false; }
   if (codeDirty) { fail(`${openFile} is not saved: save it first (Ctrl+S).`); return false; }
@@ -158,6 +160,8 @@ function fillProjects() {
     if (p.kind === "system") {
       li.className = "system";
       small.textContent = `system of ${p.devices.length} devices: ${p.devices.join(", ")}`;
+      li.title = "Open this system: its devices, system.yaml, and a run of all of them";
+      li.addEventListener("click", () => openSystem(p.name));
     } else {
       if (p.system) li.className = "device";
       small.textContent = `${p.board || "no board"} · ${p.firmware || "no firmware"} · ${p.parts} part${p.parts === 1 ? "" : "s"}`;
@@ -182,6 +186,111 @@ function createProject(e) {
     $("new-name").value = "";
     projectsList = r.projects || projectsList;
     loadProject(r);
+  }, (err) => fail(err.message));
+}
+
+// --- Systems in the studio: several devices on one clock ------------------------------
+
+let sys = null;            // the open system's view
+let sysDirty = false;
+let sysRunning = false;
+
+function openSystem(name) {
+  if (!leaving()) return;
+  call("open_system", { name }).then((r) => {
+    project = null;
+    showSystem(r);
+    $("system-out").textContent = "";
+    setSystemRunning(!!r.running);
+    show("system");
+    document.title = `${name} · domIOT studio`;
+  }, (e) => fail(e.message));
+}
+
+function showSystem(r) {
+  sys = r;
+  sysDirty = false;
+  $("system-title").textContent = `System ${r.system}`;
+  $("system-text").value = r.text;
+  $("system-state").textContent = "saved";
+  $("system-state").className = "pill saved";
+  const list = $("system-devs");
+  list.replaceChildren();
+  for (const d of r.devices) {
+    const li = document.createElement("li");
+    const t = document.createElement("strong");
+    t.textContent = d.name;
+    const s = document.createElement("small");
+    s.textContent = `${d.board} · open its wiring and code`;
+    li.append(t, s);
+    li.addEventListener("click", () => { if (!sysDirty && !sysRunning) openProject(d.project); else fail("Save system.yaml and stop the run first."); });
+    list.appendChild(li);
+  }
+  $("system-errors").textContent = (r.errors || []).join("\n");
+  const sel = $("system-scenario");
+  sel.replaceChildren();
+  for (const n of r.scenarios || []) {
+    const o = document.createElement("option");
+    o.value = n; o.textContent = `scenario ${n}`;
+    sel.appendChild(o);
+  }
+  $("system-run").disabled = sysRunning || !(r.scenarios || []).length || (r.errors || []).length > 0;
+}
+
+function saveSystem() {
+  if (!sys) return;
+  call("write_system", { name: sys.system, text: $("system-text").value }).then(showSystem, (e) => fail(e.message));
+}
+
+function setSystemRunning(on) {
+  sysRunning = on;
+  $("system-stop").disabled = !on;
+  $("system-run").disabled = on || !sys || !(sys.scenarios || []).length || (sys.errors || []).length > 0;
+}
+
+function runSystem() {
+  if (!sys) return;
+  if (sysDirty) { fail("system.yaml is not saved: save it first."); return; }
+  fail("");
+  $("system-out").textContent = "";
+  call("run_system", { name: sys.system, scenario: $("system-scenario").value }).then((r) => {
+    setSystemRunning(true);
+    appendOut(`$ domiot ${r.command}\n`);
+  }, (e) => fail(e.message));
+}
+
+function appendOut(text) {
+  const out = $("system-out");
+  const atEnd = out.scrollTop + out.clientHeight >= out.scrollHeight - 4;
+  out.textContent += text;
+  if (out.textContent.length > 400000) out.textContent = out.textContent.slice(-300000);
+  if (atEnd) out.scrollTop = out.scrollHeight;
+}
+
+function createSystem(e) {
+  e.preventDefault();
+  fail("");
+  const devices = $("system-devices").value.split(",").map((s) => s.trim()).filter(Boolean);
+  call("new_system", { name: $("system-name").value.trim(), devices, chip: $("system-chip").value }).then((r) => {
+    $("system-name").value = ""; $("system-devices").value = "";
+    projectsList = r.projects || projectsList;
+    showSystem(r);
+    $("system-out").textContent = "";
+    setSystemRunning(false);
+    show("system");
+  }, (err) => fail(err.message));
+}
+
+function addDevice(e) {
+  e.preventDefault();
+  if (!sys) return;
+  if (sysDirty) { fail("system.yaml is not saved: save it first."); return; }
+  const device = $("add-device-name").value.trim();
+  if (!device) return;
+  call("add_device", { name: sys.system, device }).then((r) => {
+    $("add-device-name").value = "";
+    projectsList = r.projects || projectsList;
+    showSystem(r);
   }, (err) => fail(err.message));
 }
 
@@ -1144,6 +1253,15 @@ function refresh() {
 
 function pushed(msg) {
   switch (msg.msg) {
+    case "system_line":
+      if (sys && msg.system === sys.system) appendOut(msg.line + "\n");
+      return;
+    case "system_exit":
+      if (sys && msg.system === sys.system) {
+        appendOut(`\n(the run ended, code ${msg.code})\n`);
+        setSystemRunning(false);
+      }
+      return;
     case "run_starting":
       $("run-note").textContent = `Starting the run in ${msg.out}…`;
       return;
@@ -1273,7 +1391,7 @@ function setup() {
   window.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
       e.preventDefault();
-      if (view === "code") saveFile(); else if (view === "wiring") save();
+      if (view === "code") saveFile(); else if (view === "wiring") save(); else if (view === "system") saveSystem();
       return;
     }
     if (view !== "wiring") return;
@@ -1281,11 +1399,20 @@ function setup() {
     if (!typing && (e.key === "Delete" || e.key === "Backspace") && selected) { e.preventDefault(); removeSelected(); }
     if (e.key === "Escape") { selected = null; showForm(); draw(); }
   });
-  window.addEventListener("beforeunload", (e) => { if (dirty || codeDirty) e.preventDefault(); });
+  window.addEventListener("beforeunload", (e) => { if (dirty || codeDirty || sysDirty) e.preventDefault(); });
   $("go-home").addEventListener("click", goHome);
   $("tab-wiring").addEventListener("click", () => show("wiring"));
   $("tab-code").addEventListener("click", () => show("code"));
   $("new-form").addEventListener("submit", createProject);
+  $("new-system").addEventListener("submit", createSystem);
+  $("add-device").addEventListener("submit", addDevice);
+  $("system-save").addEventListener("click", saveSystem);
+  $("system-run").addEventListener("click", runSystem);
+  $("system-stop").addEventListener("click", () => call("stop_system").catch((e) => fail(e.message)));
+  $("system-text").addEventListener("input", () => {
+    sysDirty = true; $("system-state").textContent = "not saved"; $("system-state").className = "pill dirty";
+  });
+  $("system-text").addEventListener("keydown", codeKeys);
   $("file-save").addEventListener("click", saveFile);
   $("file-delete").addEventListener("click", deleteFile);
   $("file-text").addEventListener("input", () => { if (!codeDirty) { codeDirty = true; showFile(); } });

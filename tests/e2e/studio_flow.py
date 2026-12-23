@@ -98,6 +98,24 @@ def main() -> int:
             page.wait_for_selector("#home:not([hidden])")
             page.locator("#projects li", has_text="veilleuse").click()
             page.wait_for_selector('[data-node="part:buzzer"]')
+            # A system of two devices, from the page; a device opens as a project
+            page.click("#go-home")
+            page.wait_for_selector("#home:not([hidden])")
+            page.fill("#system-name", "maison")
+            page.fill("#system-devices", "detecteur, eclairage")
+            page.click("#new-system button[type=submit]")
+            page.wait_for_selector("#system:not([hidden])")
+            assert page.locator("#system-devs li").count() == 2
+            assert page.locator("#system-scenario option").all_inner_texts() == ["scenario essai"]
+            assert not page.locator("#system-run").is_disabled()
+            if args.screenshot:
+                page.screenshot(path=str(args.screenshot.with_name("studio-system.png")))
+            page.locator("#system-devs li", has_text="eclairage").click()
+            page.wait_for_selector("#wiring:not([hidden])")
+            assert page.locator("#name").input_value() == "eclairage"
+            page.click("#go-home")
+            page.locator("#projects li", has_text="veilleuse").click()
+            page.wait_for_selector('[data-node="part:buzzer"]')
             if args.screenshot:
                 args.screenshot.parent.mkdir(parents=True, exist_ok=True)
                 page.click("#tab-code")
@@ -110,6 +128,8 @@ def main() -> int:
         assert (folder / "scenarios" / "soiree.yaml").is_file()
         project = yaml12.load((folder / "domiot.yaml").read_text(encoding="utf-8"))
         assert any(p["type"] == "buzzer" for p in project["parts"]), project
+        assert (root / "maison" / "system.yaml").is_file()
+        assert (root / "maison" / "eclairage" / "eclairage.yaml").is_file()
         if errors:
             print("Errors in the page:", *errors, sep="\n  ")
             return 1

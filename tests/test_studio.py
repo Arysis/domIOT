@@ -112,3 +112,70 @@ def test_domiot_edit_has_the_code_but_not_the_list(tmp_path: Path) -> None:
             s.handle({"cmd": "projects"})
     finally:
         s.close()
+
+
+def test_a_new_system_and_a_device_more(server: Server, tmp_path: Path) -> None:
+    made = server.handle({"cmd": "new_system", "name": "garage",
+                          "devices": ["porte", "lampe"], "chip": "c3"})  # fmt: skip
+    assert made["errors"] == [] and made["scenarios"] == ["essai"]
+    assert [d["project"] for d in made["devices"]] == ["garage/porte", "garage/lampe"]
+    assert "garage/porte" in [p["name"] for p in made["projects"]]
+    view = server.handle({"cmd": "add_device", "name": "garage", "device": "alarme"})
+    assert [d["name"] for d in view["devices"]] == ["porte", "lampe", "alarme"]
+    assert "devices: [porte, lampe, alarme]" in (tmp_path / "garage" / "system.yaml").read_text()
+    with pytest.raises(studio.StudioError, match="two devices"):
+        server.handle({"cmd": "new_system", "name": "seul", "devices": ["un"]})
+    with pytest.raises(studio.StudioError, match="own"):
+        server.handle({"cmd": "new_system", "name": "double", "devices": ["un", "un"]})
+    # A device opens as a project; the system itself does not
+    assert server.handle({"cmd": "open", "name": "garage/alarme"})["opened"] == "garage/alarme"
+    with pytest.raises(EditorError, match="is a system"):
+        server.handle({"cmd": "open", "name": "garage"})
+
+
+def test_system_yaml_is_written_in_the_page(server: Server, tmp_path: Path) -> None:
+    view = server.handle({"cmd": "open_system", "name": "maison"})
+    assert view["running"] is False and view["scenarios"] == ["soiree"]
+    text = view["text"].replace("devices: [detecteur, eclairage]", "devices: [detecteur]")
+    assert server.handle({"cmd": "write_system", "name": "maison", "text": text})["errors"]
+    with pytest.raises(EditorError, match="fix the system first"):
+        server.handle({"cmd": "run_system", "name": "maison"})
+
+
+def test_a_system_runs_from_the_studio(tmp_path: Path) -> None:
+    import threading
+
+    root = tmp_path / "ws"
+    system = root / "duo"
+    for name in ("gauche", "droite"):
+        shutil.copytree(ROOT / "examples" / "boite-aux-lettres", system / name,
+                        ignore=shutil.ignore_patterns("firmware"))  # fmt: skip
+        (system / name / "firmware").mkdir()
+        project = system / name / "domiot.yaml"
+        text = project.read_text("utf-8").replace("name: boite-aux-lettres", f"name: {name}")
+        project.write_text(text, "utf-8")
+    (system / "system.yaml").write_text("format: 1\nname: duo\ndevices: [gauche, droite]\n")
+    flash = tmp_path / "flash.bin"
+    flash.write_bytes(b"\xff" * 4 * 1024 * 1024)
+    args = ["--qemu", str(ROOT / "tests" / "fake_qemu.py"), "--flash", str(flash),
+            "--days", "1", "--broker", "builtin", "--home-assistant", "none"]  # fmt: skip
+    s = Server(None, workspace=studio.Workspace(root), run_args=args)
+    got: list[dict] = []
+    done = threading.Event()
+
+    def send(message: dict) -> None:
+        got.append(message)
+        if message["msg"] == "system_exit":
+            done.set()
+
+    s.system_runner.send = send
+    try:
+        reply = s.handle({"cmd": "run_system", "name": "duo"})
+        assert "run" in reply["command"]
+        assert done.wait(120), [m.get("line") for m in got][-20:]
+    finally:
+        s.close()
+    lines = [m["line"] for m in got if m["msg"] == "system_line"]
+    assert got[-1] == {"msg": "system_exit", "system": "duo", "code": 0}, lines[-20:]
+    assert "System duo: 2 devices, all their checks passed." in lines
+    assert any(line.startswith("[gauche] ") for line in lines)

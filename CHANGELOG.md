@@ -16,7 +16,9 @@ project files or the API, and says so here).
   a template), Home Assistant's configuration, `domiot.yaml` itself (the drawing
   follows it). The Run button is the editor's. Only the project's text files are
   reachable, never `.domiot/`, the build folders or a link out of the folder.
-  `domiot edit` gets the Code tab too.
+  `domiot edit` gets the Code tab too. Systems too: a new one (its devices from the
+  template), a device more, `system.yaml` in the page, and a run of all the devices
+  with their console lines.
 
 ## [0.3.0] - 2026-12-23
 
