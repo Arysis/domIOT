@@ -52,6 +52,9 @@ jobs:
           python3 -c "open('flash.bin', 'wb').write(b'\xff' * 4194304)"
           python3 tests/e2e/editor_run.py --screenshot editor/run-stand-in.png \
             --run-args "--qemu $PWD/tests/fake_qemu.py --flash $PWD/flash.bin --days 1 --home-assistant none --broker builtin"
+      - name: The studio creates, codes, draws and reopens a project in the browser
+        timeout-minutes: 10
+        run: python3 tests/e2e/studio_flow.py --screenshot editor/studio.png
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

@@ -64,7 +64,23 @@ function setState(text, kind = "") { const s = $("state"); s.textContent = text;
 
 function start(msg) {
   cat = msg.catalogue;
+  studio = !!msg.studio;
+  $("go-home").hidden = !studio;
+  $("brand").textContent = studio ? "domIOT studio" : "domIOT editor";
+  if (studio) { projectsList = msg.projects || []; $("root").textContent = msg.root || ""; }
+  if (!msg.project) { show("home"); return; }
+  loadProject(msg);
+}
+
+function loadProject(msg) {
   project = msg.project;
+  selected = null;
+  layout = { nodes: {}, view: { x: 0, y: 0, zoom: 1 } };
+  files = msg.files || [];
+  openFile = null;
+  codeDirty = false;
+  $("file-text").value = "";
+  showFile();
   header = msg.header || "";
   if (msg.layout && typeof msg.layout === "object") {
     layout = { nodes: msg.layout.nodes || {}, view: msg.layout.view || { x: 0, y: 0, zoom: 1 } };
@@ -78,8 +94,213 @@ function start(msg) {
   setState(msg.exists ? "saved" : "new file", msg.exists ? "saved" : "dirty");
   dirty = !msg.exists;
   $("save").disabled = false;
+  if (msg.opened) document.title = `${msg.opened} · domIOT studio`;
+  show("wiring");
   draw();
   check();
+}
+
+// --- The studio (phase 4): the projects, and each project's text files ------------------
+
+let studio = false;
+let view = "wiring";       // "home" | "wiring" | "code"
+let projectsList = [];
+let files = [];            // [{path, size}]
+let openFile = null;       // the path in the code editor
+let codeDirty = false;
+
+function show(which) {
+  view = which;
+  $("home").hidden = which !== "home";
+  $("wiring").hidden = which !== "wiring";
+  $("code").hidden = which !== "code";
+  const inProject = which !== "home";
+  for (const id of ["tabs", "name", "board", "state"]) $(id).hidden = !inProject;
+  for (const id of ["import", "add-i2c", "add-spi", "save"]) $(id).hidden = which !== "wiring";
+  document.querySelector(".runbar").hidden = !inProject;
+  $("tab-wiring").classList.toggle("on", which === "wiring");
+  $("tab-code").classList.toggle("on", which === "code");
+  if (which === "home") { document.title = "domIOT studio"; fillProjects(); }
+  if (which === "code") {
+    if (openFile === "domiot.yaml" && !codeDirty) readFile(openFile, true);  // the drawing may have changed it
+    fillFiles();
+  }
+  if (which === "wiring") applyView();
+}
+
+function leaving() {
+  if (runActive) { fail("A run is going: stop it first."); return false; }
+  if (dirty) { fail("The wiring is not saved: save it first (Ctrl+S)."); return false; }
+  if (codeDirty) { fail(`${openFile} is not saved: save it first (Ctrl+S).`); return false; }
+  fail("");
+  return true;
+}
+
+function goHome() {
+  if (!leaving()) return;
+  call("projects").then((r) => { projectsList = r.projects; show("home"); }, (e) => fail(e.message));
+}
+
+function fillProjects() {
+  const list = $("projects");
+  list.replaceChildren();
+  if (!projectsList.length) {
+    const li = document.createElement("li");
+    li.className = "system";
+    li.textContent = "No project yet: create one.";
+    list.appendChild(li);
+  }
+  for (const p of projectsList) {
+    const li = document.createElement("li");
+    const title = document.createElement("strong");
+    title.textContent = p.name;
+    const small = document.createElement("small");
+    if (p.kind === "system") {
+      li.className = "system";
+      small.textContent = `system of ${p.devices.length} devices: ${p.devices.join(", ")}`;
+    } else {
+      if (p.system) li.className = "device";
+      small.textContent = `${p.board || "no board"} · ${p.firmware || "no firmware"} · ${p.parts} part${p.parts === 1 ? "" : "s"}`;
+      li.title = "Open this project";
+      li.addEventListener("click", () => openProject(p.name));
+    }
+    li.append(title, small);
+    list.appendChild(li);
+  }
+}
+
+function openProject(name) {
+  fail("");
+  call("open", { name }).then(loadProject, (e) => fail(e.message));
+}
+
+function createProject(e) {
+  e.preventDefault();
+  fail("");
+  const name = $("new-name").value.trim();
+  call("new_project", { name, chip: $("new-chip").value }).then((r) => {
+    $("new-name").value = "";
+    projectsList = r.projects || projectsList;
+    loadProject(r);
+  }, (err) => fail(err.message));
+}
+
+function fillFiles() {
+  const list = $("files");
+  list.replaceChildren();
+  for (const f of files) {
+    const li = document.createElement("li");
+    li.textContent = f.path;
+    if (f.path === openFile) li.className = "on";
+    li.addEventListener("click", () => readFile(f.path));
+    list.appendChild(li);
+  }
+  if (!openFile && files.length) {
+    // The firmware first: what one comes here to write
+    const fw = project && project.firmware && Object.values(project.firmware)[0];
+    const first = files.find((f) => f.path === fw) || files.find((f) => f.path !== "domiot.yaml") || files[0];
+    readFile(first.path);
+  }
+}
+
+function showFile() {
+  $("file-name").textContent = openFile || "Choose a file";
+  $("file-text").disabled = !openFile;
+  $("file-save").disabled = !openFile;
+  $("file-delete").disabled = !openFile || openFile === "domiot.yaml";
+  const s = $("file-state");
+  s.textContent = !openFile ? "–" : codeDirty ? "not saved" : "saved";
+  s.className = `pill ${!openFile ? "" : codeDirty ? "dirty" : "saved"}`;
+}
+
+function readFile(path, again = false) {
+  if (path === openFile && !again) return;
+  if (codeDirty) { fail(`${openFile} is not saved: save it first (Ctrl+S).`); return; }
+  if (path === "domiot.yaml" && dirty) { fail("The wiring is not saved: save it first, then edit domiot.yaml."); return; }
+  fail("");
+  call("read_file", { path }).then((r) => {
+    openFile = r.path;
+    codeDirty = false;
+    $("file-text").value = r.text;
+    showFile();
+    fillFiles();
+  }, (e) => fail(e.message));
+}
+
+function afterFiles(r) {
+  files = r.files;
+  fillScenarios(r.scenarios || []);
+  if (r.project) {
+    // domiot.yaml was written as text: the drawing follows it
+    project = r.project;
+    project.parts = Array.isArray(project.parts) ? project.parts : [];
+    header = r.header || "";
+    dirty = false;
+    setState("saved", "saved");
+    $("name").value = project.name || "";
+    fillBoards();
+    draw();
+    check();
+  }
+  fillFiles();
+}
+
+function saveFile() {
+  if (!openFile) return;
+  fail("");
+  call("write_file", { path: openFile, text: $("file-text").value }).then((r) => {
+    codeDirty = false;
+    showFile();
+    afterFiles(r);
+  }, (e) => fail(e.message));
+}
+
+function deleteFile() {
+  if (!openFile || openFile === "domiot.yaml") return;
+  const path = openFile;
+  // Two clicks, no dialog: the button asks once
+  const b = $("file-delete");
+  if (b.dataset.armed !== path) { b.dataset.armed = path; b.textContent = "Delete? Click again"; return; }
+  b.dataset.armed = ""; b.textContent = "Delete";
+  call("delete_file", { path }).then((r) => {
+    openFile = null; codeDirty = false; $("file-text").value = ""; showFile(); afterFiles(r);
+  }, (e) => fail(e.message));
+}
+
+function newFile(e) {
+  e.preventDefault();
+  const path = $("new-file-name").value.trim();
+  if (!path) return;
+  if (codeDirty) { fail(`${openFile} is not saved: save it first (Ctrl+S).`); return; }
+  if (files.some((f) => f.path === path)) { readFile(path); return; }
+  call("write_file", { path, text: "" }).then((r) => {
+    $("new-file-name").value = "";
+    afterFiles(r);
+    readFile(path);
+  }, (err) => fail(err.message));
+}
+
+function newScenario(e) {
+  e.preventDefault();
+  const name = $("new-scenario-name").value.trim();
+  if (!name) return;
+  if (codeDirty) { fail(`${openFile} is not saved: save it first (Ctrl+S).`); return; }
+  call("new_scenario", { name }).then((r) => {
+    $("new-scenario-name").value = "";
+    afterFiles(r);
+    readFile(r.path);
+  }, (err) => fail(err.message));
+}
+
+function codeKeys(e) {
+  if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    // Two spaces, as YAML wants; Esc then Tab leaves the text
+    e.preventDefault();
+    const t = e.target;
+    const at = t.selectionStart;
+    t.setRangeText("  ", at, t.selectionEnd, "end");
+    t.dispatchEvent(new Event("input"));
+  }
 }
 
 // --- Changes ---------------------------------------------------------------------------
@@ -101,6 +322,7 @@ function check() {
 
 function save() {
   if (!project) return;
+  if (codeDirty && openFile === "domiot.yaml") { fail("domiot.yaml is changed in Code: save or reload it there first."); return; }
   fail("");
   call("save", { project, header, layout }).then((r) => {
     dirty = false;
@@ -885,6 +1107,7 @@ function fillScenarios(names) {
 }
 
 function startRun() {
+  if (codeDirty) { fail(`${openFile} is not saved: save it first, the run reads the files.`); return; }
   fail("");
   $("run").disabled = true;
   $("run-note").textContent = "Saving, then starting the run (the first build of the firmware can take minutes)…";
@@ -1048,12 +1271,27 @@ function setup() {
   });
   window.addEventListener("resize", applyView);
   window.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      if (view === "code") saveFile(); else if (view === "wiring") save();
+      return;
+    }
+    if (view !== "wiring") return;
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
     if (!typing && (e.key === "Delete" || e.key === "Backspace") && selected) { e.preventDefault(); removeSelected(); }
     if (e.key === "Escape") { selected = null; showForm(); draw(); }
   });
-  window.addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });
+  window.addEventListener("beforeunload", (e) => { if (dirty || codeDirty) e.preventDefault(); });
+  $("go-home").addEventListener("click", goHome);
+  $("tab-wiring").addEventListener("click", () => show("wiring"));
+  $("tab-code").addEventListener("click", () => show("code"));
+  $("new-form").addEventListener("submit", createProject);
+  $("file-save").addEventListener("click", saveFile);
+  $("file-delete").addEventListener("click", deleteFile);
+  $("file-text").addEventListener("input", () => { if (!codeDirty) { codeDirty = true; showFile(); } });
+  $("file-text").addEventListener("keydown", codeKeys);
+  $("new-file").addEventListener("submit", newFile);
+  $("new-scenario").addEventListener("submit", newScenario);
   $("save").addEventListener("click", save);
   $("run").addEventListener("click", startRun);
   $("run-play").addEventListener("click", () => runCall("resume").catch(() => {}));

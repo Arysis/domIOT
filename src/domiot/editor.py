@@ -33,7 +33,7 @@ from typing import Any
 
 import yaml
 
-from . import api, catalogue, wokwi, wsock, yaml12
+from . import api, catalogue, studio, wokwi, wsock, yaml12
 from .project import PROJECT_FILE, check_project
 
 LAYOUT_FILE = "editor.json"
@@ -369,14 +369,87 @@ class Runner:
 
 
 class Server:
-    def __init__(self, project: Project, port: int = 0, run_args: list[str] | None = None):
+    """The editor's server: one project (domiot edit), or the studio's folder of
+    projects (domiot studio), where the page opens one project after another."""
+
+    def __init__(
+        self, project: Project | None, port: int = 0, run_args: list[str] | None = None,
+        workspace: studio.Workspace | None = None,
+    ):  # fmt: skip
+        if project is None and workspace is None:
+            raise EditorError("the editor needs a project or a studio folder")
         self.project = project
+        self.workspace = workspace
+        self.run_args = list(run_args or [])
         self.token = secrets.token_urlsafe(32)
         self.lock = threading.Lock()  # one save or check at a time
         self.ws = wsock.Server(self._accept, self._message, port=port, http=self._page)
-        self.runner = Runner(project.folder, list(run_args or []), self.broadcast)
+        self.runner = Runner(
+            project.folder if project else Path("."), self.run_args, self.broadcast
+        )
         self.port = self.ws.port
         self.url = f"http://127.0.0.1:{self.port}/#token={self.token}"
+
+    def _open(self, name: str) -> dict[str, Any]:
+        """The studio: the page opens another project; a run of the last one stops."""
+        assert self.workspace is not None
+        folder = self.workspace.folder(name)
+        if (folder / studio.SYSTEM_FILE).is_file():
+            raise EditorError(f"{name} is a system: open one of its devices")
+        self.runner.stop()
+        self.project = Project(folder)
+        self.runner = Runner(folder, self.run_args, self.broadcast)
+        return self._hello()
+
+    def _hello(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"catalogue": catalogue_data(), "studio": self.workspace is not None}
+        if self.workspace is not None:
+            out["projects"] = self.workspace.projects()
+            out["root"] = str(self.workspace.root.resolve())
+        if self.project is None:
+            return {**out, "project": None}
+        loaded = self.project.load()
+        if self.workspace is not None:
+            loaded["opened"] = self.project.folder.relative_to(self.workspace.root).as_posix()
+        return {**out, **loaded, "files": studio.Files(self.project.folder).list()}
+
+    def _studio(self, cmd: str, message: dict[str, Any]) -> dict[str, Any] | None:
+        """The studio's commands: the list of projects and a project's text files."""
+        if cmd in ("projects", "new_project", "open") and self.workspace is None:
+            raise EditorError("this is domiot edit, on one project: domiot studio lists them")
+        if cmd == "projects":
+            assert self.workspace is not None
+            return {"projects": self.workspace.projects()}
+        if cmd == "new_project":
+            assert self.workspace is not None
+            name = str(message.get("name") or "")
+            self.workspace.create(name, str(message.get("chip") or "c3"))
+            return self._open(name)
+        if cmd == "open":
+            return self._open(str(message.get("name") or ""))
+        if cmd not in ("files", "read_file", "write_file", "delete_file", "new_scenario"):
+            return None
+        if self.project is None:
+            raise EditorError("open a project first")
+        files = studio.Files(self.project.folder)
+        path = str(message.get("path") or "")
+        if cmd == "read_file":
+            return {"path": path, "text": files.read(path)}
+        if cmd == "write_file":
+            files.write(path, str(message.get("text") or ""))
+        elif cmd == "delete_file":
+            files.delete(path)
+        elif cmd == "new_scenario":
+            path = files.new_scenario(str(message.get("name") or ""))
+        loaded = self.project.load()
+        return {
+            "path": path,
+            "files": files.list(),
+            "scenarios": loaded["scenarios"],
+            # The page redraws from domiot.yaml when its code was written
+            "project": loaded["project"] if path == PROJECT_FILE else None,
+            "header": loaded["header"],
+        }
 
     def _hosts(self) -> set[str]:
         return {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
@@ -427,7 +500,7 @@ class Server:
             mid = message.get("id")
             reply = self.handle(message)
             reply = {"msg": "reply", "id": mid, "ok": True, **reply}
-        except (EditorError, ValueError, OSError) as exc:
+        except (EditorError, studio.StudioError, ValueError, OSError) as exc:
             reply = {"msg": "reply", "id": mid, "ok": False, "error": str(exc)}
         with contextlib.suppress(OSError, wsock.Closed):
             conn.send(json.dumps(reply, ensure_ascii=False))
@@ -450,7 +523,12 @@ class Server:
             return self.import_wokwi(message.get("diagram"))
         with self.lock:
             if cmd == "hello":
-                return {"catalogue": catalogue_data(), **self.project.load()}
+                return self._hello()
+            reply = self._studio(str(cmd), message)
+            if reply is not None:
+                return reply
+            if self.project is None:
+                raise EditorError("open a project first")
             project = message.get("project")
             if not isinstance(project, dict):
                 raise EditorError("the command needs the project")
@@ -474,7 +552,8 @@ class Server:
                 return self.runner.start(str(scenario) if scenario else None)
         raise EditorError(
             f"unknown command {cmd!r} (hello, check, save, run_start, run_cmd, run_stop, "
-            "import_wokwi)"
+            "import_wokwi, projects, new_project, open, files, read_file, write_file, "
+            "delete_file, new_scenario)"
         )
 
     def import_wokwi(self, text: Any) -> dict[str, Any]:
@@ -486,7 +565,8 @@ class Server:
         if not isinstance(diagram, dict):
             raise EditorError("not a Wokwi diagram")
         try:
-            imported = wokwi.convert(diagram, self.project.folder.resolve().name)
+            name = self.project.folder.resolve().name if self.project else "projet"
+            imported = wokwi.convert(diagram, name)
         except wokwi.WokwiError as exc:
             raise EditorError(str(exc)) from None
         return {"project": _plain(imported.project), "notes": imported.notes}

@@ -1,0 +1,212 @@
+"""The studio (phase 4): `domiot studio [folder]`, a small server that stays open on a
+folder of projects. The page lists them, creates new ones (`domiot new`'s template),
+opens one in the wiring editor, and edits its text files: the firmware's code or
+ESPHome YAML, the scenarios, Home Assistant's configuration. The run button is the
+editor's.
+
+The files the page may read and write are the project's text files, inside its folder,
+never .domiot/ (the runs), the build folders or a link out of the folder. The rest is
+the editor's security (ADR 0012): 127.0.0.1, a token, the Host and Origin checked.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+from . import newproject, yaml12
+from .project import PROJECT_FILE
+
+SYSTEM_FILE = "system.yaml"
+TEXT_SUFFIXES = {
+    ".yaml", ".yml", ".cpp", ".c", ".h", ".hpp", ".ino", ".ini", ".md", ".txt", ".json",
+    ".py", ".cmake", ".csv",
+}  # fmt: skip
+TEXT_NAMES = {"CMakeLists.txt", "Kconfig", "sdkconfig.defaults", ".gitignore"}
+SKIP_DIRS = {".domiot", ".esphome", ".pio", "build", "managed_components", ".git", "__pycache__"}
+SKIP_FILES = {"editor.json"}  # the drawing's positions: the editor writes it
+MAX_BYTES = 512 * 1024
+MAX_FILES = 400
+_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}[a-z0-9]$|^[a-z0-9]$")
+_SCENARIO_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,40}$")
+
+SCENARIO = """\
+format: 1
+description: {description}
+duration: 1h
+start: "2027-01-11T08:00:00+01:00"
+timezone: Europe/Paris
+events: []
+#  - at: day 1 08:05
+#    do: bouton.press
+checks: []
+#  - output of led within 2s after bouton.press
+"""
+
+
+class StudioError(Exception):
+    pass
+
+
+def _summary(folder: Path) -> dict[str, Any] | None:
+    """What the list shows of a folder: a project, a system, or None."""
+    if (folder / SYSTEM_FILE).is_file():
+        try:
+            data = yaml12.load((folder / SYSTEM_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        devices = data.get("devices") if isinstance(data, dict) else None
+        names = [str(d) for d in devices] if isinstance(devices, list) else []
+        return {"kind": "system", "devices": names}
+    if (folder / PROJECT_FILE).is_file():
+        try:
+            data = yaml12.load((folder / PROJECT_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        data = data if isinstance(data, dict) else {}
+        firmware = data.get("firmware")
+        kind = next(iter(firmware), "") if isinstance(firmware, dict) and firmware else ""
+        parts = data.get("parts")
+        return {
+            "kind": "project",
+            "board": str(data.get("board") or ""),
+            "firmware": str(kind),
+            "parts": len(parts) if isinstance(parts, list) else 0,
+        }
+    return None
+
+
+class Workspace:
+    """The studio's folder: one sub-folder per project (or per system of devices)."""
+
+    def __init__(self, root: Path):
+        self.root = root
+
+    def projects(self) -> list[dict[str, Any]]:
+        """Each project: name (its folder, "system/device" for a system's device)."""
+        found: list[dict[str, Any]] = []
+        if not self.root.is_dir():
+            return found
+        for folder in sorted(p for p in self.root.iterdir() if p.is_dir()):
+            if folder.name.startswith("."):
+                continue
+            info = _summary(folder)
+            if info is None:
+                continue
+            found.append({"name": folder.name, **info})
+            for device in info.get("devices", []):
+                sub = _summary(folder / device)
+                if sub is not None and sub["kind"] == "project":
+                    found.append({"name": f"{folder.name}/{device}", "system": folder.name, **sub})
+        return found
+
+    def folder(self, name: str) -> Path:
+        """A project's folder from its name in the list, inside the workspace."""
+        parts = str(name).split("/")
+        if not 1 <= len(parts) <= 2 or not all(_NAME.match(p) or _safe(p) for p in parts):
+            raise StudioError(f"no project {name!r}")
+        folder = self.root.joinpath(*parts)
+        if not _inside(folder, self.root) or _summary(folder) is None:
+            raise StudioError(f"no project {name!r}")
+        return folder
+
+    def create(self, name: str, chip: str = "c3") -> Path:
+        if not _NAME.match(str(name)):
+            raise StudioError(
+                f"{name!r}: a project's name is lowercase letters, digits and dashes, "
+                "1 to 32 of them (it is also the ESPHome device's name)"
+            )
+        dest = self.root / name
+        if dest.exists():
+            raise StudioError(f"there is already a folder {name}")
+        try:
+            newproject.create(dest, chip=chip, name=name)
+        except newproject.NewProjectError as exc:
+            raise StudioError(str(exc)) from None
+        return dest
+
+
+def _safe(part: str) -> bool:
+    """A folder name of the list (examples have dashes and digits)."""
+    return bool(re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", part)) and ".." not in part
+
+
+def _inside(path: Path, root: Path) -> bool:
+    try:
+        path.resolve().relative_to(root.resolve())
+    except ValueError:
+        return False
+    return True
+
+
+def _editable(rel: Path) -> bool:
+    if any(p in SKIP_DIRS or p.startswith(".") and p != ".gitignore" for p in rel.parts[:-1]):
+        return False
+    name = rel.name
+    if name in SKIP_FILES:
+        return False
+    return name in TEXT_NAMES or rel.suffix.lower() in TEXT_SUFFIXES
+
+
+class Files:
+    """A project's text files, for the page's code editor."""
+
+    def __init__(self, folder: Path):
+        self.folder = folder
+
+    def list(self) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        root = self.folder.resolve()
+        for path in sorted(self.folder.rglob("*")):
+            rel = path.relative_to(self.folder)
+            if any(p in SKIP_DIRS for p in rel.parts):
+                continue
+            if not path.is_file() or not _editable(rel) or not _inside(path, root):
+                continue
+            out.append({"path": rel.as_posix(), "size": path.stat().st_size})
+            if len(out) >= MAX_FILES:
+                break
+        return out
+
+    def _path(self, rel: str) -> Path:
+        text = str(rel).replace("\\", "/").strip()
+        parts = [p for p in text.split("/") if p]
+        if not parts or any(p in ("..", ".") for p in parts) or text.startswith("/"):
+            raise StudioError(f"{rel!r} is not a file of the project")
+        path = self.folder.joinpath(*parts)
+        if not _inside(path, self.folder) or not _editable(Path(*parts)):
+            raise StudioError(f"{rel!r} is not a text file the studio edits")
+        return path
+
+    def read(self, rel: str) -> str:
+        path = self._path(rel)
+        if not path.is_file():
+            raise StudioError(f"no file {rel}")
+        if path.stat().st_size > MAX_BYTES:
+            raise StudioError(f"{rel} is too big for the page ({MAX_BYTES // 1024} KB at most)")
+        return path.read_text(encoding="utf-8", errors="replace")
+
+    def write(self, rel: str, text: str) -> None:
+        if len(text.encode("utf-8")) > MAX_BYTES:
+            raise StudioError(f"too big for the page ({MAX_BYTES // 1024} KB at most)")
+        path = self._path(rel)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+    def delete(self, rel: str) -> None:
+        path = self._path(rel)
+        if path.name == PROJECT_FILE and path.parent == self.folder:
+            raise StudioError("domiot.yaml is the project itself: it stays")
+        if not path.is_file():
+            raise StudioError(f"no file {rel}")
+        path.unlink()
+
+    def new_scenario(self, name: str) -> str:
+        if not _SCENARIO_NAME.match(str(name)):
+            raise StudioError(f"{name!r}: a scenario's name is lowercase letters, digits, - and _")
+        rel = f"scenarios/{name}.yaml"
+        if self._path(rel).exists():
+            raise StudioError(f"there is already a scenario {name}")
+        self.write(rel, SCENARIO.format(description=f"Scenario {name}."))
+        return rel

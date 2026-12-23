@@ -7,6 +7,17 @@ project files or the API, and says so here).
 
 ## [Unreleased]
 
+### Added
+
+- `domiot studio [DIR]`: a small server that stays open on a folder of projects. The
+  page lists them (a system's devices too), creates a new one from `domiot new`'s
+  template, opens one in the wiring editor, and edits its text files in a Code tab:
+  the firmware (ESPHome YAML, Arduino or ESP-IDF code), the scenarios (a new one from
+  a template), Home Assistant's configuration, `domiot.yaml` itself (the drawing
+  follows it). The Run button is the editor's. Only the project's text files are
+  reachable, never `.domiot/`, the build folders or a link out of the folder.
+  `domiot edit` gets the Code tab too.
+
 ## [0.3.0] - 2026-12-23
 
 Milestones M7 to M17 (phases 2 and 3 of ADR 0015 and the phase 3 plan): ESPHome and

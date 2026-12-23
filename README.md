@@ -93,6 +93,18 @@ $ domiot run my-project --ui
 your parts to it. See [docs/en/new-project.md](docs/en/new-project.md), and the step by step
 guide in French, [docs/fr/creer-un-projet.md](docs/fr/creer-un-projet.md).
 
+### All in the browser: the studio
+
+```console
+$ domiot studio my-projects    # a folder of projects; it stays open until Ctrl+C
+```
+
+The page lists the projects of the folder and creates new ones. A project opens on its
+wiring (the editor); its **Code** tab edits the firmware (ESPHome YAML, Arduino or
+ESP-IDF code), the scenarios and Home Assistant's configuration; **Run** plays a
+scenario in the emulator and shows it on the drawing. Like the editor, it listens on
+127.0.0.1 only, with a token in its link, and reaches only the projects' text files.
+
 ## Project files (format v1, draft)
 
 A project is a folder with a `domiot.yaml` file and scenarios. See the

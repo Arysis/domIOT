@@ -102,3 +102,30 @@ h2 { font-size: .95rem; margin: 0 0 .5rem; display: flex; justify-content: space
 .wire.high { stroke: var(--ok); stroke-width: 3.2; }
 body.running .palette, body.running #add-i2c, body.running #add-spi, body.running #import { opacity: .5; pointer-events: none; }
 #form .actions-row { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; }
+
+/* The studio (phase 4): the projects, and the code of the open one */
+[hidden] { display: none !important; }
+.tabs { display: flex; gap: .2rem; }
+.tab { border-radius: .4rem; }
+.tab.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.home { flex: 1; display: grid; grid-template-columns: 340px 1fr; gap: .8rem; padding: .4rem 1.2rem 1rem; align-items: start; }
+.new-form label { display: grid; grid-template-columns: 4rem 1fr; align-items: center; gap: .5rem; margin: .3rem 0; }
+.projects { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .6rem; }
+.projects li { border: 1px solid var(--line); border-radius: .5rem; padding: .5rem .7rem; cursor: pointer; }
+.projects li:hover { border-color: var(--accent); }
+.projects li.system { cursor: default; background: var(--bg); }
+.projects li.device { margin-left: 1rem; }
+.projects li small { display: block; color: var(--muted); }
+.code { flex: 1; min-height: 0; display: grid; grid-template-columns: 260px 1fr; gap: .8rem; padding: .4rem 1.2rem 1rem; }
+.files { display: flex; flex-direction: column; min-height: 0; }
+#files { list-style: none; margin: 0 0 .5rem; padding: 0; overflow: auto; flex: 1; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+#files li { padding: .15rem .4rem; border-radius: .3rem; cursor: pointer; overflow-wrap: anywhere; }
+#files li:hover { background: var(--line); }
+#files li.on { background: var(--accent); color: #fff; }
+.mini { display: flex; gap: .3rem; margin-top: .3rem; }
+.mini input { flex: 1; min-width: 0; }
+.editor { display: flex; flex-direction: column; min-height: 0; }
+.editor .row { display: flex; gap: .4rem; align-items: center; }
+#file-text { flex: 1; min-height: 420px; width: 100%; resize: none; padding: .6rem; tab-size: 2;
+  font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; color: inherit; background: var(--bg);
+  border: 1px solid var(--line); border-radius: .4rem; white-space: pre; overflow: auto; }
