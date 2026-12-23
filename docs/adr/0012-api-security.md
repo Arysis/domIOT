@@ -55,7 +55,8 @@ the token, with a foreign `Origin` or a foreign `Host` is refused.
   UI will be served from the same port). A refused connection gets an HTTP 403 with
   the reason. `tests/test_api.py` tries each case.
 - The commands only move the run: `state`, `pause`, `resume`, `run_until`, `speed`,
-  `trigger` (an action of a part on a pin) and `stop`. None reads a file or starts a
+  `trigger` (an action of a part on a pin), `set` (a quantity of the world, like the
+  temperature) and `stop`. None reads a file or starts a
   program.
 
 ### The web UI (M5, 2026-12-10)

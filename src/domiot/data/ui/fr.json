@@ -1,0 +1,974 @@
+{
+ "groups": {
+  "lumiere": "Lumière",
+  "contacts": "Boutons et contacts",
+  "air": "Température et air",
+  "meteo": "Présence et météo",
+  "ecrans": "Écrans",
+  "moteurs": "Moteurs et relais",
+  "son": "Son",
+  "radio": "Radio et badges",
+  "energie": "Alimentation"
+ },
+ "parts": {
+  "led": {
+   "name": "LED",
+   "text": "Avec sa résistance",
+   "group": "lumiere",
+   "words": "lampe voyant diode"
+  },
+  "rgb_led": {
+   "name": "LED RVB",
+   "text": "Trois couleurs, trois broches",
+   "group": "lumiere",
+   "words": "lampe rgb couleur diode"
+  },
+  "ws2812": {
+   "name": "Ruban de LED WS2812",
+   "text": "NeoPixel, une seule broche",
+   "group": "lumiere",
+   "words": "neopixel bande couleur lampe"
+  },
+  "push_button": {
+   "name": "Bouton poussoir",
+   "text": "Ou un interrupteur",
+   "group": "contacts",
+   "words": "interrupteur poussoir"
+  },
+  "reed_switch": {
+   "name": "Contact magnétique",
+   "text": "Porte, trappe ou fenêtre",
+   "group": "contacts",
+   "words": "reed ils aimant porte fenêtre ouverture"
+  },
+  "hall_sensor": {
+   "name": "Capteur à effet Hall",
+   "text": "Détecte un aimant (A3144)",
+   "group": "contacts",
+   "words": "aimant magnétique"
+  },
+  "touch_sensor": {
+   "name": "Touche tactile",
+   "text": "Module TTP223",
+   "group": "contacts",
+   "words": "toucher capacitif bouton"
+  },
+  "tilt_switch": {
+   "name": "Capteur d'inclinaison",
+   "text": "Contact à bille SW-520D",
+   "group": "contacts",
+   "words": "pencher basculer"
+  },
+  "vibration_sensor": {
+   "name": "Capteur de vibration",
+   "text": "Module SW-420",
+   "group": "contacts",
+   "words": "choc secousse"
+  },
+  "dht22": {
+   "name": "DHT22",
+   "text": "Température, humidité",
+   "group": "air",
+   "words": "thermomètre am2302"
+  },
+  "dht11": {
+   "name": "DHT11",
+   "text": "Température, humidité",
+   "group": "air",
+   "words": "thermomètre"
+  },
+  "ds18b20": {
+   "name": "DS18B20",
+   "text": "Thermomètre 1-Wire",
+   "group": "air",
+   "words": "température sonde"
+  },
+  "bme280": {
+   "name": "BME280",
+   "text": "Température, humidité, pression",
+   "group": "air",
+   "words": "thermomètre baromètre"
+  },
+  "aht20": {
+   "name": "AHT20",
+   "text": "Température, humidité",
+   "group": "air",
+   "words": "thermomètre"
+  },
+  "sht31": {
+   "name": "SHT31",
+   "text": "Température, humidité",
+   "group": "air",
+   "words": "thermomètre"
+  },
+  "scd40": {
+   "name": "SCD40 / SCD41",
+   "text": "CO₂, température, humidité",
+   "group": "air",
+   "words": "qualité air"
+  },
+  "mq2": {
+   "name": "MQ-2",
+   "text": "Fumée et gaz",
+   "group": "air",
+   "words": "détecteur gpl"
+  },
+  "mq135": {
+   "name": "MQ-135",
+   "text": "Qualité de l'air",
+   "group": "air",
+   "words": "co2 pollution"
+  },
+  "pir": {
+   "name": "Détecteur de mouvement",
+   "text": "PIR HC-SR501",
+   "group": "meteo",
+   "words": "présence infrarouge"
+  },
+  "flame_sensor": {
+   "name": "Détecteur de flamme",
+   "text": "Module KY-026",
+   "group": "meteo",
+   "words": "feu incendie"
+  },
+  "bh1750": {
+   "name": "Capteur de lumière",
+   "text": "BH1750, en lux",
+   "group": "meteo",
+   "words": "luminosité lux soleil"
+  },
+  "rain_sensor": {
+   "name": "Capteur de pluie",
+   "text": "Plaque YL-83",
+   "group": "meteo",
+   "words": "eau météo"
+  },
+  "soil_moisture": {
+   "name": "Humidité du sol",
+   "text": "Capacitif v1.2",
+   "group": "meteo",
+   "words": "terre plante arrosage jardin"
+  },
+  "voltage_divider": {
+   "name": "Pont diviseur",
+   "text": "Lire une tension, une batterie",
+   "group": "energie",
+   "words": "résistance tension adc"
+  },
+  "lcd1602": {
+   "name": "Écran LCD 16 × 2",
+   "text": "Ou 20 × 4, en I2C",
+   "group": "ecrans",
+   "words": "afficheur texte"
+  },
+  "ssd1306": {
+   "name": "Écran OLED",
+   "text": "SSD1306, 128 × 64",
+   "group": "ecrans",
+   "words": "afficheur"
+  },
+  "tft": {
+   "name": "Écran couleur TFT",
+   "text": "ILI9341 ou ST7789",
+   "group": "ecrans",
+   "words": "afficheur"
+  },
+  "epaper": {
+   "name": "Papier électronique",
+   "text": "Noir et blanc, SPI",
+   "group": "ecrans",
+   "words": "afficheur e-paper encre"
+  },
+  "nextion": {
+   "name": "Écran Nextion",
+   "text": "Tactile, sur UART",
+   "group": "ecrans",
+   "words": "afficheur hmi"
+  },
+  "minitel": {
+   "name": "Minitel",
+   "text": "Sur sa prise DIN",
+   "group": "ecrans",
+   "words": "3615 terminal clavier"
+  },
+  "relay": {
+   "name": "Relais",
+   "text": "Module 5 V",
+   "group": "moteurs",
+   "words": "interrupteur lampe secteur"
+  },
+  "servo": {
+   "name": "Servomoteur",
+   "text": "SG90, 0 à 180°",
+   "group": "moteurs",
+   "words": "moteur angle"
+  },
+  "stepper_a4988": {
+   "name": "Moteur pas à pas",
+   "text": "Avec pilote A4988",
+   "group": "moteurs",
+   "words": "nema stepper drv8825"
+  },
+  "stepper_uln2003": {
+   "name": "Moteur pas à pas 28BYJ-48",
+   "text": "Avec pilote ULN2003",
+   "group": "moteurs",
+   "words": "stepper"
+  },
+  "dc_motor": {
+   "name": "Moteur à courant continu",
+   "text": "Avec pilote L298N",
+   "group": "moteurs",
+   "words": "roue pompe"
+  },
+  "solenoid_valve": {
+   "name": "Électrovanne",
+   "text": "Pour l'eau, 12 V",
+   "group": "moteurs",
+   "words": "vanne arrosage eau"
+  },
+  "buzzer": {
+   "name": "Buzzer",
+   "text": "Actif ou passif",
+   "group": "son",
+   "words": "bip alarme sonnerie"
+  },
+  "speaker": {
+   "name": "Haut-parleur",
+   "text": "Avec ampli MAX98357A",
+   "group": "son",
+   "words": "enceinte i2s audio"
+  },
+  "microphone": {
+   "name": "Microphone",
+   "text": "INMP441, I2S",
+   "group": "son",
+   "words": "micro voix audio"
+  },
+  "sound_sensor": {
+   "name": "Détecteur de bruit",
+   "text": "Module KY-038",
+   "group": "meteo",
+   "words": "micro son"
+  },
+  "ir_transmitter": {
+   "name": "Émetteur infrarouge",
+   "text": "Télécommande NEC",
+   "group": "radio",
+   "words": "ir led télécommande"
+  },
+  "ir_receiver": {
+   "name": "Récepteur infrarouge",
+   "text": "TSOP38238, VS1838B",
+   "group": "radio",
+   "words": "ir télécommande"
+  },
+  "rf_transmitter": {
+   "name": "Émetteur 433 MHz",
+   "text": "Module FS1000A",
+   "group": "radio",
+   "words": "rf radio prise"
+  },
+  "rf_receiver": {
+   "name": "Récepteur 433 MHz",
+   "text": "Module RXB6",
+   "group": "radio",
+   "words": "rf radio"
+  },
+  "rc522": {
+   "name": "Lecteur de badges",
+   "text": "RFID RC522",
+   "group": "radio",
+   "words": "nfc carte mifare"
+  },
+  "gps": {
+   "name": "GPS",
+   "text": "NEO-6M",
+   "group": "radio",
+   "words": "position satellite"
+  },
+  "li_ion_18650": {
+   "name": "Batterie 18650",
+   "text": "Li-ion 3,7 V",
+   "group": "energie",
+   "words": "pile accu"
+  },
+  "solar_panel": {
+   "name": "Panneau solaire",
+   "text": "Selon l'heure et la météo",
+   "group": "energie",
+   "words": "soleil photovoltaïque"
+  },
+  "usb_power": {
+   "name": "Alimentation USB",
+   "text": "5 V, débranchable",
+   "group": "energie",
+   "words": "secteur chargeur"
+  },
+  "tp4056": {
+   "name": "Chargeur TP4056",
+   "text": "Li-ion, par USB",
+   "group": "energie",
+   "words": "batterie charge"
+  },
+  "cn3791": {
+   "name": "Chargeur solaire CN3791",
+   "text": "MPPT",
+   "group": "energie",
+   "words": "batterie charge"
+  },
+  "ldo_ht7333": {
+   "name": "Régulateur HT7333",
+   "text": "3,3 V, très économe",
+   "group": "energie",
+   "words": "ldo tension"
+  },
+  "ldo_ams1117": {
+   "name": "Régulateur AMS1117",
+   "text": "3,3 V",
+   "group": "energie",
+   "words": "ldo tension"
+  },
+  "ldo_me6211": {
+   "name": "Régulateur ME6211",
+   "text": "3,3 V",
+   "group": "energie",
+   "words": "ldo tension"
+  },
+  "dw01": {
+   "name": "Protection de batterie",
+   "text": "DW01 + FS8205",
+   "group": "energie",
+   "words": "coupure"
+  },
+  "max17048": {
+   "name": "Jauge de batterie",
+   "text": "MAX17048",
+   "group": "energie",
+   "words": "niveau pourcentage"
+  },
+  "ina219": {
+   "name": "Mesure de courant",
+   "text": "INA219",
+   "group": "energie",
+   "words": "ampèremètre tension"
+  },
+  "pzem004t": {
+   "name": "Compteur électrique",
+   "text": "PZEM-004T, secteur",
+   "group": "energie",
+   "words": "consommation watt"
+  },
+  "dfplayer": {
+   "name": "Lecteur MP3 DFPlayer",
+   "text": "Sons d'une carte SD, UART",
+   "group": "son",
+   "words": "musique audio mp3 dfplayer"
+  }
+ },
+ "params": {
+  "pull": [
+   "Résistance de tirage",
+   "Ce qui tient la broche quand le contact est ouvert."
+  ],
+  "pull_resistor": [
+   "Résistance externe",
+   "Par exemple 100 kohm. Vide : la résistance interne de la puce."
+  ],
+  "wake": [
+   "Réveille la puce",
+   "Le programme se réveille grâce à cette broche."
+  ],
+  "normally": [
+   "Contact au repos",
+   "Au repos (porte fermée) : ouvert, la broche change quand ça s'ouvre ; fermé, l'inverse."
+  ],
+  "bounce": [
+   "Rebonds",
+   "Durée des rebonds du contact."
+  ],
+  "color": [
+   "Couleur",
+   ""
+  ],
+  "resistor": [
+   "Résistance",
+   "La résistance en série avec la LED."
+  ],
+  "active": [
+   "Actif à l'état",
+   "Le niveau de la broche quand le composant est actif."
+  ],
+  "common": [
+   "Patte commune",
+   "Cathode : au GND. Anode : au 3V3."
+  ],
+  "count": [
+   "Nombre de LED",
+   ""
+  ],
+  "steps_per_turn": [
+   "Pas par tour",
+   "Micro-pas compris."
+  ],
+  "codes": [
+   "Codes",
+   "Un par ligne : nom: code. Infrarouge : NEC 0x00FF 0x45. Radio : les bits du code."
+  ],
+  "coil_current": [
+   "Courant de la bobine",
+   ""
+  ],
+  "board_current": [
+   "Courant pris à la carte",
+   "Sur le 5 V de la carte."
+  ],
+  "min_pulse": [
+   "Impulsion à 0°",
+   ""
+  ],
+  "max_pulse": [
+   "Impulsion à 180°",
+   ""
+  ],
+  "kind": [
+   "Modèle",
+   "Actif : il bipe tout seul. Passif : il joue la fréquence reçue."
+  ],
+  "r_top": [
+   "Résistance du haut",
+   "De la batterie à la broche."
+  ],
+  "r_bottom": [
+   "Résistance du bas",
+   "De la broche au GND."
+  ],
+  "capacitor": [
+   "Condensateur",
+   "De la broche au GND ; utile au-dessus d'environ 200 kohm."
+  ],
+  "dry": [
+   "Tension à sec",
+   "Sortie dans l'air sec."
+  ],
+  "wet": [
+   "Tension dans l'eau",
+   ""
+  ],
+  "supply": [
+   "Alimentation",
+   ""
+  ],
+  "scale": [
+   "Rapport du pont",
+   "Entre la sortie du module et la broche."
+  ],
+  "capacity": [
+   "Capacité",
+   "Par exemple 3000 mAh."
+  ],
+  "soc_start": [
+   "Charge au départ",
+   ""
+  ],
+  "internal_resistance": [
+   "Résistance interne",
+   ""
+  ],
+  "power": [
+   "Puissance",
+   "Puissance crête, par exemple 1 W."
+  ],
+  "voltage": [
+   "Tension",
+   ""
+  ],
+  "tilt": [
+   "Inclinaison",
+   ""
+  ],
+  "azimuth": [
+   "Orientation",
+   "180 deg : plein sud."
+  ],
+  "charge_current": [
+   "Courant de charge",
+   ""
+  ],
+  "mppt_voltage": [
+   "Tension MPPT",
+   ""
+  ],
+  "address": [
+   "Adresse",
+   "L'adresse du module sur son bus."
+  ],
+  "shunt": [
+   "Résistance de mesure",
+   "R100 sur la plupart des modules : 100 mohm."
+  ],
+  "measures": [
+   "Mesure",
+   "La batterie du projet, ou la tension et le courant fixés dessous."
+  ],
+  "current": [
+   "Courant",
+   "Avec une mesure fixe."
+  ],
+  "width": [
+   "Largeur",
+   "En pixels."
+  ],
+  "height": [
+   "Hauteur",
+   "En pixels."
+  ],
+  "controller": [
+   "Contrôleur",
+   ""
+  ],
+  "cards": [
+   "Badges",
+   "Un par ligne : nom: DE-AD-BE-EF."
+  ],
+  "columns": [
+   "Colonnes",
+   ""
+  ],
+  "rows": [
+   "Lignes",
+   ""
+  ],
+  "uart": [
+   "Port série",
+   "L'UART que le programme utilise (l'UART0 porte le journal)."
+  ],
+  "frequency": [
+   "Fréquence",
+   ""
+  ],
+  "power_factor": [
+   "Facteur de puissance",
+   ""
+  ],
+  "latitude": [
+   "Latitude",
+   ""
+  ],
+  "longitude": [
+   "Longitude",
+   ""
+  ],
+  "altitude": [
+   "Altitude",
+   "En mètres."
+  ],
+  "satellites": [
+   "Satellites",
+   ""
+  ],
+  "port": [
+   "Port I2S",
+   "Le premier est 0."
+  ],
+  "sounds": [
+   "Sons",
+   "Un par ligne : nom: fichier.wav."
+  ]
+ },
+ "values": {
+  "down": "vers le GND",
+  "up": "vers le 3V3",
+  "open": "ouvert",
+  "closed": "fermé",
+  "high": "haut",
+  "low": "bas",
+  "red": "rouge",
+  "yellow": "jaune",
+  "orange": "orange",
+  "green": "vert",
+  "blue": "bleu",
+  "white": "blanc",
+  "cathode": "cathode",
+  "anode": "anode",
+  "active": "actif",
+  "passive": "passif",
+  "battery": "la batterie",
+  "fixed": "une valeur fixe"
+ },
+ "actions": {
+  "open": [
+   "Ouvrir",
+   "ouvert"
+  ],
+  "close": [
+   "Fermer",
+   "fermé"
+  ],
+  "magnet_near": [
+   "Approcher l'aimant",
+   "aimant proche"
+  ],
+  "magnet_away": [
+   "Éloigner l'aimant",
+   "aimant éloigné"
+  ],
+  "press": [
+   "Appuyer",
+   "appuyé"
+  ],
+  "release": [
+   "Relâcher",
+   "relâché"
+  ],
+  "motion": [
+   "Bouger devant",
+   "mouvement"
+  ],
+  "still": [
+   "Ne plus bouger",
+   "au repos"
+  ],
+  "shake": [
+   "Secouer",
+   "secoué"
+  ],
+  "touch": [
+   "Toucher",
+   "touché"
+  ],
+  "flame": [
+   "Allumer une flamme",
+   "flamme"
+  ],
+  "no_flame": [
+   "Éteindre la flamme",
+   "pas de flamme"
+  ],
+  "tilt": [
+   "Pencher",
+   "penché"
+  ],
+  "level": [
+   "Redresser",
+   "droit"
+  ],
+  "noise": [
+   "Faire du bruit",
+   "bruit"
+  ],
+  "quiet": [
+   "Silence",
+   "silence"
+  ],
+  "unplug": [
+   "Débrancher",
+   "débranché"
+  ],
+  "plug": [
+   "Brancher",
+   "branché"
+  ],
+  "present": [
+   "Présenter un badge",
+   "badge"
+  ],
+  "remove": [
+   "Retirer le badge",
+   "pas de badge"
+  ],
+  "receive": [
+   "Recevoir",
+   "code reçu"
+  ],
+  "say": [
+   "Dire",
+   "son joué"
+  ],
+  "envoi": [
+   "Envoi",
+   "touche Envoi"
+  ],
+  "retour": [
+   "Retour",
+   "touche Retour"
+  ],
+  "repetition": [
+   "Répétition",
+   "touche Répétition"
+  ],
+  "guide": [
+   "Guide",
+   "touche Guide"
+  ],
+  "annulation": [
+   "Annulation",
+   "touche Annulation"
+  ],
+  "sommaire": [
+   "Sommaire",
+   "touche Sommaire"
+  ],
+  "correction": [
+   "Correction",
+   "touche Correction"
+  ],
+  "suite": [
+   "Suite",
+   "touche Suite"
+  ],
+  "connexion_fin": [
+   "Connexion/Fin",
+   "touche Connexion/Fin"
+  ],
+  "key_star": [
+   "*",
+   "touche *"
+  ],
+  "key_hash": [
+   "#",
+   "touche #"
+  ],
+  "key_0": [
+   "0",
+   "touche 0"
+  ],
+  "key_1": [
+   "1",
+   "touche 1"
+  ],
+  "key_2": [
+   "2",
+   "touche 2"
+  ],
+  "key_3": [
+   "3",
+   "touche 3"
+  ],
+  "key_4": [
+   "4",
+   "touche 4"
+  ],
+  "key_5": [
+   "5",
+   "touche 5"
+  ],
+  "key_6": [
+   "6",
+   "touche 6"
+  ],
+  "key_7": [
+   "7",
+   "touche 7"
+  ],
+  "key_8": [
+   "8",
+   "touche 8"
+  ],
+  "key_9": [
+   "9",
+   "touche 9"
+  ],
+  "sunny": [
+   "Soleil",
+   "soleil"
+  ],
+  "cloudy": [
+   "Nuageux",
+   "nuageux"
+  ],
+  "overcast": [
+   "Couvert",
+   "couvert"
+  ]
+ },
+ "world": {
+  "temperature": [
+   "Température",
+   "°C",
+   1,
+   -20,
+   50,
+   0.1,
+   1
+  ],
+  "humidity": [
+   "Humidité",
+   "%",
+   1,
+   0,
+   100,
+   1,
+   0
+  ],
+  "pressure": [
+   "Pression",
+   "hPa",
+   0.01,
+   950,
+   1050,
+   1,
+   0
+  ],
+  "light": [
+   "Lumière",
+   "lx",
+   1,
+   0,
+   20000,
+   10,
+   0
+  ],
+  "soil_moisture": [
+   "Humidité du sol",
+   "%",
+   1,
+   0,
+   100,
+   1,
+   0
+  ],
+  "rain": [
+   "Pluie",
+   "%",
+   1,
+   0,
+   100,
+   1,
+   0
+  ],
+  "co2": [
+   "CO₂",
+   "ppm",
+   1,
+   400,
+   5000,
+   10,
+   0
+  ],
+  "gas": [
+   "Gaz et fumée",
+   "ppm",
+   1,
+   0,
+   10000,
+   10,
+   0
+  ],
+  "power": [
+   "Puissance du secteur",
+   "W",
+   1,
+   0,
+   9000,
+   10,
+   0
+  ]
+ },
+ "quantities": {
+  "temperature": [
+   "",
+   "°C",
+   1
+  ],
+  "humidity": [
+   "humidité ",
+   "%",
+   1
+  ],
+  "pressure": [
+   "",
+   "hPa",
+   0.01
+  ],
+  "light": [
+   "",
+   "lx",
+   1
+  ],
+  "voltage": [
+   "",
+   "V",
+   1
+  ],
+  "soc": [
+   "",
+   "%",
+   1
+  ],
+  "co2": [
+   "CO₂ ",
+   "ppm",
+   1
+  ],
+  "soil_moisture": [
+   "",
+   "%",
+   1
+  ],
+  "rain": [
+   "",
+   "%",
+   1
+  ],
+  "gas": [
+   "",
+   "ppm",
+   1
+  ],
+  "power": [
+   "",
+   "W",
+   1
+  ]
+ },
+ "notes": {
+  "XTAL_32K_P, free unless a 32 kHz crystal is fitted": "libre, sauf avec un quartz de 32 kHz",
+  "XTAL_32K_N, free unless a 32 kHz crystal is fitted": "libre, sauf avec un quartz de 32 kHz",
+  "must be high at reset (datasheet v1.2, table 4)": "doit être à l'état haut au démarrage",
+  "must be high to enter download mode": "doit être à l'état haut pour le téléversement",
+  "low at reset enters download mode": "à l'état bas au démarrage, la carte passe en téléversement",
+  "drives the addressable RGB LED of the board": "commande la LED RVB de la carte",
+  "is wired to the BOOT button": "est reliée au bouton BOOT",
+  "VDD_SPI, it powers the flash": "alimente la mémoire flash",
+  "UART0 RX, the serial console": "RX du port série (le journal)",
+  "UART0 TX, the serial console": "TX du port série (le journal)",
+  "JTAG signal source": "choix du JTAG au démarrage",
+  "VDD_SPI voltage": "tension de la flash au démarrage",
+  "boot mode, with GPIO0": "mode de démarrage, avec GPIO0",
+  "is wired to the RGB LED (WS2812)": "est reliée à la LED RVB de la carte",
+  "octal flash or PSRAM on some modules": "prise par la mémoire sur certains modules",
+  "must be low or floating to enter download mode": "doit être à l'état bas ou libre pour le téléversement",
+  "sets the timing of the SDIO slave at reset": "réglage SDIO au démarrage",
+  "MTDI: must be low at reset with a 3.3 V flash (sets its voltage)": "doit être à l'état bas au démarrage (tension de la flash)",
+  "MTDO: low at reset silences the boot messages": "à l'état bas au démarrage, coupe les messages de démarrage",
+  "input only, no pull resistor": "entrée seulement, sans résistance de tirage",
+  "SENSOR_VP: input only, no pull resistor": "entrée seulement, sans résistance de tirage",
+  "SENSOR_VN: input only, no pull resistor": "entrée seulement, sans résistance de tirage",
+  "UART2 RX by default (Serial2 of Arduino)": "RX de Serial2 (Arduino)",
+  "UART2 TX by default (Serial2 of Arduino)": "TX de Serial2 (Arduino)",
+  "I2C SDA by default (Wire of Arduino)": "SDA de l'I2C (Arduino)",
+  "I2C SCL by default (Wire of Arduino)": "SCL de l'I2C (Arduino)"
+ },
+ "texts": {
+  "on": "allumé",
+  "off": "éteint",
+  "silent": "silencieux",
+  "stopped": "arrêté",
+  "forward": "avant",
+  "backward": "arrière",
+  "reverse": "arrière",
+  "nothing sent": "rien d'envoyé"
+ },
+ "defaults": {
+  "temperature": 20,
+  "humidity": 50,
+  "pressure": 101325,
+  "light": 0,
+  "soil_moisture": 40,
+  "rain": 0,
+  "co2": 420,
+  "gas": 0,
+  "power": 0
+ }
+}

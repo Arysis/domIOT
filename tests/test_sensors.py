@@ -472,3 +472,20 @@ def test_analog_parts_set_their_adc_pin() -> None:
     parts.feed(Machine(), 5 * H)
     assert [c for c, _ in adc] == [2, 2] and adc[1][1] < adc[0][1]  # wetter: lower
     assert len(i2c) == 1  # its world did not change
+
+
+def test_a_person_sets_the_world_during_the_run() -> None:
+    world = World({"temperature": {"points": {"0h": "10 °C", "10h": "20 °C"}}})
+    hour = grammar.H
+    world.set("temperature", 30.0, 2 * hour)
+    assert world.is_set("temperature") and not world.is_set("humidity")
+    # From then on only: what was read before does not change
+    assert world.at("temperature", hour) == pytest.approx(11.0)
+    assert world.at("temperature", 5 * hour) == 30.0
+    world.set("temperature", None, 6 * hour)
+    assert not world.is_set("temperature")
+    assert world.at("temperature", 8 * hour) == pytest.approx(18.0)
+    with pytest.raises(WorldError, match="out of range"):
+        world.set("humidity", 120.0, 0)
+    with pytest.raises(WorldError, match="unknown quantity"):
+        world.set("colour", 1.0, 0)

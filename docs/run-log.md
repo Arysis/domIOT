@@ -25,6 +25,7 @@ time zone, when it has a `start`) and `kind`:
 | `start` | `format` (1), `project`, `scenario`, `duration_ns`, `fast_idle`, `link`, `timezone`, `wifi_ssid` | First line |
 | `firmware` | `line` | A `[domiot]` line of the firmware (every line with `--serial`) |
 | `scenario` | `action`, `pin`, `level` | The scenario changed a pin |
+| `world` | `quantity`, `value` | A person set a quantity of the world during the run (the control API's `set`), in its base unit; `null` gives it back to the scenario |
 | `chip` | `state`, `wake_deadline_ns`, `wake_gpio_high`, `wake_gpio_low` | The chip falls asleep, and how it can wake up |
 | `wake` | `cause` (`timer` or `gpio`), `pins`, `deep` | The chip wakes up: what woke it, as the emulator saw it |
 | `mqtt` | `topic`, `payload`, `retain` | The firmware published a message |

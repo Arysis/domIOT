@@ -3,10 +3,10 @@
 saves the same project.
 
 Starts from the example's folder with only its firmware and services in domiot.yaml,
-runs `domiot edit --no-browser`, then, in a headless browser, drags each part from
-the list onto the sheet, names it, fills its settings, wires its pin to the board and
-the power parts to each other, saves with Ctrl+S and compares the YAML with the
-example's. Needs `pip install playwright` and its Chromium (or --chrome PATH).
+runs `domiot edit --no-browser`, then, in a headless browser, adds each part from the
++ button's list (the first by dragging it), names it, fills its settings, wires its pin
+to the board and the power parts to each other, saves with Ctrl+S and compares the YAML
+with the example's. Needs `pip install playwright` and its Chromium (or --chrome PATH).
 
     python3 tests/e2e/editor_draw.py [--screenshot FILE] [--chrome /usr/bin/google-chrome]
 """
@@ -23,17 +23,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / "examples" / "boite-aux-lettres-esphome"
 
-# id, type, where on the sheet, settings as typed in the form
+# id, type, settings as typed in the form
 PARTS = [
-    ("reed_trappe", "reed_switch", 330, 40, {"pull": "down", "pull_resistor": "100 kohm", "wake": True}),
-    ("reed_porte", "reed_switch", 330, 140, {"pull": "down", "pull_resistor": "100 kohm", "wake": True}),
-    ("led", "led", 330, 240, {}),
-    ("pont_batterie", "voltage_divider", 330, 330,
+    ("reed_trappe", "reed_switch", {"pull": "down", "pull_resistor": "100 kohm", "wake": True}),
+    ("reed_porte", "reed_switch", {"pull": "down", "pull_resistor": "100 kohm", "wake": True}),
+    ("led", "led", {}),
+    ("pont_batterie", "voltage_divider",
      {"r_top": "1 Mohm", "r_bottom": "1 Mohm", "capacitor": "100"}),  # 100 -> 100 nF
-    ("batterie", "li_ion_18650", 560, 330, {"capacity": "3000"}),
-    ("panneau", "solar_panel", 780, 40, {"power": "1 W", "tilt": "30"}),
-    ("chargeur", "cn3791", 780, 160, {}),
-    ("regulateur", "ldo_ht7333", 780, 330, {}),
+    ("batterie", "li_ion_18650", {"capacity": "3000"}),
+    ("panneau", "solar_panel", {"power": "1 W", "tilt": "30"}),
+    ("chargeur", "cn3791", {}),
+    ("regulateur", "ldo_ht7333", {}),
 ]  # fmt: skip
 PINS = [
     ("reed_trappe", "GPIO5"),
@@ -94,7 +94,7 @@ def main() -> int:
             canvas = page.locator("#canvas")
 
             def center(key: str) -> tuple[float, float]:
-                box = page.locator(f'[data-conn="{key}"] circle').bounding_box()
+                box = page.locator(f'[data-conn="{key}"] .hit').bounding_box()
                 assert box, key
                 return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
@@ -105,23 +105,24 @@ def main() -> int:
                 page.mouse.move(x - 20, y - 5, steps=5)
                 page.mouse.move(x, y, steps=3)
                 page.mouse.up()
-                assert not page.locator("#message").inner_text(), page.locator(
-                    "#message"
-                ).inner_text()
+                said = page.locator("#message-text").text_content()
+                assert not said, said
+                page.keyboard.press("Escape")
 
-            for pid, kind, x, y, settings in PARTS:
-                page.locator("#types .type", has_text=kind).first.drag_to(
-                    canvas, target_position={"x": x, "y": y}
-                )
-                name = page.locator("#form label", has_text="name").locator("input")
+            for i, (pid, kind, settings) in enumerate(PARTS):
+                page.click("#add")
+                page.fill("#filter", kind)  # the types' own names are found too
+                card = page.locator(f'#types [data-type="{kind}"]')
+                if i == 0:
+                    card.drag_to(canvas, target_position={"x": 900, "y": 300})
+                else:
+                    card.click()
+                name = page.locator('#form [data-param="id"]')
                 name.fill(pid)
                 name.press("Enter")
                 page.wait_for_selector(f'[data-node="part:{pid}"]')
                 for key, value in settings.items():
-                    field = page.locator("#form label").filter(
-                        has=page.locator(f"span:text-is('{key}')")
-                    )
-                    box = field.locator("input, select")
+                    box = page.locator(f'#form [data-param="{key}"]')
                     tag = box.evaluate("e => e.tagName + ':' + e.type")
                     if tag == "INPUT:checkbox":
                         box.check()
@@ -130,6 +131,8 @@ def main() -> int:
                     else:
                         box.fill(str(value))
                         box.press("Enter")
+            page.keyboard.press("Escape")  # the settings no longer cover the plan
+            page.click("#fit")
             for pid, pin in PINS:
                 wire(f"part:{pid}:pin", f"board:{pin}")
             for a, b in POWER:

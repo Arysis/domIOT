@@ -17,12 +17,15 @@ push button toggles a LED, and Home Assistant sees both. Add your parts to `domi
 and to the firmware, with the same pins. `domiot example NAME DIR` copies one of the
 examples instead.
 
-`domiot edit my-project` draws `domiot.yaml` instead of writing it: drag the parts onto
-the sheet, wire their pins to the board's, fill in their settings; `domiot check` runs as
-you draw. Ctrl+S saves `domiot.yaml` and `editor.json` (where the parts are on the
-sheet); only the comments at the top of `domiot.yaml` are kept. Its Run button saves
-and plays a scenario: each part shows its state on the drawing, and a part's form
-offers its actions. Import Wokwi… takes the wiring of a Wokwi `diagram.json`.
+`domiot edit my-project` draws `domiot.yaml` instead of writing it (the page is in
+French): the code is on the left, the plan on the right. The + button has the parts, by
+category; click one, then wire its pins to the board's and fill in its settings. The
+supply wires (3V3, 5V, GND) are drawn by themselves; `domiot check` runs as you draw.
+Ctrl+S saves the code, `domiot.yaml` and `editor.json` (where the parts are on the plan);
+when the wiring changed, only the comments at the top of `domiot.yaml` are kept. The ▶
+button saves and plays a scenario: the parts show their state on the plan, sliders set
+the temperature, the light and the other quantities, and buttons play the parts'
+actions. "Importer de Wokwi" takes the wiring of a Wokwi `diagram.json`.
 
 What the emulator runs:
 

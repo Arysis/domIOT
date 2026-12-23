@@ -1,26 +1,26 @@
-// domIOT's editor (M14): draw a project with the mouse, it writes domiot.yaml.
-// The page holds the project as the YAML's data; the sheet is redrawn from it after
-// every change, so what is drawn is always what will be saved. Positions go in
-// editor.json, next to domiot.yaml.
+// domIOT's studio (the page of domiot edit and domiot studio): the code on the left, the
+// plan on the right. The page holds the project as the YAML's data; the plan is drawn
+// from it after every change, so what is drawn is always what will be saved. Places go
+// in editor.json, next to domiot.yaml. The page is in French: fr.json has the names of
+// the parts and settings, fr.js turns domIOT's messages into French.
 "use strict";
 
 const $ = (id) => document.getElementById(id);
 const SVG = "http://www.w3.org/2000/svg";
-const ROW = 18;
-const HEAD = 38;
 const ID_RE = /^[a-z][a-z0-9_]*$/;
+const LAYOUT = 2;          // editor.json's version: the older one had places for plain boxes
 
 let socket = null;
 let ids = 0;
 const waiting = new Map();
 
-let cat = null;            // {parts, boards}
+let cat = null;            // {parts, boards, art, fr}
 let project = null;        // the YAML's data
 let header = "";           // comment lines at the top of domiot.yaml, kept as they are
-let layout = { nodes: {}, view: { x: 0, y: 0, zoom: 1 } };
+let layout = freshLayout();
 let issues = [];
-let dirty = false;
-let selected = null;       // {kind: "part", id} | {kind: "bus", id} | {kind: "wire", wire}
+let dirty = false;         // the drawing is not saved
+let selected = null;       // {kind: "part", id} | {kind: "wire", wire} | {kind: "board"}
 let checking = null;       // debounce timer
 let checkSeq = 0;
 let conns = new Map();     // connector key -> connector, filled by draw()
@@ -29,6 +29,19 @@ let live = null;           // the run's last state
 let runIds = 0;
 const runWaiting = new Map();
 let stateTimer = null;
+
+function freshLayout() { return { v: LAYOUT, nodes: {}, view: null, world: {} }; }
+
+function make(tag, props = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "data") Object.assign(e.dataset, v);
+    else if (k === "class") e.className = v;
+    else e[k] = v;
+  }
+  e.append(...children);
+  return e;
+}
 
 // --- Connection ------------------------------------------------------------------------
 
@@ -44,31 +57,27 @@ function connect() {
       if (session) call("session", { session }).then(loggedIn, () => askLogin());
       else askLogin();
     };
-    socket.onerror = () => fail("This page needs the editor's link with its token: domiot edit prints it.");
-    wire();
+    socket.onerror = () => fail("Cette page a besoin du lien complet affiché par domiot studio (ou domiot edit).");
+    listen();
     return;
   }
   sessionStorage.setItem("domiot-editor-token", token);
   history.replaceState(null, "", location.pathname);
   socket = new WebSocket(`${scheme}://${location.host}/editor?token=${encodeURIComponent(token)}`);
   socket.onopen = () => hello().then(start, (e) => fail(e.message));
-  wire();
+  listen();
 }
 
 // The project this page showed before it was reloaded opens again (and its run, if any)
 function hello() { return call("hello", { open: sessionStorage.getItem("domiot-studio-open") || "" }); }
 
 function askLogin() {
-  for (const id of ["home", "system", "code", "wiring"]) $(id).hidden = true;
-  document.querySelector(".runbar").hidden = true;
-  for (const id of ["tabs", "name", "board", "state", "import", "add-i2c", "add-spi", "save"]) $(id).hidden = true;
-  $("login").hidden = false;
+  show("login");
   $("login-password").focus();
 }
 
 function loggedIn(r) {
   localStorage.setItem("domiot-studio-session", r.session);
-  $("login").hidden = true;
   fail("");
   hello().then(start, (e) => fail(e.message));
 }
@@ -81,31 +90,53 @@ function login(e) {
   }, (err) => fail(err.message));
 }
 
-function wire() {
+function listen() {
   socket.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     const w = waiting.get(msg.id);
     if (!w) { pushed(msg); return; }
     waiting.delete(msg.id);
-    msg.ok ? w.resolve(msg) : w.reject(new Error(msg.error));
+    msg.ok ? w.resolve(msg) : w.reject(new Error(fr(msg.error)));
   };
-  socket.onclose = () => { setState("disconnected", "failed"); $("save").disabled = true; };
+  socket.onclose = () => {
+    setState("déconnecté", "failed");
+    $("save").disabled = $("run").disabled = true;
+    for (const w of waiting.values()) w.reject(new Error("La connexion avec domIOT est coupée : relance domiot studio, puis recharge la page."));
+    waiting.clear();
+  };
 }
 
 function call(cmd, args = {}) {
   const id = ++ids;
+  if (socket.readyState !== WebSocket.OPEN) return Promise.reject(new Error("La connexion avec domIOT est coupée : relance domiot studio, puis recharge la page."));
   socket.send(JSON.stringify({ id, cmd, ...args }));
   return new Promise((resolve, reject) => waiting.set(id, { resolve, reject }));
 }
 
-function fail(text) { $("message").textContent = text; }
-function setState(text, kind = "") { const s = $("state"); s.textContent = text; s.className = `pill ${kind}`; }
+function fail(text) {
+  const said = text ? text[0].toUpperCase() + text.slice(1) : "";
+  $("message-text").textContent = said;
+  $("message").hidden = !said;
+}
+
+function setState(text, kind = "") { const s = $("state"); s.textContent = text; s.className = kind; }
+
+// The top bar's word: disconnected, broken, running, saved or not
+function showState() {
+  if (socket.readyState !== WebSocket.OPEN) return;
+  const typed = [...buffers.values()].some(isTyped);
+  if (runActive) setState("Simulation en cours", "running");
+  else if (broken && !typed) setState("domiot.yaml à corriger", "failed");
+  else if (dirty || typed) setState("Non enregistré", "dirty");
+  else setState("Enregistré", "saved");
+  $("save").disabled = runActive;
+}
 
 function start(msg) {
   cat = msg.catalogue;
   studio = !!msg.studio;
-  $("go-home").hidden = !studio;
-  $("brand").textContent = studio ? "domIOT studio" : "domIOT editor";
+  fillGroups();
+  fillPicker();
   if (studio) { projectsList = msg.projects || []; $("root").textContent = msg.root || ""; }
   if (!msg.project) { show("home"); return; }
   loadProject(msg);
@@ -114,84 +145,57 @@ function start(msg) {
 function loadProject(msg) {
   project = msg.project;
   selected = null;
-  layout = { nodes: {}, view: { x: 0, y: 0, zoom: 1 } };
+  layout = freshLayout();
+  if (msg.layout && msg.layout.v === LAYOUT) layout = { ...layout, ...msg.layout };
   files = msg.files || [];
+  buffers.clear();
   openFile = null;
-  codeDirty = false;
-  $("file-text").value = "";
-  showFile();
   header = msg.header || "";
-  if (msg.layout && typeof msg.layout === "object") {
-    layout = { nodes: msg.layout.nodes || {}, view: msg.layout.view || { x: 0, y: 0, zoom: 1 } };
-  }
   project.parts = Array.isArray(project.parts) ? project.parts : [];
-  document.title = `${project.name || "project"} · domIOT editor`;
+  broken = msg.broken || null;
+  past = [];
   fillBoards();
-  fillPalette();
   fillScenarios(msg.scenarios || []);
   $("name").value = project.name || "";
-  setState(msg.exists ? "saved" : "new file", msg.exists ? "saved" : "dirty");
+  remember();
   dirty = !msg.exists;
-  $("save").disabled = false;
-  if (msg.opened) {
-    document.title = `${msg.opened} · domIOT studio`;
-    sessionStorage.setItem("domiot-studio-open", msg.opened);
-  }
+  savedProject = msg.exists ? JSON.stringify([project, header]) : "";
+  document.title = `${msg.opened || project.name || "projet"} · domIOT`;
+  if (msg.opened) sessionStorage.setItem("domiot-studio-open", msg.opened);
+  show("workshop");
   setRunning(!!msg.running);
+  if (!runActive) { $("panel").hidden = true; setNote(""); }
   if (msg.running === "live") refresh();
-  setBroken(msg.broken);
-  if (broken) {
-    show("code");
-    readFile("domiot.yaml");
-    return;
-  }
-  show("wiring");
+  if (broken) fail(fr(broken));
+  readFile("domiot.yaml", false).then(() => openTab(broken ? "domiot.yaml" : firmwareFile() || "domiot.yaml"));
   draw();
-  check();
+  if (!layout.view || layout.view.auto) fit(); else applyView();
+  if (!broken) check();
+  showState();
 }
 
-// --- The studio (phase 4): the projects, and each project's text files ------------------
+// --- The studio: the projects ------------------------------------------------------------
 
 let studio = false;
-let view = "wiring";       // "home" | "wiring" | "code"
+let view = "";             // "login" | "home" | "system" | "workshop"
 let projectsList = [];
 let files = [];            // [{path, size}]
-let openFile = null;       // the path in the code editor
-let codeDirty = false;
 let broken = null;         // why domiot.yaml cannot be drawn, or null
 
-function setBroken(why) {
-  broken = why || null;
-  $("run").disabled = !!broken || runActive || !$("scenario").options.length;
-  if (broken) { setState("not valid", "failed"); fail(broken); }
-}
-
 function show(which) {
-  if (which === "wiring" && broken) { fail(`Fix domiot.yaml first. ${broken}`); return; }
   view = which;
-  $("home").hidden = which !== "home";
-  $("system").hidden = which !== "system";
-  $("wiring").hidden = which !== "wiring";
-  $("code").hidden = which !== "code";
-  const inProject = which !== "home" && which !== "system";
-  for (const id of ["tabs", "name", "board", "state"]) $(id).hidden = !inProject;
-  for (const id of ["import", "add-i2c", "add-spi", "save"]) $(id).hidden = which !== "wiring";
-  document.querySelector(".runbar").hidden = !inProject;
-  $("tab-wiring").classList.toggle("on", which === "wiring");
-  $("tab-code").classList.toggle("on", which === "code");
-  if (which === "home") { document.title = "domIOT studio"; fillProjects(); }
-  if (which === "code") {
-    if (openFile === "domiot.yaml" && !codeDirty) readFile(openFile, true);  // the drawing may have changed it
-    fillFiles();
-  }
-  if (which === "wiring") applyView();
+  for (const id of ["login", "home", "system", "workshop"]) $(id).hidden = which !== id;
+  const inProject = which === "workshop";
+  for (const id of ["name", "board", "import", "save"]) $(id).hidden = !inProject;
+  $("state").hidden = !inProject && socket.readyState === WebSocket.OPEN;
+  $("go-home").hidden = !studio || which === "home" || which === "login";
+  if (which === "home") { document.title = "Atelier domIOT"; fillProjects(); }
 }
 
 function leaving() {
-  if (view === "system" && sysDirty) { fail("system.yaml is not saved: save it first (Ctrl+S)."); return false; }
-  if (runActive) { fail("A run is going: stop it first."); return false; }
-  if (dirty) { fail("The wiring is not saved: save it first (Ctrl+S)."); return false; }
-  if (codeDirty) { fail(`${openFile} is not saved: save it first (Ctrl+S).`); return false; }
+  if (view === "system" && sysDirty) { fail("system.yaml n'est pas enregistré : enregistre-le d'abord (Ctrl+S)."); return false; }
+  if (view === "workshop" && runActive) { fail("Une simulation tourne : arrête-la d'abord."); return false; }
+  if (view === "workshop" && unsaved()) { fail("Le projet n'est pas enregistré : enregistre-le d'abord (Ctrl+S)."); return false; }
   fail("");
   return true;
 }
@@ -201,33 +205,24 @@ function goHome() {
   call("projects").then((r) => { projectsList = r.projects; sessionStorage.removeItem("domiot-studio-open"); show("home"); }, (e) => fail(e.message));
 }
 
+function entry(title, small, open, cls = "") {
+  const b = make("button", { type: "button" }, make("strong", {}, title), make("small", {}, small));
+  b.addEventListener("click", open);
+  return make("li", { class: cls }, b);
+}
+
 function fillProjects() {
   const list = $("projects");
   list.replaceChildren();
-  if (!projectsList.length) {
-    const li = document.createElement("li");
-    li.className = "system";
-    li.textContent = "No project yet: create one.";
-    list.appendChild(li);
-  }
+  if (!projectsList.length) list.append(make("li", { class: "empty" }, "Aucun projet pour l'instant : crées-en un."));
   for (const p of projectsList) {
-    const li = document.createElement("li");
-    const title = document.createElement("strong");
-    title.textContent = p.name;
-    const small = document.createElement("small");
     if (p.kind === "system") {
-      li.className = "system";
-      small.textContent = `system of ${p.devices.length} devices: ${p.devices.join(", ")}`;
-      li.title = "Open this system: its devices, system.yaml, and a run of all of them";
-      li.addEventListener("click", () => openSystem(p.name));
-    } else {
-      if (p.system) li.className = "device";
-      small.textContent = `${p.board || "no board"} · ${p.firmware || "no firmware"} · ${p.parts} part${p.parts === 1 ? "" : "s"}`;
-      li.title = "Open this project";
-      li.addEventListener("click", () => openProject(p.name));
+      list.append(entry(p.name, `Système de ${p.devices.length} appareils : ${p.devices.join(", ")}`, () => openSystem(p.name), "system"));
+      continue;
     }
-    li.append(title, small);
-    list.appendChild(li);
+    const b = cat.boards[p.board];
+    const parts = p.parts === 0 ? "aucun composant" : p.parts === 1 ? "1 composant" : `${p.parts} composants`;
+    list.append(entry(p.name, `${b ? b.name : p.board || "sans carte"} · ${parts}`, () => openProject(p.name), p.system ? "device" : ""));
   }
 }
 
@@ -261,38 +256,26 @@ function openSystem(name) {
     $("system-out").textContent = "";
     setSystemRunning(!!r.running);
     show("system");
-    document.title = `${name} · domIOT studio`;
+    document.title = `${name} · domIOT`;
   }, (e) => fail(e.message));
 }
 
 function showSystem(r) {
   sys = r;
-  sysDirty = false;
-  $("system-title").textContent = `System ${r.system}`;
+  setSystemDirty(false);
+  $("system-title").textContent = r.system;
   $("system-text").value = r.text;
-  $("system-state").textContent = "saved";
-  $("system-state").className = "pill saved";
-  const list = $("system-devs");
-  list.replaceChildren();
-  for (const d of r.devices) {
-    const li = document.createElement("li");
-    const t = document.createElement("strong");
-    t.textContent = d.name;
-    const s = document.createElement("small");
-    s.textContent = `${d.board} · open its wiring and code`;
-    li.append(t, s);
-    li.addEventListener("click", () => { if (!sysDirty && !sysRunning) openProject(d.project); else fail("Save system.yaml and stop the run first."); });
-    list.appendChild(li);
-  }
-  $("system-errors").textContent = (r.errors || []).join("\n");
-  const sel = $("system-scenario");
-  sel.replaceChildren();
-  for (const n of r.scenarios || []) {
-    const o = document.createElement("option");
-    o.value = n; o.textContent = `scenario ${n}`;
-    sel.appendChild(o);
-  }
-  $("system-run").disabled = sysRunning || !(r.scenarios || []).length || (r.errors || []).length > 0;
+  $("system-devs").replaceChildren(...r.devices.map((d) => entry(d.name, `${cat.boards[d.board]?.name || d.board} · ouvrir`, () => {
+    if (!sysDirty && !sysRunning) openProject(d.project); else fail("Enregistre system.yaml et arrête la simulation d'abord.");
+  })));
+  $("system-errors").textContent = (r.errors || []).map(fr).join("\n");
+  $("system-scenario").replaceChildren(...(r.scenarios || []).map((n) => make("option", { value: n }, n)));
+  setSystemRunning(sysRunning);
+}
+
+function setSystemDirty(on) {
+  sysDirty = on;
+  $("system-state").textContent = on ? "Non enregistré" : "Enregistré";
 }
 
 function saveSystem() {
@@ -308,7 +291,7 @@ function setSystemRunning(on) {
 
 function runSystem() {
   if (!sys) return;
-  if (sysDirty) { fail("system.yaml is not saved: save it first."); return; }
+  if (sysDirty) { fail("system.yaml n'est pas enregistré : enregistre-le d'abord."); return; }
   fail("");
   $("system-out").textContent = "";
   call("run_system", { name: sys.system, scenario: $("system-scenario").value }).then((r) => {
@@ -332,9 +315,9 @@ function createSystem(e) {
   call("new_system", { name: $("system-name").value.trim(), devices, chip: $("system-chip").value }).then((r) => {
     $("system-name").value = ""; $("system-devices").value = "";
     projectsList = r.projects || projectsList;
+    sysRunning = false;
     showSystem(r);
     $("system-out").textContent = "";
-    setSystemRunning(false);
     show("system");
   }, (err) => fail(err.message));
 }
@@ -342,7 +325,7 @@ function createSystem(e) {
 function addDevice(e) {
   e.preventDefault();
   if (!sys) return;
-  if (sysDirty) { fail("system.yaml is not saved: save it first."); return; }
+  if (sysDirty) { fail("system.yaml n'est pas enregistré : enregistre-le d'abord."); return; }
   const device = $("add-device-name").value.trim();
   if (!device) return;
   call("add_device", { name: sys.system, device }).then((r) => {
@@ -352,88 +335,239 @@ function addDevice(e) {
   }, (err) => fail(err.message));
 }
 
-function fillFiles() {
-  const list = $("files");
-  list.replaceChildren();
-  for (const f of files) {
-    const li = document.createElement("li");
-    li.textContent = f.path;
-    if (f.path === openFile) li.className = "on";
-    li.addEventListener("click", () => readFile(f.path));
-    list.appendChild(li);
+// --- The code --------------------------------------------------------------------------
+
+const YAML = "domiot.yaml";
+const buffers = new Map(); // path -> {text, saved}: the files opened in this page
+let openFile = null;       // the path in the editor; "" shows the list of files
+let savedProject = "";     // the project as domiot.yaml has it on the disk
+
+const isTyped = (b) => b.text !== b.saved;
+const typedYaml = () => buffers.has(YAML) && isTyped(buffers.get(YAML));
+const unsaved = () => dirty || [...buffers.values()].some(isTyped);
+
+// The file one comes here to write: ESPHome's, or the main source of the firmware's folder
+function firmwareFile() {
+  const fw = project.firmware && Object.values(project.firmware)[0];
+  if (typeof fw !== "string") return null;
+  const paths = files.map((f) => f.path);
+  if (paths.includes(fw)) return fw;
+  const inside = paths.filter((p) => p.startsWith(`${fw}/`) && /\.(cpp|c|ino)$/.test(p));
+  return inside.find((p) => /\/main\.\w+$/.test(p)) || inside[0] || null;
+}
+
+const scenarioFile = () => ($("scenario").value ? `scenarios/${$("scenario").value}.yaml` : null);
+
+function readFile(path, open = true) {
+  if (buffers.has(path)) { if (open) { openFile = path; showFile(); } return Promise.resolve(); }
+  return call("read_file", { path }).then((r) => {
+    buffers.set(r.path, { text: r.text, saved: r.text, disk: r.text });
+    if (open) { openFile = r.path; showFile(); } else showTabs();
+  }, (e) => { if (open || path !== YAML) fail(e.message); });
+}
+
+function openTab(path) {
+  if (path) readFile(path);
+  else { openFile = ""; showFile(); fillFiles(); }
+}
+
+function showTabs() {
+  const nav = $("code-tabs");
+  const fw = firmwareFile();
+  const tabs = [];
+  if (fw) tabs.push([fw, fw.split("/").pop()]);
+  tabs.push([YAML, YAML]);
+  if (scenarioFile()) tabs.push([scenarioFile(), "Scénario"]);
+  for (const path of buffers.keys()) {
+    if ((path === openFile || isTyped(buffers.get(path))) && !tabs.some(([p]) => p === path)) tabs.push([path, path.split("/").pop()]);
   }
-  if (!openFile && files.length) {
-    // The firmware first: what one comes here to write
-    const fw = project && project.firmware && Object.values(project.firmware)[0];
-    const first = files.find((f) => f.path === fw) || files.find((f) => f.path !== "domiot.yaml") || files[0];
-    readFile(first.path);
-  }
+  tabs.push(["", "Tous les fichiers"]);
+  nav.replaceChildren(...tabs.map(([path, name]) => {
+    const b = make("button", { type: "button", title: path || "Tous les fichiers du projet", data: { tab: path } }, name);
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", String(path === openFile));
+    b.classList.toggle("on", path === openFile);
+    b.classList.toggle("dirty", !!path && buffers.has(path) && isTyped(buffers.get(path)));
+    b.addEventListener("click", () => openTab(path));
+    return b;
+  }));
 }
 
 function showFile() {
-  $("file-name").textContent = openFile || "Choose a file";
-  $("file-text").disabled = !openFile;
-  $("file-save").disabled = !openFile;
-  $("file-delete").disabled = !openFile || openFile === "domiot.yaml";
-  const s = $("file-state");
-  s.textContent = !openFile ? "–" : codeDirty ? "not saved" : "saved";
-  s.className = `pill ${!openFile ? "" : codeDirty ? "dirty" : "saved"}`;
+  showTabs();
+  const b = buffers.get(openFile);
+  $("files-pane").hidden = openFile !== "";
+  $("editor-pane").hidden = openFile === "";
+  const t = $("file-text");
+  t.disabled = !b;
+  if (b && t.value !== b.text) { t.value = b.text; }
+  if (b && t.dataset.path !== openFile) { t.dataset.path = openFile; t.setSelectionRange(0, 0); t.scrollTop = t.scrollLeft = 0; }
+  $("file-name").textContent = openFile || "";
+  const fixed = !b || openFile === YAML;
+  $("file-delete").hidden = fixed;
+  $("file-delete").textContent = "Supprimer le fichier";
+  $("file-delete").dataset.armed = "";
+  colour();
+  showLine();
 }
 
-function readFile(path, again = false) {
-  if (path === openFile && !again) return;
-  if (codeDirty) { fail(`${openFile} is not saved: save it first (Ctrl+S).`); return; }
-  if (path === "domiot.yaml" && dirty) { fail("The wiring is not saved: save it first, then edit domiot.yaml."); return; }
-  fail("");
-  call("read_file", { path }).then((r) => {
-    openFile = r.path;
-    codeDirty = false;
-    $("file-text").value = r.text;
-    showFile();
-    fillFiles();
-    if (broken) fail(broken);
-  }, (e) => fail(e.message));
+function showLine() {
+  const t = $("file-text");
+  $("file-line").textContent = openFile ? `Ligne ${t.value.slice(0, t.selectionStart).split("\n").length}` : "";
+}
+
+const escape = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const span = (cls, s) => (s ? `<span class="${cls}">${escape(s)}</span>` : "");
+
+function yamlLine(line) {
+  const m = /^(\s*(?:- +)*)([^\s#'"{}[\],][^:#]*?)(:)(?=\s|$)(.*)$/.exec(line);
+  const [lead, key, colon, rest] = m ? m.slice(1) : [/^\s*(?:- +)*/.exec(line)[0], "", "", ""];
+  const value = m ? rest : line.slice(lead.length);
+  if (value.trimStart().startsWith("#")) return escape(lead) + span("k", key) + colon + span("c", value);
+  const cut = /^((?:"[^"]*"|'[^']*'|[^#"']|(?<=\S)#)*?)(\s#.*)?$/.exec(value);
+  const [said, comment] = cut ? [cut[1], cut[2] || ""] : [value, ""];
+  const plain = /^\s*(?:-?\d[\w.:%/-]*|true|false|GPIO\d+)\s*$/i.test(said);
+  return escape(lead) + span("k", key) + colon + span(plain ? "n" : "s", said) + span("c", comment);
+}
+
+const C_WORDS = /(\/\/.*|\/\*[^]*?(?:\*\/|(?![^])))|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(^[ \t]*#\w+|\b(?:auto|bool|break|case|char|class|const|constexpr|continue|default|do|double|else|enum|extern|false|float|for|if|int|int32_t|int64_t|long|namespace|new|nullptr|private|public|return|short|sizeof|static|struct|switch|true|uint16_t|uint32_t|uint8_t|unsigned|using|void|while)\b)|(\b\d[\w.]*)/gm;
+
+function cText(text) {
+  let out = "", at = 0;
+  for (const m of text.matchAll(C_WORDS)) {
+    out += escape(text.slice(at, m.index)) + span(m[1] ? "c" : m[2] ? "s" : m[3] ? "k" : "n", m[0]);
+    at = m.index + m[0].length;
+  }
+  return out + escape(text.slice(at));
+}
+
+function yamlText(text) {
+  let block = -1;  // the indent of the key whose text goes on below (|- or >-)
+  return text.split("\n").map((line) => {
+    const indent = line.search(/\S/);
+    if (block >= 0 && (indent < 0 || indent > block)) return cText(line);  // ESPHome's lambdas
+    block = /(?:^|[\s:])[|>][+-]?\s*(?:#.*)?$/.test(line) && !/^\s*#/.test(line) ? indent : -1;
+    return yamlLine(line);
+  }).join("\n");
+}
+
+function coloured(text, path) {
+  if (text.length > 150000) return escape(text);
+  if (/\.(ya?ml)$/.test(path)) return yamlText(text);
+  return /\.(c|cpp|h|hpp|ino)$/.test(path) ? cText(text) : escape(text);
+}
+
+function colour() {
+  const text = openFile ? $("file-text").value : "";
+  $("colours").innerHTML = coloured(text, openFile || "") + "\n";  // escaped above
+  $("gutter").textContent = Array.from({ length: text.split("\n").length }, (_, i) => i + 1).join("\n") + "\n";
+  followScroll();
+}
+
+function followScroll() {
+  const t = $("file-text");
+  $("colours").scrollTop = $("gutter").scrollTop = t.scrollTop;
+  $("colours").scrollLeft = t.scrollLeft;
+}
+
+function typed() {
+  const b = buffers.get(openFile);
+  if (!b) return;
+  const was = isTyped(b);
+  b.text = $("file-text").value;
+  colour();
+  showLine();
+  if (was !== isTyped(b)) { showTabs(); showState(); }
+}
+
+// domiot.yaml follows the drawing, unless it is being typed. Back to the saved project,
+// it shows the file itself, with its author's comments.
+function followDrawing(text) {
+  const b = buffers.get(YAML);
+  if (!b || isTyped(b)) return;
+  b.text = b.saved = JSON.stringify([project, header]) === savedProject ? b.disk : text;
+  if (openFile === YAML) showFile();
+}
+
+function fillFiles() {
+  $("files").replaceChildren(...files.map((f) => {
+    const b = make("button", { type: "button" }, f.path);
+    b.addEventListener("click", () => openTab(f.path));
+    return make("li", {}, b);
+  }));
 }
 
 function afterFiles(r) {
   files = r.files;
   fillScenarios(r.scenarios || []);
-  if (r.project) {
+  const was = broken;
+  broken = r.broken || null;
+  if (r.project && !broken) {
     // domiot.yaml was written as text: the drawing follows it
+    remember();
     project = r.project;
     project.parts = Array.isArray(project.parts) ? project.parts : [];
     header = r.header || "";
+    savedProject = JSON.stringify([project, header]);
+    current = snapshot();
     dirty = false;
-    setState("saved", "saved");
+    if (selected && selected.kind === "part" && !partById(selected.id)) selected = null;
     $("name").value = project.name || "";
     fillBoards();
     draw();
+    if (was) fit();
+    showForm();
   }
-  setBroken(r.broken);
+  $("run").disabled = !canRun();
+  if (broken) fail(fr(broken));
   // The problems depend on the other files too (the firmware, the scenarios)
-  if (project && !r.broken) check();
+  else if (project) check();
   fillFiles();
+  showTabs();
+  showState();
 }
 
-function saveFile() {
-  if (!openFile) return;
+// Saves everything: the files typed here, then the drawing. True when all of it is saved.
+async function save() {
+  if (!project || runActive) return false;
   fail("");
-  call("write_file", { path: openFile, text: $("file-text").value }).then((r) => {
-    codeDirty = false;
-    showFile();
-    afterFiles(r);
-  }, (e) => fail(e.message));
+  try {
+    for (const [path, b] of buffers) {
+      if (!isTyped(b)) continue;
+      const text = b.text;
+      const r = await call("write_file", { path, text });
+      b.saved = b.disk = text;
+      afterFiles(r);
+    }
+    if (broken) return false;
+    const r = await call("save", { project, header, layout });
+    dirty = false;
+    savedProject = JSON.stringify([project, header]);
+    const again = await call("read_file", { path: YAML });
+    const b = buffers.get(YAML);
+    if (b && !isTyped(b)) b.text = b.saved = b.disk = again.text; else if (!b) buffers.set(YAML, { text: again.text, saved: again.text, disk: again.text });
+    if (openFile === YAML) showFile();
+    showIssues(r.issues);
+    showTabs();
+    showState();
+    return true;
+  } catch (e) {
+    showState();
+    fail(e.message);
+    return false;
+  }
 }
 
 function deleteFile() {
-  if (!openFile || openFile === "domiot.yaml") return;
   const path = openFile;
+  if (!path || path === YAML) return;
   // Two clicks, no dialog: the button asks once
   const b = $("file-delete");
-  if (b.dataset.armed !== path) { b.dataset.armed = path; b.textContent = "Delete? Click again"; return; }
-  b.dataset.armed = ""; b.textContent = "Delete";
+  if (b.dataset.armed !== path) { b.dataset.armed = path; b.textContent = "Supprimer ? Clique encore"; return; }
   call("delete_file", { path }).then((r) => {
-    openFile = null; codeDirty = false; $("file-text").value = ""; showFile(); afterFiles(r);
+    buffers.delete(path);
+    openTab("");
+    afterFiles(r);
   }, (e) => fail(e.message));
 }
 
@@ -441,12 +575,11 @@ function newFile(e) {
   e.preventDefault();
   const path = $("new-file-name").value.trim();
   if (!path) return;
-  if (codeDirty) { fail(`${openFile} is not saved: save it first (Ctrl+S).`); return; }
-  if (files.some((f) => f.path === path)) { readFile(path); return; }
+  if (files.some((f) => f.path === path)) { openTab(path); return; }
   call("write_file", { path, text: "" }).then((r) => {
     $("new-file-name").value = "";
     afterFiles(r);
-    readFile(path);
+    openTab(path);
   }, (err) => fail(err.message));
 }
 
@@ -454,57 +587,86 @@ function newScenario(e) {
   e.preventDefault();
   const name = $("new-scenario-name").value.trim();
   if (!name) return;
-  if (codeDirty) { fail(`${openFile} is not saved: save it first (Ctrl+S).`); return; }
   call("new_scenario", { name }).then((r) => {
     $("new-scenario-name").value = "";
     afterFiles(r);
-    readFile(r.path);
+    $("scenario").value = name;
+    openTab(r.path);
   }, (err) => fail(err.message));
 }
 
 function codeKeys(e) {
-  if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey) {
-    // Two spaces, as YAML wants; Esc then Tab leaves the text
+  if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+    // Two spaces, as YAML wants; Shift+Tab leaves the text
     e.preventDefault();
     const t = e.target;
-    const at = t.selectionStart;
-    t.setRangeText("  ", at, t.selectionEnd, "end");
+    t.setRangeText("  ", t.selectionStart, t.selectionEnd, "end");
     t.dispatchEvent(new Event("input"));
   }
 }
 
 // --- Changes ---------------------------------------------------------------------------
 
+let past = [];             // what Ctrl+Z goes back to
+let current = "";          // the drawing as it is now, for the next step of `past`
+
+const snapshot = () => JSON.stringify({ project, header, nodes: layout.nodes });
+
+function remember() {
+  if (current && project) { past.push(current); if (past.length > 100) past.shift(); }
+  current = project ? snapshot() : "";
+  $("undo").disabled = !past.length;
+}
+
+function locked() {
+  if (runActive) { fail("La simulation tourne : arrête-la pour changer le montage."); return true; }
+  if (broken) { fail("Corrige d'abord domiot.yaml, à gauche."); return true; }
+  if (typedYaml()) { fail("domiot.yaml est modifié à gauche : enregistre-le d'abord (Ctrl+S)."); return true; }
+  return false;
+}
+
 function changed() {
+  remember();
   dirty = true;
-  setState("not saved", "dirty");
+  showState();
   draw();
   clearTimeout(checking);
-  checking = setTimeout(check, 350);
+  checking = setTimeout(check, 250);
+}
+
+function undo() {
+  if (!past.length || locked()) return;
+  const back = JSON.parse(past.pop());
+  ({ project, header } = back);
+  layout.nodes = back.nodes;
+  current = snapshot();
+  $("undo").disabled = !past.length;
+  if (selected && selected.kind === "part" && !partById(selected.id)) selected = null;
+  if (selected && selected.kind === "wire") selected = null;
+  $("name").value = project.name || "";
+  fillBoards();
+  dirty = true;
+  showState();
+  draw();
+  showForm();
+  check();
 }
 
 function check() {
   const seq = ++checkSeq;
   call("check", { project, header }).then((r) => {
-    if (seq === checkSeq) showIssues(r.issues);
-  }, (e) => fail(e.message));
-}
-
-function save() {
-  if (!project) return;
-  if (codeDirty && openFile === "domiot.yaml") { fail("domiot.yaml is changed in Code: save or reload it there first."); return; }
-  fail("");
-  call("save", { project, header, layout }).then((r) => {
-    dirty = false;
-    setState("saved", "saved");
+    if (seq !== checkSeq) return;
+    followDrawing(r.text);
     showIssues(r.issues);
-  }, (e) => { setState("not saved", "failed"); fail(e.message); });
+  }, (e) => fail(e.message));
 }
 
 const type = (part) => cat.parts[part.type] || null;
 const board = () => cat.boards[project.board] || null;
 const partById = (id) => project.parts.find((p) => p.id === id);
 const buses = () => (project.buses && typeof project.buses === "object" ? project.buses : {});
+const named = (typeName) => cat.fr.parts[typeName] || { name: typeName, text: "Composant à toi", group: "", words: "" };
+const isPower = (t) => !!t && Object.keys(t.ports).length > 0 && !t.bus;
 
 function freshId(base) {
   const stem = String(base).toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^[^a-z]+/, "") || "part";
@@ -513,8 +675,9 @@ function freshId(base) {
   for (let n = 2; ; n++) if (!taken.has(`${stem}_${n}`)) return `${stem}_${n}`;
 }
 
-function addPart(typeName, x, y) {
-  if (runActive) return;
+function addPart(typeName, at = null) {
+  if (locked()) return;
+  fail("");
   const t = cat.parts[typeName];
   const part = { id: freshId(typeName), type: typeName };
   for (const [key, p] of Object.entries(t.params)) {
@@ -522,29 +685,28 @@ function addPart(typeName, x, y) {
     // so that the problems list asks for them.
     if (p.required && p.enum) part[key] = p.enum[0];
   }
+  if (t.bus) {
+    // On the bus the project has already, the usual case
+    const same = Object.entries(buses()).find(([, b]) => b.type === t.bus);
+    if (same) part.bus = same[0];
+  }
   project.parts.push(part);
-  layout.nodes[`part:${part.id}`] = { x: snap(x), y: snap(y) };
+  if (at) {
+    const art = shape(part.type, 0);
+    layout.nodes[`part:${part.id}`] = { x: snap(at.x - art.w / 2), y: snap(at.y - art.h / 2) };
+  }
   selected = { kind: "part", id: part.id };
+  closePicker();
   changed();
   showForm();
-}
-
-function addBus(kind) {
-  project.buses = buses();
-  const id = freshId(`${kind}0`);
-  project.buses[id] = { type: kind };
-  const b = layout.nodes.board || { x: 40, y: 40 };
-  layout.nodes[`bus:${id}`] = { x: b.x + 230, y: b.y + 20 + 90 * (Object.keys(project.buses).length - 1) };
-  selected = { kind: "bus", id };
-  changed();
-  showForm();
+  reveal(`part:${part.id}`);
 }
 
 function renamePart(part, id) {
   const old = part.id;
   if (id === old) return true;
-  if (!ID_RE.test(id)) { fail("A part's name starts with a letter, then lowercase letters, digits or _."); return false; }
-  if (partById(id) || id in buses()) { fail(`${id} is already used.`); return false; }
+  if (!ID_RE.test(id)) { fail("Un nom de composant commence par une lettre, puis des minuscules, des chiffres ou _."); return false; }
+  if (partById(id) || id in buses()) { fail(`« ${id} » est déjà pris.`); return false; }
   part.id = id;
   for (const link of project.power || []) {
     for (const end of ["from", "to"]) {
@@ -558,22 +720,10 @@ function renamePart(part, id) {
   return true;
 }
 
-function renameBus(old, id) {
-  if (id === old) return true;
-  if (!ID_RE.test(id)) { fail("A bus's name starts with a letter, then lowercase letters, digits or _."); return false; }
-  if (partById(id) || id in buses()) { fail(`${id} is already used.`); return false; }
-  const all = {};
-  for (const [k, v] of Object.entries(buses())) all[k === old ? id : k] = v;  // keeps the order
-  project.buses = all;
-  for (const p of project.parts) if (p.bus === old) p.bus = id;
-  layout.nodes[`bus:${id}`] = layout.nodes[`bus:${old}`];
-  delete layout.nodes[`bus:${old}`];
-  selected = { kind: "bus", id };
-  return true;
-}
-
 function removePart(id) {
+  const part = partById(id);
   project.parts = project.parts.filter((p) => p.id !== id);
+  if (part.bus) dropEmptyBus(part.bus);
   if (project.power) {
     project.power = project.power.filter((l) => !(String(l.from).split(".")[0] === id || String(l.to).split(".")[0] === id));
     if (!project.power.length) delete project.power;
@@ -581,33 +731,38 @@ function removePart(id) {
   delete layout.nodes[`part:${id}`];
 }
 
-function removeBus(id) {
+function dropEmptyBus(id) {
+  if (!(id in buses()) || project.parts.some((p) => p.bus === id)) return;
   delete project.buses[id];
   if (!Object.keys(project.buses).length) delete project.buses;
-  for (const p of project.parts) if (p.bus === id) delete p.bus;
-  delete layout.nodes[`bus:${id}`];
 }
 
 function removeSelected() {
-  if (!selected || runActive) return;
+  if (!selected || selected.kind === "board" || locked()) return;
   if (selected.kind === "part") removePart(selected.id);
-  else if (selected.kind === "bus") removeBus(selected.id);
-  else if (selected.kind === "wire") unwire(selected.wire);
+  else unwire(selected.wire);
   selected = null;
   showForm();
   changed();
 }
 
+function turnSelected() {
+  if (!selected || selected.kind !== "part" || locked()) return;
+  const n = layout.nodes[`part:${selected.id}`];
+  n.r = ((n.r || 0) + 1) % 4;
+  changed();
+}
+
 // --- Wires: what the YAML says, as lines between connectors ----------------------------
 
-// Connector keys: board:GPIO5, rail:3v3, part:<id>:pin, part:<id>:role:<r>,
-// part:<id>:bus, part:<id>:port:<p>, bus:<id>:<role>, bus:<id>:parts.
+// Connector keys: board:GPIO5, rail:3v3 (rail:3v3#2 for the next pin of that rail),
+// part:<id>:pin, part:<id>:role:<r>, part:<id>:bus:<role>, part:<id>:port:<p>.
 
 function defaultPort(t, want) {
-  const fit = Object.entries(t.ports).filter(([, d]) => d === want || d === "both").map(([p]) => p);
-  const exact = fit.filter((p) => t.ports[p] === want);
+  const fits = Object.entries(t.ports).filter(([, d]) => d === want || d === "both").map(([p]) => p);
+  const exact = fits.filter((p) => t.ports[p] === want);
   if (exact.length === 1) return exact[0];
-  return fit.length === 1 ? fit[0] : null;
+  return fits.length === 1 ? fits[0] : null;
 }
 
 function endKey(text, want) {
@@ -629,17 +784,15 @@ function wires() {
         list.push({ kind: "gpio", a: `part:${part.id}:role:${role}`, b: `board:${pin}`, part: part.id, role });
       }
     }
-    if (typeof part.bus === "string") list.push({ kind: "bus", a: `part:${part.id}:bus`, b: `bus:${part.bus}:parts`, part: part.id });
-  }
-  for (const [id, bus] of Object.entries(buses())) {
-    for (const role of busRoles(bus.type)) {
-      if (typeof bus[role] === "string") list.push({ kind: "gpio", a: `bus:${id}:${role}`, b: `board:${bus[role]}`, bus: id, role });
+    const bus = buses()[part.bus];
+    for (const role of bus ? busRoles(bus.type) : []) {
+      if (typeof bus[role] === "string") list.push({ kind: "bus", a: `part:${part.id}:bus:${role}`, b: `board:${bus[role]}`, part: part.id, role });
     }
   }
   (project.power || []).forEach((link, i) => {
     const a = endKey(link.from, "out");
     const b = endKey(link.to, "in");
-    if (a && b) list.push({ kind: "power", a, b, power: i });
+    if (a && b) list.push(b.startsWith("rail:") || !a.startsWith("rail:") ? { kind: "power", a, b, power: i } : { kind: "power", a: b, b: a, power: i });
   });
   return list;
 }
@@ -649,52 +802,64 @@ function busRoles(kind) {
 }
 
 function unwire(w) {
+  const part = partById(w.part);
   if (w.power !== undefined) {
     project.power.splice(w.power, 1);
     if (!project.power.length) delete project.power;
-  } else if (w.bus !== undefined) {
-    delete project.buses[w.bus][w.role];
   } else if (w.kind === "bus") {
-    delete partById(w.part).bus;
+    // Alone on its bus, the part loses this wire; with others, it leaves the bus
+    const bus = part.bus;
+    if (project.parts.filter((p) => p.bus === bus).length === 1) {
+      delete project.buses[bus][w.role];
+      if (busRoles(project.buses[bus].type).some((r) => project.buses[bus][r])) return;
+    }
+    delete part.bus;
+    dropEmptyBus(bus);
   } else if (w.role !== undefined) {
-    const part = partById(w.part);
     delete part.pins[w.role];
     if (!Object.keys(part.pins).length) delete part.pins;
   } else {
-    delete partById(w.part).pin;
+    delete part.pin;
   }
 }
 
-function wireUp(from, to) {
-  // Put the two ends in a known order: the board or bus second
-  let [a, b] = [from, to];
-  const rank = { board: 3, rail: 3, busparts: 2 };
-  if ((rank[a.kind] || 0) > (rank[b.kind] || 0)) [a, b] = [b, a];
-  if (b.kind === "board" && (a.kind === "gpio" || a.kind === "buspin")) {
-    if (a.kind === "buspin") project.buses[a.owner][a.role] = b.pin;
-    else {
-      const part = partById(a.owner);
-      if (a.role) { part.pins = part.pins || {}; part.pins[a.role] = b.pin; } else part.pin = b.pin;
-    }
-    return true;
+// SDA, SCL… of a part on a pin of the board: the bus of that pin, or the part's own
+function wireBus(part, role, pin) {
+  const kind = type(part).bus;
+  project.buses = buses();
+  const mine = project.buses[part.bus] ? part.bus : null;
+  const there = Object.entries(project.buses).find(([id, b]) => id !== mine && b.type === kind && b[role] === pin);
+  if (there) {
+    part.bus = there[0];
+    if (mine) dropEmptyBus(mine);
+    return;
   }
-  if (a.kind === "partbus" && b.kind === "busparts") {
+  if (mine) { project.buses[mine][role] = pin; return; }
+  const half = Object.entries(project.buses).find(([, b]) => b.type === kind && !b[role]);
+  const id = half ? half[0] : freshId(`${kind}0`);
+  if (!half) project.buses[id] = { type: kind };
+  project.buses[id][role] = pin;
+  part.bus = id;
+}
+
+function wireUp(from, to) {
+  let [a, b] = [from, to];
+  const onBoard = (c) => c.kind === "board" || c.kind === "rail";
+  if (onBoard(a) && !onBoard(b)) [a, b] = [b, a];  // the board second
+  if (b.kind === "board" && (a.kind === "gpio" || a.kind === "partbus")) {
     const part = partById(a.owner);
-    const want = type(part).bus;
-    const have = project.buses[b.owner].type;
-    if (want !== have) { fail(`${part.id} needs an ${want.toUpperCase()} bus, ${b.owner} is ${have.toUpperCase()}.`); return false; }
-    part.bus = b.owner;
+    if (a.kind === "partbus") wireBus(part, a.role, b.pin);
+    else if (a.role) { part.pins = part.pins || {}; part.pins[a.role] = b.pin; } else part.pin = b.pin;
+    selected = { kind: "part", id: part.id };
     return true;
   }
   if (a.kind === "power" && (b.kind === "power" || b.kind === "rail")) {
-    if (b.kind === "power" && a.owner === b.owner) { fail("Wire a part's power to another part."); return false; }
+    if (b.kind === "power" && a.owner === b.owner) { fail("Relie l'alimentation à un autre composant."); return false; }
     // The link goes from an output to an input; a "both" port can be either end
     let [src, dst] = [a, b];
-    if (b.kind === "rail" || src.dir === "in" || dst.dir === "out") {
-      if (b.kind !== "rail") [src, dst] = [dst, src];
-    }
+    if (b.kind !== "rail" && (src.dir === "in" || dst.dir === "out")) [src, dst] = [dst, src];
     if (src.dir === "in" || (dst.kind !== "rail" && dst.dir === "out")) {
-      fail(`${label(src)} and ${label(dst)} cannot be linked: an output goes to an input.`);
+      fail(`${label(src)} et ${label(dst)} ne peuvent pas être reliés : une sortie va vers une entrée.`);
       return false;
     }
     const name = (c, want) => (c.kind === "rail" ? `board.${c.rail}` :
@@ -703,15 +868,18 @@ function wireUp(from, to) {
     project.power.push({ from: name(src, "out"), to: name(dst, "in") });
     return true;
   }
-  fail(`${label(from)} cannot be wired to ${label(to)}.`);
+  if (b.kind === "rail") fail("Une broche de signal va sur un GPIO de la carte. L'alimentation (3V3, 5V, GND) se relie toute seule.");
+  else if (b.kind === "board" && a.kind === "power") fail("Une alimentation va sur 3V3, 5V ou une autre borne d'alimentation, pas sur un GPIO.");
+  else if (onBoard(a)) fail("Tire le fil jusqu'à la broche d'un composant.");
+  else fail("Tire le fil jusqu'à une broche de la carte.");
   return false;
 }
 
 function label(c) {
   if (c.kind === "board") return c.pin;
-  if (c.kind === "rail") return `the ${c.rail} rail`;
-  if (c.kind === "busparts") return `bus ${c.owner}`;
-  return `${c.owner}.${c.role || c.port || c.kind}`;
+  if (c.kind === "rail") return c.rail.toUpperCase();
+  const what = { gpio: c.role, partbus: c.role, power: c.port }[c.kind];
+  return what ? `${c.owner} (${String(what).toUpperCase()})` : c.owner;
 }
 
 // --- Drawing ---------------------------------------------------------------------------
@@ -723,179 +891,481 @@ function el(name, attrs = {}, parent = null) {
   return e;
 }
 
-function text(parent, x, y, value, cls = "", anchor = "start") {
-  const t = el("text", { x, y, class: cls, "text-anchor": anchor, "dominant-baseline": "middle" }, parent);
-  t.textContent = value;
-  return t;
+const snap = (v) => Math.round(v / 8) * 8;
+const pens = document.createElement("canvas").getContext("2d");
+function textWidth(s, bold) { pens.font = `${bold ? 600 : 400} 8px system-ui, sans-serif`; return pens.measureText(s).width; }
+
+// A part's or a board's drawing, turned: its size and its pins, each on a side
+const shapes = new Map();
+function shape(name, turn) {
+  const key = `${name}/${turn}`;
+  if (shapes.has(key)) return shapes.get(key);
+  let art = cat.art[name];
+  if (!art) art = { w: 96, h: 54, pins: [["", "pin", 0, 27]], plain: true };  // a custom part, an unknown board
+  const at = [(x, y) => [x, y], (x, y) => [art.h - y, x], (x, y) => [art.w - x, art.h - y], (x, y) => [y, art.w - x]][turn];
+  const [w, h] = turn % 2 ? [art.h, art.w] : [art.w, art.h];
+  const pins = art.pins.map(([text, to, px, py]) => {
+    const [x, y] = at(px, py);
+    const far = { l: x, r: w - x, t: y, b: h - y };
+    const side = Object.keys(far).reduce((s, k) => (far[k] < far[s] ? k : s), "l");
+    return { label: text, to, x, y, side };
+  });
+  const move = ["", `translate(${art.h},0) rotate(90)`, `translate(${art.w},${art.h}) rotate(180)`, `translate(0,${art.w}) rotate(270)`][turn];
+  const out = { w, h, pins, move, art };
+  shapes.set(key, out);
+  return out;
 }
 
-const snap = (v) => Math.round(v / 10) * 10;
+function pinKeys(part) {
+  // A custom part's pins: what domiot.yaml gives it
+  const s = shape(part.type, (layout.nodes[`part:${part.id}`] || {}).r || 0);
+  if (!s.art.plain || !part.pins) return s.pins;
+  return Object.keys(part.pins).map((r, i) => ({ label: r, to: `role:${r}`, x: 0, y: 8 + i * 10, side: "l" }));
+}
 
-function pos(key, fallback) {
-  if (!layout.nodes[key]) layout.nodes[key] = fallback();
-  return layout.nodes[key];
+// Where a part without a place goes: beside the board, on the side of its pins; the
+// batteries and chargers go below
+function placeAll() {
+  const b = shape(project.board, 0);
+  if (!layout.nodes.board) layout.nodes.board = { x: 0, y: 0 };
+  const bp = layout.nodes.board;
+  const boardPins = new Map(b.pins.map((p) => [p.to, p]));
+  const placed = project.parts.filter((p) => layout.nodes[`part:${p.id}`]).map((p) => {
+    const n = layout.nodes[`part:${p.id}`];
+    return { x: n.x, y: n.y, ...size(p) };
+  });
+  function size(p) { const s = shape(p.type, (layout.nodes[`part:${p.id}`] || {}).r || 0); return { w: s.w, h: s.h }; }
+  const free = (x, y, w, h) => !placed.some((o) => x < o.x + o.w + 18 && o.x < x + w + 18 && y < o.y + o.h + 44 && o.y < y + h + 44);
+  const todo = project.parts.filter((p) => !layout.nodes[`part:${p.id}`]).map((p) => {
+    const bus = buses()[p.bus] || {};
+    const used = [p.pin, ...Object.values(p.pins || {}), ...["sda", "scl", "mosi", "sclk", "miso"].map((r) => bus[r])]
+      .map((g) => boardPins.get(g)).filter(Boolean);
+    const right = used.filter((u) => u.side === "r").length;
+    const y = used.length ? used.reduce((s, u) => s + u.y, 0) / used.length : 1e6;
+    return { p, y, side: !used.length ? "" : right * 2 >= used.length ? "r" : "l" };
+  }).sort((x, y) => x.y - y.y);
+  const depth = (side) => placed.filter((o) => (side === "l" ? o.x + o.w < bp.x : o.x > bp.x + b.w) && o.y < bp.y + b.h + 200).reduce((s, o) => s + o.h + 44, 0);
+  const row = todo.filter(({ p }) => isPower(type(p)) && !p.pin);
+  let floor = 0;
+  for (const { p, side } of [...todo.filter((x) => !row.includes(x)), ...row]) {
+    if (row.length && row[0].p === p) {
+      // A new line below everything, or the line of the ones there already
+      const there = project.parts.filter((x) => isPower(type(x)) && !x.pin && layout.nodes[`part:${x.id}`])
+        .map((x) => layout.nodes[`part:${x.id}`].y + size(x).h);
+      floor = there.length ? Math.max(...there)
+        : Math.max(bp.y + b.h, ...placed.map((o) => o.y + o.h)) + 74 + Math.max(172, ...row.map((x) => size(x.p).h));
+    }
+    const { w, h } = size(p);
+    let at = null;
+    if (isPower(type(p)) && !p.pin) {
+      // Side by side, their feet on one line, away from the wires that go down the board
+      const y = floor - h;
+      const clear = (x) => [bp.x - 72, bp.x + b.w].every((x0) => x + w < x0 || x > x0 + 72);
+      for (let x = bp.x - 240; !at; x += 8) if (clear(x) && free(x, y, w + 24, h)) at = { x, y };
+      placed.push({ ...at, w, h });
+    } else {
+      const s = side || (depth("l") < depth("r") ? "l" : "r");
+      for (let column = 0; !at; column++) {
+        const x = s === "r" ? bp.x + b.w + 112 + column * 190 : bp.x - 112 - w - column * 190;
+        for (let y = bp.y; !at && y + h <= bp.y + Math.max(b.h + 190, h); y += 8) if (free(x, y, w, h)) at = { x, y };
+      }
+      placed.push({ ...at, w, h });
+    }
+    const node = { x: snap(at.x), y: snap(at.y) };
+    // A contact turns its signal to the board
+    const pin = shape(p.type, 0).pins.find((c) => c.to === "pin");
+    if (["reed_switch", "push_button"].includes(p.type) && (pin.side === "l") === (node.x < bp.x)) node.r = 2;
+    layout.nodes[`part:${p.id}`] = node;
+  }
+}
+
+const images = new Map();  // kept from one drawing to the next: they don't blink
+
+function picture(node, href, w, h) {
+  const key = `${node} ${href}`;
+  let i = images.get(key);
+  if (!i) { i = el("image", { href, width: w, height: h }); images.set(key, i); }
+  return i;
 }
 
 function draw() {
-  if (!project) return;
-  const nodes = $("nodes");
-  nodes.replaceChildren();
+  if (!project || !cat) return;
+  placeAll();
   conns = new Map();
   const bad = issueOwners();
-  drawBoard(nodes);
-  let n = 0;
-  for (const [id, bus] of Object.entries(buses())) {
-    const p = pos(`bus:${id}`, () => ({ x: 270, y: 40 + 100 * n }));
-    drawBus(nodes, id, bus, p, bad.has(`bus:${id}`));
-    n++;
+  const layers = Object.fromEntries(["nodes", "wires", "pins", "tags"].map((id) => [id, document.createDocumentFragment()]));
+  const supplies = [];
+  drawBoard(layers);
+  for (const part of project.parts) drawPart(layers, part, bad.has(part.id), supplies);
+  drawWires(layers, supplies);
+  for (const [id, f] of Object.entries(layers)) $(id).replaceChildren(f);
+  $("canvas").classList.toggle("running", runActive);
+  const hint = !project.parts.length && !broken ? "Ajoute un premier composant avec le bouton +." : "";
+  $("hint").textContent = hint;
+  $("hint").hidden = !hint;
+}
+
+function addConn(layer, conn, title) {
+  const g = el("g", { class: `pin ${conn.kind}` }, layer);
+  g.dataset.conn = conn.key;
+  el("circle", { cx: conn.x, cy: conn.y, r: 3.4, class: "ring" }, g);
+  el("circle", { cx: conn.x, cy: conn.y, r: 4.8, class: "hit" }, g);
+  if (title) el("title", {}, g).textContent = title;
+  conn.g = g;
+  conns.set(conn.key, conn);
+  g.addEventListener("pointerdown", (e) => startWire(e, conn));
+}
+
+function pinNote(info) {
+  const said = (t) => cat.fr.notes[t] || t;
+  return [info.strapping && `au démarrage : ${said(info.strapping)}`, info.reserved && `à ne pas utiliser : ${said(info.reserved)}`,
+    info.board && said(info.board), info.console && said(info.console), info.note && said(info.note),
+    info.adc && `entrée analogique (ADC${info.adc})`, info.wake && "peut réveiller la puce"].filter(Boolean).join(" · ");
+}
+
+function drawBoard(layers) {
+  const b = board();
+  const s = shape(project.board, 0);
+  const p = layout.nodes.board;
+  const g = el("g", { class: `node board${selected && selected.kind === "board" ? " selected" : ""}`, transform: `translate(${p.x},${p.y})` }, layers.nodes);
+  g.dataset.node = "board";
+  if (s.art.plain) {
+    el("rect", { class: "box", width: s.w, height: s.h, rx: 4 }, g);
+    el("text", { x: s.w / 2, y: s.h / 2 + 3, "text-anchor": "middle" }, g).textContent = project.board || "carte ?";
+  } else g.append(picture("board", `/art/${project.board}.svg`, s.w, s.h));
+  el("rect", { class: "frame", x: -4, y: -4, width: s.w + 8, height: s.h + 8, rx: 5 }, g);
+  grab(g, "board", s, { kind: "board" });
+  const seen = {};
+  for (const pin of s.pins) {
+    if (s.art.plain || !pin.to) continue;
+    const at = { x: p.x + pin.x, y: p.y + pin.y, side: pin.side, node: "board" };
+    if (/^GPIO/.test(pin.to)) {
+      const note = pinNote((b && b.pins[pin.to]) || {});
+      addConn(layers.pins, { key: `board:${pin.to}`, kind: "board", pin: pin.to, ...at }, note ? `${pin.to} : ${note}` : pin.to);
+    } else {
+      const n = (seen[pin.to] = (seen[pin.to] || 0) + 1);
+      addConn(layers.pins, { key: `rail:${pin.to}${n > 1 ? `#${n}` : ""}`, kind: "rail", rail: pin.to, ...at }, pin.to.toUpperCase());
+    }
   }
-  let stack = 40;
-  for (const part of project.parts) {
-    const p = pos(`part:${part.id}`, () => {
-      const at = { x: 460, y: stack };
-      return at;
+}
+
+// Which supply the other leg of a contact or a LED goes to
+function restOf(part, t) {
+  const value = (key) => part[key] ?? (t.params[key] || {}).default;
+  if ("pull" in t.params) return value("pull") === "down" ? "3v3" : "gnd";
+  if ("common" in t.params) return value("common") === "anode" ? "3v3" : "gnd";
+  return value("active") === "low" ? "3v3" : "gnd";
+}
+
+function drawPart(layers, part, bad, supplies) {
+  const t = type(part);
+  const key = `part:${part.id}`;
+  const p = layout.nodes[key];
+  const s = shape(part.type, p.r || 0);
+  const on = selected && selected.kind === "part" && selected.id === part.id;
+  const g = el("g", { class: `node${on ? " selected" : ""}${bad ? " issue" : ""}${part.type === "push_button" ? " press" : ""}`, transform: `translate(${p.x},${p.y})` }, layers.nodes);
+  g.dataset.node = key;
+  const inside = el("g", { transform: s.move }, g);
+  if (s.art.plain) {
+    el("rect", { class: "box", width: s.w, height: s.h, rx: 4 }, g);
+    el("text", { x: s.w / 2, y: s.h / 2 + 3, "text-anchor": "middle" }, g).textContent = part.type;
+  } else drawLook(inside, part, s.art);
+  el("rect", { class: "frame", x: -4, y: -4, width: s.w + 8, height: s.h + 8, rx: 5 }, g);
+  grab(g, key, s, { kind: "part", id: part.id });
+  for (const pin of pinKeys(part)) {
+    if (!pin.to) continue;
+    const at = { x: p.x + pin.x, y: p.y + pin.y, side: pin.side, node: key, box: { x: p.x, y: p.y, w: s.w, h: s.h } };
+    const [what, name] = pin.to.split(":");
+    if (["3v3", "5v", "gnd", "rest"].includes(what)) {
+      if (t && !isPower(t)) supplies.push({ ...at, net: what === "rest" ? restOf(part, t) : what });
+      continue;
+    }
+    const conn = { key: `${key}:${pin.to}`, owner: part.id, ...at };
+    if (what === "pin") Object.assign(conn, { kind: "gpio" });
+    if (what === "role") Object.assign(conn, { kind: "gpio", role: name });
+    if (what === "bus") Object.assign(conn, { kind: "partbus", role: name });
+    if (what === "port") Object.assign(conn, { kind: "power", port: name, dir: t ? t.ports[name] : "both" });
+    addConn(layers.pins, conn, `${part.id} : ${pin.label || what}`);
+  }
+  drawTag(layers.tags, part, p, s, key);
+}
+
+const LIGHTS = { red: "#ff3b30", yellow: "#ffd23b", orange: "#ff9a2e", green: "#39e07a", blue: "#4aa3ff", white: "#ffffff" };
+const STRIP = { x: 25, y: 16.5, step: 20 };  // the LEDs of the drawn strip
+// The screens' places on their drawings: x, y, width, height
+const SCREENS = { ssd1306: [11.4, 26, 128, 64], lcd1602: [47, 47.4, 212.4, 43.5], tft: [6.1, 25.7, 163.6, 234], epaper: [12, 11, 94, 94], minitel: [27, 21, 116, 78] };
+
+// A light's glow: one gradient for each colour
+function halo(colour) {
+  const id = `halo-${colour.slice(1)}`;
+  if (!$(id)) {
+    const g = el("radialGradient", { id }, $("canvas").querySelector("defs"));
+    el("stop", { offset: 0, "stop-color": colour, "stop-opacity": .8 }, g);
+    el("stop", { offset: 1, "stop-color": colour, "stop-opacity": 0 }, g);
+  }
+  return `url(#${id})`;
+}
+
+function drawLook(g, part, art) {
+  const out = live && live.outputs && live.outputs[part.id];
+  const glow = (cx, cy, r, colour, strength) => {
+    el("circle", { cx, cy, r, fill: halo(colour), opacity: Math.max(.25, strength), class: "halo" }, g);
+  };
+  if (part.type === "led") {
+    const c = part.color in LIGHTS ? part.color : "red";
+    const lit = out ? out.brightness || 0 : 0;
+    if (lit > .05) glow(24, 14, 34, LIGHTS[c], lit / 100);
+    g.append(picture(part.id, `/art/led-${c}${lit > .05 ? "-on" : ""}.svg`, art.w, art.h));
+    return;
+  }
+  g.append(picture(part.id, `/art/${part.type}.svg`, art.w, art.h));
+  if (part.type === "rgb_led" && out && out.rgb && out.rgb !== "#000000") glow(21, 16, 34, out.rgb, 1);
+  if (part.type === "ws2812" && out) {
+    // The drawn strip has 8 LEDs: the first ones of the real one
+    (out.leds || []).slice(0, 8).forEach((c, i) => {
+      if (c === "#000000") return;
+      glow(STRIP.x + i * STRIP.step, STRIP.y, 13, c, 1);
+      el("circle", { cx: STRIP.x + i * STRIP.step, cy: STRIP.y, r: 3.2, fill: c, class: "halo" }, g);
     });
-    stack = Math.max(stack, p.y + 60 + ROW * connectorsOf(part).length);
-    drawPart(nodes, part, p, bad.has(`part:${part.id}`));
   }
-  const ws = $("wires");
-  ws.replaceChildren();
+  const frame = live && live.displays && live.displays[part.id];
+  const place = SCREENS[part.type];
+  if (frame && place) {
+    const [x, y, width, height] = place;
+    const href = screenPicture(part.id, frame);
+    if (href) el("image", { x, y, width, height, href, preserveAspectRatio: part.type === "tft" ? "xMidYMid meet" : "none" }, g);
+  }
+}
+
+// What a screen shows, as a picture; drawn again only when it changed
+const shown = new Map();
+function screenPicture(id, frame) {
+  if (frame.format === "png") return `data:image/png;base64,${frame.png}`;
+  const key = JSON.stringify(frame);
+  const last = shown.get(id);
+  if (last && last.key === key) return last.href;
+  const c = document.createElement("canvas");
+  const ctx = c.getContext("2d");
+  if (frame.format === "text" || frame.format === "videotex") {
+    const lines = frame.lines || [];
+    const tele = frame.format === "videotex";
+    const [cw, ch] = tele ? [12, 20] : [14, 26];
+    c.width = Math.max(1, frame.columns || 0, ...lines.map((l) => l.length)) * cw;
+    c.height = Math.max(1, lines.length) * ch;
+    ctx.fillStyle = tele ? "#15181a" : frame.backlight === false ? "#4c6a18" : "#6cb201";
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = tele ? "#e8efe9" : "#15240a";
+    ctx.font = `${tele ? 17 : 21}px ui-monospace, Consolas, monospace`;
+    ctx.textBaseline = "top";
+    lines.forEach((line, row) => [...line].forEach((letter, col) => ctx.fillText(letter, col * cw + 1, row * ch + 2)));
+  } else {
+    if (!frame.width || !frame.bits) return "";
+    c.width = frame.width; c.height = frame.height;
+    ctx.fillStyle = frame.ink ? "#f7f6f1" : "#0a0c0e";
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = frame.ink ? "#1a1a1a" : "#8fdcff";
+    const stride = frame.width / 8;
+    for (let y = 0; y < frame.height; y++) {
+      for (let x = 0; x < frame.width; x++) {
+        if ((parseInt(frame.bits.substr((y * stride + (x >> 3)) * 2, 2), 16) >> (7 - (x & 7))) & 1) ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  const href = c.toDataURL();
+  shown.set(id, { key, href });
+  return href;
+}
+
+function drawTag(layer, part, p, s, key) {
+  const where = typeof part.pin === "string" ? part.pin : "";
+  const now = liveText(part.id);
+  const w1 = textWidth(part.id, true) + (where ? textWidth(where, false) + 4 : 0);
+  const w = Math.max(w1, now ? textWidth(now, true) : 0) + 12;
+  const h = now ? 26 : 15;
+  const g = el("g", { class: "tag", transform: `translate(${p.x + s.w / 2 - w / 2},${p.y - h - 7})` }, layer);
+  el("rect", { width: w, height: h, rx: 3.5 }, g);
+  const t = el("text", { x: 6, y: 10.4 }, g);
+  t.textContent = part.id;
+  if (where) el("tspan", { class: "on-pin", dx: 4 }, t).textContent = where;
+  if (now) el("text", { x: 6, y: 21, class: "live" }, g).textContent = now;
+  g.addEventListener("pointerdown", (e) => startMove(e, key, { kind: "part", id: part.id }));
+}
+
+function grab(g, key, s, select) {
+  const r = el("rect", { class: "grab", width: s.w, height: s.h, fill: "transparent" }, g);
+  r.addEventListener("pointerdown", (e) => startMove(e, key, select));
+}
+
+// --- The wires' way: straight lines with round corners, side by side along the board ----
+
+const COLOURS = ["#1c9a55", "#2f6fdf", "#d63a8a", "#e8890c", "#8a4fd0", "#0d95a3", "#b08900"];
+
+function drawWires(layers, supplies) {
+  const list = [];
+  const b = layout.nodes.board;
+  const s = shape(project.board, 0);
+  const box = { l: b.x, r: b.x + s.w, t: b.y, b: b.y + s.h };
   const used = new Set();
   for (const w of wires()) {
-    const a = conns.get(w.a);
-    const b = conns.get(w.b);
-    if (!a || !b) continue;  // a pin the board doesn't have: the problems list says so
+    const from = conns.get(w.a);
+    const to = conns.get(w.b);
+    if (!from || !to) continue;  // a pin the board doesn't have: the problems list says so
     used.add(w.a); used.add(w.b);
-    const d = curve(a, b);
-    const sel = selected && selected.kind === "wire" && sameWire(selected.wire, w);
+    const gpio = to.kind === "board" ? +to.pin.slice(4) : null;
+    list.push({ w, from, to, colour: gpio === null ? "var(--wire-hot)" : COLOURS[(3 * gpio + Math.floor(gpio / 7)) % COLOURS.length] });
+  }
+  if (layout.supply !== false) {
+    const taken = new Map();
+    for (const from of supplies) {
+      let best = null;
+      const left = from.x < (box.l + box.r) / 2;
+      for (const c of conns.values()) {
+        if (c.kind !== "rail" || c.rail !== from.net) continue;
+        const cost = ((c.side === "l") === left ? 0 : 1000) + Math.abs(c.y - from.y) + (taken.get(c.key) || 0) * 60;
+        if (!best || cost < best.cost) best = { c, cost };
+      }
+      if (!best) continue;
+      taken.set(best.c.key, (taken.get(best.c.key) || 0) + 1);
+      list.push({ w: { kind: "supply" }, from, to: best.c, colour: from.net === "gnd" ? "var(--wire-gnd)" : "var(--wire-hot)" });
+    }
+  }
+  routes(list, box);
+  for (const { w, colour, points, joined } of [...list].sort((x, y) => (y.w.kind === "supply") - (x.w.kind === "supply"))) {
+    const d = rounded(points);
+    const on = selected && selected.kind === "wire" && sameWire(selected.wire, w);
     const high = live && w.kind === "gpio" && w.part && levelOf(w.part) === 1 ? " high" : "";
-    el("path", { d, class: `wire ${w.kind}${sel ? " selected" : ""}${high}` }, ws);
-    const hit = el("path", { d, class: "wire-hit" }, ws);
+    if (!joined) el("path", { d, class: "wire under" }, layers.wires);
+    el("path", { d, class: `wire ${w.kind}${on ? " selected" : ""}${high}` }, layers.wires).style.stroke = colour;
+    if (w.kind === "supply") continue;
+    const hit = el("path", { d, class: "wire-hit" }, layers.wires);
     hit.addEventListener("pointerdown", (e) => {
       e.stopPropagation();
       selected = { kind: "wire", wire: w };
+      $("canvas").focus();
       showForm();
       draw();
     });
   }
-  for (const key of used) conns.get(key).g.classList.add("used");
-  applyView();
+  for (const conn of conns.values()) conn.g.classList.toggle("free", !used.has(conn.key) && conn.kind !== "board" && conn.kind !== "rail");
 }
 
 function sameWire(x, y) { return x.a === y.a && x.b === y.b && x.power === y.power; }
 
-function curve(a, b) {
-  const pull = Math.max(40, Math.abs(b.x - a.x) / 2);
-  const out = (c) => ({ l: [-pull, 0], r: [pull, 0], t: [0, -pull] })[c.side];
-  const [ax, ay] = out(a);
-  const [bx, by] = out(b);
-  return `M${a.x},${a.y} C${a.x + ax},${a.y + ay} ${b.x + bx},${b.y + by} ${b.x},${b.y}`;
-}
-
-function nodeGroup(parent, key, p, cls) {
-  const g = el("g", { class: `node ${cls}`, transform: `translate(${p.x},${p.y})` }, parent);
-  g.dataset.node = key;
-  return g;
-}
-
-function connector(g, p, x, y, side, info, name, cls = "", title = "") {
-  const c = el("g", { class: `pin ${cls}` }, g);
-  el("circle", { cx: x, cy: y, r: 5 }, c);
-  if (name) {
-    const lx = side === "l" ? x + 9 : side === "r" ? x - 9 : x;
-    const ly = side === "t" ? y + 13 : y;
-    text(c, lx, ly, name, "", side === "r" ? "end" : side === "t" ? "middle" : "start");
+function routes(list, box) {
+  const middle = (box.l + box.r) / 2;
+  const lanes = { l: [], r: [] };  // the vertical runs beside the board
+  const mine = new Map();          // a part's wires leaving from the same side
+  let under = 0;
+  const trunks = new Map();        // a supply on the board's other side: one wire for all
+  for (const r of list) {
+    r.toBoard = r.to.node === "board";
+    if (!r.toBoard) continue;
+    const { from, to } = r;
+    const cx = from.box.x + from.box.w / 2;
+    r.near = cx < middle ? "l" : "r";
+    // Below the board, either side does
+    if (from.box.y > box.b && from.box.x < box.r + 60 && from.box.x + from.box.w > box.l - 60) r.near = to.side;
+    r.lane = r.near === "l" ? box.l - 60 : box.r + 60;
+    const key = `${from.node} ${from.side} ${from.x < r.lane}`;
+    if (!mine.has(key)) mine.set(key, []);
+    mine.get(key).push(r);
   }
-  if (title) el("title", {}, c).textContent = title;
-  const conn = { ...info, x: p.x + x, y: p.y + y, side, g: c };
-  c.dataset.conn = info.key;
-  conns.set(info.key, conn);
-  c.addEventListener("pointerdown", (e) => startWire(e, conn));
-  return c;
-}
-
-function drawBoard(parent) {
-  const b = board();
-  const p = pos("board", () => ({ x: 40, y: 40 }));
-  const g = nodeGroup(parent, "board", p, "board");
-  const pins = b ? Object.keys(b.pins) : [];
-  // One column of pins on the right, where the parts are: the wires don't cross the board
-  const w = 190;
-  const h = HEAD + 30 + pins.length * ROW;
-  el("rect", { class: "body", width: w, height: h }, g);
-  text(g, 10, 14, b ? b.name : `unknown board ${project.board}`, "head");
-  text(g, 10, 29, b ? `${b.chip}${b.emulated ? "" : " · not simulated yet"}` : "", "kind");
-  const rails = b ? b.rails : [];
-  rails.forEach((r, i) => {
-    connector(g, p, 30 + i * ((w - 60) / Math.max(1, rails.length - 1)), HEAD + 4, "t",
-      { key: `rail:${r}`, kind: "rail", rail: r }, r, "power");
-  });
-  pins.forEach((pin, i) => {
-    const info = b.pins[pin];
-    const warn = info.strapping || info.reserved || info.board ? "warn" : "";
-    const note = [info.strapping, info.reserved && `reserved: ${info.reserved}`, info.board, info.note,
-      info.adc ? `ADC${info.adc}` : "", info.wake ? "can wake the chip" : ""].filter(Boolean).join(" · ");
-    const c = connector(g, p, w, HEAD + 34 + i * ROW, "r", { key: `board:${pin}`, kind: "board", pin },
-      pin, warn, `${pin}${note ? ": " + note : ""}`);
-    if (note) text(c, 10, HEAD + 34 + i * ROW, note.length > 22 ? `${note.slice(0, 21)}…` : note, "kind");
-  });
-  grab(g, "board", w, 34);
-}
-
-function drawBus(parent, id, bus, p, bad) {
-  const roles = busRoles(bus.type);
-  const w = 130;
-  const sel = selected && selected.kind === "bus" && selected.id === id;
-  const g = nodeGroup(parent, `bus:${id}`, p, `bus${sel ? " selected" : ""}${bad ? " issue" : ""}`);
-  el("rect", { class: "body", width: w, height: HEAD + roles.length * ROW + 4 }, g);
-  text(g, 10, 14, id, "head");
-  text(g, 10, 29, `${String(bus.type).toUpperCase()} bus`, "kind");
-  connector(g, p, w, 20, "r", { key: `bus:${id}:parts`, kind: "busparts", owner: id }, "", "bus", "Wire the bus's parts here");
-  roles.forEach((role, i) => connector(g, p, 0, HEAD + 6 + i * ROW, "l",
-    { key: `bus:${id}:${role}`, kind: "buspin", owner: id, role }, role + (role === "miso" ? "?" : "")));
-  grab(g, `bus:${id}`, w, 34, { kind: "bus", id });
-}
-
-function connectorsOf(part) {
-  const t = type(part);
-  const list = [];
-  if (!t) {
-    if (part.pin !== undefined) list.push({ kind: "gpio", name: "pin" });
-    return list;
+  // Out of the part: the wire nearest to the board's side turns first
+  for (const group of mine.values()) {
+    const { from, lane } = group[0];
+    const upright = from.side === "t" || from.side === "b";
+    const facing = !upright && (lane < from.x) === (from.side === "l");
+    group.sort((x, y) => (upright ? (lane < from.x ? x.from.x - y.from.x : y.from.x - x.from.x) : y.from.y - x.from.y));
+    group.forEach((r, i) => {
+      const { x, y } = r.from;
+      const b = r.from.box;
+      const step = 9 + 6 * i;
+      if (from.side === "b") r.exit = [[x, y], [x, b.y + b.h + step]];
+      else if (from.side === "t") r.exit = [[x, y], [x, b.y - step]];
+      else if (facing) r.exit = [[x, y]];
+      else {
+        const out = from.side === "l" ? b.x - step : b.x + b.w + step;
+        r.exit = [[x, y], [out, y], [out, b.y + b.h + step]];
+      }
+      r.level = r.exit[r.exit.length - 1][1];
+      if (r.near === r.to.side) lanes[r.near].push({ r, at: "lane", y1: r.level, y2: r.to.y });
+      else {
+        const same = r.w.kind === "supply" ? `${r.near} ${r.from.net}` : r;
+        const trunk = trunks.get(same);
+        if (trunk) { trunk.also.push(r); trunk.run.y1 = Math.min(trunk.run.y1, r.level); return; }
+        r.bottom = box.b + 14 + 7 * under++;
+        r.also = [];
+        lanes[r.to.side].push({ r, at: "lane", y1: r.bottom, y2: r.to.y });
+        const run = { r, at: "lane2", y1: r.level, y2: r.bottom, last: true };
+        lanes[r.near].push(run);
+        trunks.set(same, { also: r.also, run });
+      }
+    });
   }
-  if (t.pin !== "none") list.push({ kind: "gpio", name: "pin" });
-  for (const r of t.roles) list.push({ kind: "gpio", name: r, role: r.replace("?", "") });
-  if (t.bus) list.push({ kind: "partbus", name: t.bus.toUpperCase() });
-  for (const [port, dir] of Object.entries(t.ports)) list.push({ kind: "power", name: port, port, dir });
-  return list;
+  for (const [side, runs] of Object.entries(lanes)) {
+    const rank = (l) => (l.last ? 1e9 + l.y1 : l.y1 < l.y2 ? l.y2 : 1e5 - l.y2);
+    runs.sort((x, y) => rank(x) - rank(y));
+    const filled = [];
+    for (const run of runs) {
+      const top = Math.min(run.y1, run.y2) - 5, bottom = Math.max(run.y1, run.y2) + 5;
+      let k = 0;
+      while ((filled[k] || []).some(([a, b]) => top < b && a < bottom)) k++;
+      (filled[k] = filled[k] || []).push([top, bottom]);
+      run.r[run.at] = side === "l" ? box.l - 14 - 7 * k : box.r + 14 + 7 * k;
+    }
+  }
+  for (const r of list) for (const o of r.also || []) Object.assign(o, { joined: true, lane: r.lane, lane2: r.lane2, bottom: r.bottom, to: r.to });
+  let nth = 0;
+  for (const r of list) {
+    if (r.toBoard) {
+      const way = r.near === r.to.side ? [[r.lane, r.level], [r.lane, r.to.y]]
+        : [[r.lane2, r.level], [r.lane2, r.bottom], [r.lane, r.bottom], [r.lane, r.to.y]];
+      r.points = [...r.exit, ...way, [r.to.x, r.to.y]];
+    } else r.points = between(r.from, r.to, 10 + 6 * (nth++ % 5));
+  }
 }
 
-function drawPart(parent, part, p, bad) {
-  const w = 150;
-  const list = connectorsOf(part);
-  const sel = selected && selected.kind === "part" && selected.id === part.id;
-  const g = nodeGroup(parent, `part:${part.id}`, p, `part${sel ? " selected" : ""}${bad ? " issue" : ""}`);
-  el("rect", { class: "body", width: w, height: HEAD + list.length * ROW + 4 }, g);
-  text(g, 10, 14, part.id, "head");
-  text(g, 10, 29, part.type + (type(part) ? "" : " (custom)"), "kind");
-  const shown = liveText(part.id);
-  if (shown) text(g, 0, HEAD + list.length * ROW + 16, shown, "live");
-  list.forEach((c, i) => {
-    const y = HEAD + 6 + i * ROW;
-    const key = c.kind === "power" ? `part:${part.id}:port:${c.port}` : c.kind === "partbus" ? `part:${part.id}:bus`
-      : c.role ? `part:${part.id}:role:${c.role}` : `part:${part.id}:pin`;
-    const side = c.kind === "power" && c.dir !== "in" ? "r" : "l";
-    const name = c.kind === "power" ? `${c.name} (${c.dir === "both" ? "in/out" : c.dir})` : c.name;
-    connector(g, p, side === "l" ? 0 : w, y, side,
-      { key, kind: c.kind, owner: part.id, role: c.role, port: c.port, dir: c.dir }, name,
-      c.kind === "power" ? "power" : c.kind === "partbus" ? "bus" : "");
-  });
-  grab(g, `part:${part.id}`, w, 34, { kind: "part", id: part.id });
+// From a part to another one (the power links)
+function between(a, b, out) {
+  const leave = (c) => ({ t: [c.x, c.box.y - out], b: [c.x, c.box.y + c.box.h + out], l: [c.box.x - out, c.y], r: [c.box.x + c.box.w + out, c.y] })[c.side];
+  const [ax, ay] = leave(a);
+  const [bx, by] = leave(b);
+  const upA = a.side === "t" || a.side === "b", upB = b.side === "t" || b.side === "b";
+  let way;
+  if (upA && upB) {
+    // Along the lower of the two ends, then up beside the other part: not over the board
+    const beside = ([x1, y1], [x2, y2], part) => {
+      const side = x1 < x2 ? part.box.x - out : part.box.x + part.box.w + out;
+      return [[x1, y1], [side, y1], [side, y2], [x2, y2]];
+    };
+    const [upper, lower] = a.side === "t" ? [by, ay] : [ay, by];
+    if (a.side === "b" && b.side === "b") way = [[ax, Math.max(ay, by)], [bx, Math.max(ay, by)]];
+    else if (a.side !== b.side && upper < lower) way = [[ax, (ay + by) / 2], [bx, (ay + by) / 2]];
+    else if (a.side === b.side && Math.abs(ay - by) < 40) way = [[ax, Math.min(ay, by)], [bx, Math.min(ay, by)]];
+    else if (a.side === "t" && (b.side === "b" || ay > by)) way = beside([ax, ay], [bx, by], b);
+    else way = beside([bx, by], [ax, ay], a).reverse();
+  } else if (upA) way = [[ax, ay], [bx, ay], [bx, by]];
+  else if (upB) way = [[ax, ay], [ax, by], [bx, by]];
+  else way = [[(ax + bx) / 2, ay], [(ax + bx) / 2, by]];
+  return [[a.x, a.y], ...way, [b.x, b.y]];
 }
 
-function grab(g, key, w, h, select = null) {
-  const r = el("rect", { class: "grab", width: w, height: h }, g);
-  r.addEventListener("pointerdown", (e) => startMove(e, key, select));
+function rounded(all) {
+  // Without the points that turn nowhere
+  const points = all.filter((p, i) => i === 0 || p[0] !== all[i - 1][0] || p[1] !== all[i - 1][1])
+    .filter((p, i, l) => i === 0 || i === l.length - 1 || !((l[i - 1][0] === p[0] && p[0] === l[i + 1][0]) || (l[i - 1][1] === p[1] && p[1] === l[i + 1][1])));
+  let d = `M${points[0][0]} ${points[0][1]}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const p = points[i];
+    const toward = (q) => {
+      const far = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+      const k = Math.min(5, far / 2) / far;
+      return `${(p[0] + (q[0] - p[0]) * k).toFixed(1)} ${(p[1] + (q[1] - p[1]) * k).toFixed(1)}`;
+    };
+    d += `L${toward(points[i - 1])}Q${p[0]} ${p[1]} ${toward(points[i + 1])}`;
+  }
+  const end = points[points.length - 1];
+  return `${d}L${end[0]} ${end[1]}`;
 }
 
 // --- Mouse -----------------------------------------------------------------------------
@@ -906,11 +1376,43 @@ function svgPoint(e) {
   return { x: v.x + (e.clientX - r.left) / v.zoom, y: v.y + (e.clientY - r.top) / v.zoom };
 }
 
+// The plan's place on the screen changed: it stays whole, unless the person moved it
+function resized() {
+  if (project && layout.view && layout.view.auto) fit(); else applyView();
+}
+
 function applyView() {
-  const c = $("canvas");
-  const r = c.getBoundingClientRect();
+  if (!project || !layout.view) return;
+  const r = $("canvas").getBoundingClientRect();
   const v = layout.view;
-  c.setAttribute("viewBox", `${v.x} ${v.y} ${Math.max(1, r.width / v.zoom)} ${Math.max(1, r.height / v.zoom)}`);
+  $("canvas").setAttribute("viewBox", `${v.x} ${v.y} ${Math.max(1, r.width / v.zoom)} ${Math.max(1, r.height / v.zoom)}`);
+}
+
+function bounds() {
+  const all = Object.entries(layout.nodes).filter(([k]) => k === "board" || partById(k.slice(5))).map(([k, n]) => {
+    const s = shape(k === "board" ? project.board : partById(k.slice(5)).type, n.r || 0);
+    return [n.x - 30, n.y - 30, n.x + s.w + 30, n.y + s.h + 30];
+  });
+  return [0, 1, 2, 3].map((i) => all.map((b) => b[i]).reduce(i < 2 ? (a, b) => Math.min(a, b) : (a, b) => Math.max(a, b)));
+}
+
+// Everything in view, under the buttons
+function fit() {
+  if (!project) return;
+  const r = $("canvas").getBoundingClientRect();
+  if (!r.width || !r.height) { layout.view = { x: -200, y: -80, zoom: 1.4 }; return; }
+  const [x1, y1, x2, y2] = bounds();
+  const top = Math.min(84, r.height / 4);
+  const zoom = Math.min(2, Math.max(.3, Math.min((r.width - 20) / (x2 - x1), (r.height - top - 10) / (y2 - y1))));
+  layout.view = { auto: true, zoom, x: (x1 + x2) / 2 - r.width / 2 / zoom, y: (y1 + y2) / 2 - (r.height + top - 10) / 2 / zoom };
+  applyView();
+}
+
+function reveal(key) {
+  const n = layout.nodes[key];
+  const v = layout.view;
+  const r = $("canvas").getBoundingClientRect();
+  if (n.x < v.x || n.y < v.y || n.x + 60 > v.x + r.width / v.zoom || n.y + 60 > v.y + r.height / v.zoom) fit();
 }
 
 function follow(e, move, end) {
@@ -918,16 +1420,31 @@ function follow(e, move, end) {
   const up = (ev) => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
     end(ev);
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
 }
 
 function startMove(e, key, select) {
   e.stopPropagation();
   $("canvas").focus();
-  if (select) { selected = select; showForm(); }
+  closePicker();
+  const part = select.kind === "part" ? partById(select.id) : null;
+  const again = selected && selected.kind === select.kind && selected.id === select.id;
+  selected = select;
+  if (!again) showForm();
+  if (runActive) {
+    draw();
+    // A press on the drawn button is a press on the button
+    if (part && part.type === "push_button") {
+      trigger(`${part.id}.press`);
+      follow(e, () => {}, () => trigger(`${part.id}.release`));
+    }
+    return;
+  }
   const p = layout.nodes[key];
   const from = svgPoint(e);
   const at = { x: p.x, y: p.y };
@@ -935,159 +1452,202 @@ function startMove(e, key, select) {
   draw();
   follow(e, (ev) => {
     const now = svgPoint(ev);
-    p.x = snap(at.x + now.x - from.x);
-    p.y = snap(at.y + now.y - from.y);
+    const [x, y] = [snap(at.x + now.x - from.x), snap(at.y + now.y - from.y)];
+    if (x === p.x && y === p.y) return;
+    p.x = x; p.y = y;
     moved = true;
     draw();
   }, () => {
-    if (moved) { dirty = true; setState("not saved", "dirty"); }
+    if (moved) { remember(); dirty = true; showState(); }
   });
 }
 
 function startWire(e, conn) {
   e.stopPropagation();
-  if (runActive) return;
+  if (locked()) return;
   $("canvas").focus();
+  closePicker();
   fail("");
   const path = $("drag-wire");
   let target = null;
+  $("canvas").classList.add("wiring");
+  for (const c of conns.values()) c.g.classList.toggle("can", fits(conn, c));
   follow(e, (ev) => {
     const at = svgPoint(ev);
-    path.setAttribute("d", curve(conn, { x: at.x, y: at.y, side: at.x < conn.x ? "r" : "l" }));
-    const under = document.elementFromPoint(ev.clientX, ev.clientY);
-    const g = under && under.closest("[data-conn]");
+    path.setAttribute("d", `M${conn.x} ${conn.y}L${at.x} ${at.y}`);
+    const near = document.elementFromPoint(ev.clientX, ev.clientY);
+    const g = near && near.closest("[data-conn]");
     if (target) target.classList.remove("target");
     target = g && g.dataset.conn !== conn.key ? g : null;
     if (target) target.classList.add("target");
   }, () => {
     path.setAttribute("d", "");
-    if (target) {
-      target.classList.remove("target");
-      const other = conns.get(target.dataset.conn);
-      if (other && wireUp(conn, other)) changed();
-    }
+    $("canvas").classList.remove("wiring");
+    if (!target) return;
+    target.classList.remove("target");
+    const other = conns.get(target.dataset.conn);
+    if (other && wireUp(conn, other)) { changed(); showForm(); }
   });
 }
 
-function startPan(e) {
-  if (e.button !== 0) return;
-  selected = null;
-  showForm();
-  draw();
-  const from = { x: e.clientX, y: e.clientY };
-  const v = layout.view;
-  const at = { x: v.x, y: v.y };
-  follow(e, (ev) => {
-    v.x = at.x - (ev.clientX - from.x) / v.zoom;
-    v.y = at.y - (ev.clientY - from.y) / v.zoom;
-    applyView();
-  }, () => {});
+// Which pins light up while a wire is pulled
+function fits(a, b) {
+  const signal = (c) => c.kind === "gpio" || c.kind === "partbus";
+  if (a.owner && a.owner === b.owner) return false;
+  if (signal(a)) return b.kind === "board";
+  if (a.kind === "board") return signal(b);
+  return a.kind === "rail" ? b.kind === "power" : b.kind === "power" || b.kind === "rail";
 }
 
-function zoom(e) {
-  e.preventDefault();
+const fingers = new Map();  // two fingers zoom, one moves the plan
+
+function startPan(e) {
+  if (e.button !== 0) return;
+  $("canvas").focus({ preventScroll: true });
+  closePicker();
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (fingers.size === 1 && selected) { selected = null; showForm(); draw(); }
+  const id = e.pointerId;
+  const move = (ev) => {
+    if (ev.pointerId !== id) return;
+    const v = layout.view;
+    const was = fingers.get(id);
+    const other = [...fingers.entries()].find(([k]) => k !== id);
+    v.auto = false;
+    fingers.set(id, { x: ev.clientX, y: ev.clientY });
+    if (other) {
+      const o = other[1];
+      const far = (p) => Math.hypot(p.x - o.x, p.y - o.y) || 1;
+      zoomBy(far(ev.clientX === undefined ? was : { x: ev.clientX, y: ev.clientY }) / far(was), { clientX: (ev.clientX + o.x) / 2, clientY: (ev.clientY + o.y) / 2 });
+      return;
+    }
+    v.x -= (ev.clientX - was.x) / v.zoom;
+    v.y -= (ev.clientY - was.y) / v.zoom;
+    applyView();
+  };
+  const up = (ev) => {
+    if (ev.pointerId !== id) return;
+    fingers.delete(id);
+    for (const [name, fn] of [["pointermove", move], ["pointerup", up], ["pointercancel", up]]) window.removeEventListener(name, fn);
+  };
+  for (const [name, fn] of [["pointermove", move], ["pointerup", up], ["pointercancel", up]]) window.addEventListener(name, fn);
+}
+
+function zoomBy(factor, at = null) {
   const v = layout.view;
+  const r = $("canvas").getBoundingClientRect();
+  const e = at || { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
   const before = svgPoint(e);
-  v.zoom = Math.min(3, Math.max(0.3, v.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
+  v.zoom = Math.min(5, Math.max(.3, v.zoom * factor));
   const after = svgPoint(e);
   v.x += before.x - after.x;
   v.y += before.y - after.y;
+  v.auto = false;
   applyView();
 }
 
-// --- Palette, form, problems -----------------------------------------------------------
+// --- The + button: the parts, by group ---------------------------------------------------
 
-function group(t) {
-  if (Object.keys(t.ports).length && !t.bus) return "Power";
-  if (t.bus) return `${t.bus.toUpperCase()} parts`;
-  if (t.roles.length) return "Several pins";
-  return "One pin";
+let groupShown = "lumiere";
+
+const plainText = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+function openPicker() {
+  if (locked()) return;
+  $("picker").hidden = false;
+  $("add").setAttribute("aria-expanded", "true");
+  $("add").title = "Fermer";
+  $("filter").value = "";
+  selected = null;
+  showForm();
+  fillPicker();
+  $("filter").focus();
 }
 
-function fillPalette() {
-  const box = $("types");
-  const filter = $("filter").value.trim().toLowerCase();
-  box.replaceChildren();
-  const groups = new Map();
-  for (const [name, t] of Object.entries(cat.parts)) {
-    if (filter && !`${name} ${t.description}`.toLowerCase().includes(filter)) continue;
-    const g = group(t);
-    if (!groups.has(g)) groups.set(g, []);
-    groups.get(g).push([name, t]);
-  }
-  for (const [g, list] of groups) {
-    const h = document.createElement("h3");
-    h.textContent = g;
-    box.appendChild(h);
-    for (const [name, t] of list) {
-      const d = document.createElement("div");
-      d.className = "type";
-      d.draggable = true;
-      d.title = t.description;
-      d.textContent = name;
-      const small = document.createElement("small");
-      small.textContent = t.description.split(/[.(;]/)[0];
-      d.appendChild(small);
-      d.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/x-domiot-part", name));
-      d.addEventListener("dblclick", () => {
-        const v = layout.view;
-        addPart(name, v.x + 460, v.y + 60);
-      });
-      box.appendChild(d);
-    }
-  }
+function closePicker() {
+  $("picker").hidden = true;
+  $("add").setAttribute("aria-expanded", "false");
+  $("add").title = "Ajouter un composant";
+}
+
+function fillGroups() {
+  const names = Object.keys(cat.parts);
+  $("filter").placeholder = `Chercher parmi ${names.length} composants : écran, relais, mouvement…`;
+  $("groups").replaceChildren(...Object.entries(cat.fr.groups).map(([id, title]) => {
+    const n = names.filter((t) => named(t).group === id).length;
+    const b = make("button", { type: "button", data: { group: id } }, title, make("span", {}, String(n)));
+    b.addEventListener("click", () => { groupShown = id; $("filter").value = ""; fillPicker(); });
+    return b;
+  }));
+}
+
+function fillPicker() {
+  const words = plainText($("filter").value.trim()).split(/\s+/).filter(Boolean);
+  const list = Object.keys(cat.fr.parts).filter((name) => cat.parts[name]).filter((name) => {
+    const n = named(name);
+    if (!words.length) return n.group === groupShown;
+    const all = plainText(`${name} ${n.name} ${n.text} ${n.words} ${cat.fr.groups[n.group]} ${cat.parts[name].description}`);
+    return words.every((w) => all.includes(w));
+  });
+  for (const b of $("groups").children) b.classList.toggle("on", !words.length && b.dataset.group === groupShown);
+  const cards = list.map((name) => {
+    const n = named(name);
+    const image = make("img", { src: name === "led" ? "/art/led-red.svg" : `/art/${name}.svg`, alt: "" });
+    const b = make("button", { type: "button", class: "type", draggable: true, title: cat.parts[name].bus ? `Sur un bus ${cat.parts[name].bus.toUpperCase()}` : "", data: { type: name } },
+      image, make("strong", {}, n.name), make("small", {}, n.text));
+    b.addEventListener("click", () => addPart(name));
+    b.addEventListener("dragstart", (e) => {
+      e.dataTransfer.setData("text/x-domiot-part", name);
+      e.dataTransfer.setDragImage(image, 60, 50);
+      // Out of the way, so that the part can go anywhere
+      setTimeout(() => $("picker").classList.add("dragging"), 0);
+    });
+    b.addEventListener("dragend", () => $("picker").classList.remove("dragging"));
+    return b;
+  });
+  if (!cards.length) cards.push(make("p", { class: "muted" }, "Aucun composant ne correspond."));
+  $("types").replaceChildren(...cards);
+  $("types").scrollTop = 0;
 }
 
 function fillBoards() {
-  const sel = $("board");
-  sel.replaceChildren();
   const known = Object.entries(cat.boards);
   if (!cat.boards[project.board]) known.unshift([project.board, { name: project.board, emulated: false }]);
-  for (const [id, b] of known) {
-    const o = document.createElement("option");
-    o.value = id;
-    o.textContent = `${b.name}${b.emulated ? "" : " (not simulated yet)"}`;
-    sel.appendChild(o);
-  }
-  sel.value = project.board;
+  $("board").replaceChildren(...known.map(([id, b]) => make("option", { value: id }, `${b.name}${b.emulated ? "" : " (pas encore simulée)"}`)));
+  $("board").value = project.board;
 }
 
-function field(form, labelText, input, help = "") {
-  const l = document.createElement("label");
-  const s = document.createElement("span");
-  s.textContent = labelText;
-  if (help) l.title = help;
-  l.append(s, input);
-  form.appendChild(l);
+// --- The selection's settings -------------------------------------------------------------
+
+function field(form, labelText, input, help = "", cls = "") {
+  const l = make("label", { class: cls, title: help }, make("span", {}, labelText));
+  if (cls.includes("check")) l.prepend(input); else l.append(input);
+  form.append(l);
   return input;
 }
 
+const said = (v) => cat.fr.values[v] || String(v);
+const isAddress = (spec) => spec.type === "integer" && spec.maximum === 127;
+const hex = (v) => (typeof v === "number" ? `0x${v.toString(16)}` : String(v));
+
 function inputFor(spec, value) {
   if (spec.enum) {
-    const s = document.createElement("select");
     const options = spec.required ? spec.enum : ["", ...spec.enum];
-    for (const v of options) {
-      const o = document.createElement("option");
-      o.value = String(v);
-      o.textContent = v === "" ? `default${spec.default !== undefined ? ` (${spec.default})` : ""}` : String(v);
-      s.appendChild(o);
-    }
+    const s = make("select", {}, ...options.map((v) => make("option", { value: String(v) },
+      v === "" ? (spec.default !== undefined ? `${said(spec.default)} (par défaut)` : "par défaut") : said(v))));
     s.value = value === undefined ? "" : String(value);
     return s;
   }
-  const i = document.createElement("input");
-  if (spec.type === "boolean") {
-    i.type = "checkbox";
-    i.checked = value === true;
-    return i;
+  if (spec.type === "boolean") return make("input", { type: "checkbox", checked: value === true });
+  if (spec.type === "object") {
+    const lines = value && typeof value === "object" ? Object.entries(value).map(([k, v]) => `${k}: ${v}`) : [];
+    return make("textarea", { rows: Math.max(2, lines.length + 1), value: lines.join("\n") });
   }
-  i.value = value === undefined ? "" : spec.type === "integer" && /address/.test(spec.description || "") ? hex(value) : String(value);
-  const def = spec.default !== undefined ? `default ${spec.type === "integer" && spec.minimum === 0 && spec.maximum === 127 ? hex(spec.default) : spec.default}` : "";
-  i.placeholder = [spec.required ? "required" : def, spec.unit ? `in ${spec.unit}` : ""].filter(Boolean).join(", ");
+  const i = make("input", { value: value === undefined ? "" : isAddress(spec) ? hex(value) : String(value) });
+  const usual = spec.default === undefined ? "" : isAddress(spec) ? hex(spec.default) : String(spec.default);
+  i.placeholder = spec.required ? `à remplir${spec.unit ? `, en ${spec.unit}` : ""}` : usual || (spec.unit ? `en ${spec.unit}` : "");
   return i;
 }
-
-const hex = (v) => (typeof v === "number" ? `0x${v.toString(16)}` : String(v));
 
 function readValue(spec, input) {
   if (spec.type === "boolean") return input.checked ? true : undefined;
@@ -1097,216 +1657,217 @@ function readValue(spec, input) {
     const hit = spec.enum.find((v) => String(v) === raw);
     return hit === undefined ? raw : hit;
   }
+  if (spec.type === "object") {
+    return Object.fromEntries(raw.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+      const at = l.indexOf(":");
+      return at < 0 ? [l, ""] : [l.slice(0, at).trim(), l.slice(at + 1).trim()];
+    }));
+  }
   if (spec.type === "integer") {
     const n = /^0x[0-9a-f]+$/i.test(raw) ? parseInt(raw, 16) : /^-?\d+$/.test(raw) ? parseInt(raw, 10) : NaN;
     return Number.isNaN(n) ? raw : n;
   }
   if (spec.type === "number") {
-    const n = Number(raw);
+    const n = Number(raw.replace(",", "."));
     return Number.isNaN(n) ? raw : n;
   }
-  if (spec.unit && /^-?\d+(\.\d+)?$/.test(raw)) return `${raw} ${spec.unit}`;  // 330 -> 330 ohm
-  return raw;
+  const number = raw.replace(/^(-?\d+),(\d+)/, "$1.$2");  // 3,3 V is 3.3 V
+  if (spec.unit && /^-?\d+(\.\d+)?$/.test(number)) return `${number} ${spec.unit}`;  // 330 -> 330 ohm
+  return spec.unit ? number : raw;
+}
+
+function fact(form, name, value) {
+  form.append(make("div", { class: "fact" }, make("span", {}, name), make("span", {}, value)));
 }
 
 function showForm() {
   const form = $("form");
   form.replaceChildren();
-  fail("");
-  if (!selected) {
-    $("form-title").textContent = "Selection";
-    const p = document.createElement("p");
-    p.className = "muted";
-    p.textContent = "Click a part or a bus to set it up.";
-    form.appendChild(p);
-    return;
-  }
+  sliders = sliders.filter((s) => s.box !== form);
+  const part = selected && selected.kind === "part" ? partById(selected.id) : null;
+  if (selected && selected.kind === "part" && !part) selected = null;
+  $("inspector").hidden = !selected;
+  $("turn").hidden = !part || runActive;
+  $("remove").hidden = !selected || selected.kind === "board" || runActive;
+  if (!selected) return;
+  if (selected.kind === "board") return boardForm(form);
   if (selected.kind === "wire") {
-    $("form-title").textContent = "Wire";
-    const w = selected.wire;
-    const p = document.createElement("p");
-    p.textContent = `${describe(w.a)} → ${describe(w.b)}`;
-    form.append(p, buttons([["Delete the wire", removeSelected, "danger"]]));
+    $("form-title").textContent = "Fil";
+    $("form-kind").textContent = "";
+    const ends = [selected.wire.a, selected.wire.b].map((k) => (conns.has(k) ? label(conns.get(k)) : k));
+    form.append(make("p", { class: "wide" }, `${ends[0]} → ${ends[1]}`));
     return;
   }
-  if (selected.kind === "bus") return busForm(form, selected.id);
-  const part = partById(selected.id);
-  if (!part) { selected = null; return showForm(); }
   const t = type(part);
   $("form-title").textContent = part.id;
-  if (t) {
-    const p = document.createElement("p");
-    p.className = "muted";
-    p.textContent = t.description;
-    form.appendChild(p);
-  }
-  const name = field(form, "name", document.createElement("input"));
-  name.value = part.id;
+  $("form-kind").textContent = `${named(part.type).name}, ${named(part.type).text[0].toLowerCase()}${named(part.type).text.slice(1)}`;
+  if (runActive) return liveForm(form, part, t);
+  const quantities = t ? worldOf([part]) : [];
+  if (quantities.length) addSliders(form, quantities);
+  const name = field(form, "Nom", make("input", { value: part.id, spellcheck: false, data: { param: "id" } }));
   name.addEventListener("change", () => {
-    if (renamePart(part, name.value.trim())) { changed(); showForm(); } else name.value = part.id;
+    if (!locked() && renamePart(part, name.value.trim())) { fail(""); changed(); showForm(); } else name.value = part.id;
   });
-  if (t) {
-    for (const [key, spec] of Object.entries(t.params)) {
-      const input = field(form, key, inputFor(spec, part[key]), spec.description || "");
-      input.addEventListener("change", () => {
-        const v = readValue(spec, input);
-        if (v === undefined) delete part[key]; else part[key] = v;
-        changed();
-      });
-    }
+  if (typeof part.pin === "string" && !Object.keys((t && t.params) || {}).length) fact(form, "Broche", part.pin);
+  for (const [key, spec] of Object.entries((t && t.params) || {})) {
+    const [title, help] = cat.fr.params[key] || [key, spec.description || ""];
+    const cls = spec.type === "boolean" ? "check" : spec.type === "object" ? "wide" : "";
+    const input = field(form, title, inputFor(spec, part[key]), help, cls);
+    input.dataset.param = key;
+    input.addEventListener("change", () => {
+      if (locked()) { showForm(); return; }
+      const v = readValue(spec, input);
+      if (v === undefined) delete part[key]; else part[key] = v;
+      if (!spec.enum && spec.type !== "boolean" && spec.type !== "object" && v !== undefined) input.value = isAddress(spec) ? hex(v) : String(v);
+      changed();
+    });
   }
+  if (part.bus in buses()) busFields(form, part.bus);
   const known = new Set(["id", "type", "pin", "pins", "bus", ...(t ? Object.keys(t.params) : [])]);
   const others = Object.keys(part).filter((k) => !known.has(k));
-  if (others.length) {
-    const p = document.createElement("p");
-    p.className = "muted";
-    p.textContent = `Kept as written in the file: ${others.join(", ")}.`;
-    form.appendChild(p);
-  }
-  if (runActive) {
-    for (const input of form.querySelectorAll("input, select")) input.disabled = true;
-    const actions = liveActions(part.id);
-    if (actions.length) {
-      const row = buttons(actions.map((a) => [a, () => runCall("trigger", { action: `${part.id}.${a}` })]));
-      row.className = "actions-row";
-      form.appendChild(row);
-    }
-    const shown = liveText(part.id);
-    if (shown) {
-      const p = document.createElement("p");
-      p.textContent = `Now: ${shown}`;
-      form.appendChild(p);
-    }
-  } else {
-    form.appendChild(buttons([["Delete the part", removeSelected, "danger"]]));
-  }
+  if (others.length) form.append(make("p", { class: "muted wide" }, `Gardé tel quel dans domiot.yaml : ${others.join(", ")}.`));
 }
 
-function busForm(form, id) {
+function busFields(form, id) {
   const bus = buses()[id];
-  $("form-title").textContent = id;
-  const name = field(form, "name", document.createElement("input"));
-  name.value = id;
-  name.addEventListener("change", () => {
-    if (renameBus(id, name.value.trim())) { changed(); showForm(); } else name.value = id;
-  });
-  const spec = { unit: bus.type === "i2c" ? "kHz" : "MHz", default: bus.type === "i2c" ? "100 kHz" : "10 MHz" };
-  const freq = field(form, "frequency", inputFor(spec, bus.frequency));
-  freq.addEventListener("change", () => {
-    const v = readValue(spec, freq);
+  const i2c = bus.type === "i2c";
+  const spec = { unit: i2c ? "kHz" : "MHz", default: i2c ? "100 kHz" : "10 MHz" };
+  const with_ = project.parts.filter((p) => p.bus === id).map((p) => p.id);
+  const f = field(form, `Vitesse du bus ${bus.type.toUpperCase()}`, inputFor(spec, bus.frequency), `Le bus ${id}, partagé par : ${with_.join(", ") || "aucun composant"}`);
+  f.dataset.bus = id;
+  f.addEventListener("change", () => {
+    if (locked()) { showForm(); return; }
+    const v = readValue(spec, f);
     if (v === undefined) delete bus.frequency; else bus.frequency = v;
     changed();
   });
-  const p = document.createElement("p");
-  p.className = "muted";
-  p.textContent = `Wire ${busRoles(bus.type).join(", ")} to the board, then the parts to the bus's right connector.`;
-  form.append(p, buttons([["Delete the bus", removeSelected, "danger"]]));
 }
 
-function buttons(list) {
-  const row = document.createElement("div");
-  row.className = "row";
-  for (const [textValue, fn, cls] of list) {
-    const b = document.createElement("button");
-    b.textContent = textValue;
-    b.className = cls || "";
-    b.addEventListener("click", fn);
-    row.appendChild(b);
-  }
-  return row;
+function boardForm(form) {
+  const b = board();
+  $("form-title").textContent = b ? b.name : project.board;
+  $("form-kind").textContent = b ? `Carte ${b.chip.toUpperCase()}${b.emulated ? "" : ", pas encore simulée"}` : "Carte inconnue";
+  const wiresOn = field(form, "Montrer les fils d'alimentation", make("input", { type: "checkbox", checked: layout.supply !== false }),
+    "Les fils 3V3, 5V et GND des composants, posés automatiquement", "check wide");
+  wiresOn.addEventListener("change", () => {
+    if (wiresOn.checked) delete layout.supply; else layout.supply = false;
+    dirty = true;
+    showState();
+    draw();
+  });
+  if (!runActive) for (const id of Object.keys(buses())) busFields(form, id);
 }
 
-function describe(key) {
-  const c = conns.get(key);
-  return c ? label(c) : key;
+// --- Problems -----------------------------------------------------------------------------
+
+function ownerOf(issue) {
+  const m = /^parts\[(\d+)\]/.exec(issue.where || "");
+  return issue.file === YAML && m && project.parts[+m[1]] ? project.parts[+m[1]].id : null;
 }
 
 function issueOwners() {
-  const owners = new Set();
-  for (const i of issues) {
-    if (i.severity !== "error" || i.file !== "domiot.yaml") continue;
-    const part = /^parts\[(\d+)\]/.exec(i.where || "");
-    if (part && project.parts[+part[1]]) owners.add(`part:${project.parts[+part[1]].id}`);
-    const bus = /^buses\.([a-z0-9_]+)/.exec(i.where || "");
-    if (bus) owners.add(`bus:${bus[1]}`);
-  }
-  return owners;
+  return new Set(issues.filter((i) => i.severity === "error").map(ownerOf).filter(Boolean));
 }
 
 function showIssues(list) {
-  issues = list || [];
-  const ul = $("issues");
-  ul.replaceChildren();
+  issues = [...(list || [])].sort((a, b) => (b.severity === "error") - (a.severity === "error"));
   const errors = issues.filter((i) => i.severity === "error").length;
+  const warnings = issues.length - errors;
+  const count = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
   $("count").textContent = String(issues.length);
-  $("count").className = `pill ${errors ? "bad" : issues.length ? "dirty" : "saved"}`;
-  for (const i of issues) {
-    const li = document.createElement("li");
-    li.className = i.severity;
-    const b = document.createElement("b");
-    b.textContent = `${i.where || i.file}: `;
-    li.append(b, document.createTextNode(i.message));
-    const m = /^parts\[(\d+)\]/.exec(i.where || "");
-    if (m && project.parts[+m[1]]) {
-      li.addEventListener("click", () => { selected = { kind: "part", id: project.parts[+m[1]].id }; showForm(); draw(); });
-    }
-    ul.appendChild(li);
-  }
-  if (!issues.length) {
-    const li = document.createElement("li");
-    li.className = "muted";
-    li.textContent = "domiot check finds nothing to fix.";
-    ul.appendChild(li);
-  }
+  $("problems").textContent = [errors && count(errors, "erreur"), warnings && count(warnings, "remarque")].filter(Boolean).join(", ") || "Aucune erreur";
+  $("problems").className = `link ${errors ? "error" : warnings ? "warning" : "ok"}`;
+  $("issues").replaceChildren(...issues.map((i) => {
+    const id = ownerOf(i);
+    const param = /^parts\[\d+\]\.(\w+)/.exec(i.where || "");
+    const setting = param && cat.fr.params[param[1]] ? `, ${cat.fr.params[param[1]][0].toLowerCase()}` : "";
+    const b = make("button", { type: "button" }, make("b", {}, `${id ? id + setting : [i.file, i.where].filter(Boolean).join(", ")} : `), fr(i.message));
+    b.addEventListener("click", () => {
+      if (id) { selected = { kind: "part", id }; showForm(); draw(); reveal(`part:${id}`); } else if (files.some((f) => f.path === i.file)) openTab(i.file);
+    });
+    return make("li", { class: i.severity }, b);
+  }), ...(issues.length ? [] : [make("li", { class: "muted" }, "Rien à corriger.")]));
+  $("run").disabled = !canRun();
   draw();
 }
 
-// --- Running (M15): the run's state on the drawing -------------------------------------
+function showLog(which) {
+  for (const id of ["events", "ha", "issues"]) $(id).hidden = id !== which;
+  for (const b of document.querySelectorAll("[data-log]")) b.classList.toggle("on", b.dataset.log === which);
+  const list = $(which);
+  if (which !== "issues") list.scrollTop = list.scrollHeight;
+}
+
+function openPanel(which = null) {
+  if ($("panel").hidden) { $("panel").hidden = false; }
+  if (which) showLog(which);
+}
+
+// --- Running: the run's state on the drawing --------------------------------------------
+
+let speed = localStorage.getItem("domiot-speed") || "1";
+let stopping = false;
+let ended = false;         // the scenario is over, the run waits
+
+function canRun() { return !!project && !broken && !runActive && !starting && $("scenario").options.length > 0; }
+let starting = false;
 
 function fillScenarios(names) {
   const sel = $("scenario");
-  sel.replaceChildren();
-  for (const n of names) {
-    const o = document.createElement("option");
-    o.value = n;
-    o.textContent = `scenario ${n}`;
-    sel.appendChild(o);
-  }
-  $("run").disabled = !names.length;
-  $("run").title = names.length ? "Saves, then runs the scenario in the emulator" : "Add a scenario in scenarios/ to run";
+  const was = sel.value;
+  sel.replaceChildren(...names.map((n) => make("option", { value: n }, n)));
+  if (names.includes(was)) sel.value = was;
+  sel.hidden = names.length < 2 || runActive;
+  $("run").disabled = !canRun();
+  $("run").title = names.length ? "Lancer la simulation" : "Crée d'abord un scénario, dans « Tous les fichiers »";
 }
 
-function startRun() {
-  if (codeDirty) { fail(`${openFile} is not saved: save it first, the run reads the files.`); return; }
-  fail("");
+function setNote(text, kind = "") { const n = $("run-note"); n.textContent = text; n.className = kind; n.hidden = !text; }
+
+async function startRun() {
+  if (!canRun()) return;
+  closePicker();
+  starting = true;
   $("run").disabled = true;
-  $("run-note").textContent = "Saving, then starting the run (the first build of the firmware can take minutes)…";
-  call("run_start", { project, header, layout, scenario: $("scenario").value }).then(() => {
-    dirty = false;
-    setState("saved", "saved");
+  try {
+    if (!await save()) return;
+    if (issues.some((i) => i.severity === "error")) { openPanel("issues"); fail("Corrige d'abord les erreurs de la liste des problèmes."); return; }
+    setNote("La simulation se prépare. La première compilation du programme peut durer plus de dix minutes.");
+    await call("run_start", { project, header, layout, scenario: $("scenario").value });
     setRunning(true);
-  }, (e) => { $("run").disabled = false; $("run-note").textContent = ""; fail(e.message); });
-}
-
-// Play, Pause and the speed go to the run: not before it listens (its firmware is built first)
-function setReady(on) {
-  for (const id of ["run-play", "run-pause", "run-speed"]) $(id).disabled = !on;
+  } catch (e) {
+    setNote("");
+    fail(e.message);
+  } finally {
+    starting = false;
+    $("run").disabled = !canRun();
+  }
 }
 
 function setRunning(on) {
-  if (on && !runActive) {
-    setReady(false);
-    $("run-state").textContent = "starting";
-    $("run-state").className = "pill";
-  }
+  if (on && !runActive) { $("events").replaceChildren(); $("ha").replaceChildren(); $("run-time").textContent = "–"; runState("starting"); }
   runActive = on;
-  document.body.classList.toggle("running", on);
-  $("run-live").hidden = !on;
-  $("run").disabled = on;
-  if (on) { $("events").replaceChildren(); $("events-card").hidden = false; }
+  ended = false;
   if (!on) { live = null; clearTimeout(stateTimer); }
+  for (const id of ["run", "add"]) $(id).hidden = on;
+  for (const id of ["run-stop", "run-live"]) $(id).hidden = !on;
+  $("run").disabled = !canRun();
+  $("scenario").hidden = on || $("scenario").options.length < 2;
+  if (on) { closePicker(); openPanel("events"); }
+  $("act").hidden = !on;
+  if (on) fillAct(); else { sliders = sliders.filter((s) => s.box !== $("sliders")); runState(""); }
   showForm();
+  showState();
   draw();
+}
+
+function runState(what) {
+  $("run-state").dataset.state = what;
+  $("run-state").textContent = { starting: "démarrage…", paused: "en pause", end: "fin du scénario" }[what] || "";
+  $("run-play").hidden = !["paused", "end"].includes(what);
+  $("run-pause").hidden = what !== "running";
+  for (const b of document.querySelectorAll("[data-action]")) b.disabled = what === "starting";
+  $("run-play").title = what === "end" ? "Voir le bilan" : "Reprendre";
 }
 
 function runCall(cmd, args = {}) {
@@ -1317,9 +1878,34 @@ function runCall(cmd, args = {}) {
   });
 }
 
+const quietly = (cmd, args) => runCall(cmd, args).catch(() => {});
+// While the firmware is built, no run listens yet: it takes neither actions nor values
+const isStarting = () => runActive && $("run-state").dataset.state === "starting";
+const trigger = (action) => { if (!isStarting()) quietly("trigger", { action }); };
+
 function refresh() {
-  clearTimeout(stateTimer);
-  stateTimer = setTimeout(() => runCall("state").then((r) => showLive(r.state), () => {}), 150);
+  if (stateTimer) return;
+  stateTimer = setTimeout(() => { stateTimer = null; if (runActive) runCall("state").then((r) => showLive(r.state), () => {}); }, 120);
+}
+
+function setSpeed() { return quietly("speed", { x: speed === "max" ? null : Number(speed) }); }
+
+// The run is ready: the sensors as they were set, the speed, then it plays
+async function runStarted() {
+  setNote("");
+  for (const [quantity, value] of Object.entries(layout.world || {})) await quietly("set", { quantity, value });
+  await setSpeed();
+  await quietly("resume");
+  runState("running");
+  refresh();
+}
+
+function stopRun() {
+  // At the end of the scenario, resuming ends the run with its checks
+  if (ended) { quietly("resume"); return; }
+  stopping = true;
+  setNote("La simulation s'arrête…");
+  call("run_stop").catch((e) => fail(e.message));
 }
 
 function pushed(msg) {
@@ -1329,28 +1915,31 @@ function pushed(msg) {
       return;
     case "system_exit":
       if (sys && msg.system === sys.system) {
-        appendOut(`\n(the run ended, code ${msg.code})\n`);
+        appendOut(msg.code === 0 ? "\n(simulation terminée, tout est bon)\n" : `\n(simulation terminée, code ${msg.code})\n`);
         setSystemRunning(false);
       }
       return;
     case "run_starting":
+      if (!project) return;
       if (!runActive) setRunning(true);  // started from another page on this project
-      $("run-note").textContent = `Building the firmware, then starting the run: Play comes when it is ready (the first build can take many minutes). Its log: ${msg.out}`;
+      setNote("La simulation se prépare. La première compilation du programme peut durer plus de dix minutes.");
       return;
     case "run_started":
-      setReady(true);
-      $("run-note").textContent = "Press Play.";
-      $("run-state").textContent = "paused";
-      $("run-state").className = "pill paused";
-      refresh();
+      if (project) runStarted();
       return;
-    case "run_exit":
+    case "run_exit": {
+      if (!project) return;
+      const failed = [...$("events").querySelectorAll(".check.bad")].length;
       setRunning(false);
-      $("run").disabled = !$("scenario").options.length;
-      $("run-note").textContent = msg.code === 0 ? "The run ended: its checks passed." : `The run ended with code ${msg.code}.`;
-      if (msg.code !== 0 && msg.tail) fail(msg.tail.split("\n").slice(-6).join("\n"));
+      if (stopping) setNote("Simulation arrêtée.");
+      else if (msg.code === 0) setNote($("events").querySelector(".check") ? "Simulation terminée : toutes les vérifications du scénario sont bonnes." : "Simulation terminée.", "passed");
+      else if (failed) setNote(`Simulation terminée : ${failed} vérification${failed > 1 ? "s ont échoué" : " a échoué"}. Le détail est dans le journal.`, "lost");
+      else setNote("La simulation s'est arrêtée sur une erreur.", "lost");
+      if (msg.code !== 0 && msg.tail && !stopping && !failed) fail(msg.tail.split("\n").slice(-6).join("\n"));
+      stopping = false;
       return;
-    case "run": return runMessage(msg.data);
+    }
+    case "run": if (project) runMessage(msg.data);
   }
 }
 
@@ -1358,85 +1947,240 @@ function runMessage(m) {
   if (m.msg === "reply") {
     const w = runWaiting.get(m.id);
     if (m.id === "state" && m.ok) { showLive(m.state); return; }
-    if (!w) { if (!m.ok) fail(m.error); return; }
+    if (!w) { if (!m.ok) fail(fr(m.error)); return; }
     runWaiting.delete(m.id);
-    m.ok ? w.resolve(m) : w.reject(new Error(m.error));
-    if (!m.ok) fail(m.error);
+    m.ok ? w.resolve(m) : w.reject(new Error(fr(m.error)));
+    if (!m.ok) fail(fr(m.error));
     return;
   }
   if (m.msg === "event") { logEvent(m.event); refresh(); return; }
+  if (m.msg === "output" || m.msg === "display") { refresh(); return; }
   if (m.msg === "paused" || m.msg === "resumed") {
-    const paused = m.msg === "paused";
-    $("run-state").textContent = paused ? (m.at_end ? "at the end" : "paused") : "running";
-    $("run-state").className = `pill ${paused ? "paused" : "running"}`;
-    if (paused && m.at_end) $("run-note").textContent = "The scenario is over: Play ends the run.";
+    ended = m.msg === "paused" && !!m.at_end;
+    if ($("run-state").dataset.state !== "starting" || ended) runState(m.msg === "resumed" ? "running" : ended ? "end" : "paused");
+    if (ended) setNote("Le scénario est fini. Appuie sur ▶ pour voir le bilan."); else if (m.msg === "resumed") setNote("");
     refresh();
   }
 }
 
-const SHOWN_KINDS = new Set(["wake", "sleep", "scenario", "mqtt", "ha", "output", "check"]);
+// "day 2 06:00:04.250" -> "Jour 2, 06:00:04"
+function clock(label, short = false) {
+  const m = /^day (\d+) (\d\d:\d\d:\d\d)(?:\.(\d))?/.exec(label || "");
+  if (!m) return label || "";
+  return short ? `J${m[1]} ${m[2]},${m[3] || 0}` : `${m[1] === "1" ? "" : `Jour ${m[1]}, `}${m[2]}`;
+}
+
+// What a part's text says, in French: "on", "turned left 20 %", "played 1.5 s"
+function spoken(text) {
+  const words = cat.fr.texts;
+  if (text in words) return words[text];
+  return String(text)
+    .replace(/^(\d+) of (\d+) lit, /, "$1 sur $2 allumées, ").replace(/ and others$/, " et autres")
+    .replace(/^(forward|backward|reverse)\b/, (w) => words[w] || w).replace(/^card /, "badge ").replace(/^no card$/, "pas de badge")
+    .replace(/^playing track (\d+), volume (\d+)/, "joue le titre $1, volume $2").replace(/^played (\S+) s/, "a joué $1 s")
+    .replace(/^fix /, "position ").replace(/ deg$/, "°").replace(/ turns$/, " tours").replace(/^blank$/, "écran vide");
+}
+
+const did = (action) => (cat.fr.actions[action] || cat.fr.actions[String(action).split("_")[0]] || [action, action])[1]
+  + (cat.fr.actions[action] || !String(action).includes("_") ? "" : ` ${String(action).split("_").slice(1).join("_")}`);
+
+// An event of the run: who, what, and its colour
+function told(e) {
+  switch (e.kind) {
+    case "wake": return ["carte", e.cause === "timer" ? "se réveille à l'heure prévue" : `se réveille par ${[].concat(e.pins || []).map((p) => (typeof p === "number" ? `GPIO${p}` : p)).join(", ") || "une broche"}`];
+    case "chip": case "sleep": return ["carte", "s'endort"];
+    case "scenario": { const [who, what] = String(e.action || "").split("."); return [who, did(what)]; }
+    case "world": { const w = cat.fr.world[e.quantity]; return w ? [w[0], e.value === null ? "selon le scénario" : worldText(e.quantity, e.value)] : null; }
+    case "output": return [e.part, spoken(e.shows ?? "")];
+    case "mqtt": return ["MQTT", `${e.topic} : ${e.payload}`];
+    case "ha": return ["Notification", [e.title, e.message].filter(Boolean).join(" : ")];
+    case "firmware": return ["programme", e.line];
+    case "stall": return ["carte", `ne répond plus : ${e.why || ""}`, "bad"];
+    case "check": {
+      const word = { ok: "réussie", failed: "échouée", later: "pas encore vérifiable", none: "non vérifiée" }[e.status] || e.status;
+      return ["Vérification", `${word} : ${e.check}${e.detail ? ` (${fr(e.detail)})` : ""}`, e.status === "ok" ? "good" : e.status === "failed" ? "bad" : ""];
+    }
+  }
+  return null;
+}
 
 function logEvent(e) {
-  if (e.time) $("run-time").textContent = e.time;
-  if (!SHOWN_KINDS.has(e.kind)) return;
-  const li = document.createElement("li");
-  const t = document.createElement("span");
-  t.className = "t";
-  t.textContent = e.time || "";
-  const b = document.createElement("b");
-  b.textContent = e.kind;
-  const rest = Object.entries(e).filter(([k]) => !["t_ns", "time", "wall", "kind"].includes(k))
-    .map(([k, v]) => (typeof v === "object" ? `${k}: ${JSON.stringify(v)}` : `${k}: ${v}`)).join(", ");
-  li.append(t, b, document.createTextNode(rest));
-  const ul = $("events");
-  const bottom = ul.scrollTop + ul.clientHeight >= ul.scrollHeight - 4;
-  ul.appendChild(li);
-  while (ul.children.length > 300) ul.firstChild.remove();
-  if (bottom) ul.scrollTop = ul.scrollHeight;
+  if (e.time) $("run-time").textContent = clock(e.time);
+  const line = told(e);
+  if (!line) return;
+  const [who, what, cls = ""] = line;
+  for (const id of ["mqtt", "ha"].includes(e.kind) ? ["events", "ha"] : ["events"]) {
+    const ul = $(id);
+    const bottom = ul.hidden || ul.scrollTop + ul.clientHeight >= ul.scrollHeight - 24;
+    ul.append(make("li", { class: `${e.kind} ${cls}`, data: { ref: e.action || "" } },
+      make("span", { class: "t" }, clock(e.time, true)), make("b", {}, who), make("span", { class: `what ${cls}` }, String(what))));
+    while (ul.children.length > 400) ul.firstChild.remove();
+    if (bottom) ul.scrollTop = ul.scrollHeight;
+  }
 }
 
 function showLive(state) {
   if (!runActive || !state) return;
   live = state;
-  if ($("run-state").textContent === "starting" && "paused" in state) {  // a page reloaded during the run
-    setReady(true);
-    $("run-state").textContent = state.paused ? "paused" : "running";
-    $("run-state").className = `pill ${state.paused ? "paused" : "running"}`;
-  }
-  $("run-time").textContent = state.time;
+  ended = !!(state.paused && state.at_end);
+  if ($("run-state").dataset.state === "starting" && state.t_ns > 0) runState(state.paused ? "paused" : "running");  // a page reloaded during the run
+  $("run-time").textContent = clock(state.time);
   draw();
-  if (selected && selected.kind === "part") showForm();
+  syncSliders();
+  const now = $("form").querySelector(".now");
+  if (now && selected && selected.kind === "part") now.textContent = liveText(selected.id) || "–";
 }
+
+// The clock moves between two events too
+setInterval(() => { if (runActive && $("run-state").dataset.state === "running") refresh(); }, 500);
 
 function levelOf(id) {
   const p = live && (live.parts || []).find((x) => x.id === id);
   return p ? p.level : null;
 }
 
-function liveActions(id) {
-  const p = live && (live.parts || []).find((x) => x.id === id);
-  return p ? p.actions : [];
+// A part's actions, with the names domiot.yaml gives them (a badge, a code, a sound)
+function actionsOf(part) {
+  const t = type(part);
+  const names = { rc522: "cards", ir_receiver: "codes", rf_receiver: "codes", microphone: "sounds" }[part.type];
+  return (t ? t.actions : []).flatMap((a) => {
+    const text = (cat.fr.actions[a] || [a])[0];
+    if (!["present", "receive", "say"].includes(a)) return [[a, text]];
+    return Object.keys(part[names] || {}).map((n) => [`${a}_${n}`, `${text} : ${n}`]);
+  });
+}
+
+function actionButtons(part) {
+  return actionsOf(part).map(([a, text]) => {
+    const b = make("button", { type: "button", class: text.length < 3 ? "small" : "", data: { action: `${part.id}.${a}` } }, text);
+    b.disabled = isStarting();
+    b.addEventListener("click", () => trigger(`${part.id}.${a}`));
+    return b;
+  });
 }
 
 function liveText(id) {
   if (!live) return "";
   const bits = [];
   const p = (live.parts || []).find((x) => x.id === id);
-  if (p && p.state) bits.push(p.state);
-  else if (p && p.level !== null) bits.push(p.level ? "high" : "low");
+  if (p && p.state) bits.push(did(p.state));
   const out = live.outputs && live.outputs[id];
-  if (out && out.shows) bits.push(out.shows);
+  if (out && out.shows) bits.push(spoken(out.shows));
   const sensor = live.sensors && live.sensors[id];
-  if (sensor) bits.push(Object.entries(sensor).map(([k, v]) => `${k} ${typeof v === "number" ? +v.toFixed(2) : v}`).join(", "));
-  if (live.battery && live.battery.part === id) bits.push(`${live.battery.soc_pct.toFixed(1)} %, ${live.battery.voltage_v.toFixed(3)} V`);
-  const shown = bits.join(" · ");
-  return shown.length > 40 ? `${shown.slice(0, 39)}…` : shown;
+  if (sensor) {
+    for (const [k, v] of Object.entries(sensor)) {
+      const known = cat.fr.quantities[k];
+      if (known && typeof v === "number") bits.push(`${known[0]}${nicely(v * known[2], 1)} ${known[1]}`);
+    }
+  }
+  if (live.battery && live.battery.part === id) bits.push(`${nicely(live.battery.soc_pct, 1)} %`, `${nicely(live.battery.voltage_v, 2)} V`);
+  const text = bits.join(" · ");
+  return text.length > 44 ? `${text.slice(0, 43)}…` : text;
+}
+
+const nicely = (v, digits) => v.toLocaleString("fr-FR", { maximumFractionDigits: digits });
+
+function liveForm(form, part, t) {
+  if (t) addSliders(form, worldOf([part]));
+  const line = make("div", { class: "fact wide" }, make("span", {}, "En ce moment"), make("span", { class: "now" }, liveText(part.id) || "–"));
+  form.append(line);
+  const acts = actionButtons(part);
+  if (acts.length) form.append(make("div", { class: "bar wide actions-row" }, ...acts));
+}
+
+// --- Acting on the sensors: sliders for the world, buttons for the contacts ---------------
+
+let sliders = [];          // {box, quantity, input, text, reset}
+const sending = new Map(); // quantity -> the value to send next
+
+// The world's quantities some parts measure
+function worldOf(parts) {
+  const all = new Set();
+  for (const p of parts) for (const q of (type(p) || {}).quantities || []) if (q in cat.fr.world && !isPower(type(p))) all.add(q);
+  return [...all];
+}
+
+function worldText(quantity, value) {
+  const [, unit, factor, , , , digits] = cat.fr.world[quantity];
+  return `${nicely(value * factor, digits)} ${unit}`;
+}
+
+// A wide range (light, CO2) has more room for its small values
+function scaleOf(quantity) {
+  const [, , factor, min, max, step] = cat.fr.world[quantity];
+  const power = max - min >= 4000 ? 3 : 1;
+  return {
+    toValue: (at) => { const v = min + (max - min) * (at / 1000) ** power; return Math.round(v / step) * step / factor; },
+    toPlace: (v) => 1000 * Math.min(1, Math.max(0, (v * factor - min) / (max - min))) ** (1 / power),
+  };
+}
+
+function addSliders(box, quantities) {
+  for (const quantity of quantities) {
+    const scale = scaleOf(quantity);
+    const name = cat.fr.world[quantity][0];
+    const input = make("input", { type: "range", min: 0, max: 1000, step: 1, data: { world: quantity } });
+    input.setAttribute("aria-label", name);
+    const text = make("b", {});
+    const reset = make("button", { type: "button", class: "link", title: "Suivre de nouveau le scénario" }, "scénario");
+    box.append(make("div", { class: "slider" }, make("div", { class: "bar" }, make("span", { class: "muted" }, name), reset, make("span", { class: "grow" }), text), input));
+    input.addEventListener("input", () => setWorld(quantity, scale.toValue(+input.value)));
+    reset.addEventListener("click", () => setWorld(quantity, null));
+    sliders.push({ box, quantity, input, text, reset, scale });
+  }
+  syncSliders();
+}
+
+function setWorld(quantity, value) {
+  if (!runActive) {
+    // Before a run: where it starts from
+    layout.world = layout.world || {};
+    if (value === null) delete layout.world[quantity]; else layout.world[quantity] = value;
+    dirty = true;
+    showState();
+    syncSliders();
+    return;
+  }
+  if (live && live.world) live.world[quantity] = { value: value ?? cat.fr.defaults[quantity], set: value !== null };
+  syncSliders();
+  const busy = sending.has(quantity);
+  sending.set(quantity, value);
+  if (busy) return;
+  const send = () => {
+    const v = sending.get(quantity);
+    quietly("set", { quantity, value: v }).then(() => { if (sending.get(quantity) !== v) send(); else { sending.delete(quantity); refresh(); } });
+  };
+  send();
+}
+
+function syncSliders() {
+  const world = (runActive && live && live.world) || {};
+  for (const { quantity, input, text, reset, scale } of sliders) {
+    const preset = (layout.world || {})[quantity];
+    const now = runActive ? world[quantity] : { value: preset ?? cat.fr.defaults[quantity], set: preset !== undefined };
+    input.disabled = isStarting();
+    if (!now) { text.textContent = "–"; continue; }
+    if (sending.has(quantity) && runActive) continue;
+    if (document.activeElement !== input || !input.matches(":active")) input.value = scale.toPlace(now.value);
+    input.style.setProperty("--at", `${input.value / 10}%`);
+    text.textContent = runActive || now.set ? worldText(quantity, now.value) : "selon le scénario";
+    reset.hidden = !now.set;
+  }
+}
+
+function fillAct() {
+  sliders = sliders.filter((s) => s.box !== $("sliders"));
+  $("sliders").replaceChildren();
+  addSliders($("sliders"), worldOf(project.parts));
+  $("actions").replaceChildren(...project.parts.filter((p) => actionsOf(p).length).map((p) => make("div", { class: "of" }, make("span", {}, p.id), ...actionButtons(p))));
+  if (!$("sliders").children.length && !$("actions").children.length) $("actions").append(make("p", { class: "muted" }, "Ce montage n'a pas de capteur à régler."));
 }
 
 // --- Wokwi ------------------------------------------------------------------------------
 
 function importWokwi(file) {
-  file.text().then((textValue) => call("import_wokwi", { diagram: textValue })).then((r) => {
+  if (locked()) return;
+  file.text().then((text) => call("import_wokwi", { diagram: text })).then((r) => {
     // The wiring comes from the diagram; the firmware, services and the rest stay
     for (const key of ["board", "buses", "parts", "power"]) {
       if (key in r.project) project[key] = r.project[key]; else delete project[key];
@@ -1446,78 +2190,133 @@ function importWokwi(file) {
     fillBoards();
     showForm();
     changed();
-    $("run-note").textContent = r.notes.length ? `Imported, with notes: ${r.notes.join("; ")}` : "Imported: check the wiring, then save.";
+    fit();
+    setNote(r.notes.length ? `Câblage repris, avec des remarques : ${r.notes.map(fr).join(" ; ")}` : "Câblage repris : vérifie-le, puis enregistre.");
   }, (e) => fail(e.message));
 }
 
 // --- Start -----------------------------------------------------------------------------
 
+function splitter() {
+  const w = $("workshop");
+  const set = (px) => {
+    const wide = Math.round(Math.min(w.clientWidth - 420, Math.max(260, px)));
+    w.style.setProperty("--code-width", `${wide}px`);
+    localStorage.setItem("domiot-code-width", String(wide));
+    applyView();
+  };
+  const kept = +localStorage.getItem("domiot-code-width");
+  if (kept && window.innerWidth > 1080) w.style.setProperty("--code-width", `${Math.min(kept, window.innerWidth - 420)}px`);
+  $("split").addEventListener("pointerdown", (e) => follow(e, (ev) => set(ev.clientX), () => {}));
+  $("split").addEventListener("keydown", (e) => {
+    const step = { ArrowLeft: -24, ArrowRight: 24 }[e.key];
+    if (step) { e.preventDefault(); set($("code").clientWidth + step); }
+  });
+}
+
+function keys(e) {
+  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.type !== "range";
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    if (typing && document.activeElement.closest("#form")) document.activeElement.dispatchEvent(new Event("change"));
+    if (view === "workshop") save(); else if (view === "system") saveSystem();
+    return;
+  }
+  if (view !== "workshop") return;
+  if (e.key === "Escape") { closePicker(); selected = null; showForm(); draw(); return; }
+  if (typing) return;
+  if (ctrl && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
+  if (ctrl || e.altKey) return;
+  if ((e.key === "Delete" || e.key === "Backspace") && selected) { e.preventDefault(); removeSelected(); }
+  if (e.key.toLowerCase() === "r") turnSelected();
+}
+
 function setup() {
   const canvas = $("canvas");
   canvas.addEventListener("pointerdown", startPan);
-  canvas.addEventListener("wheel", zoom, { passive: false });
+  canvas.addEventListener("wheel", (e) => { e.preventDefault(); if (project) zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1, e); }, { passive: false });
   canvas.addEventListener("dragover", (e) => e.preventDefault());
   canvas.addEventListener("drop", (e) => {
     e.preventDefault();
     const name = e.dataTransfer.getData("text/x-domiot-part");
-    if (name && cat && cat.parts[name]) {
-      const at = svgPoint(e);
-      addPart(name, at.x, at.y);
-    }
+    if (name && cat && cat.parts[name]) addPart(name, svgPoint(e));
   });
-  window.addEventListener("resize", applyView);
-  window.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-      e.preventDefault();
-      if (view === "code") saveFile(); else if (view === "wiring") save(); else if (view === "system") saveSystem();
-      return;
-    }
-    if (view !== "wiring") return;
-    const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
-    if (!typing && (e.key === "Delete" || e.key === "Backspace") && selected) { e.preventDefault(); removeSelected(); }
-    if (e.key === "Escape") { selected = null; showForm(); draw(); }
+  new ResizeObserver(resized).observe($("sheet"));
+  window.addEventListener("keydown", keys);
+  // The plan's focus ring is for the keyboard: a click puts the focus there too
+  window.addEventListener("keydown", (e) => { if (e.key === "Tab") document.body.classList.add("tabbing"); });
+  window.addEventListener("pointerdown", () => document.body.classList.remove("tabbing"), true);
+  window.addEventListener("beforeunload", (e) => { if ((project && unsaved()) || sysDirty) e.preventDefault(); });
+  const on = (id, what, fn) => $(id).addEventListener(what, fn);
+  on("message-close", "click", () => fail(""));
+  on("go-home", "click", goHome);
+  on("login-form", "submit", login);
+  on("new-form", "submit", createProject);
+  on("new-system", "submit", createSystem);
+  on("add-device", "submit", addDevice);
+  on("system-save", "click", saveSystem);
+  on("system-run", "click", runSystem);
+  on("system-stop", "click", () => call("stop_system").catch((e) => fail(e.message)));
+  on("system-text", "input", () => setSystemDirty(true));
+  on("system-text", "keydown", codeKeys);
+  on("file-delete", "click", deleteFile);
+  on("file-text", "input", typed);
+  on("file-text", "keydown", codeKeys);
+  on("file-text", "scroll", followScroll);
+  document.addEventListener("selectionchange", () => { if (document.activeElement === $("file-text")) showLine(); });
+  on("new-file", "submit", newFile);
+  on("new-scenario", "submit", newScenario);
+  on("save", "click", save);
+  on("problems", "click", () => openPanel("issues"));
+  on("panel-close", "click", () => { $("panel").hidden = true; });
+  for (const b of document.querySelectorAll("[data-log]")) b.addEventListener("click", () => showLog(b.dataset.log));
+  on("run", "click", startRun);
+  on("run-play", "click", () => quietly("resume"));
+  on("run-pause", "click", () => quietly("pause"));
+  on("run-stop", "click", stopRun);
+  $("run-speed").value = speed;
+  on("run-speed", "change", (e) => {
+    speed = e.target.value;
+    localStorage.setItem("domiot-speed", speed);
+    if (runActive && !isStarting()) setSpeed();  // else runStarted() sends it
   });
-  window.addEventListener("beforeunload", (e) => { if (dirty || codeDirty || sysDirty) e.preventDefault(); });
-  $("go-home").addEventListener("click", goHome);
-  $("tab-wiring").addEventListener("click", () => show("wiring"));
-  $("tab-code").addEventListener("click", () => show("code"));
-  $("login-form").addEventListener("submit", login);
-  $("new-form").addEventListener("submit", createProject);
-  $("new-system").addEventListener("submit", createSystem);
-  $("add-device").addEventListener("submit", addDevice);
-  $("system-save").addEventListener("click", saveSystem);
-  $("system-run").addEventListener("click", runSystem);
-  $("system-stop").addEventListener("click", () => call("stop_system").catch((e) => fail(e.message)));
-  $("system-text").addEventListener("input", () => {
-    sysDirty = true; $("system-state").textContent = "not saved"; $("system-state").className = "pill dirty";
-  });
-  $("system-text").addEventListener("keydown", codeKeys);
-  $("file-save").addEventListener("click", saveFile);
-  $("file-delete").addEventListener("click", deleteFile);
-  $("file-text").addEventListener("input", () => { if (!codeDirty) { codeDirty = true; showFile(); } });
-  $("file-text").addEventListener("keydown", codeKeys);
-  $("new-file").addEventListener("submit", newFile);
-  $("new-scenario").addEventListener("submit", newScenario);
-  $("save").addEventListener("click", save);
-  $("run").addEventListener("click", startRun);
-  $("run-play").addEventListener("click", () => runCall("resume").catch(() => {}));
-  $("run-pause").addEventListener("click", () => runCall("pause").catch(() => {}));
-  $("run-stop").addEventListener("click", () => call("run_stop").catch((e) => fail(e.message)));
-  $("run-speed").addEventListener("change", (e) => {
-    const v = e.target.value;
-    runCall("speed", { x: v === "max" ? null : Number(v) }).catch(() => {});
-  });
-  $("import").addEventListener("click", () => $("import-file").click());
-  $("import-file").addEventListener("change", (e) => {
+  on("scenario", "change", showTabs);
+  on("import", "click", () => $("import-file").click());
+  on("import-file", "change", (e) => {
     const f = e.target.files[0];
     e.target.value = "";
     if (f) importWokwi(f);
   });
-  $("filter").addEventListener("input", () => cat && fillPalette());
-  $("name").addEventListener("change", () => { project.name = $("name").value.trim(); changed(); });
-  $("board").addEventListener("change", () => { project.board = $("board").value; changed(); });
-  $("add-i2c").addEventListener("click", () => project && addBus("i2c"));
-  $("add-spi").addEventListener("click", () => project && addBus("spi"));
+  on("add", "click", () => ($("picker").hidden ? openPicker() : closePicker()));
+  on("filter", "input", fillPicker);
+  on("undo", "click", undo);
+  on("zoom-in", "click", () => zoomBy(1.25));
+  on("zoom-out", "click", () => zoomBy(1 / 1.25));
+  on("fit", "click", fit);
+  on("turn", "click", turnSelected);
+  on("remove", "click", removeSelected);
+  on("unselect", "click", () => { selected = null; showForm(); draw(); });
+  on("name", "change", () => {
+    if (locked()) { $("name").value = project.name || ""; return; }
+    project.name = $("name").value.trim();
+    changed();
+  });
+  on("board", "change", () => {
+    if (locked()) { $("board").value = project.board; return; }
+    project.board = $("board").value;
+    changed();
+    showForm();
+  });
+  for (const side of ["code", "plan"]) {
+    on(`side-${side}`, "click", () => {
+      $("workshop").classList.toggle("show-code", side === "code");
+      $("side-code").classList.toggle("on", side === "code");
+      $("side-plan").classList.toggle("on", side === "plan");
+      if (side === "code") followScroll(); else applyView();
+    });
+  }
+  splitter();
   connect();
 }
 

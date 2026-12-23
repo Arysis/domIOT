@@ -46,52 +46,61 @@ def main() -> int:
                 if args.chrome
                 else pw.chromium.launch()
             )
-            page = browser.new_page(viewport={"width": 1500, "height": 950})
+            # bypass_csp: the page forbids eval, which wait_for_function needs
+            page = browser.new_page(viewport={"width": 1500, "height": 950}, bypass_csp=True)
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("console", lambda m: m.type == "error" and errors.append(m.text))
             page.goto(url)
             page.wait_for_selector("#home:not([hidden])")
-            assert "No project yet" in page.locator("#projects").inner_text()
+            assert "Aucun projet" in page.locator("#projects").inner_text()
 
             # A new project, from the page
             page.fill("#new-name", "veilleuse")
             page.select_option("#new-chip", "c3")
             page.click("#new-form button[type=submit]")
-            page.wait_for_selector("#wiring:not([hidden])")
+            page.wait_for_selector("#workshop:not([hidden])")
             page.wait_for_selector("#state.saved")
 
             # Its firmware, in the code editor: the firmware's file opens first
-            page.click("#tab-code")
             page.wait_for_selector("#file-name:text-is('veilleuse.yaml')")
             text = page.locator("#file-text")
             text.click()
             page.keyboard.press("Control+End")
             page.keyboard.type("\n# Written in the studio\n")
-            page.wait_for_selector("#file-state.dirty")
+            page.wait_for_selector("#state.dirty")
             page.keyboard.press("Control+s")
-            page.wait_for_selector("#file-state.saved")
+            page.wait_for_selector("#state.saved")
 
             # A new scenario: it is in the run's list at once
+            page.click('[data-tab=""]')
             page.fill("#new-scenario-name", "soiree")
             page.click("#new-scenario button[type=submit]")
             page.wait_for_selector("#file-name:text-is('scenarios/soiree.yaml')")
             options = page.locator("#scenario option").all_inner_texts()
-            assert options == ["scenario essai", "scenario soiree"], options
+            assert options == ["essai", "soiree"], options
 
             # A part, drawn and saved
-            page.click("#tab-wiring")
-            page.locator("#types .type", has_text="buzzer").first.drag_to(
-                page.locator("#canvas"), target_position={"x": 500, "y": 300}
+            page.click("#add")
+            page.click('[data-group="son"]')
+            page.click('#types [data-type="buzzer"]')
+            page.wait_for_selector('[data-node="part:buzzer"]')
+
+            # domiot.yaml, next to the plan, shows the drawn part before it is saved
+            page.click('[data-tab="domiot.yaml"]')
+            page.wait_for_selector("#file-name:text-is('domiot.yaml')")
+            page.wait_for_function(
+                "document.querySelector('#file-text').value.includes('type: buzzer')"
             )
+            page.keyboard.press("Control+s")
+            page.wait_for_selector("#state.saved")
+            # Undone, then done again
+            page.locator('[data-node="part:buzzer"] .grab').click()
+            page.keyboard.press("Delete")
+            assert page.locator('[data-node="part:buzzer"]').count() == 0
+            page.keyboard.press("Control+z")
             page.wait_for_selector('[data-node="part:buzzer"]')
             page.keyboard.press("Control+s")
             page.wait_for_selector("#state.saved")
-
-            # domiot.yaml in the code editor shows the drawn part
-            page.click("#tab-code")
-            page.locator("#files li", has_text="domiot.yaml").click()
-            page.wait_for_selector("#file-name:text-is('domiot.yaml')")
-            assert "type: buzzer" in text.input_value()
 
             # Back to the list, and the project opens again
             page.click("#go-home")
@@ -106,12 +115,12 @@ def main() -> int:
             page.click("#new-system button[type=submit]")
             page.wait_for_selector("#system:not([hidden])")
             assert page.locator("#system-devs li").count() == 2
-            assert page.locator("#system-scenario option").all_inner_texts() == ["scenario essai"]
+            assert page.locator("#system-scenario option").all_inner_texts() == ["essai"]
             assert not page.locator("#system-run").is_disabled()
             if args.screenshot:
                 page.screenshot(path=str(args.screenshot.with_name("studio-system.png")))
             page.locator("#system-devs li", has_text="eclairage").click()
-            page.wait_for_selector("#wiring:not([hidden])")
+            page.wait_for_selector("#workshop:not([hidden])")
             assert page.locator("#name").input_value() == "eclairage"
             page.click("#go-home")
             page.locator("#projects li", has_text="veilleuse").click()
@@ -121,39 +130,36 @@ def main() -> int:
             phone.on("pageerror", lambda e: errors.append(str(e)))
             phone.goto(url)
             phone.locator("#projects li.device", has_text="maison/detecteur").click()
-            phone.wait_for_selector("#wiring:not([hidden])")
+            phone.wait_for_selector("#workshop:not([hidden])")
             page.locator('[data-node="part:buzzer"] .grab').click()
-            page.click("#form button.danger")
+            page.click("#remove")
             page.keyboard.press("Control+s")
             page.wait_for_selector("#state.saved")
             page.reload()  # and it opens its project again
-            page.wait_for_selector("#wiring:not([hidden])")
+            page.wait_for_selector("#workshop:not([hidden])")
             assert page.locator("#name").input_value() == "veilleuse"
             assert page.locator('[data-node="part:buzzer"]').count() == 0
 
             # domiot.yaml broken in Code: the studio still opens, on the file to fix
-            page.click("#tab-code")
-            page.locator("#files li", has_text="domiot.yaml").click()
+            page.click('[data-tab="domiot.yaml"]')
             page.wait_for_selector("#file-name:text-is('domiot.yaml')")
             good = text.input_value()
             text.fill("name: [oups\n")
             page.keyboard.press("Control+s")
-            page.wait_for_selector("#file-state.saved")
+            page.wait_for_selector("#state.failed")
             page.reload()
             page.wait_for_selector("#file-name:text-is('domiot.yaml')")
-            assert "not valid YAML" in page.locator("#message").inner_text()
+            assert "n'est pas un YAML valable" in page.locator("#message").inner_text()
             assert page.locator("#run").is_disabled()
-            page.click("#tab-wiring")
-            assert page.locator("#wiring").is_hidden()
+            page.click("#add")  # nothing is drawn over a file that cannot be read
+            assert page.locator("#picker").is_hidden()
             text.fill(good)
             page.keyboard.press("Control+s")
-            page.wait_for_selector("#file-state.saved")
-            page.click("#tab-wiring")
+            page.wait_for_selector("#state.saved")
             page.wait_for_selector('[data-node="part:voyant"]')
             if args.screenshot:
                 args.screenshot.parent.mkdir(parents=True, exist_ok=True)
-                page.click("#tab-code")
-                page.locator("#files li", has_text="veilleuse.yaml").click()
+                page.click('[data-tab="veilleuse.yaml"]')
                 page.wait_for_selector("#file-name:text-is('veilleuse.yaml')")
                 page.screenshot(path=str(args.screenshot))
             browser.close()

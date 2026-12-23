@@ -16,3 +16,7 @@ Version 2.0, and stay available under it.
 
 The ESP32 emulator it drives (a fork of QEMU) is distributed separately
 under the GNU General Public License, version 2.
+
+Some of the studio's drawings (src/domiot/data/ui/art/, each says so in its first line) are
+from Wokwi Elements (https://github.com/wokwi/wokwi-elements), Copyright (c) 2020 Uri Shaked,
+under the MIT License: see src/domiot/data/ui/art/LICENSE.wokwi-elements.
