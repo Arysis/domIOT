@@ -1,6 +1,6 @@
 # 0009. Licensing
 
-- Status: Accepted
+- Status: Superseded by [0021](0021-agpl.md) for this repository's license
 - Date: 2026-12-06
 
 ## Decision

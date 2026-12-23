@@ -6,7 +6,8 @@ reference docs are in English.
 ## Ground rules
 
 - **Sign off every commit** (Developer Certificate of Origin): `git commit -s`.
-  This certifies you wrote the change or have the right to submit it under Apache-2.0.
+  This certifies you wrote the change or have the right to submit it under this
+  repository's license: AGPL-3.0, or Apache-2.0 for `examples/` and `domiot new`'s files.
   The **DCO** check of each pull request verifies it; a forgotten sign-off is fixed with
   `git rebase --signoff origin/main` and a force-push.
 - Follow the [code of conduct](CODE_OF_CONDUCT.md).

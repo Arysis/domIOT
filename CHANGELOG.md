@@ -7,6 +7,12 @@ project files or the API, and says so here).
 
 ## [Unreleased]
 
+### Changed
+
+- **License: AGPL-3.0** instead of Apache-2.0 (ADR 0021). The examples and the files of a
+  new project stay under Apache-2.0: your projects are yours. What was published before
+  stays under Apache-2.0. The web pages link to the source code.
+
 ### Added
 
 - `domiot studio [DIR]`: a small server that stays open on a folder of projects. The

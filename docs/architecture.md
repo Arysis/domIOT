@@ -4,7 +4,7 @@ domIOT runs as three isolated processes:
 
 | Process | Language / licence | Contents |
 |---|---|---|
-| `domiot` | Python, Apache-2.0 | Control API, orchestrator, bus router, parts, simulated world, power rails, services, report |
+| `domiot` | Python, AGPL-3.0 | Control API, orchestrator, bus router, parts, simulated world, power rails, services, report |
 | QEMU fork | C, GPL-2.0 | The emulated ESP32-C3 running the real firmware |
 | Docker | — | Mosquitto, Home Assistant, ESPHome (build only) |
 
