@@ -85,8 +85,10 @@ def _cmd_compare_logs(args: argparse.Namespace) -> int:
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
+    from . import stopping
     from .run import Options, run
 
+    stopping.as_interrupt()  # the studio's Stop: the containers go too
     return run(
         Options(
             project=Path(args.project),
@@ -224,10 +226,13 @@ def _cmd_new(args: argparse.Namespace) -> int:
 
 
 def _serve(close: Callable[[], None]) -> None:
-    """Wait for Ctrl+C, then close the server."""
+    """Wait for Ctrl+C (or docker stop), then close the server."""
     import time
 
+    from . import stopping
+
     try:
+        stopping.as_interrupt()
         while True:
             time.sleep(3600)
     except KeyboardInterrupt:
@@ -277,7 +282,6 @@ def _cmd_studio(args: argparse.Namespace) -> int:
 
 
 def _cmd_edit(args: argparse.Namespace) -> int:
-    import time
     import webbrowser
 
     from . import editor
@@ -300,13 +304,7 @@ def _cmd_edit(args: argparse.Namespace) -> int:
     if not args.no_browser:
         with contextlib.suppress(webbrowser.Error):
             webbrowser.open(server.url)
-    try:
-        while True:
-            time.sleep(3600)
-    except KeyboardInterrupt:
-        pass
-    finally:
-        server.close()
+    _serve(server.close)
     return 0
 
 

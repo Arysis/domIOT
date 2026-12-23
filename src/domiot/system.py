@@ -21,6 +21,7 @@ device sends reaches the others within that much simulated time.
 
 from __future__ import annotations
 
+import contextlib
 import queue
 import sys
 import threading
@@ -29,6 +30,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import IO, Any
+
+import yaml
 
 from . import emulator, services, yaml12
 from . import scenario as grammar
@@ -56,7 +59,7 @@ def load(folder: Path) -> tuple[dict, list[Device], list[str]]:
     errors: list[str] = []
     try:
         data = yaml12.load((folder / FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, yaml.YAMLError) as exc:
         return {}, [], [f"{FILE}: {exc}"]
     if not isinstance(data, dict) or data.get("format") != 1:
         return {}, [], [f"{FILE}: format: 1 and devices: [...] at the top"]
@@ -170,6 +173,7 @@ class Conductor:
         self.active: set[int] = set()  # indexes of the players still running
         self.waiting: set[int] = set()
         self.ended = False  # Home Assistant's last move made
+        self.gone: str | None = None  # why Home Assistant stopped answering
 
     def add(self, player: Any, name: str) -> None:
         self.names.append(name)
@@ -192,28 +196,42 @@ class Conductor:
             if self.active <= self.waiting:
                 self._advance()
                 return
-            while self.generation == generation and i in self.active:
+            while self.generation == generation and i in self.active and self.gone is None:
                 self.cv.wait(0.5)
+            self._check()
 
     def done(self, player: Any) -> None:
-        """The player stopped (the end, or an error): the others go on without it."""
+        """The player stopped (the end, or an error): the others go on without it.
+        Never raises: without Home Assistant, reached() and finish() tell each player."""
+        from .run import HomeAssistantGone
+
         with self.cv:
             i = self._index(player)
             self.active.discard(i)
             self.waiting.discard(i)
-            if self.active and self.active <= self.waiting:
-                self._advance()
-            elif not self.active and not self.ended:
-                self.ended = True
-                self.ha_to(self.duration, quiet=False)
+            with contextlib.suppress(HomeAssistantGone):
+                if self.gone is not None:
+                    self.ended = self.ended or not self.active
+                elif self.active and self.active <= self.waiting:
+                    self._advance()
+                elif not self.active and not self.ended:
+                    self.ended = True
+                    self.ha_to(self.duration, quiet=False)
             self.cv.notify_all()
+
+    def _check(self) -> None:
+        from .run import HomeAssistantGone
+
+        if self.gone is not None:
+            raise HomeAssistantGone(self.gone)
 
     def finish(self, player: Any) -> None:
         """Wait for every device's end, so that the checks see Home Assistant's last
         states."""
         with self.cv:
-            while not self.ended:
+            while not self.ended and self.gone is None:
                 self.cv.wait(0.5)
+            self._check()
             player.others = [
                 (t, f"{name}/{ref}")
                 for other, name in zip(self.players, self.names)
@@ -246,7 +264,10 @@ class Conductor:
             notes = ha.notifications()
             states = ha.states()
         except (services.ServiceError, OSError) as exc:
-            raise HomeAssistantGone(str(exc)) from None
+            with self.cv:  # every device stops, not only the one that found out
+                self.gone = str(exc)
+                self.cv.notify_all()
+            raise HomeAssistantGone(self.gone) from None
         for p in self.players:
             p.ha_steps += steps
             p.ha_events(states, notes)
@@ -276,6 +297,7 @@ def run_system(opts: Any, out: IO[str] = sys.stdout) -> int:
     flashes: list[tuple[Path, str]] = []
     qemus: list[Path] = []
     the_services = None
+    threads: list[threading.Thread] = []
     try:
         for i, d in enumerate(devices):
             scenario = d.scenarios[name]
@@ -338,10 +360,21 @@ def run_system(opts: Any, out: IO[str] = sys.stdout) -> int:
               + ("all their checks passed." if not failed else f"failed: {', '.join(failed)}."),
               file=out)  # fmt: skip
         return max(codes)
-    except emulator.SetupError as exc:
+    except (emulator.SetupError, runmod.HomeAssistantGone) as exc:
         print(f"Cannot start: {exc}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("Interrupted.", file=out)
+        return 130
     finally:
+        # Interrupted: each player closes its own machine when its emulator goes
+        for p in players:
+            machine = getattr(p, "machine", None)
+            if machine is not None and machine.proc.poll() is None:
+                machine.proc.kill()
+        for t in threads:
+            if t.ident is not None:  # started
+                t.join(timeout=10)
         if the_services is not None:
             the_services.save_logs(out_root)
             the_services.close()

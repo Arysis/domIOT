@@ -7,6 +7,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
     restart: unless-stopped
+    stop_grace_period: 90s   # a run going stops its containers first
     # Host network: the studio reaches the runs' containers on 127.0.0.1 and listens
     # on 127.0.0.1:8765 only; Caddy is the only door from outside
     network_mode: host

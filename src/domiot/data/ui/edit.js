@@ -51,9 +51,12 @@ function connect() {
   sessionStorage.setItem("domiot-editor-token", token);
   history.replaceState(null, "", location.pathname);
   socket = new WebSocket(`${scheme}://${location.host}/editor?token=${encodeURIComponent(token)}`);
-  socket.onopen = () => call("hello").then(start, (e) => fail(e.message));
+  socket.onopen = () => hello().then(start, (e) => fail(e.message));
   wire();
 }
+
+// The project this page showed before it was reloaded opens again (and its run, if any)
+function hello() { return call("hello", { open: sessionStorage.getItem("domiot-studio-open") || "" }); }
 
 function askLogin() {
   for (const id of ["home", "system", "code", "wiring"]) $(id).hidden = true;
@@ -67,7 +70,7 @@ function loggedIn(r) {
   localStorage.setItem("domiot-studio-session", r.session);
   $("login").hidden = true;
   fail("");
-  call("hello").then(start, (e) => fail(e.message));
+  hello().then(start, (e) => fail(e.message));
 }
 
 function login(e) {
@@ -130,7 +133,18 @@ function loadProject(msg) {
   setState(msg.exists ? "saved" : "new file", msg.exists ? "saved" : "dirty");
   dirty = !msg.exists;
   $("save").disabled = false;
-  if (msg.opened) document.title = `${msg.opened} · domIOT studio`;
+  if (msg.opened) {
+    document.title = `${msg.opened} · domIOT studio`;
+    sessionStorage.setItem("domiot-studio-open", msg.opened);
+  }
+  setRunning(!!msg.running);
+  if (msg.running === "live") refresh();
+  setBroken(msg.broken);
+  if (broken) {
+    show("code");
+    readFile("domiot.yaml");
+    return;
+  }
   show("wiring");
   draw();
   check();
@@ -144,8 +158,16 @@ let projectsList = [];
 let files = [];            // [{path, size}]
 let openFile = null;       // the path in the code editor
 let codeDirty = false;
+let broken = null;         // why domiot.yaml cannot be drawn, or null
+
+function setBroken(why) {
+  broken = why || null;
+  $("run").disabled = !!broken || runActive || !$("scenario").options.length;
+  if (broken) { setState("not valid", "failed"); fail(broken); }
+}
 
 function show(which) {
+  if (which === "wiring" && broken) { fail(`Fix domiot.yaml first. ${broken}`); return; }
   view = which;
   $("home").hidden = which !== "home";
   $("system").hidden = which !== "system";
@@ -176,7 +198,7 @@ function leaving() {
 
 function goHome() {
   if (!leaving()) return;
-  call("projects").then((r) => { projectsList = r.projects; show("home"); }, (e) => fail(e.message));
+  call("projects").then((r) => { projectsList = r.projects; sessionStorage.removeItem("domiot-studio-open"); show("home"); }, (e) => fail(e.message));
 }
 
 function fillProjects() {
@@ -369,6 +391,7 @@ function readFile(path, again = false) {
     $("file-text").value = r.text;
     showFile();
     fillFiles();
+    if (broken) fail(broken);
   }, (e) => fail(e.message));
 }
 
@@ -387,6 +410,7 @@ function afterFiles(r) {
     draw();
     check();
   }
+  setBroken(r.broken);
   fillFiles();
 }
 
@@ -1299,6 +1323,7 @@ function pushed(msg) {
       }
       return;
     case "run_starting":
+      if (!runActive) setRunning(true);  // started from another page on this project
       $("run-note").textContent = `Starting the run in ${msg.out}…`;
       return;
     case "run_started":
@@ -1361,6 +1386,10 @@ function logEvent(e) {
 function showLive(state) {
   if (!runActive || !state) return;
   live = state;
+  if ($("run-state").textContent === "starting" && "paused" in state) {  // a page reloaded during the run
+    $("run-state").textContent = state.paused ? "paused" : "running";
+    $("run-state").className = `pill ${state.paused ? "paused" : "running"}`;
+  }
   $("run-time").textContent = state.time;
   draw();
   if (selected && selected.kind === "part") showForm();

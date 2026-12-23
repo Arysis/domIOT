@@ -54,6 +54,7 @@ class Connection:
         self.lock = threading.Lock()
         self.closed = False
         self.buffer = buffered  # what came with the handshake
+        self.headers: dict[str, str] = {}  # the handshake's (server side)
 
     def _read_exact(self, n: int) -> bytes:
         while len(self.buffer) < n:
@@ -234,6 +235,7 @@ class Server:
             sock.close()
             return
         conn = Connection(sock, client=False, buffered=early)
+        conn.headers = headers
         with self.lock:
             self.connections.add(conn)
         try:

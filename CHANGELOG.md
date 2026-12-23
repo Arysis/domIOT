@@ -25,6 +25,21 @@ project files or the API, and says so here).
   passwords slowed down then refused. `deploy/`: a Dockerfile and a Docker Compose
   with Caddy for HTTPS. Guides: `docs/fr/vps.md`, `docs/en/vps.md`.
 
+### Fixed
+
+- The studio with two pages open (a PC and a phone): each page saves to the project it
+  opened, no longer to the last one opened anywhere. A run goes on when another page
+  opens another project, and a page reloaded during a run finds its Stop button again.
+- A `domiot.yaml` or `system.yaml` that is not valid YAML no longer locks the studio:
+  the project opens in Code, with the error, and the drawing cannot overwrite it.
+- The studio refuses the password that `deploy/env.example` used to hold; the example is
+  now empty.
+- Stopping a system's run, or the studio with `docker stop`, removes the run's Mosquitto
+  and Home Assistant containers and stops its emulators.
+- A system's run ends when Home Assistant stops answering, instead of waiting forever.
+- Wrong passwords only block the address they come from, and connections that never log
+  in are limited to 50.
+
 ## [0.3.0] - 2026-12-23
 
 Milestones M7 to M17 (phases 2 and 3 of ADR 0015 and the phase 3 plan): ESPHome and
