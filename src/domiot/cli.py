@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import os
 import shlex
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from . import __version__
@@ -218,6 +220,59 @@ def _cmd_new(args: argparse.Namespace) -> int:
         f"{newproject.TEMPLATES[args.chip].board}, in ESPHome.\n"
         f"Check it with: domiot check {dest}\nRun it with: domiot run {dest} --ui"
     )
+    return 0
+
+
+def _serve(close: Callable[[], None]) -> None:
+    """Wait for Ctrl+C, then close the server."""
+    import time
+
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        close()
+
+
+def _cmd_studio(args: argparse.Namespace) -> int:
+    import webbrowser
+
+    from . import editor, studio
+
+    root = Path(args.dir)
+    if root.exists() and not root.is_dir():
+        print(f"{root} is not a folder", file=sys.stderr)
+        return 1
+    root.mkdir(parents=True, exist_ok=True)
+    password = None
+    if args.password_file:
+        password = Path(args.password_file).read_text(encoding="utf-8").strip()
+    elif args.public_url:
+        password = os.environ.get("DOMIOT_STUDIO_PASSWORD") or None
+    if args.public_url and not password:
+        print("A studio on a server needs a password: DOMIOT_STUDIO_PASSWORD or "
+              "--password-file", file=sys.stderr)  # fmt: skip
+        return 1
+    try:
+        server = editor.Server(
+            None, port=args.port, run_args=shlex.split(args.run_args or ""),
+            workspace=studio.Workspace(root), public_url=args.public_url, password=password,
+        )  # fmt: skip
+    except editor.EditorError as exc:
+        print(f"Cannot start the studio: {exc}", file=sys.stderr)
+        return 1
+    url = f"{args.public_url.rstrip('/')}/" if args.public_url else server.url
+    print(
+        f"The studio is open at {url}\nIts projects are the folders of "
+        f"{root.resolve()}. Ctrl+C to stop.",
+        flush=True,  # read by scripts through a pipe
+    )
+    if not args.no_browser and not args.public_url:
+        with contextlib.suppress(webbrowser.Error):
+            webbrowser.open(server.url)
+    _serve(server.close)
     return 0
 
 
@@ -602,6 +657,38 @@ def build_parser() -> argparse.ArgumentParser:
         "'--qemu path/qemu-system-riscv32 --no-build'",
     )
     edit.set_defaults(func=_cmd_edit)
+    studio_cmd = sub.add_parser(
+        "studio",
+        help="a small server on a folder of projects: create, draw, code and run them in "
+        "the browser",
+        description="Opens the studio in your browser, on a folder whose sub-folders are "
+        "projects: the page lists them, creates new ones, draws one's wiring (the editor), "
+        "edits its code, its scenarios and Home Assistant's configuration, and runs it. It "
+        "stays open until Ctrl+C.",
+    )
+    studio_cmd.add_argument(
+        "dir", nargs="?", default=".", help="the folder of the projects (default: here)"
+    )
+    studio_cmd.add_argument(
+        "--port", type=int, default=0, help="the local port (default: any free one)"
+    )
+    studio_cmd.add_argument("--no-browser", action="store_true", help="only print the link")
+    studio_cmd.add_argument(
+        "--run-args",
+        metavar="ARGS",
+        help="more arguments for the runs started from the studio, in one string",
+    )
+    studio_cmd.add_argument(
+        "--public-url",
+        metavar="URL",
+        help="on a server: the HTTPS address a proxy serves the studio at "
+        "(https://domiot.example.org). The studio still listens on 127.0.0.1 (--port), "
+        "and asks for a password: DOMIOT_STUDIO_PASSWORD or --password-file",
+    )
+    studio_cmd.add_argument(
+        "--password-file", metavar="FILE", help="a file holding the studio's password"
+    )
+    studio_cmd.set_defaults(func=_cmd_studio)
     example = sub.add_parser(
         "example",
         help="copy an example project that comes with domIOT (without a name: list them)",

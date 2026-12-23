@@ -52,12 +52,43 @@ jobs:
           python3 -c "open('flash.bin', 'wb').write(b'\xff' * 4194304)"
           python3 tests/e2e/editor_run.py --screenshot editor/run-stand-in.png \
             --run-args "--qemu $PWD/tests/fake_qemu.py --flash $PWD/flash.bin --days 1 --home-assistant none --broker builtin"
+      - name: The studio creates, codes, draws and reopens a project in the browser
+        timeout-minutes: 10
+        run: python3 tests/e2e/studio_flow.py --screenshot editor/studio.png
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: editor
           path: editor/
           if-no-files-found: ignore
+
+  studio-server:
+    name: The studio on a server (deploy/ image)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Build the image (ESPHome, PlatformIO, the pinned emulator)
+        timeout-minutes: 20
+        run: docker build -f deploy/Dockerfile -t domiot-studio .
+      - name: Docker Compose reads deploy/compose.yaml
+        run: |
+          cp deploy/env.example deploy/.env
+          docker compose -f deploy/compose.yaml config > /dev/null
+      - name: The studio asks for its password and creates a project
+        timeout-minutes: 5
+        run: |
+          pip install -e .
+          sudo mkdir -p /srv/domiot/projects
+          docker run -d --name studio --network host \
+            -v /var/run/docker.sock:/var/run/docker.sock -v /srv/domiot:/srv/domiot \
+            -e DOMIOT_PUBLIC_URL=https://studio.test -e DOMIOT_STUDIO_PASSWORD=a-long-password-for-ci \
+            domiot-studio
+          python3 tests/e2e/studio_server.py --host studio.test --password a-long-password-for-ci \
+            || { docker logs studio; exit 1; }
+          docker exec studio domiot emulator path
 
   firmware:
     name: Mailbox firmware (${{ matrix.env }})

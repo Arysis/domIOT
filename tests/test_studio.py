@@ -1,0 +1,234 @@
+"""The studio (phase 4): the folder of projects and each project's text files."""
+
+from __future__ import annotations
+
+import os
+import shutil
+from pathlib import Path
+
+import pytest
+
+from domiot import studio
+from domiot.editor import EditorError, Project, Server
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def server(tmp_path: Path):
+    shutil.copytree(ROOT / "examples" / "maison", tmp_path / "maison")
+    shutil.copytree(ROOT / "examples" / "boite-aux-lettres", tmp_path / "boite-aux-lettres")
+    (tmp_path / "notes").mkdir()  # not a project: not listed
+    s = Server(None, workspace=studio.Workspace(tmp_path))
+    yield s
+    s.close()
+
+
+def test_the_studio_starts_on_the_list_of_projects(server: Server) -> None:
+    hello = server.handle({"cmd": "hello"})
+    assert hello["studio"] is True and hello["project"] is None
+    names = [p["name"] for p in hello["projects"]]
+    assert names == ["boite-aux-lettres", "maison", "maison/detecteur", "maison/eclairage"]
+    boite = hello["projects"][0]
+    assert boite["board"] == "esp32-c3-devkitm-1" and boite["firmware"] == "platformio"
+    assert hello["projects"][1] == {"name": "maison", "kind": "system",
+                                    "devices": ["detecteur", "eclairage"]}  # fmt: skip
+    with pytest.raises(EditorError, match="open a project first"):
+        server.handle({"cmd": "files"})
+
+
+def test_a_new_project_opens_with_its_firmware(server: Server, tmp_path: Path) -> None:
+    opened = server.handle({"cmd": "new_project", "name": "veilleuse", "chip": "c3"})
+    assert opened["opened"] == "veilleuse" and opened["exists"] is True
+    paths = [f["path"] for f in opened["files"]]
+    assert "veilleuse.yaml" in paths and "scenarios/essai.yaml" in paths
+    assert "domiot.yaml" in paths and "home-assistant/configuration.yaml" in paths
+    assert opened["scenarios"] == ["essai"]
+    with pytest.raises(studio.StudioError, match="already a folder"):
+        server.handle({"cmd": "new_project", "name": "veilleuse"})
+    with pytest.raises(studio.StudioError, match="lowercase"):
+        server.handle({"cmd": "new_project", "name": "Ma Veilleuse"})
+
+
+def test_the_code_is_read_and_written_in_the_page(server: Server, tmp_path: Path) -> None:
+    server.handle({"cmd": "open", "name": "maison/eclairage"})
+    text = server.handle({"cmd": "read_file", "path": "eclairage.yaml"})["text"]
+    assert "binary_sensor.detecteur_mouvement" in text
+    reply = server.handle({"cmd": "write_file", "path": "eclairage.yaml", "text": text + "# fin\n"})
+    assert reply["project"] is None
+    assert (tmp_path / "maison" / "eclairage" / "eclairage.yaml").read_text().endswith("# fin\n")
+    reply = server.handle({"cmd": "new_scenario", "name": "nuit"})
+    assert reply["path"] == "scenarios/nuit.yaml" and reply["scenarios"] == ["nuit", "soiree"]
+    # domiot.yaml as text: the drawing gets the new project
+    yaml_text = server.handle({"cmd": "read_file", "path": "domiot.yaml"})["text"]
+    reply = server.handle({"cmd": "write_file", "path": "domiot.yaml",
+                           "text": yaml_text.replace("GPIO3", "GPIO2")})  # fmt: skip
+    assert reply["project"]["parts"][0]["pin"] == "GPIO2"
+    server.handle({"cmd": "delete_file", "path": "scenarios/nuit.yaml"})
+    with pytest.raises(studio.StudioError, match="stays"):
+        server.handle({"cmd": "delete_file", "path": "domiot.yaml"})
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["../boite-aux-lettres/domiot.yaml", "/etc/passwd", ".domiot/runs/x.txt", "editor.json",
+     "firmware.bin", "a/../../x.yaml", ""],
+)  # fmt: skip
+def test_the_page_reaches_only_the_projects_text_files(server: Server, path: str) -> None:
+    server.handle({"cmd": "open", "name": "maison/detecteur"})
+    with pytest.raises(studio.StudioError):
+        server.handle({"cmd": "read_file", "path": path})
+    with pytest.raises(studio.StudioError):
+        server.handle({"cmd": "write_file", "path": path, "text": "x"})
+
+
+def test_a_link_out_of_the_project_is_not_followed(server: Server, tmp_path: Path) -> None:
+    outside = tmp_path / "secret.txt"
+    outside.write_text("secret")
+    link = tmp_path / "boite-aux-lettres" / "lien.txt"
+    try:
+        os.symlink(outside, link)
+    except (OSError, NotImplementedError):
+        pytest.skip("no symbolic links here")
+    server.handle({"cmd": "open", "name": "boite-aux-lettres"})
+    assert "lien.txt" not in [f["path"] for f in server.handle({"cmd": "files"})["files"]]
+    with pytest.raises(studio.StudioError):
+        server.handle({"cmd": "read_file", "path": "lien.txt"})
+
+
+def test_only_projects_of_the_folder_open(server: Server) -> None:
+    for name in ("../x", "notes", "maison", "maison/../boite-aux-lettres", "nope"):
+        with pytest.raises((studio.StudioError, EditorError)):
+            server.handle({"cmd": "open", "name": name})
+
+
+def test_domiot_edit_has_the_code_but_not_the_list(tmp_path: Path) -> None:
+    shutil.copytree(ROOT / "examples" / "veilleuse", tmp_path / "v")
+    s = Server(Project(tmp_path / "v"))
+    try:
+        hello = s.handle({"cmd": "hello"})
+        assert hello["studio"] is False and "veilleuse.yaml" in [f["path"] for f in hello["files"]]
+        with pytest.raises(EditorError, match="domiot studio"):
+            s.handle({"cmd": "projects"})
+    finally:
+        s.close()
+
+
+def test_a_new_system_and_a_device_more(server: Server, tmp_path: Path) -> None:
+    made = server.handle({"cmd": "new_system", "name": "garage",
+                          "devices": ["porte", "lampe"], "chip": "c3"})  # fmt: skip
+    assert made["errors"] == [] and made["scenarios"] == ["essai"]
+    assert [d["project"] for d in made["devices"]] == ["garage/porte", "garage/lampe"]
+    assert "garage/porte" in [p["name"] for p in made["projects"]]
+    view = server.handle({"cmd": "add_device", "name": "garage", "device": "alarme"})
+    assert [d["name"] for d in view["devices"]] == ["porte", "lampe", "alarme"]
+    assert "devices: [porte, lampe, alarme]" in (tmp_path / "garage" / "system.yaml").read_text()
+    with pytest.raises(studio.StudioError, match="two devices"):
+        server.handle({"cmd": "new_system", "name": "seul", "devices": ["un"]})
+    with pytest.raises(studio.StudioError, match="own"):
+        server.handle({"cmd": "new_system", "name": "double", "devices": ["un", "un"]})
+    # A device opens as a project; the system itself does not
+    assert server.handle({"cmd": "open", "name": "garage/alarme"})["opened"] == "garage/alarme"
+    with pytest.raises(EditorError, match="is a system"):
+        server.handle({"cmd": "open", "name": "garage"})
+
+
+def test_system_yaml_is_written_in_the_page(server: Server, tmp_path: Path) -> None:
+    view = server.handle({"cmd": "open_system", "name": "maison"})
+    assert view["running"] is False and view["scenarios"] == ["soiree"]
+    text = view["text"].replace("devices: [detecteur, eclairage]", "devices: [detecteur]")
+    assert server.handle({"cmd": "write_system", "name": "maison", "text": text})["errors"]
+    with pytest.raises(EditorError, match="fix the system first"):
+        server.handle({"cmd": "run_system", "name": "maison"})
+
+
+def test_a_system_runs_from_the_studio(tmp_path: Path) -> None:
+    import threading
+
+    root = tmp_path / "ws"
+    system = root / "duo"
+    for name in ("gauche", "droite"):
+        shutil.copytree(ROOT / "examples" / "boite-aux-lettres", system / name,
+                        ignore=shutil.ignore_patterns("firmware"))  # fmt: skip
+        (system / name / "firmware").mkdir()
+        project = system / name / "domiot.yaml"
+        text = project.read_text("utf-8").replace("name: boite-aux-lettres", f"name: {name}")
+        project.write_text(text, "utf-8")
+    (system / "system.yaml").write_text("format: 1\nname: duo\ndevices: [gauche, droite]\n")
+    flash = tmp_path / "flash.bin"
+    flash.write_bytes(b"\xff" * 4 * 1024 * 1024)
+    args = ["--qemu", str(ROOT / "tests" / "fake_qemu.py"), "--flash", str(flash),
+            "--days", "1", "--broker", "builtin", "--home-assistant", "none"]  # fmt: skip
+    s = Server(None, workspace=studio.Workspace(root), run_args=args)
+    got: list[dict] = []
+    done = threading.Event()
+
+    def send(message: dict) -> None:
+        got.append(message)
+        if message["msg"] == "system_exit":
+            done.set()
+
+    s.system_runner.send = send
+    try:
+        reply = s.handle({"cmd": "run_system", "name": "duo"})
+        assert "run" in reply["command"]
+        assert done.wait(120), [m.get("line") for m in got][-20:]
+    finally:
+        s.close()
+    lines = [m["line"] for m in got if m["msg"] == "system_line"]
+    assert got[-1] == {"msg": "system_exit", "system": "duo", "code": 0}, lines[-20:]
+    assert "System duo: 2 devices, all their checks passed." in lines
+    assert any(line.startswith("[gauche] ") for line in lines)
+
+
+def test_on_a_server_the_studio_asks_for_its_password(tmp_path: Path) -> None:
+    import json
+
+    from domiot import editor, wsock
+
+    s = Server(None, workspace=studio.Workspace(tmp_path), public_url="https://domiot.example.org",
+               password="un-long-mot-de-passe")  # fmt: skip
+    url = f"ws://127.0.0.1:{s.port}{editor.PATH}"
+
+    def ask(conn: wsock.Connection, **message: object) -> dict:
+        conn.send(json.dumps({"id": 1, **message}))
+        return json.loads(conn.receive())
+
+    try:
+        # Through the proxy: its Host and Origin
+        proxy = {"Host": "domiot.example.org", "Origin": "https://domiot.example.org"}
+        conn = wsock.connect(url, headers=proxy)
+        assert ask(conn, cmd="hello")["error"] == "log in first"
+        assert ask(conn, cmd="login", password="faux")["error"] == "wrong password"
+        session = ask(conn, cmd="login", password="un-long-mot-de-passe")["session"]
+        assert ask(conn, cmd="hello")["ok"] is True
+        conn.close()
+        again = wsock.connect(url, headers=proxy)
+        assert ask(again, cmd="session", session="autre")["error"] == "log in again"
+        assert ask(again, cmd="session", session=session)["ok"] is True
+        assert ask(again, cmd="projects")["projects"] == []
+        again.close()
+        with pytest.raises(wsock.HandshakeError):
+            wsock.connect(
+                url, headers={"Host": "domiot.example.org", "Origin": "https://evil.example"}
+            )
+        page = s._page("GET", "/", {"host": "domiot.example.org"})
+        assert page is not None and page[0] == "200 OK"
+        assert "wss://domiot.example.org" in page[1]["Content-Security-Policy"]
+        assert s._page("GET", "/", {"host": "evil.example"})[0] == "403 Forbidden"
+    finally:
+        s.close()
+
+
+def test_the_logins_slow_down_and_stop_after_ten_failures(monkeypatch: pytest.MonkeyPatch) -> None:
+    from domiot import editor
+
+    monkeypatch.setattr(editor.time, "sleep", lambda s: None)
+    logins = editor.Logins("un-long-mot-de-passe")
+    for _ in range(editor.Logins.FAILURES):
+        with pytest.raises(EditorError, match="wrong"):
+            logins.login("faux")
+    with pytest.raises(EditorError, match="too many"):
+        logins.login("un-long-mot-de-passe")
+    with pytest.raises(EditorError, match="10 characters"):
+        editor.Logins("court")

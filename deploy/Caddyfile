@@ -1,0 +1,6 @@
+# HTTPS for the studio: Caddy gets the certificate for DOMIOT_DOMAIN and passes the
+# page and its WebSocket to the studio on 127.0.0.1:8765.
+{$DOMIOT_DOMAIN} {
+	encode gzip
+	reverse_proxy 127.0.0.1:8765
+}

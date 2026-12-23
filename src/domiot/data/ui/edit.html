@@ -11,7 +11,12 @@
 <body>
   <header>
     <div class="title">
-      <strong>domIOT editor</strong>
+      <strong id="brand">domIOT editor</strong>
+      <button id="go-home" hidden title="All the projects of the studio">☰ Projects</button>
+      <nav class="tabs" id="tabs">
+        <button id="tab-wiring" class="tab on" title="The board, the parts and their wires">Wiring</button>
+        <button id="tab-code" class="tab" title="The firmware's code, the scenarios, Home Assistant">Code</button>
+      </nav>
       <input id="name" aria-label="Project name" spellcheck="false">
       <select id="board" aria-label="Board"></select>
     </div>
@@ -43,7 +48,95 @@
     <span id="run-note" class="muted"></span>
   </div>
   <p id="message" role="alert"></p>
-  <main>
+  <section id="login" class="login" hidden>
+    <form id="login-form" class="card">
+      <h2>domIOT studio</h2>
+      <label><span>Password</span><input id="login-password" type="password" required
+        autocomplete="current-password" aria-label="The studio's password"></label>
+      <button class="primary" type="submit">Log in</button>
+    </form>
+  </section>
+  <section id="home" class="home" hidden>
+    <div class="card">
+      <h2>New project</h2>
+      <form id="new-form" class="new-form">
+        <label><span>Name</span><input id="new-name" required placeholder="ma-veilleuse"
+          pattern="[a-z0-9][a-z0-9\-]*" spellcheck="false" aria-label="The new project's name"></label>
+        <label><span>Chip</span><select id="new-chip" aria-label="Chip">
+          <option value="c3">ESP32-C3 (Wi-Fi)</option>
+          <option value="s3">ESP32-S3 (emulated Ethernet)</option>
+        </select></label>
+        <button class="primary" type="submit">Create</button>
+      </form>
+      <p class="help">A new project starts from a small ESPHome firmware (a button toggles a
+        LED, Home Assistant sees both), a scenario and Home Assistant's configuration. Draw
+        your parts in Wiring, write the firmware in Code, then Run.</p>
+    </div>
+    <div class="card">
+      <h2>New system <span class="muted">several devices on one clock</span></h2>
+      <form id="new-system" class="new-form">
+        <label><span>Name</span><input id="system-name" required placeholder="maison"
+          spellcheck="false" aria-label="The new system's name"></label>
+        <label><span>Devices</span><input id="system-devices" required placeholder="detecteur, eclairage"
+          spellcheck="false" aria-label="The devices' names, separated by commas"></label>
+        <label><span>Chip</span><select id="system-chip" aria-label="Chip">
+          <option value="c3">ESP32-C3 (Wi-Fi)</option>
+          <option value="s3">ESP32-S3 (emulated Ethernet)</option>
+        </select></label>
+        <button class="primary" type="submit">Create</button>
+      </form>
+      <p class="help">Each device is a project of its own; they share one Mosquitto and one
+        Home Assistant, and talk to each other through them.</p>
+    </div>
+    <div class="card">
+      <h2>Projects <span id="root" class="muted"></span></h2>
+      <ul id="projects" class="projects"></ul>
+    </div>
+  </section>
+  <section id="system" class="code" hidden>
+    <aside class="card files">
+      <h2 id="system-title">System</h2>
+      <ul id="system-devs" class="devs"></ul>
+      <form id="add-device" class="mini">
+        <input id="add-device-name" placeholder="garage" aria-label="A new device's name" spellcheck="false">
+        <button type="submit">+ Device</button>
+      </form>
+      <p id="system-errors" class="help bad-text"></p>
+    </aside>
+    <div class="card editor">
+      <h2><span class="muted">system.yaml</span>
+        <span class="row"><span id="system-state" class="pill">saved</span>
+        <button id="system-save" class="primary" title="Ctrl+S">Save</button></span></h2>
+      <textarea id="system-text" class="short" spellcheck="false" aria-label="system.yaml"></textarea>
+      <h2 class="console-head"><span>Run all the devices</span>
+        <span class="row"><select id="system-scenario" aria-label="Scenario"></select>
+        <button id="system-run">▶ Run</button>
+        <button id="system-stop" class="danger" disabled>Stop</button></span></h2>
+      <pre id="system-out" class="console" aria-live="polite"></pre>
+    </div>
+  </section>
+  <section id="code" class="code" hidden>
+    <aside class="card files">
+      <h2>Files</h2>
+      <ul id="files"></ul>
+      <form id="new-file" class="mini">
+        <input id="new-file-name" placeholder="src/main.cpp" aria-label="A new file's path" spellcheck="false">
+        <button type="submit">+ File</button>
+      </form>
+      <form id="new-scenario" class="mini">
+        <input id="new-scenario-name" placeholder="soiree" aria-label="A new scenario's name" spellcheck="false">
+        <button type="submit">+ Scenario</button>
+      </form>
+    </aside>
+    <div class="card editor">
+      <h2><span id="file-name" class="muted">Choose a file</span>
+        <span class="row"><span id="file-state" class="pill">–</span>
+        <button id="file-delete" class="danger" disabled>Delete</button>
+        <button id="file-save" class="primary" disabled title="Ctrl+S">Save file</button></span></h2>
+      <textarea id="file-text" spellcheck="false" disabled aria-label="The file's text"></textarea>
+    </div>
+  </section>
+  <main id="wiring">
     <aside class="palette card">
       <h2>Parts</h2>
       <input id="filter" type="search" placeholder="Filter" aria-label="Filter the parts">

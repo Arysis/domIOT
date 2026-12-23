@@ -18,6 +18,7 @@ the project folder, and starts one program: domiot run, on this project.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import hmac
 import json
 import re
@@ -30,10 +31,11 @@ import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 
-from . import api, catalogue, wokwi, wsock, yaml12
+from . import api, catalogue, studio, wokwi, wsock, yaml12
 from .project import PROJECT_FILE, check_project
 
 LAYOUT_FILE = "editor.json"
@@ -365,21 +367,241 @@ class Runner:
                 proc.terminate()
 
 
+class SystemRunner:
+    """`domiot run` on a system (several devices) in a child process: its console
+    lines go to the page as they come (a system has no control API)."""
+
+    def __init__(self, send: Any, extra: list[str]):
+        self.send = send
+        self.extra = extra
+        self.proc: subprocess.Popen[str] | None = None
+        self.name = ""
+
+    @property
+    def running(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None
+
+    def start(self, name: str, folder: Path, scenario: str | None) -> dict[str, Any]:
+        if self.running:
+            raise EditorError("a system's run is already going: stop it first")
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        out = folder / ".domiot" / "runs" / f"studio-{stamp}"
+        cmd = [sys.executable, "-u", "-m", "domiot", "run", str(folder), "--out", str(out)]
+        if scenario:
+            cmd += ["--scenario", scenario]
+        cmd += self.extra
+        self.proc = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=folder, text=True,
+            encoding="utf-8", errors="replace",
+        )  # fmt: skip
+        self.name = name
+        threading.Thread(target=self._follow, args=(self.proc, name), daemon=True).start()
+        return {"out": str(out), "command": shlex.join(cmd[2:])}
+
+    def _follow(self, proc: subprocess.Popen[str], name: str) -> None:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            self.send({"msg": "system_line", "system": name, "line": line.rstrip("\n")})
+        self.send({"msg": "system_exit", "system": name, "code": proc.wait()})
+
+    def stop(self) -> None:
+        proc = self.proc
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
 # --- The server -----------------------------------------------------------------------
 
 
+class Logins:
+    """The studio on a server (a VPS behind an HTTPS proxy): a password instead of the
+    link's token. A right password gives a session token, which the page keeps; the
+    failures are slowed down and, past FAILURES in WINDOW_S, refused for WINDOW_S."""
+
+    FAILURES = 10
+    WINDOW_S = 600.0
+    SESSION_S = 30 * 86400.0
+
+    def __init__(self, password: str):
+        if len(password) < 10:
+            raise EditorError("the studio's password needs 10 characters or more")
+        self.digest = hashlib.sha256(password.encode()).digest()
+        self.sessions: dict[str, float] = {}
+        self.failures: list[float] = []
+        self.lock = threading.Lock()
+
+    def login(self, password: str) -> str:
+        now = time.monotonic()
+        with self.lock:
+            self.failures = [t for t in self.failures if now - t < self.WINDOW_S]
+            if len(self.failures) >= self.FAILURES:
+                raise EditorError("too many wrong passwords: wait ten minutes")
+        given = hashlib.sha256(str(password).encode()).digest()
+        if not hmac.compare_digest(given, self.digest):
+            with self.lock:
+                self.failures.append(now)
+            time.sleep(1)  # this connection's thread only
+            raise EditorError("wrong password")
+        session = secrets.token_urlsafe(32)
+        with self.lock:
+            self.sessions[session] = now + self.SESSION_S
+        return session
+
+    def valid(self, session: str) -> bool:
+        now = time.monotonic()
+        with self.lock:
+            self.sessions = {k: v for k, v in self.sessions.items() if v > now}
+            return any(hmac.compare_digest(session.encode(), k.encode()) for k in self.sessions)
+
+    def logout(self, session: str) -> None:
+        with self.lock:
+            self.sessions.pop(session, None)
+
+
 class Server:
-    def __init__(self, project: Project, port: int = 0, run_args: list[str] | None = None):
+    """The editor's server: one project (domiot edit), or the studio's folder of
+    projects (domiot studio), where the page opens one project after another."""
+
+    def __init__(
+        self, project: Project | None, port: int = 0, run_args: list[str] | None = None,
+        workspace: studio.Workspace | None = None, public_url: str | None = None,
+        password: str | None = None,
+    ):  # fmt: skip
+        """public_url: where an HTTPS proxy serves this server (https://host), whose
+        Host and Origin are then accepted too; password: log in with it instead of the
+        link's token. The server itself still listens on 127.0.0.1 only."""
+        if project is None and workspace is None:
+            raise EditorError("the editor needs a project or a studio folder")
+        self.public: tuple[str, str] | None = None  # (host, origin)
+        if public_url:
+            parsed = urlsplit(public_url)
+            if (
+                parsed.scheme not in ("https", "http")
+                or not parsed.netloc
+                or parsed.path not in ("", "/")
+            ):
+                raise EditorError(
+                    f"{public_url!r}: the public address is like https://domiot.example.org"
+                )
+            self.public = (parsed.netloc.lower(), f"{parsed.scheme}://{parsed.netloc.lower()}")
+        self.logins = Logins(password) if password else None
+        self.authed: set[wsock.Connection] = set()  # with a password: the logged-in pages
         self.project = project
+        self.workspace = workspace
+        self.run_args = list(run_args or [])
         self.token = secrets.token_urlsafe(32)
         self.lock = threading.Lock()  # one save or check at a time
-        self.ws = wsock.Server(self._accept, self._message, port=port, http=self._page)
-        self.runner = Runner(project.folder, list(run_args or []), self.broadcast)
+        self.ws = wsock.Server(
+            self._accept, self._message, port=port, http=self._page,
+            on_close=self.authed.discard,
+        )  # fmt: skip
+        self.runner = Runner(
+            project.folder if project else Path("."), self.run_args, self.broadcast
+        )
+        self.system_runner = SystemRunner(self.broadcast, self.run_args)
         self.port = self.ws.port
         self.url = f"http://127.0.0.1:{self.port}/#token={self.token}"
 
+    def _open(self, name: str) -> dict[str, Any]:
+        """The studio: the page opens another project; a run of the last one stops."""
+        assert self.workspace is not None
+        folder = self.workspace.folder(name)
+        if (folder / studio.SYSTEM_FILE).is_file():
+            raise EditorError(f"{name} is a system: open one of its devices")
+        self.runner.stop()
+        self.project = Project(folder)
+        self.runner = Runner(folder, self.run_args, self.broadcast)
+        return self._hello()
+
+    def _hello(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"catalogue": catalogue_data(), "studio": self.workspace is not None}
+        if self.workspace is not None:
+            out["projects"] = self.workspace.projects()
+            out["root"] = str(self.workspace.root.resolve())
+        if self.project is None:
+            return {**out, "project": None}
+        loaded = self.project.load()
+        if self.workspace is not None:
+            loaded["opened"] = self.project.folder.relative_to(self.workspace.root).as_posix()
+        return {**out, **loaded, "files": studio.Files(self.project.folder).list()}
+
+    def _studio(self, cmd: str, message: dict[str, Any]) -> dict[str, Any] | None:
+        """The studio's commands: the list of projects and a project's text files."""
+        systems = ("new_system", "open_system", "write_system", "add_device", "run_system")
+        if cmd in ("projects", "new_project", "open", *systems) and self.workspace is None:
+            raise EditorError("this is domiot edit, on one project: domiot studio lists them")
+        if cmd == "projects":
+            assert self.workspace is not None
+            return {"projects": self.workspace.projects()}
+        if cmd == "new_project":
+            assert self.workspace is not None
+            name = str(message.get("name") or "")
+            self.workspace.create(name, str(message.get("chip") or "c3"))
+            return self._open(name)
+        if cmd == "open":
+            return self._open(str(message.get("name") or ""))
+        if cmd in systems:
+            assert self.workspace is not None
+            name = str(message.get("name") or "")
+            chip = str(message.get("chip") or "c3")
+            if cmd == "new_system":
+                devices = message.get("devices")
+                if not isinstance(devices, list):
+                    raise EditorError("new_system needs the devices' names")
+                made = studio.create_system(self.workspace, name, devices, chip)
+                return {**made.view(), "projects": self.workspace.projects()}
+            one = studio.System(self.workspace, name)
+            if cmd == "open_system":
+                return {**one.view(), "running": self.system_runner.running}
+            if cmd == "write_system":
+                return one.write(str(message.get("text") or ""))
+            if cmd == "add_device":
+                view = one.add_device(str(message.get("device") or ""), chip)
+                return {**view, "projects": self.workspace.projects()}
+            if self.runner.running:
+                raise EditorError("a project's run is going: stop it first")
+            view = one.view()
+            if view["errors"]:
+                raise EditorError("fix the system first: " + "; ".join(view["errors"]))
+            scenario = message.get("scenario")
+            return self.system_runner.start(
+                one.name, one.folder, str(scenario) if scenario else None
+            )
+        if cmd not in ("files", "read_file", "write_file", "delete_file", "new_scenario"):
+            return None
+        if self.project is None:
+            raise EditorError("open a project first")
+        files = studio.Files(self.project.folder)
+        path = str(message.get("path") or "")
+        if cmd == "read_file":
+            return {"path": path, "text": files.read(path)}
+        if cmd == "write_file":
+            files.write(path, str(message.get("text") or ""))
+        elif cmd == "delete_file":
+            files.delete(path)
+        elif cmd == "new_scenario":
+            path = files.new_scenario(str(message.get("name") or ""))
+        loaded = self.project.load()
+        return {
+            "path": path,
+            "files": files.list(),
+            "scenarios": loaded["scenarios"],
+            # The page redraws from domiot.yaml when its code was written
+            "project": loaded["project"] if path == PROJECT_FILE else None,
+            "header": loaded["header"],
+        }
+
     def _hosts(self) -> set[str]:
-        return {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
+        hosts = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
+        return hosts | {self.public[0]} if self.public else hosts
+
+    def _origins(self) -> set[str]:
+        local = {f"http://{h}" for h in (f"127.0.0.1:{self.port}", f"localhost:{self.port}")}
+        return local | {self.public[1]} if self.public else local
 
     def _page(self, method: str, path: str, headers: dict[str, str]) -> wsock.Page | None:
         if headers.get("host", "").lower() not in self._hosts():
@@ -388,6 +610,9 @@ class Server:
             return ("404 Not Found", {"Content-Type": "text/plain"}, b"not found\n")
         name, kind = PAGES[path]
         origins = f"ws://127.0.0.1:{self.port} ws://localhost:{self.port}"
+        if self.public:
+            scheme = "wss" if self.public[1].startswith("https") else "ws"
+            origins += f" {scheme}://{self.public[0]}"
         return (
             "200 OK",
             {
@@ -411,8 +636,10 @@ class Server:
         if headers.get("host", "").lower() not in self._hosts():
             return "the Host header must be 127.0.0.1 or localhost on the editor's port"
         origin = headers.get("origin")
-        if origin is not None and origin.lower() not in {f"http://{h}" for h in self._hosts()}:
+        if origin is not None and origin.lower() not in self._origins():
             return "connections from web pages of other origins are refused"
+        if self.logins is not None:
+            return None  # the page logs in on the connection: nothing passes before
         given = (query.get("token") or [""])[0]
         if not given or not hmac.compare_digest(given.encode(), self.token.encode()):
             return "a valid token is needed"
@@ -425,15 +652,46 @@ class Server:
             if not isinstance(message, dict):
                 raise EditorError("a command is a JSON object")
             mid = message.get("id")
-            reply = self.handle(message)
+            if self.logins is not None and conn not in self.authed:
+                reply = self._login(conn, message)
+            elif message.get("cmd") == "logout" and self.logins is not None:
+                self.logins.logout(str(message.get("session") or ""))
+                self.authed.discard(conn)
+                reply = {}
+            else:
+                reply = self.handle(message)
             reply = {"msg": "reply", "id": mid, "ok": True, **reply}
-        except (EditorError, ValueError, OSError) as exc:
+        except (EditorError, studio.StudioError, ValueError, OSError) as exc:
             reply = {"msg": "reply", "id": mid, "ok": False, "error": str(exc)}
         with contextlib.suppress(OSError, wsock.Closed):
             conn.send(json.dumps(reply, ensure_ascii=False))
 
+    def _login(self, conn: wsock.Connection, message: dict[str, Any]) -> dict[str, Any]:
+        """Before anything else on a connection, with a password: log in, or come
+        back with the session the page kept."""
+        assert self.logins is not None
+        cmd = message.get("cmd")
+        if cmd == "login":
+            session = self.logins.login(str(message.get("password") or ""))
+        elif cmd == "session" and self.logins.valid(str(message.get("session") or "")):
+            session = str(message.get("session"))
+        elif cmd == "session":
+            raise EditorError("log in again")
+        else:
+            raise EditorError("log in first")
+        self.authed.add(conn)
+        return {"session": session}
+
     def broadcast(self, message: dict[str, Any]) -> None:
-        self.ws.broadcast(json.dumps(message, ensure_ascii=False))
+        text = json.dumps(message, ensure_ascii=False)
+        if self.logins is None:
+            self.ws.broadcast(text)
+            return
+        for conn in list(self.authed):  # never to a page that has not logged in
+            try:
+                conn.send(text)
+            except (OSError, wsock.Closed):
+                self.authed.discard(conn)
 
     def handle(self, message: dict[str, Any]) -> dict[str, Any]:
         cmd = message.get("cmd")
@@ -443,6 +701,9 @@ class Server:
                 raise EditorError("run_cmd needs the run's command")
             self.runner.command(inner)
             return {}
+        if cmd == "stop_system":
+            threading.Thread(target=self.system_runner.stop, daemon=True).start()
+            return {}
         if cmd == "run_stop":
             threading.Thread(target=self.runner.stop, daemon=True).start()
             return {}
@@ -450,7 +711,12 @@ class Server:
             return self.import_wokwi(message.get("diagram"))
         with self.lock:
             if cmd == "hello":
-                return {"catalogue": catalogue_data(), **self.project.load()}
+                return self._hello()
+            reply = self._studio(str(cmd), message)
+            if reply is not None:
+                return reply
+            if self.project is None:
+                raise EditorError("open a project first")
             project = message.get("project")
             if not isinstance(project, dict):
                 raise EditorError("the command needs the project")
@@ -474,7 +740,8 @@ class Server:
                 return self.runner.start(str(scenario) if scenario else None)
         raise EditorError(
             f"unknown command {cmd!r} (hello, check, save, run_start, run_cmd, run_stop, "
-            "import_wokwi)"
+            "import_wokwi, projects, new_project, open, files, read_file, write_file, "
+            "delete_file, new_scenario)"
         )
 
     def import_wokwi(self, text: Any) -> dict[str, Any]:
@@ -486,11 +753,13 @@ class Server:
         if not isinstance(diagram, dict):
             raise EditorError("not a Wokwi diagram")
         try:
-            imported = wokwi.convert(diagram, self.project.folder.resolve().name)
+            name = self.project.folder.resolve().name if self.project else "projet"
+            imported = wokwi.convert(diagram, name)
         except wokwi.WokwiError as exc:
             raise EditorError(str(exc)) from None
         return {"project": _plain(imported.project), "notes": imported.notes}
 
     def close(self) -> None:
+        self.system_runner.stop()
         self.runner.stop()
         self.ws.close()
