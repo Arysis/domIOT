@@ -5,7 +5,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-# In the wheel they are next to the package (pyproject.toml, force-include); in a
+# In the wheel they are next to the package (pyproject.toml, sources); in a
 # clone of the repository, at its root
 _PLACES = (
     Path(__file__).parent / "data" / "examples",

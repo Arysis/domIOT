@@ -33,6 +33,9 @@ project files or the API, and says so here).
 
 ### Fixed
 
+- `pip install -e .` in a clone where an example was built with ESPHome failed on Windows
+  (`WinError 1920`): it copied the example's build. The wheel no longer takes what git
+  ignores, nor a `secrets.yaml`.
 - The studio with two pages open (a PC and a phone): each page saves to the project it
   opened, no longer to the last one opened anywhere. A run goes on when another page
   opens another project, and a page reloaded during a run finds its Stop button again.

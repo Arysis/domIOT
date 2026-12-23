@@ -34,23 +34,32 @@ domiot = "domiot.cli:main"
 [project.urls]
 Homepage = "https://github.com/Arysis/domIOT"
 
+# Not force-include: it copies a folder as it is, with the builds and the secrets that
+# git ignores (and a build of ESP-IDF has links that Windows cannot open)
 [tool.hatch.build.targets.wheel]
-packages = ["src/domiot"]
+include = [
+    "/src/domiot",
+    "/schemas",
+    # domiot example boite-aux-lettres copies it (M6: the README's quick start)
+    "/examples/atelier",
+    "/examples/badge",
+    "/examples/boite-aux-lettres",
+    "/examples/boite-aux-lettres-esphome",
+    "/examples/salon",
+    "/examples/serre-connectee",
+    "/examples/telecommande",
+    "/examples/maison",
+    "/examples/station-meteo",
+    "/examples/veilleuse",
+    "/examples/veilleuse-idf",
+]
+exclude = ["secrets.yaml"]
+dev-mode-dirs = ["src"]
 
-[tool.hatch.build.targets.wheel.force-include]
+[tool.hatch.build.targets.wheel.sources]
+"src/domiot" = "domiot"
 "schemas" = "domiot/schemas"
-# domiot example boite-aux-lettres copies it (M6: the README's quick start)
-"examples/atelier" = "domiot/data/examples/atelier"
-"examples/badge" = "domiot/data/examples/badge"
-"examples/boite-aux-lettres" = "domiot/data/examples/boite-aux-lettres"
-"examples/boite-aux-lettres-esphome" = "domiot/data/examples/boite-aux-lettres-esphome"
-"examples/salon" = "domiot/data/examples/salon"
-"examples/serre-connectee" = "domiot/data/examples/serre-connectee"
-"examples/telecommande" = "domiot/data/examples/telecommande"
-"examples/maison" = "domiot/data/examples/maison"
-"examples/station-meteo" = "domiot/data/examples/station-meteo"
-"examples/veilleuse" = "domiot/data/examples/veilleuse"
-"examples/veilleuse-idf" = "domiot/data/examples/veilleuse-idf"
+"examples" = "domiot/data/examples"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

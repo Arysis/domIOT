@@ -40,6 +40,16 @@ jobs:
           mkdir -p broken && printf 'format: 1\nname: Broken\n' > broken/domiot.yaml
           set +e; /tmp/wheel/bin/domiot check broken; code=$?; set -e
           test "$code" -eq 1
+      # A clone where the examples were built: git ignores these files, the build must too
+      - name: Installing again leaves the builds and the secrets of the examples out
+        run: |
+          mkdir -p examples/veilleuse/.esphome
+          ln -s /nonexistent examples/veilleuse/.esphome/broken.h
+          echo 'wifi_password: x' > examples/veilleuse/secrets.yaml
+          pip install -e .
+          pip wheel --no-deps -w /tmp/again .
+          if unzip -Z1 /tmp/again/*.whl | grep -E '\.esphome|secrets\.yaml'; then exit 1; fi
+          rm -r examples/veilleuse/.esphome examples/veilleuse/secrets.yaml
       - name: The editor (M14), the mailbox drawn with the mouse saves the example's project
         timeout-minutes: 10
         run: |
