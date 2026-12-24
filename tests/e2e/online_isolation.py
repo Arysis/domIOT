@@ -111,9 +111,16 @@ def build(page: Page) -> None:
     started = page.ask("run_start", project=made["project"], header=made["header"],
                        layout=made["layout"])  # fmt: skip
     assert started["ok"], started
-    said = page.until("run_started", "run_exit")
-    assert said["msg"] == "run_started", said
-    print(f"A program with a library was built and started in {time.monotonic() - began:.0f} s")
+    lines: list[str] = []
+    while (said := page.until("run_output", "run_started", "run_exit"))["msg"] == "run_output":
+        lines += said["lines"]
+    assert said["msg"] == "run_started", "\n".join(lines[-60:]) + str(said)
+    kept = sum(line.startswith("Retrieved") for line in lines)
+    made_now = sum(line.startswith("Compiling") for line in lines)
+    print(f"A program with a library was built and started in {time.monotonic() - began:.0f} s: "
+          f"{made_now} files compiled, {kept} taken from the image")  # fmt: skip
+    print(*[line for line in lines if "SUCCESS" in line], sep="\n")
+    assert kept > 50, "the Arduino core of the image was not used"
     serial = ""
     while "°C" not in serial:
         said = page.until("run", "run_exit")

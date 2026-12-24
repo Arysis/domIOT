@@ -71,6 +71,7 @@ def command(image: str, name: str, limits: Limits, runtime: str = "") -> list[st
         "--cpus", str(limits.cpus), "--cpu-shares", "512",
         "--pids-limit", str(limits.processes), "--ulimit", "nofile=4096:4096",
         "--ulimit", "core=0",
+        "--env", "TMPDIR=/tmp",  # the emulator would write in /var/tmp
         "--env", f"PLATFORMIO_RUN_JOBS={max(1, round(limits.cpus))}",
         image,
     ]  # fmt: skip
