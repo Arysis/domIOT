@@ -254,25 +254,29 @@ def build(
             "domiot needs one of them to build an ESPHome configuration, or give a "
             "ready flash image with --flash"
         )
-    made_of = [config.path.name, buildcache.environment("ESPHOME_", "PLATFORMIO_")]
-    made_of += buildcache.tool(exe) if exe is not None else [ESPHOME_IMAGE, _IN_DOCKER]
-    sources = buildcache.fingerprint(folder, *made_of)
-    record = buildcache.Record(folder / ".esphome" / "domiot-build.json")
-    same = not always and record.matches("sources", sources)
-    if same and image.is_file() and record.data.get("image") == _stamp(image):
-        say("The firmware has not changed since its last build: using it")
+    waiting = "Waiting for the build that is already going"
+    with buildcache.alone(folder / ".esphome" / "domiot.lock", lambda: say(waiting)):
+        # Asked again: the other build may have made the first one
+        image = config.factory_bin
+        made_of = [config.path.name, buildcache.environment("ESPHOME_", "PLATFORMIO_")]
+        made_of += buildcache.tool(exe) if exe is not None else [ESPHOME_IMAGE, _IN_DOCKER]
+        sources = buildcache.fingerprint(folder, *made_of)
+        record = buildcache.Record(folder / ".esphome" / "domiot-build.json")
+        same = not always and record.matches("sources", sources)
+        if same and image.is_file() and record.data.get("image") == _stamp(image):
+            say("The firmware has not changed since its last build: using it")
+            return image
+        say(f"Building the firmware: {how} {config.path.name} (in {folder})")
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
+        if subprocess.run(command, cwd=folder, env=env, check=False).returncode:
+            raise EsphomeError(f"the ESPHome build failed ({how})")
+        image = config.factory_bin
+        if not image.is_file():
+            where = ", ".join(str(p) for p in config.factory_bins)
+            raise EsphomeError(f"esphome compile gave no firmware.factory.bin: looked in {where}")
+        if buildcache.fingerprint(folder, *made_of) == sources:  # nothing saved meanwhile
+            record.write(sources=sources, image=_stamp(image))
         return image
-    say(f"Building the firmware: {how} {config.path.name} (in {folder})")
-    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
-    if subprocess.run(command, cwd=folder, env=env, check=False).returncode:
-        raise EsphomeError(f"the ESPHome build failed ({how})")
-    image = config.factory_bin
-    if not image.is_file():
-        where = ", ".join(str(p) for p in config.factory_bins)
-        raise EsphomeError(f"esphome compile gave no firmware.factory.bin: looked in {where}")
-    if buildcache.fingerprint(folder, *made_of) == sources:  # nothing saved meanwhile
-        record.write(sources=sources, image=_stamp(image))
-    return image
 
 
 def mac_text(mac: bytes) -> str:

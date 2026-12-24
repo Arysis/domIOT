@@ -17,9 +17,11 @@ import hashlib
 import json
 import os
 import re
-from collections.abc import Iterable
+import sys
+import time
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from . import __version__, emulator_release
 
@@ -109,6 +111,68 @@ class Record:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             partial.write_text(json.dumps(values, indent=1) + "\n", encoding="utf-8")
             partial.replace(self.path)
+
+
+def _known() -> Path:
+    return emulator_release.data_home() / "known-projects.json"
+
+
+def known(folder: Path) -> bool:
+    """This project was created or run by the person, on this computer. Building runs a
+    project's own scripts: one just downloaded is not built because it was opened."""
+    try:
+        folders = json.loads(_known().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(folders, list) and str(folder.resolve()) in folders
+
+
+def remember(folder: Path) -> None:
+    if known(folder):
+        return
+    try:
+        folders = json.loads(_known().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        folders = []
+    kept = [f for f in folders if isinstance(f, str)] if isinstance(folders, list) else []
+    with contextlib.suppress(OSError):  # it is then not built ahead, only when run
+        _known().parent.mkdir(parents=True, exist_ok=True)
+        _known().write_text(json.dumps([*kept[-999:], str(folder.resolve())]), encoding="utf-8")
+
+
+@contextlib.contextmanager
+def alone(path: Path, waiting: Callable[[], None]) -> Iterator[None]:
+    """One build of a firmware at a time, whoever asks (the studio builds ahead while a run
+    starts). ``path``: a lock file, let go by the system when its process ends. waiting() is
+    called when another build holds it."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        file = path.open("a+b")
+    except OSError:  # a folder one cannot write in: the build tool will say so
+        yield
+        return
+    with file:
+        if not _lock(file):
+            waiting()
+            while not _lock(file):
+                time.sleep(0.1)
+        yield
+
+
+def _lock(file: IO[bytes]) -> bool:
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            file.seek(0)
+            msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
 
 
 def shared_objects(inis: Iterable[Path]) -> Path | None:

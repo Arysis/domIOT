@@ -20,6 +20,7 @@ from __future__ import annotations
 import collections
 import contextlib
 import functools
+import gzip
 import hashlib
 import hmac
 import ipaddress
@@ -32,6 +33,7 @@ import sys
 import threading
 import time
 import traceback
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -39,7 +41,19 @@ from urllib.parse import urlsplit
 
 import yaml
 
-from . import api, catalogue, guides, prepare, stopping, studio, units, wokwi, wsock, yaml12
+from . import (
+    api,
+    buildcache,
+    catalogue,
+    guides,
+    prepare,
+    stopping,
+    studio,
+    units,
+    wokwi,
+    wsock,
+    yaml12,
+)
 from .project import PROJECT_FILE, check_project
 from .yamltext import header_of, patch, plain, to_yaml
 
@@ -293,6 +307,12 @@ def build_errors(text: str, folder: Path) -> list[dict[str, Any]]:
     return found
 
 
+def _broker(project: dict[str, Any]) -> list[str]:
+    """A project without services runs with domIOT's own MQTT broker: Mosquitto in Docker
+    takes seconds to start, for a program that often has no use of it."""
+    return [] if project.get("services") else ["--broker", "builtin"]
+
+
 class Runner:
     """`domiot run --ui --no-browser` on the project, in a child process, and a
     connection to its API. send() gets each message of the run for the page."""
@@ -312,7 +332,7 @@ class Runner:
     def running(self) -> bool:
         return self.proc is not None and self.proc.poll() is None
 
-    def start(self, scenario: str | None = None) -> dict[str, Any]:
+    def start(self, scenario: str | None = None, more: Sequence[str] = ()) -> dict[str, Any]:
         if self.running:
             raise EditorError("a run is already going: stop it first")
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -322,7 +342,7 @@ class Runner:
         # --serial: the page has a serial monitor
         cmd += ["--out", str(self.out), "--serial"]
         cmd += ["--scenario", scenario] if scenario else ["--free"]
-        cmd += self.extra
+        cmd += [*more, *self.extra]  # the user's own come last: they win
         log = (self.out / "editor-run.txt").open("wb")
         self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=self.folder,
                                      **stopping.child_flags())  # fmt: skip
@@ -525,6 +545,107 @@ class Preparer:
             stopping.ask(self.proc)
 
 
+class Ahead:
+    """`domiot build --if-changed` when a project is opened or saved: when ▶ is clicked the
+    program is ready, and its mistakes show on their lines before that. One build at a
+    time, at a low priority; it never downloads the tools (Preparer does, when asked)."""
+
+    DELAY_S = 0.3  # a save is often followed by a run, which builds by itself
+
+    def __init__(self, send: Any, enabled: bool):
+        self.send = send  # (folder, message)
+        self.enabled = enabled
+        self.lock = threading.Lock()
+        self.timers: dict[Path, threading.Timer] = {}
+        self.pending: list[Path] = []  # waiting for the build that goes
+        self.proc: subprocess.Popen[str] | None = None
+        self.folder: Path | None = None  # what it builds
+        self.since = 0.0
+
+    def building(self, folder: Path) -> int | None:
+        """For how many seconds this project has been building ahead, or None."""
+        going = self.folder == folder and self.proc is not None and self.proc.poll() is None
+        return round(time.monotonic() - self.since) if going else None
+
+    def ask(self, folder: Path, project: dict[str, Any]) -> None:
+        if not self.enabled or not self._possible(folder, project):
+            return
+        self.cancel(folder)
+        timer = threading.Timer(self.DELAY_S, self._start, [folder])
+        timer.daemon = True
+        with self.lock:
+            self.timers[folder] = timer
+        timer.start()
+
+    def cancel(self, folder: Path) -> None:
+        with self.lock:
+            timer = self.timers.pop(folder, None)
+            self.pending = [f for f in self.pending if f != folder]
+        if timer is not None:
+            timer.cancel()
+
+    @staticmethod
+    def _possible(folder: Path, project: dict[str, Any]) -> bool:
+        """Known to the person, and its tools are here: this does not start a download of
+        several GB."""
+        if not buildcache.known(folder):
+            return False
+        firmware = project.get("firmware")
+        if not isinstance(firmware, dict):
+            return False
+        if "platformio" in firmware:
+            return prepare.ready()["arduino"]
+        if "esphome" in firmware:
+            built = (folder / ".esphome" / "domiot-build.json").is_file()
+            return built or prepare.ready()["esphome"]
+        return False
+
+    def _start(self, folder: Path) -> None:
+        with self.lock:
+            self.timers.pop(folder, None)
+            if not self.enabled:
+                return
+            if self.proc is not None:
+                if folder not in self.pending:
+                    self.pending.append(folder)
+                return
+            self.proc = subprocess.Popen(
+                [sys.executable, "-u", "-m", "domiot", "build", "--if-changed", str(folder)],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                encoding="utf-8", errors="replace", cwd=folder,
+                **stopping.child_flags(low=True),
+            )  # fmt: skip
+            self.folder, self.since = folder, time.monotonic()
+            proc = self.proc
+        threading.Thread(target=self._follow, args=(proc, folder), daemon=True).start()
+
+    def _follow(self, proc: subprocess.Popen[str], folder: Path) -> None:
+        assert proc.stdout is not None
+        self.send(folder, {"msg": "ahead_start"})
+        lines: collections.deque[str] = collections.deque(maxlen=5000)
+        for line in proc.stdout:
+            lines.append(line.rstrip("\n"))
+            self.send(folder, {"msg": "ahead_line", "lines": [lines[-1]]})
+        code = proc.wait()
+        errors = build_errors("\n".join(lines), folder) if code else []
+        self.send(folder, {"msg": "ahead_exit", "code": code, "errors": errors})
+        with self.lock:
+            self.proc = self.folder = None
+            after = self.pending.pop(0) if self.pending else None
+        if after is not None:
+            self._start(after)
+
+    def stop(self) -> None:
+        with self.lock:
+            self.enabled = False
+            timers, self.timers, self.pending = list(self.timers.values()), {}, []
+            proc = self.proc
+        for timer in timers:
+            timer.cancel()
+        if proc is not None:
+            stopping.ask(proc)
+
+
 # --- The server -----------------------------------------------------------------------
 
 
@@ -596,6 +717,20 @@ def client_address(headers: dict[str, str]) -> str:
     return str(address)
 
 
+_STATIC: dict[str, tuple[int, tuple[bytes, str, bytes]]] = {}
+
+
+def _static(name: str) -> tuple[bytes, str, bytes]:
+    """A file of the page: its bytes, its ETag and its bytes compressed, made once."""
+    path = UI_FOLDER / name
+    changed = path.stat().st_mtime_ns
+    if name not in _STATIC or _STATIC[name][0] != changed:
+        data = path.read_bytes()
+        tag = f'"{hashlib.sha256(data).hexdigest()[:20]}"'
+        _STATIC[name] = (changed, (data, tag, gzip.compress(data, 6)))
+    return _STATIC[name][1]
+
+
 class Server:
     """The editor's server: one project (domiot edit), or the studio's folder of
     projects (domiot studio), where each page opens one project after another. What a
@@ -606,7 +741,7 @@ class Server:
     def __init__(
         self, project: Project | None, port: int = 0, run_args: list[str] | None = None,
         workspace: studio.Workspace | None = None, public_url: str | None = None,
-        password: str | None = None,
+        password: str | None = None, build_ahead: bool = False,
     ):  # fmt: skip
         """public_url: where an HTTPS proxy serves this server (https://host), whose
         Host and Origin are then accepted too; password: log in with it instead of the
@@ -642,6 +777,8 @@ class Server:
         self.runner = self._new_runner(project.folder if project else Path("."))
         self.system_runner = SystemRunner(self.broadcast, self.run_args)
         self.preparer = Preparer(self.broadcast)
+        given = any(a in self.run_args for a in ("--flash", "--no-build", "--env"))
+        self.ahead = Ahead(self._run_send, build_ahead and not given)
         self.port = self.ws.port
         self.url = f"http://127.0.0.1:{self.port}/#token={self.token}"
 
@@ -674,6 +811,16 @@ class Server:
         with self.pages:
             pages = {c for c, p in self.opened.items() if p.folder == folder}
         self.broadcast(message, None if self.workspace is None else pages)
+        if message.get("msg") == "run_exit":  # saved during the run
+            self._build_ahead(Project(folder))
+
+    def _build_ahead(self, project: Project) -> None:
+        """Not during its run: the emulator reads the image."""
+        if not self.ahead.enabled or self._running(project):
+            return
+        loaded = project.load_text()
+        if not loaded["broken"]:
+            self.ahead.ask(project.folder, loaded["project"])
 
     def _running(self, project: Project) -> str | None:
         """Whether a run of this project goes: a page opened meanwhile shows it."""
@@ -687,7 +834,9 @@ class Server:
             raise EditorError("no run of this project is going")
         return self.runner
 
-    def _open(self, name: str, conn: wsock.Connection | None) -> dict[str, Any]:
+    def _open(
+        self, name: str, conn: wsock.Connection | None, first: bool = False
+    ) -> dict[str, Any]:
         """The studio: the page opens another project; the other pages keep theirs."""
         assert self.workspace is not None
         folder = self.workspace.folder(name)
@@ -696,10 +845,13 @@ class Server:
         with self.pages:
             if conn is None or not conn.closed:
                 self.opened[conn] = Project(folder)
-        return self._hello(conn)
+        return self._hello(conn, first)
 
-    def _hello(self, conn: wsock.Connection | None) -> dict[str, Any]:
-        out: dict[str, Any] = {"catalogue": catalogue_data(), "studio": self.workspace is not None}
+    def _hello(self, conn: wsock.Connection | None, first: bool = True) -> dict[str, Any]:
+        """first: with the catalogue, which the page then keeps."""
+        out: dict[str, Any] = {"studio": self.workspace is not None}
+        if first:
+            out["catalogue"] = catalogue_data()
         if self.workspace is not None:
             out["projects"] = self.workspace.projects()
             out["root"] = str(self.workspace.root.resolve())
@@ -709,6 +861,8 @@ class Server:
             return {**out, "project": None}
         loaded = project.load_text()
         loaded["running"] = self._running(project)
+        loaded["building_for"] = self.ahead.building(project.folder)
+        self._build_ahead(project)
         loaded["running_for"] = round(time.monotonic() - self.runner.since)
         if self.workspace is not None:
             loaded["opened"] = project.folder.relative_to(self.workspace.root).as_posix()
@@ -733,7 +887,8 @@ class Server:
             assert self.workspace is not None
             name = str(message.get("name") or "")
             firmware = str(message.get("firmware") or "esphome")
-            self.workspace.create(name, str(message.get("chip") or "c3"), firmware)
+            chip = str(message.get("chip") or "c3")
+            buildcache.remember(self.workspace.create(name, chip, firmware))
             return self._open(name, conn)
         if cmd == "open":
             return self._open(str(message.get("name") or ""), conn)
@@ -780,6 +935,7 @@ class Server:
             if other and (now is None or files.read(path) != text):
                 raise Conflict(path)
             files.write(path, text)
+            self._build_ahead(project)
         elif cmd == "delete_file":
             files.delete(path)
         elif cmd == "new_scenario":
@@ -836,6 +992,14 @@ class Server:
         if method != "GET" or path not in PAGES:
             return ("404 Not Found", {"Content-Type": "text/plain"}, b"not found\n")
         name, kind = PAGES[path]
+        data, tag, packed = _static(name)
+        if path != "/" and tag in headers.get("if-none-match", ""):
+            return ("304 Not Modified", {"ETag": tag, "Cache-Control": "no-cache"}, b"")
+        encoding = {}
+        if path == "/":
+            data = data.replace(b"{{nonce}}", nonce.encode())
+        elif "gzip" in headers.get("accept-encoding", ""):
+            data, encoding = packed, {"Content-Encoding": "gzip"}
         origins = f"ws://127.0.0.1:{self.port} ws://localhost:{self.port}"
         if self.public:
             scheme = "wss" if self.public[1].startswith("https") else "ws"
@@ -844,7 +1008,13 @@ class Server:
             "200 OK",
             {
                 "Content-Type": kind,
-                "Cache-Control": "no-store",
+                # Asked again each time, sent only when it changed; the page has its number
+                **(
+                    {"Cache-Control": "no-store"}
+                    if path == "/"
+                    else {"Cache-Control": "no-cache", "ETag": tag, "Vary": "Accept-Encoding"}
+                ),
+                **encoding,
                 "X-Content-Type-Options": "nosniff",
                 "Referrer-Policy": "no-referrer",
                 "Content-Security-Policy": (
@@ -854,7 +1024,7 @@ class Server:
                     "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
                 ),
             },
-            (UI_FOLDER / name).read_bytes().replace(b"{{nonce}}", nonce.encode()),
+            data,
         )
 
     def _accept(
@@ -963,7 +1133,7 @@ class Server:
                 last = message.get("open")  # what the page showed before it was reloaded
                 if last and self.workspace is not None:
                     with contextlib.suppress(EditorError, studio.StudioError):
-                        return self._open(str(last), conn)
+                        return self._open(str(last), conn, first=True)
                 return self._hello(conn)
             reply = self._studio(str(cmd), message, conn)
             if reply is not None:
@@ -987,6 +1157,7 @@ class Server:
                 current.drawable(message)
                 layout = message.get("layout")
                 saved = current.save(project, layout if isinstance(layout, dict) else {}, header)
+                self._build_ahead(current)
                 return {
                     "saved": saved,
                     "issues": current.check(project, header),
@@ -1007,7 +1178,9 @@ class Server:
                 scenario = message.get("scenario")
                 if self.runner.folder != current.folder:
                     self.runner = self._new_runner(current.folder)
-                return self.runner.start(str(scenario) if scenario else None)
+                buildcache.remember(current.folder)
+                self.ahead.cancel(current.folder)
+                return self.runner.start(str(scenario) if scenario else None, _broker(project))
         raise EditorError(
             f"unknown command {cmd!r} (hello, check, insert_example, save, run_start, run_cmd, run_stop, "
             "import_wokwi, projects, prepare, new_project, open, files, read_file, write_file, "
@@ -1030,6 +1203,7 @@ class Server:
         return {"project": plain(imported.project), "notes": imported.notes}
 
     def close(self) -> None:
+        self.ahead.stop()
         self.preparer.stop()
         self.system_runner.stop()
         self.runner.stop()

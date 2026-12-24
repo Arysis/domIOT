@@ -45,27 +45,58 @@ function make(tag, props = {}, ...children) {
 
 // --- Connection ------------------------------------------------------------------------
 
+let lost = 0;              // tries since the connection was cut
+let met = false;         // this page has been connected: it comes back by itself
+
 function connect() {
   const token = new URLSearchParams(location.hash.slice(1)).get("token")
     || sessionStorage.getItem("domiot-editor-token");
   const scheme = location.protocol === "https:" ? "wss" : "ws";
-  if (!token) {
+  const url = `${scheme}://${location.host}/editor`;
+  if (token) {
+    sessionStorage.setItem("domiot-editor-token", token);
+    history.replaceState(null, "", location.pathname);
+    socket = new WebSocket(`${url}?token=${encodeURIComponent(token)}`);
+    socket.onopen = greet;
+  } else {
     // The studio on a server: a password, then the session the page keeps
-    socket = new WebSocket(`${scheme}://${location.host}/editor`);
+    socket = new WebSocket(url);
     socket.onopen = () => {
       const session = localStorage.getItem("domiot-studio-session");
       if (session) call("session", { session }).then(loggedIn, () => askLogin());
       else askLogin();
     };
-    socket.onerror = () => fail("Cette page a besoin du lien complet affiché par domiot studio (ou domiot edit).");
-    listen();
+    socket.onerror = () => { if (!met) fail("Cette page a besoin du lien complet affiché par domiot studio (ou domiot edit)."); };
+  }
+  listen();
+}
+
+function greet() {
+  hello().then((msg) => {
+    const back = met;
+    met = true;
+    lost = 0;
+    if (back) resume(msg); else start(msg);
+  }, (e) => fail(e.message));
+}
+
+// The connection is back (a phone that slept, a network that changed): the page stays as
+// it is, with what is not saved. Only what went on without it is taken again.
+function resume(msg) {
+  fail("");
+  cat = msg.catalogue || cat;
+  if (!project) {
+    if (view !== "system" || !sysDirty) start(msg);
     return;
   }
-  sessionStorage.setItem("domiot-editor-token", token);
-  history.replaceState(null, "", location.pathname);
-  socket = new WebSocket(`${scheme}://${location.host}/editor?token=${encodeURIComponent(token)}`);
-  socket.onopen = () => hello().then(start, (e) => fail(e.message));
-  listen();
+  if (!msg.project) { fail("Ce projet n'est plus ouvert dans l'atelier : copie ce que tu veux garder, puis recharge la page."); return; }
+  if (msg.version !== versions.get(YAML) && !unsaved()) { loadProject(msg); return; }
+  if (!msg.running && runActive) { watchBuild(""); setRunning(false); setNote("La simulation s'est terminée pendant la coupure."); }
+  if (msg.running && !runActive) setRunning(true);
+  if (msg.running === "live") refresh();
+  if (msg.running === "starting") watchBuild("run", msg.running_for);
+  showState();
+  $("run").disabled = !canRun();
 }
 
 // The project this page showed before it was reloaded opens again (and its run, if any)
@@ -79,7 +110,7 @@ function askLogin() {
 function loggedIn(r) {
   localStorage.setItem("domiot-studio-session", r.session);
   fail("");
-  hello().then(start, (e) => fail(e.message));
+  greet();
 }
 
 function login(e) {
@@ -99,17 +130,25 @@ function listen() {
     msg.ok ? w.resolve(msg) : w.reject(Object.assign(new Error(fr(msg.error)), { conflict: msg.conflict }));
   };
   socket.onclose = () => {
-    watchBuild("");
-    setState("déconnecté", "failed");
+    clearInterval(buildTimer);
     $("save").disabled = $("run").disabled = true;
-    for (const w of waiting.values()) w.reject(new Error("La connexion avec domIOT est coupée : relance domiot studio, puis recharge la page."));
+    for (const w of waiting.values()) w.reject(new Error(CUT));
     waiting.clear();
+    for (const w of runWaiting.values()) w.reject(new Error(CUT));
+    runWaiting.clear();
+    if (!met) { setState("déconnecté", "failed"); return; }
+    setState("reconnexion…", "dirty");
+    lost++;
+    if (lost === 5) fail("L'atelier ne répond plus. Ton travail reste dans cette page, qui se reconnecte toute seule. Si tu l'as arrêté, relance-le et ouvre son nouveau lien.");
+    setTimeout(connect, Math.min(5000, 300 * 2 ** (lost - 1)));
   };
 }
 
+const CUT = "La connexion avec domIOT est coupée : la page se reconnecte toute seule, réessaie dans un instant.";
+
 function call(cmd, args = {}) {
   const id = ++ids;
-  if (socket.readyState !== WebSocket.OPEN) return Promise.reject(new Error("La connexion avec domIOT est coupée : relance domiot studio, puis recharge la page."));
+  if (socket.readyState !== WebSocket.OPEN) return Promise.reject(new Error(CUT));
   socket.send(JSON.stringify({ id, cmd, ...args }));
   return new Promise((resolve, reject) => waiting.set(id, { resolve, reject }));
 }
@@ -164,6 +203,8 @@ function loadProject(msg) {
   header = msg.header || "";
   project.parts = Array.isArray(project.parts) ? project.parts : [];
   broken = msg.broken || null;
+  program = "";
+  watchBuild(msg.building_for == null ? "" : "ahead", msg.building_for || 0);
   past = [];
   fillBoards();
   fillScenarios(msg.scenarios || []);
@@ -287,18 +328,46 @@ const STAGES = [
   [/^Library Manager: Installing/, "installation des bibliothèques"],
   [/^(Compiling|Archiving|Indexing) |^Retrieved `/, "compilation"],
   [/^Linking |^Building \S+\.(bin|elf)|Generating binary image/, "assemblage du programme"],
+  [/^Waiting for the build/, "la compilation déjà commencée se termine"],
   [/^INFO (Generating|Reading|Compiling)/, "préparation d'ESPHome"],
 ];
 
+// since: the seconds it has been going. A run that waits for the build ahead goes on with
+// that one's clock and count.
 function watchBuild(who, since = 0) {
+  const ahead = who === "run" && watching === "ahead";
   watching = who;
   clearInterval(buildTimer);
-  if (!who) return;
-  buildStage = "";
-  buildFiles = 0;
-  buildStart = Date.now() - since * 1000;
+  if (!who) { showProgram(); return; }
+  if (!ahead) {
+    buildStage = "";
+    buildFiles = 0;
+    buildStart = Date.now() - since * 1000;
+  }
   buildTimer = setInterval(showBuild, 1000);
   showBuild();
+}
+
+// How long the last builds took, a few files or the whole program, to say it beforehand
+const pastBuilds = JSON.parse(localStorage.getItem("domiot-builds") || "{}");
+const buildSize = () => `${(project && project.firmware && Object.keys(project.firmware)[0]) || ""} ${buildFiles > 5 ? "full" : "small"}`;
+const elapsed = () => Math.max(0, (Date.now() - buildStart) / 1000);
+
+function buildDone() {
+  if (watching === "tools" || !watching || !buildFiles) return;
+  pastBuilds[buildSize()] = Math.round(elapsed());
+  localStorage.setItem("domiot-builds", JSON.stringify(pastBuilds));
+}
+
+// The program as the build ahead left it: "" unknown, "ready", "bad"
+let program = "";
+
+function showProgram() {
+  const said = { ready: "Programme prêt", bad: "Le programme ne compile pas" };
+  const text = watching === "ahead" ? `Compilation… ${Math.round(elapsed())} s` : said[program] || "";
+  $("program").textContent = text;
+  $("program").className = watching === "ahead" ? "going" : program;
+  $("program").hidden = !text;
 }
 
 function buildLines(lines) {
@@ -316,11 +385,19 @@ function buildLines(lines) {
 }
 
 function showBuild() {
-  const s = Math.max(0, Math.round((Date.now() - buildStart) / 1000));
-  const time = s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+  const s = Math.round(elapsed());
+  const say = (n) => (n < 60 ? `${n} s` : `${Math.floor(n / 60)} min ${String(n % 60).padStart(2, "0")} s`);
   const what = buildStage ? ` : ${buildStage}` : "";
-  if (watching === "tools") $("ahead-text").textContent = `Installation des outils${what} (${time}). Tu peux créer un projet pendant ce temps.`;
-  else setNote(`La simulation se prépare${what} (${time})`, "building");
+  if (watching === "ahead") { showProgram(); return; }
+  if (watching === "tools") {
+    $("ahead-text").textContent = `Installation des outils${what} (${say(s)}). Tu peux créer un projet pendant ce temps.`;
+    return;
+  }
+  const usual = buildFiles || buildStage ? pastBuilds[buildSize()] : 0;
+  setNote(`La simulation se prépare${what} (${say(s)}${usual > s ? ` sur ${say(usual)} environ` : ""})`, "building");
+  // A bar that fills when the time is known, that slides when it is not
+  $("run-note").classList.toggle("known", usual > s);
+  $("run-note").style.setProperty("--done", usual > s ? String(s / usual) : "1");
 }
 
 // --- Systems in the studio: several devices on one clock ------------------------------
@@ -506,6 +583,7 @@ function typed(text) {
   if (!b) return;
   const was = isTyped(b);
   b.text = text;
+  if (program && isTyped(b)) { program = ""; showProgram(); }  // it was the text before
   if (was !== isTyped(b)) { showTabs(); showState(); }
 }
 
@@ -2213,7 +2291,12 @@ function fillScenarios(names) {
   $("run").disabled = !canRun();
 }
 
-function setNote(text, kind = "") { const n = $("run-note"); n.textContent = text; n.className = kind; n.hidden = !text; n.setAttribute("aria-live", kind === "building" ? "off" : "polite"); }
+let noteTimer = null;
+
+function setNote(text, kind = "") {
+  clearTimeout(noteTimer);
+  if (kind === "brief") noteTimer = setTimeout(() => setNote(""), 4000); const n = $("run-note"); n.textContent = text; n.className = kind; n.hidden = !text; n.setAttribute("aria-live", kind === "building" ? "off" : "polite");
+}
 
 async function startRun() {
   if (!canRun()) return;
@@ -2291,6 +2374,8 @@ function setSpeed() { return quietly("speed", { x: speed === "max" ? null : Numb
 
 // The run is ready: the sensors as they were set, the speed, then it plays
 async function runStarted() {
+  buildDone();
+  program = "ready";
   watchBuild("");
   setNote("");
   // A program's own prints first; ESPHome's log is long, the journal says more
@@ -2330,6 +2415,24 @@ function pushed(msg) {
     case "run_output":
       if (project) { print("build", msg.lines); if (watching === "run") buildLines(msg.lines); }
       return;
+    case "ahead_start":
+      if (!project || runActive || starting || watching) return;
+      program = "";
+      watchBuild("ahead");
+      return;
+    case "ahead_line":
+      if (project && (watching === "ahead" || watching === "run")) buildLines(msg.lines);
+      return;
+    case "ahead_exit":
+      if (!project) return;
+      program = msg.code === 0 ? "ready" : msg.errors.length ? "bad" : "";
+      if (watching === "ahead") { if (msg.code === 0) buildDone(); watchBuild(""); }
+      showProgram();
+      if (runActive || starting) return;
+      // The mistakes on their lines, without opening anything: the person is writing
+      buildErrors = msg.errors.map((e) => ({ ...e, severity: "error", build: true }));
+      showIssues(issues);
+      return;
     case "prepare_line":
       if (watching === "tools") buildLines([msg.line]);
       return;
@@ -2349,7 +2452,7 @@ function pushed(msg) {
       watchBuild("");
       setRunning(false);
       if (msg.errors && msg.errors.length && !stopping) { stopping = false; buildFailed(msg.errors); return; }
-      if (stopping) setNote("Simulation arrêtée.");
+      if (stopping) setNote("Simulation arrêtée.", "brief");
       else if (msg.code === 0) setNote($("events").querySelector(".check") ? "Simulation terminée : toutes les vérifications du scénario sont bonnes." : "Simulation terminée.", "passed");
       else if (failed) setNote(`Simulation terminée : ${failed} vérification${failed > 1 ? "s ont échoué" : " a échoué"}. Le détail est dans le journal.`, "lost");
       else setNote("La simulation s'est arrêtée sur une erreur.", "lost");
@@ -2369,6 +2472,8 @@ function buildFailed(errors) {
   buildErrors = errors.map((e) => ({ ...e, severity: "error", build: true }));
   showIssues(issues);
   openPanel("issues");
+  program = "bad";
+  showProgram();
   setNote(`Le programme ne compile pas : ${errors.length > 1 ? `${errors.length} erreurs` : "une erreur"} à corriger.`, "lost");
   showProblem(buildErrors[0]);
 }
@@ -2700,7 +2805,7 @@ function keys(e) {
     return;
   }
   if (view !== "workshop") return;
-  if (ctrl && e.key === "Enter") { e.preventDefault(); startRun(); return; }
+  if (ctrl && e.key === "Enter") { e.preventDefault(); if (runActive) stopRun(); else startRun(); return; }
   if (at.closest(".cm-editor")) return;  // Escape and the rest are the editor's
   if (e.key === "Escape") { closePicker(); selected = null; showForm(); draw(); return; }
   if (typing) return;

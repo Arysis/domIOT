@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""What the studio shows while it builds: the tools installed ahead from its first page,
-then a run that says what it is doing and for how long. PlatformIO is a stand-in that
-prints its lines slowly. Needs `pip install playwright` and its Chromium (or --chrome).
+"""What one waits for in the studio: the tools installed ahead from its first page, the
+program built ahead when a project is opened or saved, a run that then starts at once or
+says what it is doing, and a connection that comes back with the work not saved.
+PlatformIO is a stand-in that prints its lines slowly, the emulator tests/fake_qemu.py. Needs `pip install playwright` and its Chromium (or --chrome).
 Not for Windows (the stand-in is a script on the PATH).
 
     python3 tests/e2e/studio_build.py [--screenshot FILE] [--chrome PATH]
@@ -14,6 +15,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 PIO = f"""#!{sys.executable}
@@ -27,8 +29,8 @@ if sys.argv[1] == "run":
         time.sleep(3 if "Manager" in line else 0.7)
     build.mkdir(parents=True, exist_ok=True)
     (build / "firmware.bin").write_bytes(b"x")
-    if "prepare" not in os.getcwd():
-        sys.exit("src/main.cpp:3:1: error: the stand-in builds nothing")
+    if "ERREUR" in pathlib.Path("src/main.cpp").read_text(encoding="utf-8"):
+        sys.exit("src/main.cpp:1:1: error: 'ERREUR' does not name a type")
 else:
     print(json.dumps({{"esp32-c3": {{"prog_path": str(build / "firmware.elf"), "extra": {{}}}}}}))
 """
@@ -55,7 +57,8 @@ def main() -> int:
     }
     env.setdefault("DOMIOT_HOME", str(where / "home"))
     server = subprocess.Popen(
-        [sys.executable, "-m", "domiot", "studio", str(where / "projets"), "--no-browser"],
+        [sys.executable, "-m", "domiot", "studio", str(where / "projets"), "--no-browser",
+         "--run-args", f"--qemu {Path(__file__).resolve().parents[1] / 'fake_qemu.py'}"],
         stdout=subprocess.PIPE, text=True, env=env,
     )  # fmt: skip
     errors: list[str] = []
@@ -88,25 +91,60 @@ def main() -> int:
             page.wait_for_selector(text.format("Les outils C++ sont prêts"))
             assert page.is_hidden("#ahead-arduino") and page.is_visible("#ahead-esphome")
 
-            # A run: the stage, the count and the time, then the compiler's error
+            # Opened, a project is built ahead: ▶ then has nothing to wait for
+            playing = "#run-state[data-state=running]"
+            footer = "#program:has-text('{}')"
             page.fill("#new-name", "essai")
             page.click("#new-form button[type=submit]")
+            page.wait_for_selector(footer.format("Compilation…"))
+            page.wait_for_selector(footer.format("Programme prêt"))
+            start = time.monotonic()
             page.click("#run")
-            note = "#run-note:has-text('{}')"
+            page.wait_for_selector(playing, state="attached")
+            print(f"▶ to playing, built ahead: {time.monotonic() - start:.1f} s")
+            assert time.monotonic() - start < 4
+            page.keyboard.press("Control+Enter")  # stops it too
+            page.wait_for_selector("#run:visible")
+
+            # Changed and run at once: one build, its stage, its count, its time
+            def write(text: str) -> None:
+                page.evaluate(
+                    "(t) => code.view.dispatch({changes: {from: 0, insert: t}})", text
+                )  # fmt: skip
+
+            write("// autre\n")
+            page.wait_for_selector("#program", state="hidden")
+            page.click("#run")
+            note = "#run-note.building:has-text('{}')"
             page.wait_for_selector(note.format("téléchargement des outils"))
             page.wait_for_selector(note.format("compilation, 3 fichiers"))
             shot(page, args.screenshot)
-            page.wait_for_selector(note.format("assemblage du programme"))
-            page.wait_for_selector(note.format("Le programme ne compile pas"))
-            page.wait_for_timeout(1500)  # the clock has stopped
-            assert "ne compile pas" in (page.locator("#run-note").text_content() or "")
+            page.wait_for_selector(playing, state="attached")
+            page.click("#run-stop")
+            page.wait_for_selector("#run:visible")
+
+            # A mistake shows on its line when the file is saved, without a run
+            write("ERREUR\n")
+            page.keyboard.press("Control+s")
+            page.wait_for_selector(footer.format("ne compile pas"))
+            page.wait_for_selector("#problems:has-text('1 erreur')")
+            assert page.is_hidden("#panel") or page.is_hidden("#issues")
+
+            # The connection cut and back: what was not saved is still there
+            write("// pas enregistré\n")
+            page.evaluate("socket.close()")
+            page.wait_for_selector("#state:has-text('reconnexion')")
+            page.wait_for_selector("#state:has-text('Non enregistré')")
+            assert page.evaluate("code.text()").startswith("// pas enregistré\nERREUR")
+            page.keyboard.press("Control+s")
+            page.wait_for_selector("#state.saved")
     finally:
         server.terminate()
         server.wait(timeout=60)
     if errors:
         print("Errors in the page:", *errors, sep="\n  ")
         return 1
-    print("The studio says what it builds.")
+    print("Nothing to wait for without a word.")
     return 0
 
 

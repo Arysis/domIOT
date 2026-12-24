@@ -322,6 +322,9 @@ def pio_metadata(
     raise SetupError(f"pio project metadata -e {env} gave no flash layout:\n{detail}")
 
 
+WAITING = "Waiting for the build that is already going"
+
+
 class _Pio:
     """PlatformIO on one environment of a firmware, and what its last build was made of."""
 
@@ -411,25 +414,26 @@ def build_firmware(
             "PlatformIO not found: install it (pip install platformio) so that domiot "
             "can build the firmware, or give a ready flash image with --flash"
         )
-    pio = _Pio(found, firmware, env, cache)
-    sources = pio.sources() if build else None
-    if build:
-        same = not always and pio.record.matches("sources", sources)
-        if same and image.is_file() and image.stat().st_size == FLASH_SIZE:
-            say("The firmware has not changed since its last build: using it")
-            return image, pio.last_parts()
-        say(f"Building the firmware: pio run -e {env} (in {firmware})")
-        pio.run()
-    parts = pio.parts()
-    if not parts[-1][1].is_file():
-        raise SetupError(
-            f"no firmware in {parts[-1][1].parent}: build it (domiot build), "
-            "or give a ready flash image with --flash"
-        )
-    merge_flash(parts, image)
-    # A file saved while it was built: the next run builds again
-    pio.done(sources if build and pio.sources() == sources else None, parts)
-    return image, parts
+    with buildcache.alone(cache / "lock", lambda: say(WAITING)):
+        pio = _Pio(found, firmware, env, cache)
+        sources = pio.sources() if build else None
+        if build:
+            same = not always and pio.record.matches("sources", sources)
+            if same and image.is_file() and image.stat().st_size == FLASH_SIZE:
+                say("The firmware has not changed since its last build: using it")
+                return image, pio.last_parts()
+            say(f"Building the firmware: pio run -e {env} (in {firmware})")
+            pio.run()
+        parts = pio.parts()
+        if not parts[-1][1].is_file():
+            raise SetupError(
+                f"no firmware in {parts[-1][1].parent}: build it (domiot build), "
+                "or give a ready flash image with --flash"
+            )
+        merge_flash(parts, image)
+        # A file saved while it was built: the next run builds again
+        pio.done(sources if build and pio.sources() == sources else None, parts)
+        return image, parts
 
 
 def describe_parts(parts: list[tuple[int, Path]]) -> str:

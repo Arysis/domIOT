@@ -134,6 +134,7 @@
       <div id="editor-pane"></div>
       <footer>
         <button id="problems" class="link" title="Voir les problèmes"></button>
+        <span id="program" role="status" hidden></span>
         <span class="grow"></span>
         <span id="file-name"></span>
         <span id="file-line"></span>
@@ -155,9 +156,9 @@
           <path id="drag-wire" class="wire dragging" d=""></path>
         </svg>
         <div id="tools">
-          <button id="run" class="round go" disabled aria-label="Lancer la simulation" title="Lancer la simulation"><svg><use href="#i-play"/></svg></button>
+          <button id="run" class="round go" disabled aria-label="Lancer la simulation" title="Lancer la simulation (Ctrl+Entrée)"><svg><use href="#i-play"/></svg></button>
           <button id="add" class="round dark" aria-label="Ajouter un composant" title="Ajouter un composant" aria-expanded="false"><svg><use href="#i-plus"/></svg></button>
-          <button id="run-stop" class="round go" hidden aria-label="Arrêter la simulation" title="Arrêter la simulation"><svg><use href="#i-stop"/></svg></button>
+          <button id="run-stop" class="round go" hidden aria-label="Arrêter la simulation" title="Arrêter la simulation (Ctrl+Entrée)"><svg><use href="#i-stop"/></svg></button>
           <button id="run-play" class="round" hidden aria-label="Reprendre" title="Reprendre"><svg><use href="#i-play"/></svg></button>
           <button id="run-pause" class="round" hidden aria-label="Mettre en pause" title="Mettre en pause"><svg><use href="#i-pause"/></svg></button>
           <div class="pill-box" id="run-box">
