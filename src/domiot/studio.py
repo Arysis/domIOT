@@ -125,7 +125,7 @@ class Workspace:
             raise StudioError(f"no project {name!r}")
         return folder
 
-    def create(self, name: str, chip: str = "c3") -> Path:
+    def create(self, name: str, chip: str = "c3", firmware: str = "esphome") -> Path:
         if not _NAME.match(str(name)):
             raise StudioError(
                 f"{name!r}: a project's name is lowercase letters, digits and dashes, "
@@ -135,7 +135,7 @@ class Workspace:
         if dest.exists():
             raise StudioError(f"there is already a folder {name}")
         try:
-            newproject.create(dest, chip=chip, name=name)
+            newproject.create(dest, chip=chip, name=name, firmware=firmware)
         except newproject.NewProjectError as exc:
             raise StudioError(str(exc)) from None
         return dest

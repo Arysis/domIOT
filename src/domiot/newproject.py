@@ -1,7 +1,8 @@
 """`domiot new DIR`: a small project to start from, that `domiot check --strict` takes.
 
-An ESPHome device on an emulated board: a push button turns a LED on and off, and
-Home Assistant sees both. The files say where to add parts, and what to change for
+A push button turns a LED on and off, on an emulated board. In ESPHome, Home Assistant
+sees both; in C++ (firmware="arduino"), the code is firmware/src/main.cpp, built with
+PlatformIO, and nothing else runs. The files say where to add parts, and what to change for
 the real device. What it writes is under Apache-2.0, not domIOT's AGPL-3.0 (ADR 0021):
 the project is its author's.
 """
@@ -31,11 +32,14 @@ class _Template:
     network: str  # "wifi" or "openeth"
 
 
-# The boards an ESPHome firmware has been run on in the emulator (examples and CI)
+# The boards the firmware has been run on in the emulator (examples and CI)
 TEMPLATES = {
     "c3": _Template("esp32-c3-devkitm-1", "ESP32-C3", "GPIO3", "GPIO10", "wifi"),
     "s3": _Template("esp32-s3-devkitc-1", "ESP32-S3", "GPIO4", "GPIO5", "openeth"),
+    "esp32": _Template("esp32-devkitc-v4", "ESP32", "GPIO18", "GPIO19", "wifi"),
 }
+FIRMWARES = {"esphome": ("c3", "s3"), "arduino": ("c3", "s3", "esp32")}
+_PIO_BOARDS = {"esp32-devkitc-v4": "esp32dev"}  # PlatformIO's name, when it differs
 
 _NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}[a-z0-9]$|^[a-z0-9]$")
 
@@ -47,10 +51,15 @@ def device_name(folder: Path) -> str:
     return name or "mon-projet"
 
 
-def create(dest: Path, chip: str = "c3", name: str | None = None) -> list[Path]:
+def create(
+    dest: Path, chip: str = "c3", name: str | None = None, firmware: str = "esphome"
+) -> list[Path]:
     """Write the project in dest (new or empty). Returns the files written."""
-    if chip not in TEMPLATES:
-        raise NewProjectError(f"no template for {chip!r} (chips: {', '.join(TEMPLATES)})")
+    if firmware not in FIRMWARES:
+        raise NewProjectError(f"no template for {firmware!r} ({', '.join(FIRMWARES)})")
+    if chip not in FIRMWARES[firmware]:
+        chips = ", ".join(FIRMWARES[firmware])
+        raise NewProjectError(f"no {firmware} template for {chip!r} (chips: {chips})")
     if dest.exists() and any(dest.iterdir()):
         raise NewProjectError(f"{dest} already exists and is not empty")
     name = name or device_name(dest)
@@ -60,22 +69,31 @@ def create(dest: Path, chip: str = "c3", name: str | None = None) -> list[Path]:
             "dashes, 1 to 32 of them"
         )
     t = TEMPLATES[chip]
-    key = base64.b64encode(secrets.token_bytes(32)).decode()
-    files = {
-        "domiot.yaml": _domiot_yaml(name, t),
-        f"{name}.yaml": _esphome_yaml(name, t, key),
-        "scenarios/essai.yaml": _SCENARIO,
-        "home-assistant/configuration.yaml": _HA,
-        "README.md": _readme(name, t),
-        ".gitignore": ".domiot/\n.esphome/\nsecrets.yaml\n",
-    }
+    if firmware == "arduino":
+        files = {
+            "domiot.yaml": _arduino_domiot_yaml(name, t),
+            "firmware/platformio.ini": _platformio_ini(t),
+            "firmware/src/main.cpp": _main_cpp(name, t),
+            "README.md": _arduino_readme(name, t),
+            ".gitignore": ".domiot/\n.pio/\n",
+        }
+    else:
+        key = base64.b64encode(secrets.token_bytes(32)).decode()
+        files = {
+            "domiot.yaml": _domiot_yaml(name, t),
+            f"{name}.yaml": _esphome_yaml(name, t, key),
+            "scenarios/essai.yaml": _SCENARIO,
+            "home-assistant/configuration.yaml": _HA,
+            "README.md": _readme(name, t),
+            ".gitignore": ".domiot/\n.esphome/\nsecrets.yaml\n",
+        }
     written = []
     for rel, text in files.items():
         path = dest / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8", newline="\n")
         written.append(path)
-    if t.network == "openeth":
+    if firmware == "esphome" and t.network == "openeth":
         written += _copy_openeth_component(dest)
     return written
 
@@ -241,4 +259,96 @@ domiot run --ui         # build, then run the scenario in your browser
 - `{name}.yaml`: the firmware, in ESPHome.
 - `scenarios/essai.yaml`: what happens and when, and what to check.
 - `home-assistant/`: the configuration of the run's Home Assistant.
+"""
+
+
+# --- In C++: the usual Arduino project, its comments in French like the studio ----------
+
+
+def _arduino_domiot_yaml(name: str, t: _Template) -> str:
+    return f"""\
+# {name} : le schéma. Les composants, et la broche de la carte où chacun est relié.
+# Le programme est dans firmware/src/main.cpp.
+format: 1
+name: {name}
+board: {t.board}
+firmware:
+  platformio: firmware
+parts:
+  - id: bouton
+    type: push_button
+    pin: {t.button}
+    pull: up
+  - id: voyant
+    type: led
+    pin: {t.led}
+    color: green
+"""
+
+
+def _platformio_ini(t: _Template) -> str:
+    return f"""\
+; La carte et les bibliothèques du programme.
+; Pour ajouter une bibliothèque, une ligne sous lib_deps, par exemple :
+;   adafruit/DHT sensor library@^1.4.6
+[env:{t.chip.lower()}]
+platform = espressif32@8.0.0
+board = {_PIO_BOARDS.get(t.board, t.board)}
+framework = arduino
+monitor_speed = 115200
+; Le simulateur a 4 Mo de mémoire flash
+board_upload.flash_size = 4MB
+board_build.partitions = default.csv
+lib_deps =
+"""
+
+
+def _main_cpp(name: str, t: _Template) -> str:
+    button, led = t.button.removeprefix("GPIO"), t.led.removeprefix("GPIO")
+    return f"""\
+// {name} : un bouton allume et éteint une LED.
+#include <Arduino.h>
+
+const int BOUTON = {button};  // relié à la masse : il se lit LOW quand on appuie
+const int VOYANT = {led};
+
+bool allume = false;
+int avant = HIGH;
+
+void setup() {{
+  Serial.begin(115200);
+  pinMode(BOUTON, INPUT_PULLUP);
+  pinMode(VOYANT, OUTPUT);
+  Serial.println("Prêt : appuie sur le bouton");
+}}
+
+void loop() {{
+  int etat = digitalRead(BOUTON);
+  if (etat == LOW && avant == HIGH) {{
+    allume = !allume;
+    digitalWrite(VOYANT, allume ? HIGH : LOW);
+    Serial.println(allume ? "LED allumée" : "LED éteinte");
+  }}
+  avant = etat;
+  delay(20);  // laisse le bouton se stabiliser
+}}
+"""
+
+
+def _arduino_readme(name: str, t: _Template) -> str:
+    return f"""\
+# {name}
+
+Un projet domIOT en C++ (Arduino) sur une carte {t.board} ({t.chip}) : un bouton sur
+{t.button} allume et éteint une LED sur {t.led}.
+
+- `firmware/src/main.cpp` : le programme, avec `setup()` et `loop()`.
+- `firmware/platformio.ini` : la carte et les bibliothèques.
+- `domiot.yaml` : le schéma, c'est-à-dire les composants et leurs broches.
+
+```
+domiot run --ui         # compile, puis lance la simulation dans le navigateur
+```
+
+Un scénario (`scenarios/*.yaml`) est facultatif : il rejoue des actions et vérifie le résultat.
 """

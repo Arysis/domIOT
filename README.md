@@ -88,7 +88,8 @@ $ domiot edit my-project       # draw your parts with the mouse, run it from the
 $ domiot run my-project --ui
 ```
 
-`domiot new` writes a small project that runs at once (`--chip s3` for an ESP32-S3); add
+`domiot new` writes a small project that runs at once (`--chip s3` for an ESP32-S3), in
+ESPHome, or in C++ with `--firmware arduino` (`firmware/src/main.cpp`, PlatformIO); add
 your parts to it. See [docs/en/new-project.md](docs/en/new-project.md), and the step by step
 guide in French, [docs/fr/creer-un-projet.md](docs/fr/creer-un-projet.md).
 
@@ -98,11 +99,13 @@ guide in French, [docs/fr/creer-un-projet.md](docs/fr/creer-un-projet.md).
 $ domiot studio my-projects    # a folder of projects; it stays open until Ctrl+C
 ```
 
-The page (in French) lists the projects of the folder and creates new ones. A project
-opens with its code on the left (the firmware in ESPHome YAML, Arduino or ESP-IDF, the
-scenarios, Home Assistant's configuration) and its plan on the right: the board and the
-parts as they look, a + button with all the parts by category, and ▶ to play a scenario
-in the emulator, with sliders for what the sensors measure. Like the editor, it listens on
+The page (in French) lists the projects of the folder and creates new ones, in C++
+(`main.cpp`) or in ESPHome. A project opens with its code on the left, in a code editor
+([CodeMirror](https://codemirror.net)) that proposes Arduino's functions and shows the
+compiler's errors on their lines, and its plan on the right: the board and the parts as
+they look, a + button with all the parts by category, and ▶ to run the program in the
+emulator, with a serial monitor and sliders for what the sensors measure. A scenario is
+optional. Like the editor, it listens on
 127.0.0.1 only, with a token in its link, and reaches only the projects' text files.
 On a server, behind HTTPS and with a password: [docs/en/vps.md](docs/en/vps.md)
 (`deploy/` has a Docker Compose with Caddy).

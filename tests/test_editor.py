@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -112,6 +113,11 @@ def test_the_server_wants_its_token_and_its_host(tmp_path: Path) -> None:
         conn.close()
         page = server._page("GET", "/", {"host": f"127.0.0.1:{server.port}"})
         assert page is not None and page[0] == "200 OK"
+        # The code editor's styles: this page's number, another one each time
+        nonce = re.search(rb'nonce="([^"{]+)"', page[2])
+        assert nonce and f"'nonce-{nonce[1].decode()}'" in page[1]["Content-Security-Policy"]
+        again = server._page("GET", "/", {"host": f"127.0.0.1:{server.port}"})
+        assert again is not None and nonce[1] not in again[2]
         led = server._page("GET", "/art/led-red.svg", {"host": f"127.0.0.1:{server.port}"})
         assert led is not None and led[0] == "200 OK" and b"<svg" in led[2]
         assert "default-src 'none'" in led[1]["Content-Security-Policy"]
@@ -230,3 +236,38 @@ def test_saving_only_the_places_keeps_the_files_comments(tmp_path: Path) -> None
     now["project"]["parts"].pop()
     project.save(now["project"], {}, now["header"])
     assert "id: regulateur" not in (tmp_path / "domiot.yaml").read_text(encoding="utf-8")
+
+
+def test_the_compilers_errors_are_found_in_the_projects_files(tmp_path: Path) -> None:
+    source = tmp_path / "firmware" / "src" / "main.cpp"
+    source.parent.mkdir(parents=True)
+    source.write_text("void loop() {}\n", encoding="utf-8")
+    (tmp_path / "firmware" / "platformio.ini").write_text("[env:x]\n", encoding="utf-8")
+    out = f"""\
+Compiling .pio/build/x/src/main.cpp.o
+src/main.cpp: In function 'void loop()':
+src/main.cpp:25:12: error: expected ';' before '}}' token
+src/main.cpp:25:12: error: expected ';' before '}}' token
+src/main.cpp:9:1: warning: unused variable
+{source}:3:10: fatal error: DHT.h: No such file or directory
+/opt/framework/cores/esp32/Arduino.h:4:2: error: not in the project
+../../outside.cpp:1:1: error: neither
+*** [.pio/build/x/src/main.cpp.o] Error 1
+"""
+    where = "firmware/src/main.cpp"
+    assert editor.build_errors(out, tmp_path) == [
+        {"file": where, "line": 25, "col": 12, "message": "expected ';' before '}' token"},
+        {"file": where, "line": 3, "col": 10, "message": "DHT.h: No such file or directory"},
+    ]
+
+
+def test_a_problem_has_its_line_in_the_file_with_its_comments(tmp_path: Path) -> None:
+    text = (
+        "# Top\nformat: 1\nname: essai\nboard: esp32-c3-devkitm-1\n# A comment inside\n"
+        "parts:\n  - id: voyant\n    type: led\n    pin: GPIO99\n"
+    )
+    (tmp_path / "domiot.yaml").write_text(text, encoding="utf-8")
+    project = Project(tmp_path)
+    loaded = project.load()
+    (issue,) = [i for i in project.check(loaded["project"], loaded["header"]) if i["where"]]
+    assert text.splitlines()[issue["line"] - 1] == "    pin: GPIO99"

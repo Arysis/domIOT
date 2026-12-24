@@ -29,6 +29,15 @@ const RULES = [
   ["needs exactly one of (.+)", "il en faut un et un seul parmi : $1"],
   ["unknown key '(\\w+)', did you mean '(\\w+)'\\?.*", "« $1 » n'existe pas ici ; peut-être « $2 » ?"],
   ["unknown key (.+?)(?: \\(allowed: (.+)\\))?", "clé inconnue : $1 (possibles : $2)"],
+  // The compiler (gcc), what one meets most
+  ["expected ['‘](.+?)['’] before ['‘](.+?)['’] token", "il manque « $1 » avant « $2 »"],
+  ["expected ['‘](.+?)['’] before (.+)", "il manque « $1 » avant $2"],
+  ["expected ['‘](.+?)['’] at end of input", "il manque « $1 » à la fin du fichier"],
+  ["['‘](.+?)['’] was not declared in this scope(?:; did you mean ['‘](.+?)['’]\\?)?", (m) => `« ${m[1]} » n'est pas déclaré ici${m[2] ? ` ; peut-être « ${m[2]} » ?` : ""}`],
+  ["(\\S+\\.h\\w*): No such file or directory", "$1 est introuvable : ajoute sa bibliothèque dans platformio.ini, sous lib_deps"],
+  // The build
+  ["Cannot start: PlatformIO not found.*", "PlatformIO n'est pas installé : lance « pip install platformio », puis relance l'atelier"],
+  ["Cannot start: the firmware build failed.*", "La compilation a échoué : le détail est dans l'onglet Compilation"],
   // project.py: domiot.yaml
   ["file not found", "fichier introuvable"],
   ["invalid YAML: (.+)", "ce YAML n'est pas valable : $1"],

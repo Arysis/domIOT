@@ -20,3 +20,7 @@ under the GNU General Public License, version 2.
 Some of the studio's drawings (src/domiot/data/ui/art/, each says so in its first line) are
 from Wokwi Elements (https://github.com/wokwi/wokwi-elements), Copyright (c) 2020 Uri Shaked,
 under the MIT License: see src/domiot/data/ui/art/LICENSE.wokwi-elements.
+
+The studio's code editor, src/domiot/data/ui/codemirror.js, is CodeMirror
+(https://codemirror.net) and its parsers, Copyright (C) Marijn Haverbeke and others, under the
+MIT License: see src/domiot/data/ui/LICENSE.codemirror.

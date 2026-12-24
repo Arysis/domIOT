@@ -1,19 +1,21 @@
 # Making your own domIOT project
 
 A domIOT project is a folder: `domiot.yaml` (the board, the parts and their pins, the
-power, the services), a firmware (ESPHome, PlatformIO or ESP-IDF), one or more scenarios
-and, optionally, the configuration of the run's Home Assistant.
+power, the services), a firmware (ESPHome, PlatformIO or ESP-IDF) and, optionally,
+scenarios and the configuration of the run's Home Assistant.
 
 ```
 domiot new my-project              # ESPHome on an ESP32-C3, over Wi-Fi
 domiot new my-project --chip s3    # ESPHome on an ESP32-S3, over the emulated Ethernet
+domiot new my-project --firmware arduino   # C++, firmware/src/main.cpp (--chip c3, s3 or esp32)
 cd my-project
 domiot check
 domiot run --ui
 ```
 
 `domiot new` writes a project that runs at once and passes `domiot check --strict`: a
-push button toggles a LED, and Home Assistant sees both. Add your parts to `domiot.yaml`
+push button toggles a LED, and Home Assistant sees both (the C++ one has no Home Assistant
+and no scenario: you press the button yourself). Add your parts to `domiot.yaml`
 and to the firmware, with the same pins. `domiot example NAME DIR` copies one of the
 examples instead.
 

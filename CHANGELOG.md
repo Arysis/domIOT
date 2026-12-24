@@ -26,6 +26,16 @@ project files or the API, and says so here).
 
 ### Added
 
+- Projects in C++: `domiot new --firmware arduino` (ESP32-C3, ESP32-S3 or classic ESP32)
+  writes the usual Arduino project, `firmware/src/main.cpp` and `platformio.ini`, with no
+  scenario and no Home Assistant. It is what the studio proposes first.
+- The studio has a real code editor (CodeMirror 6, MIT, bundled by `tools/codemirror`):
+  colours, search and replace, folding, undo per file, Arduino's functions proposed and
+  explained. The compiler's errors and the project's problems are shown on their lines.
+- The studio's serial monitor (all that the program prints) and the build's output, as it
+  comes. Ctrl+Enter runs; the code can be saved during a run, for the next one.
+- A scenario is optional: `domiot run --free`, or a project without any, runs the firmware
+  and leaves the parts to you.
 - The control API's `set`: a quantity of the world (temperature, light…) by hand during a
   run, `null` to follow the scenario again; the state has `world`, the log a `world`
   event. The studio's sliders use it.
