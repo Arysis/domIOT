@@ -12,19 +12,12 @@ buzzer:
         const int BROCHE_$ID = $pin;
         const int NOTES_$ID[] = {523, 659, 784};  // do, mi, sol, en hertz
         int note_$id = 0;
-        bool sonne_$id = false;
         unsigned long change_$id = 0;
       loop: |
-        if (!sonne_$id && millis() - change_$id >= 1000) {  // une note par seconde
+        if (millis() - change_$id >= 1000) {  // une note par seconde
           change_$id = millis();
-          sonne_$id = true;
-          ledcAttach(BROCHE_$ID, NOTES_$ID[note_$id], 8);  // 8 bits : de 0 à 255
-          ledcWrite(BROCHE_$ID, 128);
+          tone(BROCHE_$ID, NOTES_$ID[note_$id], 300);
           note_$id = (note_$id + 1) % 3;
-        } else if (sonne_$id && millis() - change_$id >= 300) {  // qui dure 300 ms
-          sonne_$id = false;
-          ledcWrite(BROCHE_$ID, 0);
-          ledcDetach(BROCHE_$ID);
         }
     - globals: |
         const int BROCHE_$ID = $pin;

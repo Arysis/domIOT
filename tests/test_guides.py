@@ -107,10 +107,7 @@ def test_levels_modes_and_optional_pins_follow_the_drawing() -> None:
     assert "analogWrite" not in _insert(motor)[0]
     motor["pins"]["ena"] = "GPIO1"
     assert "analogWrite(1," in _insert(motor)[0]
-    assert (
-        "ledcAttach("
-        in _insert({"id": "b", "type": "buzzer", "pin": "GPIO4", "kind": "passive"})[0]
-    )
+    assert "tone(" in _insert({"id": "b", "type": "buzzer", "pin": "GPIO4", "kind": "passive"})[0]
     assert "Servo switch_;" in _insert({"id": "switch", "type": "servo", "pin": "GPIO4"})[0]
 
 
