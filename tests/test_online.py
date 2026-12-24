@@ -7,6 +7,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import subprocess
 import sys
 import time
 import zipfile
@@ -244,6 +245,21 @@ def test_a_zip_writes_in_its_project_only(tmp_path: Path) -> None:
     assert written == ["space/x/domiot.yaml"]
 
 
+def test_libraries_are_downloaded_one_folder_each(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def run(cmd: list[str], check: bool) -> subprocess.CompletedProcess[str]:
+        assert Path(cmd[cmd.index("--storage-dir") + 1]).is_dir()  # PlatformIO refuses otherwise
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(libraries.emulator, "find_pio", lambda: "pio")
+    monkeypatch.setattr(libraries.subprocess, "run", run)
+    libraries.download(tmp_path / "libraries", ["adafruit/RTClib@^2.1.4", "claws/BH1750@^1.3.0"])
+    assert {p.name for p in (tmp_path / "libraries").iterdir()} == {
+        "adafruit--rtclib", "claws--bh1750"
+    }  # fmt: skip
+
+
 def test_libraries_come_from_the_image(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     image, firmware = tmp_path / "libraries", tmp_path / "firmware"
     spec = "adafruit/DHT sensor library@^1.4.6"
@@ -275,13 +291,21 @@ def test_the_image_tools_stay_as_they_are(tmp_path: Path) -> None:
         (tools / path).parent.mkdir(parents=True)
         (tools / path).write_text("here")
     (tools / "domiot/platformio-objects/config").write_text("{}")
+    (tools / "platformio/packages.lock").write_text("")  # as PlatformIO may leave
     env = visitor.home(tools, tmp_path / "own")
     own, core = Path(env["DOMIOT_HOME"]), Path(env["PLATFORMIO_CORE_DIR"])
     assert (own / "emulators/v1/qemu").read_text() == (core / "packages/gcc").read_text() == "here"
     (own / "known-projects.json").write_text("[]")
     (own / "platformio-objects/0A/new").write_text("compiled")
     assert not (own / "platformio-objects/config").is_symlink()
-    assert sorted(p.name for p in tools.rglob("*") if p.is_file()) == ["config", "gcc", "qemu", "x"]
+    assert not (core / "packages.lock").exists()
+    assert sorted(p.name for p in tools.rglob("*") if p.is_file()) == [
+        "config",
+        "gcc",
+        "packages.lock",
+        "qemu",
+        "x",
+    ]
 
 
 def test_the_private_studio_is_not_a_visit(tmp_path: Path) -> None:

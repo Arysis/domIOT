@@ -48,7 +48,9 @@ def download(folder: Path, specs: Iterable[str]) -> None:
     if pio is None:
         raise LibraryError("PlatformIO not found: pip install platformio")
     for spec in specs:
-        cmd = [pio, "pkg", "install", "--storage-dir", str(folder / key(spec)), "--library", spec]
+        storage = folder / key(spec)
+        storage.mkdir(parents=True, exist_ok=True)  # PlatformIO wants it there
+        cmd = [pio, "pkg", "install", "--storage-dir", str(storage), "--library", spec]
         if subprocess.run(cmd, check=False).returncode:
             raise LibraryError(f"{spec} was not downloaded")
 

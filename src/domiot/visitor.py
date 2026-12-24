@@ -70,7 +70,9 @@ def home(tools: Path, folder: Path) -> dict[str, str]:
     for source, dest in ((tools / "domiot", ours), (tools / "platformio", theirs)):
         dest.mkdir(parents=True, exist_ok=True)
         for path in source.iterdir() if source.is_dir() else ():
-            if path.name not in ("platformio-objects", ".cache", "appstate.json"):
+            # Not the locks and the states: a link to one could not be written
+            tool = path.is_dir() and path.name not in ("platformio-objects", ".cache")
+            if tool or path.name == "prepared.json":
                 (dest / path.name).symlink_to(path)
     # What is already compiled: a link for each object, in folders where new ones can go
     compiled = tools / "domiot" / "platformio-objects"

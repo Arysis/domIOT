@@ -24,8 +24,12 @@ RUN domiot emulator install
 ARG TOOLS=yes
 RUN if [ "$TOOLS" = yes ]; then \
       set -e; \
-      for chip in c3 s3 esp32; do domiot prepare arduino --chip $chip; done; \
       python3 -m domiot.libraries /opt/tools/libraries; \
+      rm -rf /opt/tools/platformio/.cache; \
+    fi
+RUN if [ "$TOOLS" = yes ]; then \
+      set -e; \
+      for chip in c3 s3 esp32; do domiot prepare arduino --chip $chip; done; \
       rm -rf /opt/tools/platformio/.cache; \
     fi
 RUN chmod -R a+rX /opt/tools && useradd --uid 10001 --no-create-home visitor && mkdir /visitor
