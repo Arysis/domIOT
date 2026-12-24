@@ -173,6 +173,7 @@ function showState() {
   const typed = [...buffers.values()].some(isTyped);
   if (runActive) setState("Simulation en cours", "running");
   else if (broken && !typed) setState("domiot.yaml à corriger", "failed");
+  else if (saving) setState("Enregistrement…", "dirty");
   else if (dirty || typed) setState("Non enregistré", "dirty");
   else setState("Enregistré", "saved");
   $("save").disabled = false;
@@ -634,11 +635,22 @@ function afterFiles(r) {
   showState();
 }
 
+let saving = null;         // "Enregistré" is said once the last file is written, not before
+
 // Saves everything: the files typed here, then the drawing. True when all of it is saved.
 async function save() {
+  while (saving) await saving;  // asked again meanwhile: what changed since is saved too
   if (!project) return false;
   fail("");
   if (runActive) return saveCode();
+  saving = saveAll();
+  const done = await saving;
+  saving = null;
+  showState();
+  return done;
+}
+
+async function saveAll() {
   try {
     for (const [path, b] of buffers) {
       if (!isTyped(b)) continue;
@@ -659,10 +671,8 @@ async function save() {
     if (openFile === YAML) showFile();
     showIssues(r.issues);
     showTabs();
-    showState();
     return true;
   } catch (e) {
-    showState();
     saveFailed(e, save);
     return false;
   }
