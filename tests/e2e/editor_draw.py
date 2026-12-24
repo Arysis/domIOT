@@ -58,14 +58,14 @@ def main() -> int:
 
     from playwright.sync_api import sync_playwright
 
-    from domiot import editor, yaml12
+    from domiot import yaml12, yamltext
 
     folder = Path(tempfile.mkdtemp()) / "boite"
     shutil.copytree(EXAMPLE, folder)
     want = yaml12.load((EXAMPLE / "domiot.yaml").read_text(encoding="utf-8"))
     start = {k: want[k] for k in ("format", "name", "board", "firmware", "services")}
     (folder / "domiot.yaml").write_text(
-        editor.to_yaml(start, "# drawn in the editor\n"), encoding="utf-8"
+        yamltext.to_yaml(start, "# drawn in the editor\n"), encoding="utf-8"
     )
 
     server = subprocess.Popen(
@@ -94,9 +94,16 @@ def main() -> int:
             canvas = page.locator("#canvas")
 
             def center(key: str) -> tuple[float, float]:
-                box = page.locator(f'[data-conn="{key}"] .hit').bounding_box()
-                assert box, key
-                return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+                # In one step: each change draws the connectors anew, and a locator could
+                # find one that is gone when its box is asked
+                selector = f'[data-conn="{key}"] .hit'
+                page.wait_for_selector(selector, state="attached")
+                x, y = page.evaluate(
+                    "(s) => { const b = document.querySelector(s).getBoundingClientRect();"
+                    " return [b.x + b.width / 2, b.y + b.height / 2]; }",
+                    selector,
+                )
+                return x, y
 
             def wire(a: str, b: str) -> None:
                 page.mouse.move(*center(a))
@@ -139,7 +146,7 @@ def main() -> int:
                 wire(a, b)
             page.keyboard.press("Control+s")
             page.wait_for_selector("#state.saved")
-            page.wait_for_function("document.querySelector('#count').textContent === '0'")
+            page.wait_for_selector("#count:text-is('0')", state="attached")
             if args.screenshot:
                 args.screenshot.parent.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(args.screenshot))

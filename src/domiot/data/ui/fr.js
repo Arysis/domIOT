@@ -118,8 +118,10 @@ const RULES = [
   ["Q is not a number followed by a unit, like Q", "« $1 » n'est pas un nombre suivi d'une unité, comme $2"],
   ["(.+); write it in (\\S+), like '(.+)'", (m) => `${fr(m[1])}. Écris-le en ${m[2]}, comme « ${m[3]} »`],
   // editor.py, studio.py, system.py
+  ["(\\S+) was changed elsewhere since this page read it", "le fichier $1 a été modifié ailleurs (une autre page ou un éditeur de texte) depuis que cette page l'a lu"],
   ["fix domiot.yaml in Code first: ([^]+)", (m) => `corrige d'abord domiot.yaml : ${fr(m[1])}`],
   ["(?:.*[\\\\/])?(\\S+) is not valid YAML: ([^]+)", "$1 n'est pas un YAML valable : $2"],
+  ["(?:.*[\\\\/])?(\\S+), line (\\d+): (\\S+): (.+)", (m) => `${m[1]}, ligne ${m[2]}, ${m[3]} : ${fr(m[4])}`],
   ["(?:.*[\\\\/])?(\\S+) is not a mapping", "$1 doit contenir des lignes « clé: valeur »"],
   ["a run is already going: stop it first", "une simulation tourne déjà : arrête-la d'abord"],
   ["a run of (\\S+) is already going: stop it first", "une simulation de $1 tourne déjà : arrête-la d'abord"],

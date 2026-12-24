@@ -71,6 +71,9 @@ jobs:
       - name: Wires between parts and the breadboard, with the mouse
         timeout-minutes: 10
         run: python3 tests/e2e/studio_wires.py --screenshot editor/wires.png
+      - name: Two pages on one project, and a domiot.yaml that cannot be drawn
+        timeout-minutes: 10
+        run: python3 tests/e2e/studio_two_pages.py --screenshot editor/two-pages.png
       - name: The code editor's library is what tools/codemirror builds
         run: |
           npm ci --prefix tools/codemirror && npm run build --prefix tools/codemirror

@@ -96,7 +96,7 @@ function listen() {
     const w = waiting.get(msg.id);
     if (!w) { pushed(msg); return; }
     waiting.delete(msg.id);
-    msg.ok ? w.resolve(msg) : w.reject(new Error(fr(msg.error)));
+    msg.ok ? w.resolve(msg) : w.reject(Object.assign(new Error(fr(msg.error)), { conflict: msg.conflict }));
   };
   socket.onclose = () => {
     setState("déconnecté", "failed");
@@ -113,8 +113,14 @@ function call(cmd, args = {}) {
   return new Promise((resolve, reject) => waiting.set(id, { resolve, reject }));
 }
 
-function fail(text) {
+// choices: [[label, what a click does]], buttons beside the message
+function fail(text, choices = []) {
   const said = text ? text[0].toUpperCase() + text.slice(1) : "";
+  $("message-choices").replaceChildren(...choices.map(([label, act]) => {
+    const b = make("button", { type: "button" }, label);
+    b.addEventListener("click", () => { fail(""); act(); });
+    return b;
+  }));
   $("message-text").textContent = said;
   $("message").hidden = !said;
 }
@@ -149,6 +155,8 @@ function loadProject(msg) {
   if (msg.layout && msg.layout.v === LAYOUT) layout = { ...layout, ...msg.layout };
   files = msg.files || [];
   buffers.clear();
+  versions.clear();
+  versions.set(YAML, msg.version ?? null);
   code.forget();
   openFile = null;
   buildErrors = [];
@@ -343,6 +351,7 @@ function addDevice(e) {
 
 const YAML = "domiot.yaml";
 const buffers = new Map(); // path -> {text, saved}: the files opened in this page
+const versions = new Map(); // path -> the version this page read or wrote: the server refuses to save over another
 let openFile = null;       // the path in the editor; "" shows the list of files
 let savedProject = "";     // the project as domiot.yaml has it on the disk
 
@@ -374,6 +383,7 @@ function readFile(path, open = true) {
   if (buffers.has(path)) { if (open) { openFile = path; showFile(); } return Promise.resolve(); }
   return call("read_file", { path }).then((r) => {
     buffers.set(r.path, { text: r.text, saved: r.text, disk: r.text });
+    versions.set(r.path, r.version);
     if (open) { openFile = r.path; showFile(); } else showTabs();
   }, (e) => { if (open || path !== YAML) fail(e.message); });
 }
@@ -486,12 +496,14 @@ async function save() {
     for (const [path, b] of buffers) {
       if (!isTyped(b)) continue;
       const text = b.text;
-      const r = await call("write_file", { path, text });
+      const r = await call("write_file", { path, text, ...base(path) });
+      versions.set(path, r.version);
       b.saved = b.disk = text;
       afterFiles(r);
     }
     if (broken) return false;
-    const r = await call("save", { project, header, layout });
+    const r = await call("save", { project, header, layout, ...base(YAML) });
+    versions.set(YAML, r.version);
     dirty = false;
     savedProject = JSON.stringify([project, header]);
     const again = await call("read_file", { path: YAML });
@@ -504,9 +516,30 @@ async function save() {
     return true;
   } catch (e) {
     showState();
-    fail(e.message);
+    saveFailed(e, save);
     return false;
   }
+}
+
+const base = (path) => (versions.has(path) ? { base: versions.get(path) } : {});
+
+// Two pages on one project, or a text editor beside this one: neither version is lost
+// without a choice
+function saveFailed(e, again) {
+  if (!e.conflict) { fail(e.message); return; }
+  const path = e.conflict;
+  fail(`${e.message}. Quelle version garder ?`, [
+    ["L'autre version", () => takeOther(path)],
+    ["La mienne", () => { versions.delete(path); again(); }],
+  ]);
+}
+
+function takeOther(path) {
+  buffers.delete(path);
+  code.forget(path);
+  const read = () => readFile(path, openFile === path);
+  if (path !== YAML) { read().then(showState); return; }
+  call("files", { path }).then(async (r) => { await read(); afterFiles(r); }).catch((e) => fail(e.message));
 }
 
 // During a run, the drawing waits, but the code can be kept: the next run takes it
@@ -515,11 +548,13 @@ async function saveCode() {
     for (const [path, b] of buffers) {
       if (!isTyped(b) || path === YAML) continue;
       const text = b.text;
-      afterFiles(await call("write_file", { path, text }));
+      const r = await call("write_file", { path, text, ...base(path) });
+      versions.set(path, r.version);
+      afterFiles(r);
       b.saved = b.disk = text;
       setNote("Enregistré. Relance la simulation pour essayer ce programme.");
     }
-  } catch (e) { fail(e.message); }
+  } catch (e) { saveFailed(e, saveCode); }
   showTabs();
   showState();
   return false;
@@ -544,7 +579,7 @@ function newFile(e) {
   const path = $("new-file-name").value.trim();
   if (!path) return;
   if (files.some((f) => f.path === path)) { openTab(path); return; }
-  call("write_file", { path, text: "" }).then((r) => {
+  call("write_file", { path, text: "", base: null }).then((r) => {
     $("new-file-name").value = "";
     afterFiles(r);
     openTab(path);
@@ -2122,7 +2157,7 @@ async function startRun() {
     if (!await save()) return;
     if (issues.some((i) => i.severity === "error")) { openPanel("issues"); fail("Corrige d'abord les erreurs de la liste des problèmes."); return; }
     setNote("La simulation se prépare. La première compilation du programme peut durer plus de dix minutes.");
-    await call("run_start", { project, header, layout, scenario: $("scenario").value });
+    await call("run_start", { project, header, layout, ...base(YAML), scenario: $("scenario").value });
     setRunning(true);
   } catch (e) {
     setNote("");

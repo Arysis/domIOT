@@ -82,7 +82,10 @@ header .source:hover { color: var(--bar-ink); }
 #message { flex: none; display: flex; align-items: flex-start; gap: 12px; padding: 8px 10px 8px 16px;
   background: #7c1d1a; color: #fff; }
 #message span { flex: 1; padding: 6px 0; white-space: pre-wrap; max-height: 30vh; overflow: auto; }
-#message button { background: transparent; width: 34px; padding: 0; }
+#message #message-choices { flex: none; display: flex; gap: 8px; padding: 0; }
+#message #message-choices:empty { display: none; }
+#message-choices button { background: #fff; color: #7c1d1a; width: auto; padding: 0 12px; }
+#message > button { background: transparent; width: 34px; padding: 0; }
 
 /* Login, projects, systems */
 .login { flex: 1; display: grid; place-items: center; background: var(--plan); }

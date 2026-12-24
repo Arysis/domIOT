@@ -40,6 +40,7 @@ import yaml
 
 from . import api, catalogue, guides, stopping, studio, units, wokwi, wsock, yaml12
 from .project import PROJECT_FILE, check_project
+from .yamltext import header_of, patch, plain, to_yaml
 
 LAYOUT_FILE = "editor.json"
 PATH = "/editor"
@@ -59,119 +60,18 @@ RUN_COMMANDS = (
     "state", "pause", "resume", "run_until", "speed", "trigger", "set", "type", "extend"
 )  # fmt: skip
 RUN_START_S = 3600  # building the firmware the first time can be long
-TOP_KEYS = ("format", "name", "board", "firmware", "buses", "parts", "power", "wifi", "services")
-_PLAIN = re.compile(r"^[A-Za-z0-9_.+-][A-Za-z0-9_ .:/+%-]*$")  # and read back the same
-_SPECIAL = {"true", "false", "null", "yes", "no", "on", "off", "~", ""}
-
-
-PART_FIRST = ("id", "type", "bus", "pin", "pins", "through")
 
 
 class EditorError(Exception):
     pass
 
 
-# --- YAML as a person writes it -------------------------------------------------------
+class Conflict(EditorError):
+    """A file changed since the page read it: another page, or a text editor."""
 
-
-def _scalar(key: str | None, value: Any) -> str:
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if value is None:
-        return "null"
-    if isinstance(value, int):
-        return f"0x{value:02x}" if key == "address" else str(value)
-    if isinstance(value, float):
-        return repr(value)
-    text = str(value)
-    if _PLAIN.match(text) and text.lower() not in _SPECIAL and not text[-1] in ": ":
-        try:
-            if yaml12.load(text) == text:
-                return text
-        except yaml.YAMLError:
-            pass
-    return json.dumps(text, ensure_ascii=False)
-
-
-def _flow(value: Any, key: str | None = None) -> str:
-    if isinstance(value, dict):
-        return "{" + ", ".join(f"{k}: {_flow(v, k)}" for k, v in value.items()) + "}"
-    if isinstance(value, list):
-        return "[" + ", ".join(_flow(v) for v in value) + "]"
-    return _scalar(key, value)
-
-
-def _small(value: Any) -> bool:
-    """A value written on one line: a mapping or list of scalars."""
-    if isinstance(value, dict):
-        return all(not isinstance(v, (dict, list)) for v in value.values())
-    if isinstance(value, list):
-        return all(not isinstance(v, (dict, list)) for v in value)
-    return True
-
-
-def _block(value: Any, indent: int) -> list[str]:
-    pad = " " * indent
-    lines = []
-    if isinstance(value, dict):
-        for k, v in value.items():
-            if isinstance(v, (dict, list)) and v and not _small(v):
-                lines.append(f"{pad}{k}:")
-                lines += _block(v, indent + 2)
-            else:
-                lines.append(f"{pad}{k}: {_flow(v, k)}")
-    elif isinstance(value, list):
-        for item in value:
-            if isinstance(item, dict) and item and (not _small(item) or len(item) > 3):
-                inner = _block(item, indent + 2)
-                inner[0] = f"{pad}- " + inner[0].lstrip()
-                lines += inner
-            else:
-                lines.append(f"{pad}- {_flow(item)}")
-    return lines
-
-
-def to_yaml(project: dict, header: str = "") -> str:
-    """domiot.yaml from the editor's project: the usual key order, a part per block,
-    small mappings (pins, buses, power links) on one line."""
-    keys = [k for k in TOP_KEYS if k in project] + [k for k in project if k not in TOP_KEYS]
-    lines = [header.rstrip("\n")] if header.strip() else []
-    for key in keys:
-        value = project[key]
-        if key == "parts" and isinstance(value, list) and value:
-            lines.append("parts:")
-            for part in value:
-                if isinstance(part, dict):  # what a person writes first, then the rest
-                    first = [k for k in PART_FIRST if k in part]
-                    part = {k: part[k] for k in first + [k for k in part if k not in first]}
-                inner = _block(part, 4)
-                inner[0] = "  - " + inner[0].lstrip()
-                lines += inner
-        elif isinstance(value, (dict, list)) and value:
-            lines.append(f"{key}:")
-            lines += _block(value, 2)
-        else:
-            lines.append(f"{key}: {_flow(value, key)}")
-    return "\n".join(lines) + "\n"
-
-
-def header_of(text: str) -> str:
-    """The comment lines a domiot.yaml starts with, kept when the editor saves it."""
-    kept = []
-    for line in text.splitlines():
-        if not line.startswith("#"):
-            break
-        kept.append(line)
-    return "\n".join(kept) + "\n" if kept else ""
-
-
-def _plain(value: Any) -> Any:
-    """yaml12's mappings and lists as JSON's."""
-    if isinstance(value, dict):
-        return {str(k): _plain(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_plain(v) for v in value]
-    return value
+    def __init__(self, path: str):
+        super().__init__(f"{path} was changed elsewhere since this page read it")
+        self.path = path
 
 
 # --- The editor's side of a project ---------------------------------------------------
@@ -192,7 +92,7 @@ def catalogue_data() -> dict[str, Any]:
             "bus": t.bus,
             "adc": t.adc,
             "adc_roles": list(t.adc_roles),
-            "params": _plain(t.params),
+            "params": plain(t.params),
             "actions": list(t.actions),
             "quantities": list(t.quantities),
             "ports": dict(t.ports),
@@ -208,11 +108,36 @@ def catalogue_data() -> dict[str, Any]:
             "chip": b.chip,
             "emulated": b.emulated,
             "rails": list(b.rails),
-            "pins": {pin: _plain(info) for pin, info in b.pins.items()},
+            "pins": {pin: plain(info) for pin, info in b.pins.items()},
         }
     art = json.loads((UI_FOLDER / "art" / "art.json").read_text(encoding="utf-8"))
     words = json.loads((UI_FOLDER / "fr.json").read_text(encoding="utf-8"))
     return {"parts": types, "boards": boards, "art": art, "fr": words}
+
+
+def _drawn_shape(file: Path, project: dict, data: Any) -> None:
+    """The plan is lists of parts and links and named buses. Anything else there is an
+    error to correct as text: drawn, it would look empty, and saving would erase it."""
+
+    def refuse(value: Any, path: list, wanted: type) -> None:
+        if isinstance(value, wanted):
+            return
+        what = (
+            "keys and values (key: value)" if wanted is dict else "a list (one '- ' line per item)"
+        )
+        where = ".".join(str(p + 1 if isinstance(p, int) else p) for p in path)
+        raise EditorError(
+            f"{file}, line {yaml12.line_of(data, path)}: {where}: expected {what}, not {value!r}"
+        )
+
+    for key in ("firmware", "buses", "wifi", "services", "parts", "power"):
+        value = project.get(key)
+        if value is None:
+            continue
+        refuse(value, [key], list if key in ("parts", "power") else dict)
+        items = enumerate(value) if isinstance(value, list) else value.items()
+        for name, item in items if key in ("parts", "power", "buses") else ():
+            refuse(item, [key, name], dict)
 
 
 class Project:
@@ -232,11 +157,13 @@ class Project:
             text = self.file.read_text(encoding="utf-8")
             header = header_of(text)
             try:
-                project = _plain(yaml12.load(text))
+                data = yaml12.load(text)
+                project = plain(data)
             except yaml.YAMLError as exc:
                 raise EditorError(f"{self.file} is not valid YAML: {exc}") from None
             if not isinstance(project, dict):
                 raise EditorError(f"{self.file} is not a mapping")
+            _drawn_shape(self.file, project, data)
         else:
             name = re.sub(r"[^a-z0-9]+", "-", self.folder.resolve().name.lower()).strip("-")
             project = {"format": 1, "name": name or "mon-projet", "board": self.default_board}
@@ -251,13 +178,22 @@ class Project:
             "layout": layout,
             "header": header,
             "exists": self.file.exists(),
+            "version": studio.version(self.file),
             "folder": str(self.folder.resolve()),
             "scenarios": sorted(p.stem for p in (self.folder / "scenarios").glob("*.yaml")),
         }
 
+    def text(self, project: dict, header: str = "") -> str:
+        """domiot.yaml saying ``project``: the file's own text with only the changes."""
+        try:
+            text = self.file.read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            return to_yaml(project, header)
+        return patch(text, project, header)
+
     def check(self, project: dict, header: str = "") -> list[dict[str, Any]]:
         # The file itself when it says the same: its own lines, with its comments
-        text = None if self._same(project, header) else to_yaml(project, header)
+        text = None if self._same(project, header) else self.text(project, header)
         result = check_project(self.folder, text=text)
         own = self.file.resolve()
         return [
@@ -274,7 +210,8 @@ class Project:
     def save(self, project: dict, layout: dict, header: str = "") -> list[str]:
         self.folder.mkdir(parents=True, exist_ok=True)
         if not self._same(project, header):
-            self.file.write_text(to_yaml(project, header), encoding="utf-8", newline="\n")
+            text = self.text(project, header)
+            self.file.write_text(text, encoding="utf-8", newline="\n")
         (self.folder / LAYOUT_FILE).write_text(
             json.dumps(layout, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
         )
@@ -301,15 +238,21 @@ class Project:
                 "layout": {},
                 "header": "",
                 "exists": True,
+                "version": studio.version(self.file),
                 "folder": str(self.folder.resolve()),
                 "scenarios": sorted(p.stem for p in (self.folder / "scenarios").glob("*.yaml")),
                 "broken": str(exc),
             }
 
-    def drawable(self) -> None:
-        """Before the drawing is saved: never over a domiot.yaml it could not read."""
-        if broken := self.load_text()["broken"]:
-            raise EditorError(f"fix domiot.yaml in Code first: {broken}")
+    def drawable(self, message: dict[str, Any]) -> None:
+        """Before the drawing is saved: never over a domiot.yaml it could not read, or
+        that is no longer the one the page drew ("base", the version it read)."""
+        loaded = self.load_text()
+        other = message.get("base", loaded["version"]) != loaded["version"]
+        if other and (loaded["broken"] or loaded["project"] != message.get("project")):
+            raise Conflict(PROJECT_FILE)
+        if loaded["broken"]:
+            raise EditorError(f"fix domiot.yaml in Code first: {loaded['broken']}")
 
 
 # --- A run started from the editor (M15) ----------------------------------------------
@@ -768,9 +711,14 @@ class Server:
         files = studio.Files(project.folder)
         path = str(message.get("path") or "")
         if cmd == "read_file":
-            return {"path": path, "text": files.read(path)}
+            return {"path": path, "text": files.read(path), "version": files.version(path)}
         if cmd == "write_file":
-            files.write(path, str(message.get("text") or ""))
+            text = str(message.get("text") or "")
+            now = files.version(path)
+            other = message.get("base", now) != now
+            if other and (now is None or files.read(path) != text):
+                raise Conflict(path)
+            files.write(path, text)
         elif cmd == "delete_file":
             files.delete(path)
         elif cmd == "new_scenario":
@@ -779,6 +727,7 @@ class Server:
         broken = loaded["broken"]
         return {
             "path": path,
+            "version": files.version(path) if path else None,
             "files": files.list(),
             "scenarios": loaded["scenarios"],
             # The page redraws from domiot.yaml when its code was written
@@ -884,6 +833,8 @@ class Server:
             reply = {"msg": "reply", "id": mid, "ok": True, **reply}
         except (EditorError, studio.StudioError, ValueError, OSError) as exc:
             reply = {"msg": "reply", "id": mid, "ok": False, "error": str(exc)}
+            if isinstance(exc, Conflict):
+                reply["conflict"] = exc.path
         except Exception as exc:  # noqa: BLE001 - a bug in one command keeps the page connected
             traceback.print_exc()
             error = f"the studio failed: {type(exc).__name__}: {exc}"
@@ -967,21 +918,25 @@ class Server:
                 # The text too: the page shows domiot.yaml beside the drawing
                 return {
                     "issues": current.check(project, header),
-                    "text": to_yaml(project, header),
+                    "text": current.text(project, header),
                 }
             if cmd == "insert_example":
                 return self._example(message, project)
             if cmd == "save":
-                current.drawable()
+                current.drawable(message)
                 layout = message.get("layout")
                 saved = current.save(project, layout if isinstance(layout, dict) else {}, header)
-                return {"saved": saved, "issues": current.check(project, header)}
+                return {
+                    "saved": saved,
+                    "issues": current.check(project, header),
+                    "version": studio.version(current.file),
+                }
             if cmd == "run_start":
                 if self.runner.running:
                     raise EditorError(
                         f"a run of {self.runner.folder.name} is already going: stop it first"
                     )
-                current.drawable()
+                current.drawable(message)
                 # The run reads the files: save what is drawn first
                 layout = message.get("layout")
                 current.save(project, layout if isinstance(layout, dict) else {}, header)
@@ -1011,7 +966,7 @@ class Server:
             imported = wokwi.convert(diagram, name)
         except wokwi.WokwiError as exc:
             raise EditorError(str(exc)) from None
-        return {"project": _plain(imported.project), "notes": imported.notes}
+        return {"project": plain(imported.project), "notes": imported.notes}
 
     def close(self) -> None:
         self.system_runner.stop()

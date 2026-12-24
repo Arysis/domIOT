@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from domiot import catalogue, guides, newproject, yaml12
-from domiot.editor import to_yaml
+from domiot.yamltext import to_yaml
 
 NAMES = Path(guides.__file__).parent / "data" / "ui" / "fr.json"
 CRASH = re.compile(

@@ -88,7 +88,7 @@ def main() -> int:
             assert part("water_pump") == {
                 "id": "water_pump", "type": "water_pump", "through": "relay.no",
             }  # fmt: skip
-            page.wait_for_function("document.querySelector('#count').textContent === '0'")
+            page.wait_for_selector("#count:text-is('0')", state="attached")
             page.evaluate("selected = {kind: 'part', id: 'water_pump'}; showForm()")
             page.click("#insert-code")
             page.wait_for_selector("#run-note:has-text('Code de water_pump ajouté')")
@@ -132,7 +132,7 @@ def main() -> int:
             page.keyboard.press("Escape")
             page.locator("#canvas").focus()
             page.keyboard.press("Control+z")
-            page.wait_for_function("document.querySelector('#count').textContent === '0'")
+            page.wait_for_selector("#count:text-is('0')", state="attached")
 
             page.keyboard.press("Control+s")
             page.wait_for_selector("#state.saved")
