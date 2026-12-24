@@ -68,6 +68,9 @@ jobs:
       - name: The studio's first page makes, renames, copies and deletes projects
         timeout-minutes: 10
         run: python3 tests/e2e/studio_home.py --screenshot editor/home.png
+      - name: The studio for visitors, without an account
+        timeout-minutes: 10
+        run: python3 tests/e2e/online_visitors.py --screenshot editor/visitors.png
       - name: The studio in English, and back in French
         timeout-minutes: 10
         run: python3 tests/e2e/studio_english.py --screenshot editor/english.png
@@ -124,6 +127,35 @@ jobs:
           python3 tests/e2e/studio_server.py --host studio.test --password a-long-password-for-ci \
             || { docker logs studio; exit 1; }
           docker exec studio domiot emulator path
+
+  online:
+    name: The studio for visitors (containers, attacked from inside)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Docker Compose reads deploy/online/compose.yaml
+        run: |
+          cp deploy/online/env.example deploy/online/.env
+          docker compose -f deploy/online/compose.yaml --profile image config > /dev/null
+      - name: Build the images (the visitors' one has the tools and the libraries)
+        timeout-minutes: 40
+        run: docker compose -f deploy/online/compose.yaml --profile image build online visitor
+      - name: The walls hold, and a program is built and runs without network
+        timeout-minutes: 15
+        run: |
+          pip install -e .
+          docker image ls
+          python3 tests/e2e/online_isolation.py --build
+      - name: The server's own image starts a visitor
+        timeout-minutes: 5
+        run: |
+          docker run -d --name online --network host \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -e DOMIOT_PUBLIC_URL=https://studio.test domiot-online
+          python3 tests/e2e/online_isolation.py --port 8765 || { docker logs online; exit 1; }
 
   firmware:
     name: Mailbox firmware (${{ matrix.env }})

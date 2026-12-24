@@ -1,0 +1,45 @@
+# The studio for visitors, behind Caddy (HTTPS from Let's Encrypt). See docs/en/online.md.
+#   cp deploy/online/env.example deploy/online/.env   # then set the domain
+#   docker compose -f deploy/online/compose.yaml build
+#   docker compose -f deploy/online/compose.yaml up -d
+services:
+  online:
+    build:
+      context: ../..
+      dockerfile: deploy/online/Dockerfile
+      target: server
+    image: domiot-online
+    restart: unless-stopped
+    # Host network: it listens on 127.0.0.1:8765 only; Caddy is the only door from outside
+    network_mode: host
+    environment:
+      DOMIOT_PUBLIC_URL: https://${DOMIOT_DOMAIN}
+      DOMIOT_VISITORS: ${DOMIOT_VISITORS:-4}
+      DOMIOT_RUNTIME: ${DOMIOT_RUNTIME:-}
+    volumes:
+      # To start the visitors' containers. They never get it, and this one runs no project
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  # Not a service that stays: its image, which the server starts once per visitor
+  visitor:
+    build:
+      context: ../..
+      dockerfile: deploy/online/Dockerfile
+      target: visitor
+    image: domiot-visitor
+    profiles: [image]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      DOMIOT_DOMAIN: ${DOMIOT_DOMAIN}
+    volumes:
+      - ../Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

@@ -5,3 +5,4 @@
 **/__pycache__
 .venv
 deploy/.env
+deploy/online/.env

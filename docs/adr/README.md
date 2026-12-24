@@ -28,3 +28,4 @@ To propose a new one, copy `template.md`, give it the next number, and open a pu
 | [0021](0021-agpl.md) | AGPL-3.0 for domIOT, Apache-2.0 for the examples and new projects | Accepted |
 | [0022](0022-parts-act-on-the-world.md) | Parts act on the simulated world | Accepted |
 | [0023](0023-wires-between-parts.md) | Wires between parts, and the breadboard | Accepted |
+| [0024](0024-visitors.md) | Visitors without an account, one container each | Accepted |
