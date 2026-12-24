@@ -48,6 +48,8 @@ PAGES = {
     "/": ("edit.html", "text/html; charset=utf-8"),
     "/edit.js": ("edit.js", "text/javascript; charset=utf-8"),
     "/edit.css": ("edit.css", "text/css; charset=utf-8"),
+    "/code.js": ("code.js", "text/javascript; charset=utf-8"),
+    "/codemirror.js": ("codemirror.js", "text/javascript; charset=utf-8"),
     "/fr.js": ("fr.js", "text/javascript; charset=utf-8"),
 }
 # The parts' and boards' drawings (tools/part_art.py)
@@ -245,11 +247,14 @@ class Project:
         }
 
     def check(self, project: dict, header: str = "") -> list[dict[str, Any]]:
-        result = check_project(self.folder, text=to_yaml(project, header))
+        # The file itself when it says the same: its own lines, with its comments
+        text = None if self._same(project, header) else to_yaml(project, header)
+        result = check_project(self.folder, text=text)
         own = self.file.resolve()
         return [
             {
                 "file": "domiot.yaml" if Path(i.file).resolve() == own else Path(i.file).name,
+                "line": i.line,
                 "where": i.where,
                 "message": i.message,
                 "severity": i.severity,
@@ -301,6 +306,40 @@ class Project:
 # --- A run started from the editor (M15) ----------------------------------------------
 
 
+# gcc's lines: src/main.cpp:12:3: error: expected ';' before '}' token
+_GCC = re.compile(
+    r"^(?P<file>(?:[A-Za-z]:)?[^:\n]+\.(?:cpp|cc|c|hpp|h|ino)):(?P<line>\d+):(?:(?P<col>\d+):)? "
+    r"(?:fatal )?error: (?P<message>.+)$",
+    re.MULTILINE,
+)
+MAX_BUILD_ERRORS = 50
+
+
+def build_errors(text: str, folder: Path) -> list[dict[str, Any]]:
+    """The compiler's errors in a build's output, those in the project's files: gcc
+    names a file from the folder PlatformIO or ESP-IDF was started in, or in full."""
+    root = folder.resolve()
+    bases = [root, *sorted({p.parent for name in ("platformio.ini", "CMakeLists.txt")
+                            for p in (*root.glob(name), *root.glob(f"*/{name}"))})]  # fmt: skip
+    found: list[dict[str, Any]] = []
+    for m in _GCC.finditer(text.replace("\r\n", "\n")):
+        for base in bases:
+            path = (base / m["file"].replace("\\", "/")).resolve()
+            if path.is_file() and path.is_relative_to(root):
+                error = {
+                    "file": path.relative_to(root).as_posix(),
+                    "line": int(m["line"]),
+                    "col": int(m["col"] or 1),
+                    "message": m["message"].strip(),
+                }
+                if error not in found:
+                    found.append(error)
+                break
+        if len(found) >= MAX_BUILD_ERRORS:
+            break
+    return found
+
+
 class Runner:
     """`domiot run --ui --no-browser` on the project, in a child process, and a
     connection to its API. send() gets each message of the run for the page."""
@@ -312,6 +351,7 @@ class Runner:
         self.proc: subprocess.Popen[bytes] | None = None
         self.client: api.Client | None = None
         self.out: Path | None = None
+        self.sent = 0  # bytes of the build's output the page has
         self.lock = threading.Lock()
 
     @property
@@ -325,9 +365,9 @@ class Runner:
         self.out = self.folder / ".domiot" / "runs" / f"editor-{stamp}"
         self.out.mkdir(parents=True, exist_ok=True)
         cmd = [sys.executable, "-m", "domiot", "run", str(self.folder), "--ui", "--no-browser"]
-        cmd += ["--out", str(self.out)]
-        if scenario:
-            cmd += ["--scenario", scenario]
+        # --serial: the page has a serial monitor
+        cmd += ["--out", str(self.out), "--serial"]
+        cmd += ["--scenario", scenario] if scenario else ["--free"]
         cmd += self.extra
         log = (self.out / "editor-run.txt").open("wb")
         self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=self.folder,
@@ -344,6 +384,28 @@ class Runner:
             return "\n".join(text.splitlines()[-lines:])
         return ""
 
+    def _send_output(self) -> None:
+        """What the build printed since the last time, whole lines, to the page."""
+        assert self.out is not None
+        with contextlib.suppress(OSError), (self.out / "editor-run.txt").open("rb") as file:
+            file.seek(self.sent)
+            data = file.read()
+            data = data[: data.rfind(b"\n") + 1]
+            if data:
+                self.sent += len(data)
+                lines = data.decode("utf-8", errors="replace").splitlines()
+                self.send({"msg": "run_output", "lines": lines[-500:]})
+
+    def _build_errors(self) -> list[dict[str, Any]]:
+        """The compiler's errors in the project's own files, for the code editor."""
+        if self.out is None:
+            return []
+        try:
+            text = (self.out / "editor-run.txt").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return []
+        return build_errors(text, self.folder)
+
     def _follow(self) -> None:
         """Wait for the run's API, then relay the run to the page until its end."""
         proc, out = self.proc, self.out
@@ -351,8 +413,11 @@ class Runner:
         path = out / api.FILE
         deadline = time.monotonic() + RUN_START_S
         self.send({"msg": "run_starting", "out": str(out)})
+        self.sent = 0
         while not path.exists() and proc.poll() is None and time.monotonic() < deadline:
+            self._send_output()
             time.sleep(0.2)
+        self._send_output()
         client = None
         if path.exists():
             for _ in range(50):  # the file comes just before the server listens
@@ -364,7 +429,9 @@ class Runner:
         if client is None:
             stopping.ask(proc)
             code = proc.wait()
-            self.send({"msg": "run_exit", "code": code, "tail": self._tail()})
+            self._send_output()
+            self.send({"msg": "run_exit", "code": code, "tail": self._tail(),
+                       "errors": self._build_errors()})  # fmt: skip
             return
         with self.lock:
             self.client = client
@@ -652,7 +719,8 @@ class Server:
         if cmd == "new_project":
             assert self.workspace is not None
             name = str(message.get("name") or "")
-            self.workspace.create(name, str(message.get("chip") or "c3"))
+            firmware = str(message.get("firmware") or "esphome")
+            self.workspace.create(name, str(message.get("chip") or "c3"), firmware)
             return self._open(name, conn)
         if cmd == "open":
             return self._open(str(message.get("name") or ""), conn)
@@ -721,6 +789,7 @@ class Server:
     def _page(self, method: str, path: str, headers: dict[str, str]) -> wsock.Page | None:
         if headers.get("host", "").lower() not in self._hosts():
             return ("403 Forbidden", {"Content-Type": "text/plain"}, b"bad Host header\n")
+        nonce = secrets.token_urlsafe(16)
         if method == "GET" and path in ART:
             headers_ = {
                 "Content-Type": "image/svg+xml",
@@ -746,10 +815,12 @@ class Server:
                 "Referrer-Policy": "no-referrer",
                 "Content-Security-Policy": (
                     f"default-src 'self'; connect-src {origins}; img-src 'self' data:; "
+                    # The code editor's own <style>, with this page's number
+                    f"style-src 'self' 'nonce-{nonce}'; "
                     "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
                 ),
             },
-            (UI_FOLDER / name).read_bytes(),
+            (UI_FOLDER / name).read_bytes().replace(b"{{nonce}}", nonce.encode()),
         )
 
     def _accept(

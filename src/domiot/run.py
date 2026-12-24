@@ -78,6 +78,7 @@ ACCESS_POINTS = "the emulator's open access points (Espressif, PICSimLabWifi, Ma
 class Options:
     project: Path
     scenario: str | None = None
+    free: bool = False  # no scenario: nothing happens but what a person does
     days: float | None = None
     qemu: str | None = None
     flash: Path | None = None
@@ -307,13 +308,23 @@ class Log:
         self.serial.close()
 
 
+def _free_scenario(ui: bool) -> tuple[str, dict]:
+    """A run without a scenario: the firmware and the parts, and a person's hand on
+    them. A day of it with the web UI, ten minutes without."""
+    return "free", {
+        "format": 1,
+        "duration": "1d" if ui else "10min",
+        "start": "2027-01-11T08:00:00+01:00",
+        "timezone": "Europe/Paris",
+    }
+
+
 def _pick_scenario(scenarios: dict[str, dict], name: str | None) -> tuple[str, dict]:
-    if not scenarios:
-        raise RunError("the project has no scenario (scenarios/*.yaml)")
     if name is None:
         name = min(scenarios)
     if name not in scenarios:
-        raise RunError(f"no scenario {name!r}; the project has: {', '.join(sorted(scenarios))}")
+        has = ", ".join(sorted(scenarios)) or "none"
+        raise RunError(f"no scenario {name!r}; the project has: {has}")
     return name, scenarios[name]
 
 
@@ -400,7 +411,10 @@ def run(opts: Options, out: IO[str] = sys.stdout) -> int:
         )
         return 1
     try:
-        name, scenario = _pick_scenario(checked.scenarios, opts.scenario)
+        if opts.free or (not checked.scenarios and opts.scenario is None):
+            name, scenario = _free_scenario(opts.ui)
+        else:
+            name, scenario = _pick_scenario(checked.scenarios, opts.scenario)
     except RunError as exc:
         print(exc, file=sys.stderr)
         return 1

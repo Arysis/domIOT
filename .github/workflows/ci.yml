@@ -65,6 +65,13 @@ jobs:
       - name: The studio creates, codes, draws and reopens a project in the browser
         timeout-minutes: 10
         run: python3 tests/e2e/studio_flow.py --screenshot editor/studio.png
+      - name: The studio's code editor, a C++ program written, corrected and run
+        timeout-minutes: 10
+        run: python3 tests/e2e/studio_code.py --screenshot editor/code.png
+      - name: The code editor's library is what tools/codemirror builds
+        run: |
+          npm ci --prefix tools/codemirror && npm run build --prefix tools/codemirror
+          git diff --exit-code src/domiot/data/ui
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -624,6 +631,72 @@ jobs:
         run: |
           grep -q "veilleuse: motion, LED on" "$LOG/serial.log"
           grep -q "Checks of the scenario:" "$LOG/domiot-run.txt"
+  # The studio's new C++ project, with the real compiler and the real emulator: a press
+  # on the button lights the LED on each chip, and a mistake is found on its line
+  new-cpp:
+    name: A new C++ project (domiot new --firmware arduino)
+    needs: [emulator]
+    if: ${{ !cancelled() && needs.emulator.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.platformio
+          key: pio-new-cpp-${{ hashFiles('src/domiot/newproject.py') }}
+      - name: Prerequisites
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*; sudo apt-get update
+          sudo apt-get install -y libpixman-1-0 libgcrypt20
+          pip install platformio==6.2.0 -e .
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: emulator
+          path: emulator
+      - name: Created, built and run on the three chips
+        timeout-minutes: 40
+        run: |
+          set -o pipefail
+          chmod +x emulator/qemu-system-*
+          for chip in c3 s3 esp32; do
+            echo "=== $chip"
+            domiot new "cpp/$chip" --firmware arduino --chip "$chip"
+            domiot build "cpp/$chip"
+            mkdir "cpp/$chip/scenarios"
+            printf '%s\n' 'format: 1' 'duration: 1min' 'events:' \
+              '  - {at: "day 1 00:00:20", do: bouton.press, for: 1s}' \
+              '  - {at: "day 1 00:00:40", do: bouton.press, for: 1s}' \
+              'checks: [output of voyant within 1s after bouton.press]' \
+              > "cpp/$chip/scenarios/appuis.yaml"
+            domiot check --strict "cpp/$chip"
+            domiot run "cpp/$chip" --seed 1 --no-build --serial --broker builtin \
+              --qemu emulator/qemu-system-riscv32 --out "cpp/run-$chip" || {
+              tail -n 60 "cpp/run-$chip/serial.log"; tail -n 40 "cpp/run-$chip/qemu.log"; exit 1; }
+            grep "LED allumée" "cpp/run-$chip/serial.log"
+            grep "LED éteinte" "cpp/run-$chip/serial.log"
+          done
+      - name: A mistake, as the real compiler says it
+        run: |
+          sed -i 's/delay(20);/delay(20)/' cpp/c3/firmware/src/main.cpp
+          domiot build cpp/c3 > build.txt 2>&1 && exit 1
+          python3 - <<'EOF'
+          from pathlib import Path
+          from domiot.editor import build_errors
+          errors = build_errors(Path("build.txt").read_text(encoding="utf-8"), Path("cpp/c3"))
+          print(errors)
+          assert errors[0]["file"] == "firmware/src/main.cpp" and errors[0]["line"] in (25, 26)
+          assert "';'" in errors[0]["message"].replace("‘", "'").replace("’", "'")
+          EOF
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: domiot-run-log-new-cpp
+          path: cpp/run-*/
+          if-no-files-found: ignore
+
   minitel:
     name: The Minitel (M10), classic ESP32
     needs: [emulator]

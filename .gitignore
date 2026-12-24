@@ -19,3 +19,6 @@ secrets.ini
 # ESPHome builds
 .esphome/
 deploy/.env
+
+# The code editor's library (tools/codemirror)
+node_modules/

@@ -93,6 +93,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         Options(
             project=Path(args.project),
             scenario=args.scenario,
+            free=args.free,
             days=args.days,
             qemu=args.qemu,
             flash=Path(args.flash) if args.flash else None,
@@ -213,13 +214,14 @@ def _cmd_new(args: argparse.Namespace) -> int:
 
     dest = Path(args.dir)
     try:
-        newproject.create(dest, chip=args.chip, name=args.name)
+        newproject.create(dest, chip=args.chip, name=args.name, firmware=args.firmware)
     except newproject.NewProjectError as exc:
         print(f"Cannot create the project: {exc}", file=sys.stderr)
         return 1
     print(
         f"Created the project in {dest}: a push button and a LED on an "
-        f"{newproject.TEMPLATES[args.chip].board}, in ESPHome.\n"
+        f"{newproject.TEMPLATES[args.chip].board}, in "
+        f"{'C++ (Arduino): firmware/src/main.cpp' if args.firmware == 'arduino' else 'ESPHome'}.\n"
         f"Check it with: domiot check {dest}\nRun it with: domiot run {dest} --ui"
     )
     return 0
@@ -461,7 +463,16 @@ def build_parser() -> argparse.ArgumentParser:
         "and every step goes to an event log.",
     )
     run.add_argument("project", nargs="?", default=".", help="project folder (default: .)")
-    run.add_argument("--scenario", help="scenario name, the file name in scenarios/ without .yaml")
+    which = run.add_mutually_exclusive_group()
+    which.add_argument(
+        "--scenario", help="scenario name, the file name in scenarios/ without .yaml"
+    )
+    which.add_argument(
+        "--free",
+        action="store_true",
+        help="no scenario: only what you do by hand (with --ui) happens to the parts; the "
+        "default for a project without scenarios",
+    )
     run.add_argument(
         "--days",
         type=_positive_days,
@@ -617,18 +628,25 @@ def build_parser() -> argparse.ArgumentParser:
     wokwi.set_defaults(func=_cmd_import_wokwi)
     new = sub.add_parser(
         "new",
-        help="create a project to start from: an ESPHome device with a button and a LED",
+        help="create a project to start from: a button and a LED, in ESPHome or in C++",
         description="Writes a small project that domiot check --strict takes: domiot.yaml, "
-        "the ESPHome firmware, a scenario and the Home Assistant configuration. Add your "
-        "parts to it.",
+        "the firmware and, for ESPHome, a scenario and the Home Assistant configuration. "
+        "Add your parts to it.",
     )
     new.add_argument("dir", help="the project folder (new, or empty)")
     new.add_argument(
         "--chip",
-        choices=("c3", "s3"),
+        choices=("c3", "s3", "esp32"),
         default="c3",
         help="c3: ESP32-C3-DevKitM-1 over Wi-Fi (the default); s3: ESP32-S3-DevKitC-1 "
-        "over the emulated Ethernet",
+        "over the emulated Ethernet; esp32: ESP32-DevKitC V4, with --firmware arduino",
+    )
+    new.add_argument(
+        "--firmware",
+        choices=("esphome", "arduino"),
+        default="esphome",
+        help="esphome: a YAML configuration and Home Assistant (the default); arduino: "
+        "C++ in firmware/src/main.cpp, built with PlatformIO",
     )
     new.add_argument("--name", help="the device's name (default: from the folder's name)")
     new.set_defaults(func=_cmd_new)

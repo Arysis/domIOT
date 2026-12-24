@@ -4,10 +4,13 @@ Un projet domIOT est un dossier : un fichier `domiot.yaml` (la carte, les pièce
 broches, l'alimentation, les services), un firmware (ESPHome, PlatformIO ou ESP-IDF), un ou
 plusieurs scénarios et, si on veut, la configuration du Home Assistant de la simulation.
 
-Deux façons de démarrer :
+Trois façons de démarrer :
 
 - `domiot new mon-projet` écrit un petit projet ESPHome qui marche tout de suite : un bouton
   qui allume et éteint une LED, vus par Home Assistant. On y ajoute ses pièces.
+- `domiot new mon-projet --firmware arduino` fait la même chose en C++ : le programme est
+  dans `firmware/src/main.cpp`, avec `setup()` et `loop()`, et les bibliothèques dans
+  `firmware/platformio.ini`. C'est aussi ce que l'atelier (`domiot studio`) propose d'abord.
 - `domiot example NOM mon-projet` copie l'exemple le plus proche de son idée.
 
 Les fichiers de ce guide sont vérifiés par les tests du dépôt (`tests/test_docs.py`) :
@@ -28,6 +31,7 @@ ils passent `domiot check --strict`.
 ```
 domiot new mon-projet              # ESP32-C3 en Wi-Fi
 domiot new mon-projet --chip s3    # ESP32-S3, réseau par l'Ethernet émulé
+domiot new mon-projet --firmware arduino   # en C++ ; --chip c3, s3 ou esp32
 cd mon-projet
 domiot check
 domiot run --ui
@@ -39,7 +43,7 @@ Le dossier a cette forme :
 mon-projet/
   domiot.yaml            obligatoire : la carte, le firmware, les pièces, les services
   mon-projet.yaml        le firmware ESPHome (ou un dossier firmware/ pour PlatformIO)
-  scenarios/             obligatoire : au moins un scénario
+  scenarios/             facultatif : sans scénario, on agit soi-même sur les pièces
     essai.yaml
   home-assistant/        facultatif : configuration.yaml (+ automations.yaml...)
   components/            ESP32-S3 seulement : un correctif d'ESPHome pour l'Ethernet émulé
@@ -63,7 +67,13 @@ Ctrl+Z annule. Ctrl+S enregistre tout : le code, `domiot.yaml` et `editor.json` 
 des composants). Quand le montage change, seuls les commentaires du haut de `domiot.yaml`
 sont gardés.
 
-Le bouton ▶ enregistre puis lance le scénario choisi : les LED s'allument sur le plan, les
+Le code s'écrit dans un vrai éditeur : couleurs, Ctrl+F pour chercher, propositions des
+fonctions Arduino pendant la frappe, et leur explication sous la souris. Si le programme ne
+compile pas, l'éditeur s'ouvre sur la ligne à corriger. Le moniteur série, sous le plan,
+montre ce que le programme écrit avec `Serial.println`.
+
+Le bouton ▶ (ou Ctrl+Entrée) enregistre, compile, puis lance le programme, avec le scénario
+choisi s'il y en a un : les LED s'allument sur le plan, les
 écrans affichent, le journal défile en bas. Des curseurs changent la température, la
 lumière et les autres mesures pendant la simulation, et un clic sur le bouton dessiné
 l'enfonce. « Importer de Wokwi » reprend le câblage d'un `diagram.json` de Wokwi.

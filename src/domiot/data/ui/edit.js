@@ -129,7 +129,7 @@ function showState() {
   else if (broken && !typed) setState("domiot.yaml à corriger", "failed");
   else if (dirty || typed) setState("Non enregistré", "dirty");
   else setState("Enregistré", "saved");
-  $("save").disabled = runActive;
+  $("save").disabled = false;
 }
 
 function start(msg) {
@@ -149,7 +149,9 @@ function loadProject(msg) {
   if (msg.layout && msg.layout.v === LAYOUT) layout = { ...layout, ...msg.layout };
   files = msg.files || [];
   buffers.clear();
+  code.forget();
   openFile = null;
+  buildErrors = [];
   header = msg.header || "";
   project.parts = Array.isArray(project.parts) ? project.parts : [];
   broken = msg.broken || null;
@@ -235,7 +237,7 @@ function createProject(e) {
   e.preventDefault();
   fail("");
   const name = $("new-name").value.trim();
-  call("new_project", { name, chip: $("new-chip").value }).then((r) => {
+  call("new_project", { name, chip: $("new-chip").value, firmware: $("new-firmware").value }).then((r) => {
     $("new-name").value = "";
     projectsList = r.projects || projectsList;
     loadProject(r);
@@ -356,7 +358,15 @@ function firmwareFile() {
   return inside.find((p) => /\/main\.\w+$/.test(p)) || inside[0] || null;
 }
 
+// PlatformIO's settings, with the libraries of the program
+function libraries() {
+  const path = `${(project.firmware || {}).platformio}/platformio.ini`;
+  return files.some((f) => f.path === path) ? path : null;
+}
+
 const scenarioFile = () => ($("scenario").value ? `scenarios/${$("scenario").value}.yaml` : null);
+
+let code = null;           // the code editor (code.js), made by setup()
 
 function readFile(path, open = true) {
   if (buffers.has(path)) { if (open) { openFile = path; showFile(); } return Promise.resolve(); }
@@ -376,7 +386,8 @@ function showTabs() {
   const fw = firmwareFile();
   const tabs = [];
   if (fw) tabs.push([fw, fw.split("/").pop()]);
-  tabs.push([YAML, YAML]);
+  if (libraries()) tabs.push([libraries(), "platformio.ini"]);
+  tabs.push([YAML, "Schéma"]);
   if (scenarioFile()) tabs.push([scenarioFile(), "Scénario"]);
   for (const path of buffers.keys()) {
     if ((path === openFile || isTyped(buffers.get(path))) && !tabs.some(([p]) => p === path)) tabs.push([path, path.split("/").pop()]);
@@ -398,85 +409,22 @@ function showFile() {
   const b = buffers.get(openFile);
   $("files-pane").hidden = openFile !== "";
   $("editor-pane").hidden = openFile === "";
-  const t = $("file-text");
-  t.disabled = !b;
-  if (b && t.value !== b.text) { t.value = b.text; }
-  if (b && t.dataset.path !== openFile) { t.dataset.path = openFile; t.setSelectionRange(0, 0); t.scrollTop = t.scrollLeft = 0; }
+  if (b) code.open(openFile, b.text); else code.close();
   $("file-name").textContent = openFile || "";
   const fixed = !b || openFile === YAML;
   $("file-delete").hidden = fixed;
   $("file-delete").textContent = "Supprimer le fichier";
   $("file-delete").dataset.armed = "";
-  colour();
   showLine();
 }
 
-function showLine() {
-  const t = $("file-text");
-  $("file-line").textContent = openFile ? `Ligne ${t.value.slice(0, t.selectionStart).split("\n").length}` : "";
-}
+function showLine() { $("file-line").textContent = openFile ? `Ligne ${code.line()}` : ""; }
 
-const escape = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const span = (cls, s) => (s ? `<span class="${cls}">${escape(s)}</span>` : "");
-
-function yamlLine(line) {
-  const m = /^(\s*(?:- +)*)([^\s#'"{}[\],][^:#]*?)(:)(?=\s|$)(.*)$/.exec(line);
-  const [lead, key, colon, rest] = m ? m.slice(1) : [/^\s*(?:- +)*/.exec(line)[0], "", "", ""];
-  const value = m ? rest : line.slice(lead.length);
-  if (value.trimStart().startsWith("#")) return escape(lead) + span("k", key) + colon + span("c", value);
-  const cut = /^((?:"[^"]*"|'[^']*'|[^#"']|(?<=\S)#)*?)(\s#.*)?$/.exec(value);
-  const [said, comment] = cut ? [cut[1], cut[2] || ""] : [value, ""];
-  const plain = /^\s*(?:-?\d[\w.:%/-]*|true|false|GPIO\d+)\s*$/i.test(said);
-  return escape(lead) + span("k", key) + colon + span(plain ? "n" : "s", said) + span("c", comment);
-}
-
-const C_WORDS = /(\/\/.*|\/\*[^]*?(?:\*\/|(?![^])))|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(^[ \t]*#\w+|\b(?:auto|bool|break|case|char|class|const|constexpr|continue|default|do|double|else|enum|extern|false|float|for|if|int|int32_t|int64_t|long|namespace|new|nullptr|private|public|return|short|sizeof|static|struct|switch|true|uint16_t|uint32_t|uint8_t|unsigned|using|void|while)\b)|(\b\d[\w.]*)/gm;
-
-function cText(text) {
-  let out = "", at = 0;
-  for (const m of text.matchAll(C_WORDS)) {
-    out += escape(text.slice(at, m.index)) + span(m[1] ? "c" : m[2] ? "s" : m[3] ? "k" : "n", m[0]);
-    at = m.index + m[0].length;
-  }
-  return out + escape(text.slice(at));
-}
-
-function yamlText(text) {
-  let block = -1;  // the indent of the key whose text goes on below (|- or >-)
-  return text.split("\n").map((line) => {
-    const indent = line.search(/\S/);
-    if (block >= 0 && (indent < 0 || indent > block)) return cText(line);  // ESPHome's lambdas
-    block = /(?:^|[\s:])[|>][+-]?\s*(?:#.*)?$/.test(line) && !/^\s*#/.test(line) ? indent : -1;
-    return yamlLine(line);
-  }).join("\n");
-}
-
-function coloured(text, path) {
-  if (text.length > 150000) return escape(text);
-  if (/\.(ya?ml)$/.test(path)) return yamlText(text);
-  return /\.(c|cpp|h|hpp|ino)$/.test(path) ? cText(text) : escape(text);
-}
-
-function colour() {
-  const text = openFile ? $("file-text").value : "";
-  $("colours").innerHTML = coloured(text, openFile || "") + "\n";  // escaped above
-  $("gutter").textContent = Array.from({ length: text.split("\n").length }, (_, i) => i + 1).join("\n") + "\n";
-  followScroll();
-}
-
-function followScroll() {
-  const t = $("file-text");
-  $("colours").scrollTop = $("gutter").scrollTop = t.scrollTop;
-  $("colours").scrollLeft = t.scrollLeft;
-}
-
-function typed() {
+function typed(text) {
   const b = buffers.get(openFile);
   if (!b) return;
   const was = isTyped(b);
-  b.text = $("file-text").value;
-  colour();
-  showLine();
+  b.text = text;
   if (was !== isTyped(b)) { showTabs(); showState(); }
 }
 
@@ -529,8 +477,9 @@ function afterFiles(r) {
 
 // Saves everything: the files typed here, then the drawing. True when all of it is saved.
 async function save() {
-  if (!project || runActive) return false;
+  if (!project) return false;
   fail("");
+  if (runActive) return saveCode();
   try {
     for (const [path, b] of buffers) {
       if (!isTyped(b)) continue;
@@ -558,6 +507,22 @@ async function save() {
   }
 }
 
+// During a run, the drawing waits, but the code can be kept: the next run takes it
+async function saveCode() {
+  try {
+    for (const [path, b] of buffers) {
+      if (!isTyped(b) || path === YAML) continue;
+      const text = b.text;
+      afterFiles(await call("write_file", { path, text }));
+      b.saved = b.disk = text;
+      setNote("Enregistré. Relance la simulation pour essayer ce programme.");
+    }
+  } catch (e) { fail(e.message); }
+  showTabs();
+  showState();
+  return false;
+}
+
 function deleteFile() {
   const path = openFile;
   if (!path || path === YAML) return;
@@ -566,6 +531,7 @@ function deleteFile() {
   if (b.dataset.armed !== path) { b.dataset.armed = path; b.textContent = "Supprimer ? Clique encore"; return; }
   call("delete_file", { path }).then((r) => {
     buffers.delete(path);
+    code.forget(path);
     openTab("");
     afterFiles(r);
   }, (e) => fail(e.message));
@@ -1769,8 +1735,20 @@ function issueOwners() {
   return new Set(issues.filter((i) => i.severity === "error").map(ownerOf).filter(Boolean));
 }
 
+let buildErrors = [];      // the compiler's, until the next run
+
+// An issue's file as the project's list has it: a check only gives its name
+const pathOf = (issue) => (files.find((f) => f.path === issue.file) || files.find((f) => f.path.endsWith(`/${issue.file}`)) || {}).path;
+
 function showIssues(list) {
-  issues = [...(list || [])].sort((a, b) => (b.severity === "error") - (a.severity === "error"));
+  const checked = (list || []).filter((i) => !i.build);
+  issues = [...buildErrors, ...checked].sort((a, b) => (b.severity === "error") - (a.severity === "error"));
+  const byFile = new Map();
+  for (const i of issues) {
+    const path = i.line && pathOf(i);
+    if (path) byFile.set(path, [...(byFile.get(path) || []), { ...i, message: fr(i.message) }]);
+  }
+  code.marks(byFile);
   const errors = issues.filter((i) => i.severity === "error").length;
   const warnings = issues.length - errors;
   const count = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
@@ -1781,9 +1759,9 @@ function showIssues(list) {
     const id = ownerOf(i);
     const param = /^parts\[\d+\]\.(\w+)/.exec(i.where || "");
     const setting = param && cat.fr.params[param[1]] ? `, ${cat.fr.params[param[1]][0].toLowerCase()}` : "";
-    const b = make("button", { type: "button" }, make("b", {}, `${id ? id + setting : [i.file, i.where].filter(Boolean).join(", ")} : `), fr(i.message));
+    const b = make("button", { type: "button" }, make("b", {}, `${id ? id + setting : [i.file, i.build ? `ligne ${i.line}` : i.where].filter(Boolean).join(", ")} : `), fr(i.message));
     b.addEventListener("click", () => {
-      if (id) { selected = { kind: "part", id }; showForm(); draw(); reveal(`part:${id}`); } else if (files.some((f) => f.path === i.file)) openTab(i.file);
+      if (id) { selected = { kind: "part", id }; showForm(); draw(); reveal(`part:${id}`); } else showProblem(i);
     });
     return make("li", { class: i.severity }, b);
   }), ...(issues.length ? [] : [make("li", { class: "muted" }, "Rien à corriger.")]));
@@ -1791,8 +1769,38 @@ function showIssues(list) {
   draw();
 }
 
+// The problem's line, in its file
+function showProblem(issue) {
+  const path = pathOf(issue);
+  if (!path) return;
+  showSide("code");
+  readFile(path).then(() => { if (issue.line) code.goTo(issue.line, issue.col); });
+}
+
+// Text that comes in quickly (the program's prints, the build): written once per frame
+const LINES = 2000;
+const coming = new Map();  // id -> the lines to show
+
+function print(id, lines) {
+  if (!coming.size) requestAnimationFrame(printed);
+  const all = coming.get(id) || [];
+  all.push(...lines.map((l) => l.replace(/\u001b\[[\d;]*m/g, "")));  // ESPHome's colours
+  coming.set(id, all.slice(-LINES));
+}
+
+function printed() {
+  for (const [id, lines] of coming) {
+    const pre = $(id);
+    const bottom = pre.hidden || pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 24;
+    for (const l of lines) pre.append(`${l}\n`);
+    while (pre.childNodes.length > LINES) pre.firstChild.remove();
+    if (bottom) pre.scrollTop = pre.scrollHeight;
+  }
+  coming.clear();
+}
+
 function showLog(which) {
-  for (const id of ["events", "ha", "issues"]) $(id).hidden = id !== which;
+  for (const id of ["events", "serial", "build", "ha", "issues"]) $(id).hidden = id !== which;
   for (const b of document.querySelectorAll("[data-log]")) b.classList.toggle("on", b.dataset.log === which);
   const list = $(which);
   if (which !== "issues") list.scrollTop = list.scrollHeight;
@@ -1809,17 +1817,19 @@ let speed = localStorage.getItem("domiot-speed") || "1";
 let stopping = false;
 let ended = false;         // the scenario is over, the run waits
 
-function canRun() { return !!project && !broken && !runActive && !starting && $("scenario").options.length > 0; }
+function canRun() { return !!project && !broken && !runActive && !starting; }
 let starting = false;
+let scenarioFree = true;
 
 function fillScenarios(names) {
   const sel = $("scenario");
   const was = sel.value;
-  sel.replaceChildren(...names.map((n) => make("option", { value: n }, n)));
-  if (names.includes(was)) sel.value = was;
-  sel.hidden = names.length < 2 || runActive;
+  const known = sel.options.length > 0;
+  sel.replaceChildren(...names.map((n) => make("option", { value: n }, n)), make("option", { value: "" }, "Sans scénario"));
+  if (names.includes(was) || (known && was === "" && !scenarioFree)) sel.value = was;
+  scenarioFree = !names.length;  // no choice: a first scenario will be chosen by itself
+  sel.hidden = !names.length || runActive;
   $("run").disabled = !canRun();
-  $("run").title = names.length ? "Lancer la simulation" : "Crée d'abord un scénario, dans « Tous les fichiers »";
 }
 
 function setNote(text, kind = "") { const n = $("run-note"); n.textContent = text; n.className = kind; n.hidden = !text; }
@@ -1828,6 +1838,8 @@ async function startRun() {
   if (!canRun()) return;
   closePicker();
   starting = true;
+  buildErrors = [];
+  showIssues(issues);
   $("run").disabled = true;
   try {
     if (!await save()) return;
@@ -1845,7 +1857,12 @@ async function startRun() {
 }
 
 function setRunning(on) {
-  if (on && !runActive) { $("events").replaceChildren(); $("ha").replaceChildren(); $("run-time").textContent = "–"; runState("starting"); }
+  if (on && !runActive) {
+    for (const id of ["events", "ha", "serial", "build"]) $(id).replaceChildren();
+    coming.clear(); 
+    $("run-time").textContent = "–";
+    runState("starting");
+  }
   runActive = on;
   ended = false;
   if (!on) { live = null; clearTimeout(stateTimer); }
@@ -1853,7 +1870,7 @@ function setRunning(on) {
   for (const id of ["run-stop", "run-live"]) $(id).hidden = !on;
   $("run").disabled = !canRun();
   $("scenario").hidden = on || $("scenario").options.length < 2;
-  if (on) { closePicker(); openPanel("events"); }
+  if (on) { closePicker(); openPanel("build"); }
   $("act").hidden = !on;
   if (on) fillAct(); else { sliders = sliders.filter((s) => s.box !== $("sliders")); runState(""); }
   showForm();
@@ -1893,6 +1910,8 @@ function setSpeed() { return quietly("speed", { x: speed === "max" ? null : Numb
 // The run is ready: the sensors as they were set, the speed, then it plays
 async function runStarted() {
   setNote("");
+  // A program's own prints first; ESPHome's log is long, the journal says more
+  openPanel((project.firmware || {}).esphome ? "events" : "serial");
   for (const [quantity, value] of Object.entries(layout.world || {})) await quietly("set", { quantity, value });
   await setSpeed();
   await quietly("resume");
@@ -1924,6 +1943,9 @@ function pushed(msg) {
       if (!runActive) setRunning(true);  // started from another page on this project
       setNote("La simulation se prépare. La première compilation du programme peut durer plus de dix minutes.");
       return;
+    case "run_output":
+      if (project) print("build", msg.lines);
+      return;
     case "run_started":
       if (project) runStarted();
       return;
@@ -1931,16 +1953,29 @@ function pushed(msg) {
       if (!project) return;
       const failed = [...$("events").querySelectorAll(".check.bad")].length;
       setRunning(false);
+      if (msg.errors && msg.errors.length && !stopping) { stopping = false; buildFailed(msg.errors); return; }
       if (stopping) setNote("Simulation arrêtée.");
       else if (msg.code === 0) setNote($("events").querySelector(".check") ? "Simulation terminée : toutes les vérifications du scénario sont bonnes." : "Simulation terminée.", "passed");
       else if (failed) setNote(`Simulation terminée : ${failed} vérification${failed > 1 ? "s ont échoué" : " a échoué"}. Le détail est dans le journal.`, "lost");
       else setNote("La simulation s'est arrêtée sur une erreur.", "lost");
-      if (msg.code !== 0 && msg.tail && !stopping && !failed) fail(msg.tail.split("\n").slice(-6).join("\n"));
+      if (msg.code !== 0 && msg.tail && !stopping && !failed) {
+        const why = msg.tail.split("\n").find((l) => l.startsWith("Cannot start:"));
+        fail(why ? fr(why) : msg.tail.split("\n").slice(-6).join("\n"));
+      }
       stopping = false;
       return;
     }
     case "run": if (project) runMessage(msg.data);
   }
+}
+
+// The compiler refused the program: its errors, on their lines
+function buildFailed(errors) {
+  buildErrors = errors.map((e) => ({ ...e, severity: "error", build: true }));
+  showIssues(issues);
+  openPanel("issues");
+  setNote(`Le programme ne compile pas : ${errors.length > 1 ? `${errors.length} erreurs` : "une erreur"} à corriger.`, "lost");
+  showProblem(buildErrors[0]);
 }
 
 function runMessage(m) {
@@ -1953,7 +1988,12 @@ function runMessage(m) {
     if (!m.ok) fail(fr(m.error));
     return;
   }
-  if (m.msg === "event") { logEvent(m.event); refresh(); return; }
+  if (m.msg === "event") {
+    if (m.event.kind === "firmware") print("serial", [m.event.line ?? ""]);
+    logEvent(m.event);
+    refresh();
+    return;
+  }
   if (m.msg === "output" || m.msg === "display") { refresh(); return; }
   if (m.msg === "paused" || m.msg === "resumed") {
     ended = m.msg === "paused" && !!m.at_end;
@@ -1994,7 +2034,8 @@ function told(e) {
     case "output": return [e.part, spoken(e.shows ?? "")];
     case "mqtt": return ["MQTT", `${e.topic} : ${e.payload}`];
     case "ha": return ["Notification", [e.title, e.message].filter(Boolean).join(" : ")];
-    case "firmware": return ["programme", e.line];
+    // The serial monitor has them all; the journal, those meant for domIOT
+    case "firmware": return String(e.line).startsWith("[domiot]") ? ["programme", e.line] : null;
     case "stall": return ["carte", `ne répond plus : ${e.why || ""}`, "bad"];
     case "check": {
       const word = { ok: "réussie", failed: "échouée", later: "pas encore vérifiable", none: "non vérifiée" }[e.status] || e.status;
@@ -2215,7 +2256,8 @@ function splitter() {
 }
 
 function keys(e) {
-  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.type !== "range";
+  const at = document.activeElement;
+  const typing = at.isContentEditable || (/^(INPUT|SELECT|TEXTAREA)$/.test(at.tagName) && at.type !== "range");
   const ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && e.key.toLowerCase() === "s") {
     e.preventDefault();
@@ -2224,6 +2266,8 @@ function keys(e) {
     return;
   }
   if (view !== "workshop") return;
+  if (ctrl && e.key === "Enter") { e.preventDefault(); startRun(); return; }
+  if (at.closest(".cm-editor")) return;  // Escape and the rest are the editor's
   if (e.key === "Escape") { closePicker(); selected = null; showForm(); draw(); return; }
   if (typing) return;
   if (ctrl && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
@@ -2232,7 +2276,16 @@ function keys(e) {
   if (e.key.toLowerCase() === "r") turnSelected();
 }
 
+// On a phone, one side at a time
+function showSide(side) {
+  $("workshop").classList.toggle("show-code", side === "code");
+  $("side-code").classList.toggle("on", side === "code");
+  $("side-plan").classList.toggle("on", side === "plan");
+  if (side === "code") code.measure(); else applyView();
+}
+
 function setup() {
+  code = new CodeEditor($("editor-pane"), { changed: typed, moved: () => { if (code) showLine(); } });
   const canvas = $("canvas");
   canvas.addEventListener("pointerdown", startPan);
   canvas.addEventListener("wheel", (e) => { e.preventDefault(); if (project) zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1, e); }, { passive: false });
@@ -2261,10 +2314,6 @@ function setup() {
   on("system-text", "input", () => setSystemDirty(true));
   on("system-text", "keydown", codeKeys);
   on("file-delete", "click", deleteFile);
-  on("file-text", "input", typed);
-  on("file-text", "keydown", codeKeys);
-  on("file-text", "scroll", followScroll);
-  document.addEventListener("selectionchange", () => { if (document.activeElement === $("file-text")) showLine(); });
   on("new-file", "submit", newFile);
   on("new-scenario", "submit", newScenario);
   on("save", "click", save);
@@ -2309,12 +2358,7 @@ function setup() {
     showForm();
   });
   for (const side of ["code", "plan"]) {
-    on(`side-${side}`, "click", () => {
-      $("workshop").classList.toggle("show-code", side === "code");
-      $("side-code").classList.toggle("on", side === "code");
-      $("side-plan").classList.toggle("on", side === "plan");
-      if (side === "code") followScroll(); else applyView();
-    });
+    on(`side-${side}`, "click", () => showSide(side));
   }
   splitter();
   connect();

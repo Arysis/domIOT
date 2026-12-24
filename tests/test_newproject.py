@@ -4,6 +4,7 @@ import pytest
 
 from domiot import yaml12
 from domiot.cli import main
+from domiot.emulator import default_env
 from domiot.newproject import NewProjectError, create, device_name
 from domiot.project import check_project
 
@@ -54,3 +55,35 @@ def test_the_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None
     assert "esp32-s3-devkitc-1" in capsys.readouterr().out
     assert main(["check", "--strict", str(tmp_path / "salon")]) == 0
     assert main(["new", str(tmp_path / "salon")]) == 1
+
+
+@pytest.mark.parametrize("chip", ["c3", "s3", "esp32"])
+def test_a_new_cpp_project_is_the_usual_one(tmp_path: Path, chip: str) -> None:
+    dest = tmp_path / "lampe"
+    create(dest, chip=chip, firmware="arduino")
+    result = check_project(dest)
+    assert not result.issues, [str(i) for i in result.issues]
+    assert result.scenarios == {}  # none is needed: the parts are played by hand
+    files = sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file())
+    assert files == [
+        ".gitignore", "README.md", "domiot.yaml",
+        "firmware/platformio.ini", "firmware/src/main.cpp",
+    ]  # fmt: skip
+    code = (dest / "firmware/src/main.cpp").read_text(encoding="utf-8")
+    parts = yaml12.load((dest / "domiot.yaml").read_text(encoding="utf-8"))["parts"]
+    pins = [p["pin"].removeprefix("GPIO") for p in parts]
+    assert f"BOUTON = {pins[0]};" in code and f"VOYANT = {pins[1]};" in code
+    assert default_env(dest / "firmware") == {"c3": "esp32-c3", "s3": "esp32-s3"}.get(chip, chip)
+
+
+def test_a_template_exists_or_says_so(tmp_path: Path) -> None:
+    with pytest.raises(NewProjectError, match="no esphome template for 'esp32'"):
+        create(tmp_path / "a", chip="esp32")
+    with pytest.raises(NewProjectError, match="no template for 'rust'"):
+        create(tmp_path / "a", firmware="rust")
+    assert not (tmp_path / "a").exists()
+
+
+def test_the_command_in_cpp(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["new", str(tmp_path / "lampe"), "--firmware", "arduino"]) == 0
+    assert "main.cpp" in capsys.readouterr().out

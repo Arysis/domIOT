@@ -7,6 +7,8 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/edit.css">
   <script src="/fr.js" defer></script>
+  <script src="/codemirror.js" defer></script>
+  <script src="/code.js" nonce="{{nonce}}" defer></script>
   <script src="/edit.js" defer></script>
 </head>
 <body>
@@ -56,11 +58,16 @@
     <div class="home-new">
       <form id="new-form" class="card">
         <h2>Nouveau projet</h2>
-        <p class="muted">Il démarre avec un bouton, une LED, un programme ESPHome et un scénario d'essai.</p>
+        <p class="muted">Il démarre avec un bouton, une LED et un programme qui marche déjà.</p>
         <label><span>Nom</span><input id="new-name" required placeholder="ma-veilleuse" pattern="[a-z0-9][a-z0-9\-]*" title="Minuscules, chiffres et tirets" spellcheck="false"></label>
+        <label><span>Programme</span><select id="new-firmware">
+          <option value="arduino">C++ (Arduino) : main.cpp</option>
+          <option value="esphome">ESPHome : YAML, avec Home Assistant</option>
+        </select></label>
         <label><span>Puce</span><select id="new-chip">
-          <option value="c3">ESP32-C3 (Wi-Fi)</option>
-          <option value="s3">ESP32-S3 (réseau simulé par câble)</option>
+          <option value="c3">ESP32-C3</option>
+          <option value="s3">ESP32-S3</option>
+          <option value="esp32">ESP32 classique</option>
         </select></label>
         <button class="primary" type="submit">Créer le projet</button>
       </form>
@@ -117,13 +124,7 @@
           <button type="submit">Créer</button>
         </form>
       </div>
-      <div id="editor-pane">
-        <div id="gutter" aria-hidden="true"></div>
-        <div class="text-area">
-          <pre id="colours" aria-hidden="true"></pre>
-          <textarea id="file-text" spellcheck="false" wrap="off" disabled aria-label="Texte du fichier"></textarea>
-        </div>
-      </div>
+      <div id="editor-pane"></div>
       <footer>
         <button id="problems" class="link" title="Voir les problèmes"></button>
         <span class="grow"></span>
@@ -192,12 +193,16 @@
         <div class="logs">
           <nav role="tablist">
             <button data-log="events" class="on">Journal</button>
+            <button data-log="serial">Moniteur série</button>
+            <button data-log="build">Compilation</button>
             <button data-log="ha">Home Assistant</button>
             <button data-log="issues">Problèmes (<span id="count">0</span>)</button>
             <span class="grow"></span>
             <button id="panel-close" class="icon" aria-label="Fermer"><svg><use href="#i-close"/></svg></button>
           </nav>
           <ul id="events" class="log"></ul>
+          <pre id="serial" class="out" hidden></pre>
+          <pre id="build" class="out" hidden></pre>
           <ul id="ha" class="log" hidden></ul>
           <ul id="issues" hidden></ul>
         </div>

@@ -51,6 +51,15 @@ def test_a_new_project_opens_with_its_firmware(server: Server, tmp_path: Path) -
         server.handle({"cmd": "new_project", "name": "Ma Veilleuse"})
 
 
+def test_a_new_project_in_cpp_opens_with_its_main(server: Server, tmp_path: Path) -> None:
+    opened = server.handle(
+        {"cmd": "new_project", "name": "lampe", "chip": "esp32", "firmware": "arduino"}
+    )
+    paths = [f["path"] for f in opened["files"]]
+    assert "firmware/src/main.cpp" in paths and "firmware/platformio.ini" in paths
+    assert opened["scenarios"] == [] and opened["project"]["board"] == "esp32-devkitc-v4"
+
+
 def test_the_code_is_read_and_written_in_the_page(server: Server, tmp_path: Path) -> None:
     server.handle({"cmd": "open", "name": "maison/eclairage"})
     text = server.handle({"cmd": "read_file", "path": "eclairage.yaml"})["text"]

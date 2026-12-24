@@ -415,6 +415,23 @@ def test_run_drives_the_machine_on_the_scenario(tmp_path: Path) -> None:
     assert [(e["status"]) for e in events if e["kind"] == "check"] == ["ok", "ok", "none", "ok"]
 
 
+def test_a_run_without_a_scenario(tmp_path: Path) -> None:
+    """--free, or a project without scenarios: nothing happens to the parts."""
+    project, flash = _example(tmp_path)
+    opts = Options(project=project, qemu=str(FAKE_QEMU), flash=flash, out=tmp_path / "a", free=True)
+    out = io.StringIO()
+    assert run(opts, out=out) == 0, out.getvalue()
+    events = _events(tmp_path / "a")
+    assert not [e for e in events if e["kind"] in ("scenario", "check")]
+    assert events[-1]["kind"] == "end" and events[-1]["time"].startswith("day 1 08:10")
+
+    shutil.rmtree(project / "scenarios")
+    opts = Options(project=project, qemu=str(FAKE_QEMU), flash=flash, out=tmp_path / "b")
+    assert run(opts, out=io.StringIO()) == 0
+    opts = Options(project=project, qemu=str(FAKE_QEMU), flash=flash, scenario="semaine")
+    assert run(opts, out=io.StringIO()) == 1  # asked for, and not there
+
+
 def test_the_bridge_gives_the_same_log_as_qmp(tmp_path: Path) -> None:
     """M3a's criterion on the fake: the same day over QMP and over the bridge."""
     project, flash = _example(tmp_path)

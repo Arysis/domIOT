@@ -15,6 +15,14 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
+
+
+def write(page: Any, text: str) -> None:
+    """Replaces the text of the file in the code editor, at once (a paste)."""
+    page.locator("#editor-pane .cm-content").click()
+    page.keyboard.press("Control+a")
+    page.keyboard.insert_text(text)
 
 
 def main() -> int:
@@ -56,6 +64,7 @@ def main() -> int:
 
             # A new project, from the page
             page.fill("#new-name", "veilleuse")
+            page.select_option("#new-firmware", "esphome")
             page.select_option("#new-chip", "c3")
             page.click("#new-form button[type=submit]")
             page.wait_for_selector("#workshop:not([hidden])")
@@ -63,7 +72,7 @@ def main() -> int:
 
             # Its firmware, in the code editor: the firmware's file opens first
             page.wait_for_selector("#file-name:text-is('veilleuse.yaml')")
-            text = page.locator("#file-text")
+            text = page.locator("#editor-pane .cm-content")
             text.click()
             page.keyboard.press("Control+End")
             page.keyboard.type("\n# Written in the studio\n")
@@ -77,7 +86,7 @@ def main() -> int:
             page.click("#new-scenario button[type=submit]")
             page.wait_for_selector("#file-name:text-is('scenarios/soiree.yaml')")
             options = page.locator("#scenario option").all_inner_texts()
-            assert options == ["essai", "soiree"], options
+            assert options == ["essai", "soiree", "Sans scénario"], options
 
             # A part, drawn and saved
             page.click("#add")
@@ -88,9 +97,7 @@ def main() -> int:
             # domiot.yaml, next to the plan, shows the drawn part before it is saved
             page.click('[data-tab="domiot.yaml"]')
             page.wait_for_selector("#file-name:text-is('domiot.yaml')")
-            page.wait_for_function(
-                "document.querySelector('#file-text').value.includes('type: buzzer')"
-            )
+            page.wait_for_function("code.text().includes('type: buzzer')")
             page.keyboard.press("Control+s")
             page.wait_for_selector("#state.saved")
             # Undone, then done again
@@ -143,8 +150,8 @@ def main() -> int:
             # domiot.yaml broken in Code: the studio still opens, on the file to fix
             page.click('[data-tab="domiot.yaml"]')
             page.wait_for_selector("#file-name:text-is('domiot.yaml')")
-            good = text.input_value()
-            text.fill("name: [oups\n")
+            good = page.evaluate("code.text()")
+            write(page, "name: [oups\n")
             page.keyboard.press("Control+s")
             page.wait_for_selector("#state.failed")
             page.reload()
@@ -153,7 +160,7 @@ def main() -> int:
             assert page.locator("#run").is_disabled()
             page.click("#add")  # nothing is drawn over a file that cannot be read
             assert page.locator("#picker").is_hidden()
-            text.fill(good)
+            write(page, good)
             page.keyboard.press("Control+s")
             page.wait_for_selector("#state.saved")
             page.wait_for_selector('[data-node="part:voyant"]')
