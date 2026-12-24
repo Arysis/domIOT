@@ -402,7 +402,10 @@ def test_connections_that_never_log_in_are_limited(tmp_path: Path) -> None:
 def test_a_project_is_renamed_with_its_name(server: Server, tmp_path: Path) -> None:
     server.handle({"cmd": "new_project", "name": "lampe", "firmware": "arduino"})
     file = tmp_path / "lampe" / "domiot.yaml"
-    file.write_text(file.read_text(encoding="utf-8").replace("name: lampe", "name: lampe  # ici"))
+    file.write_text(
+        file.read_text(encoding="utf-8").replace("name: lampe", "name: lampe  # ici"),
+        encoding="utf-8",
+    )
     (tmp_path / "lampe" / ".domiot").mkdir()
     reply = server.handle({"cmd": "rename_project", "name": "lampe", "new": "garage"})
     names = {p["name"] for p in reply["projects"]}
