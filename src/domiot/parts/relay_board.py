@@ -28,6 +28,9 @@ class Model(OutputPart):
         else:
             self.on.discard(relay)
 
+    def feeds(self) -> dict[str, float]:
+        return {f"k{n}": 100.0 if n in self.on else 0.0 for n in range(1, 9)}
+
     def current(self) -> float:
         return self.coil * len(self.on)
 

@@ -12,6 +12,10 @@
 #                                      ADR 0016); addresses: the ones the chip can take,
 #                                      the first is its default
 #   adc: true                          the pin must be an ADC input (or the roles that must)
+#   outputs: [name, ...]               a switch: what it feeds (a relay's no and nc), the first
+#                                      is its default (ADR 0023)
+#   load: true                         each of its pins can be fed by a switch instead of a
+#                                      GPIO: `through: relais.no`, `through: {up: carte.k1}`
 #   params: JSON Schema of each parameter (an extra "required: true" flag).
 #           A physical value has a `unit` instead of a type: it is written as text
 #           with its unit (`capacity: 3000 mAh`, ADR 0006), and `minimum`, `maximum`
@@ -174,6 +178,7 @@ parts:
   relay:
     description: Relay module; its coil draws from the 5 V rail while it is on.
     pin: required
+    outputs: [no, nc]
     model: relay
     params:
       active: {enum: [high, low], default: high, description: "low for most opto-isolated modules."}
@@ -182,6 +187,7 @@ parts:
   relay_dpdt:
     description: Two-pole relay (DPDT, KS2E-M-DC5), driven through a transistor; it switches two circuits at once.
     pin: required
+    outputs: [no, nc]
     model: relay
     params:
       active: {enum: [high, low], default: high}
@@ -190,6 +196,7 @@ parts:
   solenoid_valve:
     description: Solenoid valve on its own supply, switched through a MOSFET or a relay; open while its pin is active.
     pin: required
+    load: true
     model: valve
     params:
       active: {enum: [high, low], default: high}
@@ -201,6 +208,7 @@ parts:
   water_pump:
     description: Small water pump (submersible 3-6 V, or 12 V) on its own supply, switched through a MOSFET or a relay; it wets the soil.
     pin: required
+    load: true
     model: load
     params:
       active: &active {enum: [high, low], default: high}
@@ -209,6 +217,7 @@ parts:
   peristaltic_pump:
     description: Peristaltic dosing pump (12 V) through a MOSFET; it counts the volume it gives.
     pin: required
+    load: true
     model: load
     params:
       active: *active
@@ -217,6 +226,7 @@ parts:
   heater:
     description: Heating resistor, mat or cartridge on its own supply, through a MOSFET or a relay; it warms the air.
     pin: required
+    load: true
     model: load
     params:
       active: *active
@@ -225,6 +235,7 @@ parts:
   peltier:
     description: Peltier module (TEC1-12706) through a MOSFET; its cold side cools the air.
     pin: required
+    load: true
     model: load
     params:
       active: *active
@@ -233,6 +244,7 @@ parts:
   fan:
     description: Fan (5 or 12 V, 2 wires) through a MOSFET, on and off or by PWM; it cools the air.
     pin: required
+    load: true
     model: load
     params:
       active: *active
@@ -241,6 +253,7 @@ parts:
   humidifier:
     description: Ultrasonic humidifier module (mist maker); it raises the humidity.
     pin: required
+    load: true
     model: load
     params:
       active: *active
@@ -249,6 +262,7 @@ parts:
   led_strip:
     description: Single colour LED strip (12 or 24 V) through a MOSFET, dimmed by PWM.
     pin: required
+    load: true
     model: load
     params:
       active: *active
@@ -257,6 +271,7 @@ parts:
   mosfet:
     description: MOSFET module (IRF520, IRLZ44N, AO3400) that switches or dims a DC load on its own supply.
     pin: required
+    outputs: [out]
     model: load
     params:
       active: *active
@@ -264,6 +279,7 @@ parts:
   solid_state_relay:
     description: Solid state relay (SSR-25DA, G3MB-202P), silent, for a mains load.
     pin: required
+    outputs: [out]
     model: load
     params:
       active: *active
@@ -271,6 +287,7 @@ parts:
   relay_board:
     description: Board of up to 8 relays, one pin each; most boards are active low.
     pins: [in1, "in2?", "in3?", "in4?", "in5?", "in6?", "in7?", "in8?"]
+    outputs: [k1, k2, k3, k4, k5, k6, k7, k8]
     model: relay_board
     params:
       active: {enum: [high, low], default: low, description: "low for most opto-isolated boards."}
@@ -279,6 +296,7 @@ parts:
   latching_valve:
     description: Latching solenoid valve (two coils or an H bridge); a pulse opens it, another closes it, and it stays without current.
     pins: [open, close]
+    load: true
     model: latching_valve
     params:
       pulse: {unit: s, minimum: 0, default: 30 ms, description: "The shortest pulse that moves it."}
@@ -286,6 +304,7 @@ parts:
   motorized_valve:
     description: Motorised ball valve (12 V, 3 wires), driven open or closed; it stops by itself at each end.
     pins: [open, close]
+    load: true
     model: travel
     params:
       active: *active
@@ -295,6 +314,7 @@ parts:
   electric_strike:
     description: Electric door strike (12 V, fail-secure); the door opens while it is powered.
     pin: required
+    load: true
     model: load
     params:
       active: *active
@@ -302,6 +322,7 @@ parts:
   magnetic_lock:
     description: Magnetic door lock (12 V, fail-safe); the door is locked while it is powered.
     pin: required
+    load: true
     model: load
     params:
       active: *active
@@ -309,6 +330,7 @@ parts:
   cover_motor:
     description: Roller shutter or awning motor driven by two relays (up, down), with an optional limit switch at each end that closes to ground.
     pins: [up, down, "top?", "bottom?"]
+    load: true
     model: travel
     params:
       active: *active
@@ -318,6 +340,7 @@ parts:
   linear_actuator:
     description: Linear actuator (12 V electric cylinder) behind an H bridge or two relays; it stops by itself at each end.
     pins: [extend, retract]
+    load: true
     model: travel
     params:
       active: *active
@@ -337,6 +360,7 @@ parts:
   coreless_motor:
     description: Coreless motor of a small drone (716, 8520) on a MOSFET with its flyback diode, its speed by PWM.
     pin: required
+    load: true
     model: load
     params:
       active: *active
@@ -352,6 +376,7 @@ parts:
   siren:
     description: Alarm siren (12 V) through a MOSFET or a relay; it sounds while it is powered.
     pin: required
+    load: true
     model: load
     params:
       active: *active
@@ -359,6 +384,7 @@ parts:
   warning_light:
     description: Flashing warning beacon (12 V) through a MOSFET or a relay; it flashes by itself while it is powered.
     pin: required
+    load: true
     model: load
     params:
       active: *active

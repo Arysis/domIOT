@@ -68,6 +68,9 @@ jobs:
       - name: The studio's code editor, a C++ program written, corrected and run
         timeout-minutes: 10
         run: python3 tests/e2e/studio_code.py --screenshot editor/code.png
+      - name: Wires between parts and the breadboard, with the mouse
+        timeout-minutes: 10
+        run: python3 tests/e2e/studio_wires.py --screenshot editor/wires.png
       - name: The code editor's library is what tools/codemirror builds
         run: |
           npm ci --prefix tools/codemirror && npm run build --prefix tools/codemirror

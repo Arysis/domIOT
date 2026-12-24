@@ -27,3 +27,4 @@ To propose a new one, copy `template.md`, give it the next number, and open a pu
 | [0020](0020-phase-3.md) | Phase 3: the wiring editor, more parts, several devices, version 0.3 | Accepted |
 | [0021](0021-agpl.md) | AGPL-3.0 for domIOT, Apache-2.0 for the examples and new projects | Accepted |
 | [0022](0022-parts-act-on-the-world.md) | Parts act on the simulated world | Accepted |
+| [0023](0023-wires-between-parts.md) | Wires between parts, and the breadboard | Accepted |

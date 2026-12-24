@@ -82,6 +82,18 @@ def _bus(part: dict[str, Any], project: dict[str, Any]) -> tuple[str, dict[str, 
     return kind, buses[part["bus"]], same.index(part["bus"])
 
 
+def _behind(feed: tuple[str, str], project: dict[str, Any]) -> tuple[Any, bool]:
+    """A load behind a switch (ADR 0023): the switch's GPIO, and whether a high level there
+    powers the load."""
+    name, output = feed
+    switch = next((p for p in project.get("parts") or [] if p.get("id") == name), None)
+    if switch is None:
+        return None, True
+    output = output or catalogue.part_types()[switch["type"]].outputs[0]
+    pin = (switch.get("pins") or {}).get(f"in{output[1:]}") if "pins" in switch else None
+    return pin or switch.get("pin"), active_high(switch) != (output == "nc")
+
+
 def values(part: dict[str, Any], project: dict[str, Any]) -> dict[str, Any]:
     """What the example's $fields stand for; None for an optional pin that is not wired."""
     spec = catalogue.part_types()[part["type"]]
@@ -98,7 +110,14 @@ def values(part: dict[str, Any], project: dict[str, Any]) -> dict[str, Any]:
             value = f"0x{value:02X}"
         out[name] = value
     wanted = {"pin": part.get("pin")} if spec.pin != "none" else {}
-    pins = part.get("pins") or {}
+    pins = dict(part.get("pins") or {})
+    high = active_high(part)
+    for role, feed in catalogue.feeds(part).items():
+        pin, high = _behind(feed, project)
+        if role == "pin":
+            wanted["pin"] = pin
+        else:
+            pins[role] = pin
     for role in spec.roles:
         name = role.removesuffix("?")
         wanted[f"pin_{name}"] = pins.get(name)
@@ -115,7 +134,6 @@ def values(part: dict[str, Any], project: dict[str, Any]) -> dict[str, Any]:
     if "width" in out and "height" in out:  # a screen: 1 when it is wider than tall
         out["rotation"] = 1 if out["width"] > out["height"] else 0
         out["narrow"], out["wide"] = sorted((out["width"], out["height"]))
-    high = active_high(part)
     out["on"], out["off"] = ("HIGH", "LOW") if high else ("LOW", "HIGH")
     pull = None if part.get("pull_resistor") else part.get("pull")
     out["mode"] = {"up": "INPUT_PULLUP", "down": "INPUT_PULLDOWN"}.get(str(pull), "INPUT")

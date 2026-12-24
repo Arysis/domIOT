@@ -352,6 +352,18 @@ parts:
   - {id: pompe, type: water_pump, pin: GPIO10, effect: 20 %}
 ```
 
+A load can be behind a relay or a MOSFET, as on the bench
+([ADR 0023](docs/adr/0023-wires-between-parts.md)): `through` names the switch and its output
+(`no`, `nc`, or `k1` to `k8` on a relay board):
+
+```yaml
+parts:
+  - {id: relais, type: relay, pin: GPIO10}
+  - {id: pompe, type: water_pump, through: relais.no}
+  - {id: carte, type: relay_board, pins: {in1: GPIO4, in2: GPIO5}}
+  - {id: volet, type: cover_motor, through: {up: carte.k1, down: carte.k2}}
+```
+
 `examples/serre-connectee` waters a greenhouse in ESPHome when its soil is dry and it
 does not rain.
 

@@ -77,6 +77,13 @@ Ctrl+Z annule. Ctrl+S enregistre tout : le code, `domiot.yaml` et `editor.json` 
 des composants). Quand le montage change, seuls les commentaires du haut de `domiot.yaml`
 sont gardés.
 
+Une pompe, une vanne ou une lampe se commande à travers un relais ou un MOSFET : relie le
+relais à la carte, puis tire un fil de la pompe à la sortie du relais (NO : alimentée quand il
+est actif, NC : l'inverse). Dans `domiot.yaml`, cela donne `through: relais.no`. Le bouton
+« + », rubrique « Montage », pose aussi une breadboard : glisse un composant dessus, ses
+pattes entrent dans les trous, et les fils vont d'un trou à l'autre, à la carte ou à un
+composant. domIOT ne calcule ni les volts ni les ampères de ces fils.
+
 Le code s'écrit dans un vrai éditeur : couleurs, Ctrl+F pour chercher, propositions des
 fonctions Arduino pendant la frappe, et leur explication sous la souris. Si le programme ne
 compile pas, l'éditeur s'ouvre sur la ligne à corriger. Le moniteur série, sous le plan,

@@ -97,7 +97,7 @@ WOKWI_PINS = {
     "potentiometer": {"GND": "gnd", "SIG": "pin", "VCC": "3v3"},
     "slide_potentiometer": {"VCC": "3v3", "SIG": "pin", "GND": "gnd"},
     "slide_switch": {"1": "rest", "2": "pin"},
-    "relay_dpdt": {"COIL1": "pin", "COIL2": "gnd"},
+    "relay_dpdt": {"COIL1": "pin", "COIL2": "gnd", "NO1": "out:no", "NC1": "out:nc"},
 }  # fmt: skip
 
 
@@ -268,6 +268,7 @@ OUT3 = [("VCC", "3v3"), ("GND", "gnd"), ("OUT", "pin")]
 
 def parts() -> dict[str, Drawing]:
     d: dict[str, Drawing] = {}
+    d["breadboard"] = _breadboard()
     # Contacts
     d["reed_switch"] = (
         Drawing(96, 26)
@@ -426,7 +427,8 @@ def parts() -> dict[str, Drawing]:
         terminals(12, 2, 3, 12.6), rect(12, 19, 38, 46, "#2f7fd6", 1.6), rect(13.4, 20.4, 35.2, 43.2, "#3b8ce3", 1.2),
         label(31, 36, "RELAIS", 6, weight=600), label(31, 45, "SRD-05VDC", 5), label(31, 52, "10A 250VAC", 4.6),
         path("M18 70h8M42 70h4", stroke="#fff", w=0.7), chip(34, 72, 9, 8, "", 2), smd(16, 72), smd(16, 78, "l"), smd(49, 73),
-        holes=False)  # fmt: skip
+        *[label(18.3 + 12.6 * i, 18.2, name, 3.4) for i, name in enumerate(("NO", "COM", "NC"))],
+        holes=False).pin("NO", "out:no", 18.3, 2).pin("NC", "out:nc", 43.5, 2)  # fmt: skip
     a49 = module(
         62,
         60,
@@ -745,18 +747,20 @@ def _actuators(d: dict[str, Drawing]) -> None:
         66, 84, "#b3262e", [("SIG", "pin"), ("VCC", "3v3"), ("GND", "gnd")],
         terminals(4, 2, 2, 13), terminals(36, 2, 2, 13), rect(22, 20, 22, 11, "#b9bec3", 1), disc(33, 25, 3, "#7a8188"),
         rect(22, 30, 22, 17, "#1d1f22", 1), label(33, 40, "IRF520", 5, "#d6dade"), smd(8, 40), smd(52, 40, "l"),
-        label(17, 20, "V+ V−", 4), label(49.4, 20, "VIN", 4), holes=False)  # fmt: skip
+        label(17, 20, "V+ V−", 4), label(49.4, 20, "VIN", 4), holes=False).pin("V−", "out:out", 23.5, 2)  # fmt: skip
     d["solid_state_relay"] = _wired(
         74, 92, rect(3, 2, 68, 88, "#eceae2", 4), rect(3, 2, 68, 88, "none", 4, "stroke='#c9c6ba' stroke-width='1'"),
         *[disc(x, y, 6.4, "#b9bec3") + rect(x - 4.4, y - 0.8, 8.8, 1.6, "#6d737a") for x in (17, 57) for y in (15, 77)],
         rect(12, 28, 50, 36, "#fff", 1), label(37, 39, "SSR-25 DA", 7, "#22262a", weight=700),
-        label(37, 48, "24-380 V AC", 5, "#4a5057"), label(37, 57, "3-32 V DC", 5, "#4a5057"), disc(37, 71, 2.6, "#e0453a"))  # fmt: skip
+        label(37, 48, "24-380 V AC", 5, "#4a5057"), label(37, 57, "3-32 V DC", 5, "#4a5057"), disc(37, 71, 2.6, "#e0453a")).pin("LOAD", "out:out", 57, 6)  # fmt: skip
     pins8 = [("GND", "gnd"), *[(f"IN{n}", f"role:in{n}") for n in range(1, 9)], ("VCC", "5v")]
     d["relay_board"] = module(
         196, 92, "#1b5fae", pins8,  # type: ignore[arg-type]
         *[terminals(4 + i * 23.8, 2, 2, 10.6) + rect(4 + i * 23.8, 18, 21.2, 36, "#2f7fd6", 1.4)
           + rect(5 + i * 23.8, 19, 19.2, 34, "#3b8ce3", 1) + label(14.6 + i * 23.8, 39, f"K{i + 1}", 7, weight=700)
           + smd(12 + i * 23.8, 58, "l") for i in range(8)], holes=False)  # fmt: skip
+    for i in range(8):
+        d["relay_board"].pin(f"K{i + 1}", f"out:k{i + 1}", 19.9 + i * 23.8, 2)
     d["latching_valve"] = _wired(
         92, 80, rect(22, 0, 48, 36, "#1f5f9e", 4), rect(26, 4, 40, 28, "#2a74bd", 3), label(46, 16, "9 V", 7),
         label(46, 25, "impulsion", 5, "#d5e6f5"), path("M0 46H18L26 38H66L74 46H92V68H74L66 76H26L18 68H0z", "#33373b"),
@@ -828,6 +832,30 @@ def _actuators(d: dict[str, Drawing]) -> None:
         rect(10, 40, 44, 28, "#f2f4f5", 8, "stroke='#c3c9ce' stroke-width='1'"), rect(10, 40, 44, 9, "#fff", 6),
         rect(27, 86, 10, 4, "#6d737a", 1), path("M0 60Q8 56 16 60M48 60Q56 56 64 60", stroke="#2f8fd6", w=2),
         pins=[("1", "rest"), ("2", "pin")], inks=("#33373b", "#33373b"))  # fmt: skip
+
+
+def _breadboard() -> Drawing:
+    """400 points; its holes are where breadboard.js has them, a tenth of an inch apart."""
+    d = Drawing(308, 184).add(
+        rect(0, 0, 308, 184, "#f4f2ea", 4, "stroke='#cfcbbd' stroke-width='1'"),
+        rect(6, 88.5, 296, 6.5, "#dedacb", 1),
+        path("M10 5H298M10 158.6H298", stroke="#e0453a", w=0.9),
+        path("M10 24.4H298M10 178H298", stroke="#2f6fdf", w=0.9),
+    )  # fmt: skip
+    rows = {"a": 38.8, "b": 48.4, "c": 58, "d": 67.6, "e": 77.2,
+            "f": 106, "g": 115.6, "h": 125.2, "i": 134.8, "j": 144.4}  # fmt: skip
+    dots = ""
+    for y in (10, 19.6, *rows.values(), 163.6, 173.2):
+        dots += "".join(f"M{14.8 + P * n - 1.5:.1f} {y - 1.5:.1f}h3v3h-3z" for n in range(30))
+    d.add(path(dots, "#4a4d50"))
+    for name, y in rows.items():
+        d.add(label(6, y + 1.6, name, 4.6, "#8d8a7d"), label(302, y + 1.6, name, 4.6, "#8d8a7d"))
+    for n in (1, *range(5, 31, 5)):
+        x = 14.8 + P * (n - 1)
+        d.add(label(x, 33, str(n), 4.2, "#8d8a7d"), label(x, 153.4, str(n), 4.2, "#8d8a7d"))
+    for y in (10, 163.6):
+        d.add(label(5.4, y + 1.8, "+", 6, "#e0453a"), label(5.4, y + 11.4, "−", 6, "#2f6fdf"))
+    return d
 
 
 def _resistor(x: float, y: float) -> str:

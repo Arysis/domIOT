@@ -65,6 +65,20 @@ BATTERY: dict[str, Any] = {
 }
 
 
+def switch(part: dict[str, Any], via: dict[str, Any]) -> dict[str, Any]:
+    """The relay or MOSFET in front of the part (ADR 0023), on the GPIOs it had."""
+    relay: dict[str, Any] = {"id": "commande", "type": via["type"]}
+    if "outputs" not in via:
+        relay["pin"] = part.pop("pin")
+        part["through"] = "commande"
+        return relay
+    relay["pins"], part["through"] = {}, {}
+    for role, output in via["outputs"].items():  # a board of relays: k1 is behind in1
+        relay["pins"][f"in{output[1:]}"] = part["pins"].pop(role)
+        part["through"][role] = f"commande.{output}"
+    return relay
+
+
 def write(folder: Path, name: str, chip: str) -> Path:
     """The project of a type's example."""
     test = guides.guides()[name]["test"]
@@ -79,6 +93,7 @@ def write(folder: Path, name: str, chip: str) -> Path:
     if spec.roles:
         part["pins"] = {role: next(free) for role in spec.roles if not role.endswith("?")}
         part["pins"].update({role: next(free) for role in OPTIONAL.get(name, ())})
+    behind = [switch(part, test["via"])] if test.get("via") else []
     if spec.bus:
         part["bus"] = f"{spec.bus}0"
         project["buses"] = {
@@ -91,7 +106,7 @@ def write(folder: Path, name: str, chip: str) -> Path:
         part["pull"] = "up"
     part.update(test.get("part") or {})
     others = [{**other, "pin": next(free)} for other in test.get("with") or []]
-    project["parts"] += [part, *others]
+    project["parts"] += [*behind, part, *others]
     if test.get("battery"):
         project["parts"] += BATTERY["parts"]
         project["power"] = BATTERY["power"]

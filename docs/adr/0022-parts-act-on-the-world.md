@@ -35,5 +35,4 @@ of a room or a drone: only what the electronics see.
   a person measured, or 0.
 - A sensor is refreshed every 10 seconds while the chip is awake (ADR 0016), so it sees the
   effect with that delay.
-- The relay or MOSFET in front of a pump is not wired to it: the pump's pin is the GPIO that
-  commands it. Wires between parts are for later.
+- The relay or MOSFET in front of a pump: see [0023](0023-wires-between-parts.md).

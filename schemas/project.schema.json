@@ -2812,8 +2812,7 @@
       "description": "Solenoid valve on its own supply, switched through a MOSFET or a relay; open while its pin is active.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -2826,6 +2825,11 @@
         "pin": {
           "type": "string",
           "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "active": {
           "enum": [
@@ -2856,8 +2860,7 @@
       "description": "Small water pump (submersible 3-6 V, or 12 V) on its own supply, switched through a MOSFET or a relay; it wets the soil.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -2870,6 +2873,11 @@
         "pin": {
           "type": "string",
           "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "active": {
           "enum": [
@@ -2893,8 +2901,7 @@
       "description": "Peristaltic dosing pump (12 V) through a MOSFET; it counts the volume it gives.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -2907,6 +2914,11 @@
         "pin": {
           "type": "string",
           "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "active": {
           "enum": [
@@ -2930,8 +2942,7 @@
       "description": "Heating resistor, mat or cartridge on its own supply, through a MOSFET or a relay; it warms the air.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -2944,6 +2955,11 @@
         "pin": {
           "type": "string",
           "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "active": {
           "enum": [
@@ -2967,8 +2983,7 @@
       "description": "Peltier module (TEC1-12706) through a MOSFET; its cold side cools the air.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -2981,6 +2996,11 @@
         "pin": {
           "type": "string",
           "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "active": {
           "enum": [
@@ -3004,8 +3024,7 @@
       "description": "Fan (5 or 12 V, 2 wires) through a MOSFET, on and off or by PWM; it cools the air.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -3018,6 +3037,11 @@
         "pin": {
           "type": "string",
           "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "active": {
           "enum": [
@@ -3041,8 +3065,7 @@
       "description": "Ultrasonic humidifier module (mist maker); it raises the humidity.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -3055,6 +3078,11 @@
         "pin": {
           "type": "string",
           "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "active": {
           "enum": [
@@ -3078,8 +3106,7 @@
       "description": "Single colour LED strip (12 or 24 V) through a MOSFET, dimmed by PWM.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -3092,6 +3119,11 @@
         "pin": {
           "type": "string",
           "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "active": {
           "enum": [
@@ -3251,8 +3283,7 @@
       "description": "Latching solenoid valve (two coils or an H bridge); a pulse opens it, another closes it, and it stays without current.",
       "required": [
         "id",
-        "type",
-        "pins"
+        "type"
       ],
       "properties": {
         "id": {
@@ -3265,10 +3296,7 @@
         "pins": {
           "type": "object",
           "description": "One GPIO per role.",
-          "required": [
-            "open",
-            "close"
-          ],
+          "required": [],
           "properties": {
             "open": {
               "type": "string",
@@ -3277,6 +3305,23 @@
             "close": {
               "type": "string",
               "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "through": {
+          "type": "object",
+          "description": "The switch that feeds a role, instead of its GPIO.",
+          "properties": {
+            "open": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "close": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
             }
           },
           "additionalProperties": false
@@ -3296,8 +3341,7 @@
       "description": "Motorised ball valve (12 V, 3 wires), driven open or closed; it stops by itself at each end.",
       "required": [
         "id",
-        "type",
-        "pins"
+        "type"
       ],
       "properties": {
         "id": {
@@ -3310,10 +3354,7 @@
         "pins": {
           "type": "object",
           "description": "One GPIO per role.",
-          "required": [
-            "open",
-            "close"
-          ],
+          "required": [],
           "properties": {
             "open": {
               "type": "string",
@@ -3322,6 +3363,23 @@
             "close": {
               "type": "string",
               "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "through": {
+          "type": "object",
+          "description": "The switch that feeds a role, instead of its GPIO.",
+          "properties": {
+            "open": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "close": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
             }
           },
           "additionalProperties": false
@@ -3355,8 +3413,7 @@
       "description": "Electric door strike (12 V, fail-secure); the door opens while it is powered.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -3369,6 +3426,11 @@
         "pin": {
           "type": "string",
           "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "active": {
           "enum": [
@@ -3385,8 +3447,7 @@
       "description": "Magnetic door lock (12 V, fail-safe); the door is locked while it is powered.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -3399,6 +3460,11 @@
         "pin": {
           "type": "string",
           "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "active": {
           "enum": [
@@ -3415,8 +3481,7 @@
       "description": "Roller shutter or awning motor driven by two relays (up, down), with an optional limit switch at each end that closes to ground.",
       "required": [
         "id",
-        "type",
-        "pins"
+        "type"
       ],
       "properties": {
         "id": {
@@ -3429,10 +3494,7 @@
         "pins": {
           "type": "object",
           "description": "One GPIO per role.",
-          "required": [
-            "up",
-            "down"
-          ],
+          "required": [],
           "properties": {
             "up": {
               "type": "string",
@@ -3449,6 +3511,23 @@
             "bottom": {
               "type": "string",
               "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "through": {
+          "type": "object",
+          "description": "The switch that feeds a role, instead of its GPIO.",
+          "properties": {
+            "up": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "down": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
             }
           },
           "additionalProperties": false
@@ -3482,8 +3561,7 @@
       "description": "Linear actuator (12 V electric cylinder) behind an H bridge or two relays; it stops by itself at each end.",
       "required": [
         "id",
-        "type",
-        "pins"
+        "type"
       ],
       "properties": {
         "id": {
@@ -3496,10 +3574,7 @@
         "pins": {
           "type": "object",
           "description": "One GPIO per role.",
-          "required": [
-            "extend",
-            "retract"
-          ],
+          "required": [],
           "properties": {
             "extend": {
               "type": "string",
@@ -3508,6 +3583,23 @@
             "retract": {
               "type": "string",
               "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "through": {
+          "type": "object",
+          "description": "The switch that feeds a role, instead of its GPIO.",
+          "properties": {
+            "extend": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "retract": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
             }
           },
           "additionalProperties": false
@@ -3610,8 +3702,7 @@
       "description": "Coreless motor of a small drone (716, 8520) on a MOSFET with its flyback diode, its speed by PWM.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -3624,6 +3715,11 @@
         "pin": {
           "type": "string",
           "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "active": {
           "enum": [
@@ -3677,8 +3773,7 @@
       "description": "Alarm siren (12 V) through a MOSFET or a relay; it sounds while it is powered.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -3691,6 +3786,11 @@
         "pin": {
           "type": "string",
           "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "active": {
           "enum": [
@@ -3707,8 +3807,7 @@
       "description": "Flashing warning beacon (12 V) through a MOSFET or a relay; it flashes by itself while it is powered.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -3721,6 +3820,11 @@
         "pin": {
           "type": "string",
           "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "active": {
           "enum": [

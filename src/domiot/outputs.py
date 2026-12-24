@@ -29,6 +29,9 @@ def rmt_symbols(words: bytes) -> list[tuple[int, int, int, int]]:
     return symbols
 
 
+SWITCHED_HZ = 1000.0  # a load only looks at the duty
+
+
 def _gpios(mask: int) -> list[int]:
     return [g for g in range(mask.bit_length()) if mask >> g & 1]
 
@@ -47,6 +50,8 @@ class Outputs:
                 or part_type.adc
             ):
                 continue
+            if catalogue.feeds(part):
+                part = {**part, "active": "high"}  # powered or not: no level to turn around
             try:
                 self.parts.append(model(part_type.model)(part, env))  # type: ignore[arg-type]
             except (ValueError, ImportError) as exc:
@@ -55,6 +60,15 @@ class Outputs:
         for p in self.parts:
             for gpio, role in p.pins().items():
                 self.by_gpio.setdefault(gpio, []).append((p, role))
+        # (a switch's id, its output) -> the loads on it (ADR 0023)
+        self.loads: dict[tuple[str, str], list[tuple[OutputPart, str]]] = {}
+        switches = {p.id: p for p in self.parts}
+        for p in self.parts:
+            for role, (name, output) in catalogue.feeds(p.part).items():
+                if name in switches:
+                    output = output or types[switches[name].type].outputs[0]
+                    self.loads.setdefault((name, output), []).append((p, role))
+        self._feed_loads(0, self.parts)  # what a relay at rest feeds (nc)
         self.shown = {p.id: p.text() for p in self.parts}
         self.sent: dict[str, dict[str, Any]] = {}  # UART device -> the tables last sent
 
@@ -66,7 +80,13 @@ class Outputs:
             pins = p.pins()
             if len(pins) == 1:
                 return f"GPIO{next(iter(pins))}"
-            return ", ".join(f"{role} GPIO{g}" for g, role in pins.items())
+            through = catalogue.feeds(p.part)
+            texts = [f"{role} GPIO{g}" for g, role in pins.items()]
+            texts += [
+                f"{'' if role == 'pin' else role + ' '}through {name}{output and '.' + output}"
+                for role, (name, output) in through.items()
+            ]
+            return ", ".join(texts)
 
         return ", ".join(f"{p.id} ({p.type} {where(p)})" for p in self.parts)
 
@@ -79,13 +99,26 @@ class Outputs:
                 changed.append(p)
         return changed
 
+    def _feed_loads(self, t_ns: int, switches: list[OutputPart]) -> list[OutputPart]:
+        """The loads behind these switches get what they give now; those loads."""
+        fed = []
+        for switch in dict.fromkeys(switches) if self.loads else ():
+            for output, duty in switch.feeds().items():
+                for p, role in self.loads.get((switch.id, output), ()):
+                    if 0 < duty < 100:
+                        p.pwm(t_ns, role, duty, SWITCHED_HZ)
+                    else:
+                        p.level(t_ns, role, duty >= 100)
+                    fed.append(p)
+        return fed
+
     def pin(self, t_ns: int, gpio: int, high: bool) -> list[OutputPart]:
         """A GPIO level; the parts whose state a person would see change."""
         hit = []
         for p, role in self.by_gpio.get(gpio, ()):
             p.level(t_ns, role, high)
             hit.append(p)
-        return self._changed(hit)
+        return self._changed(hit + self._feed_loads(t_ns, hit))
 
     def pwm(self, t_ns: int, mask: int, duty: float, freq: float) -> list[OutputPart]:
         # Fully on, Arduino's analogWrite(pin, 255) sets one step past the timer's maximum
@@ -95,7 +128,7 @@ class Outputs:
             for p, role in self.by_gpio.get(gpio, ()):
                 p.pwm(t_ns, role, duty, freq)
                 hit.append(p)
-        return self._changed(hit)
+        return self._changed(hit + self._feed_loads(t_ns, hit))
 
     def rmt(self, t_ns: int, mask: int, words: bytes, tick_ns: float) -> list[OutputPart]:
         symbols = rmt_symbols(words)
