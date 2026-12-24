@@ -78,7 +78,7 @@ def _bus(part: dict[str, Any], project: dict[str, Any]) -> tuple[str, dict[str, 
     buses = project.get("buses") or {}
     same = [name for name, b in buses.items() if isinstance(b, dict) and b.get("type") == kind]
     if part.get("bus") not in same:
-        raise GuideError(f"Relie d'abord {part['id']} à la carte : ses broches sont dans le code.")
+        raise GuideError(f"wire {part['id']} to the board first: its pins are in the code")
     return kind, buses[part["bus"]], same.index(part["bus"])
 
 
@@ -125,7 +125,7 @@ def values(part: dict[str, Any], project: dict[str, Any]) -> dict[str, Any]:
             out[f"pin_{name}"] = None
             del wanted[f"pin_{name}"]
     if not all(wanted.values()):
-        raise GuideError(f"Relie d'abord {part['id']} à la carte : ses broches sont dans le code.")
+        raise GuideError(f"wire {part['id']} to the board first: its pins are in the code")
     out.update({name: _gpio(pin) for name, pin in wanted.items()})
     if spec.bus:
         kind, bus, rank = _bus(part, project)
@@ -180,13 +180,13 @@ def _body(bare: str, name: str) -> tuple[int, int]:
     """Where void <name>() starts, and where the brace that closes it is."""
     start = re.search(rf"^[ \t]*void\s+{name}\s*\(\s*(void)?\s*\)\s*\{{", bare, re.MULTILINE)
     if start is None:
-        raise GuideError(f"Je ne trouve pas void {name}() dans le programme.")
+        raise GuideError(f"the program has no void {name}()")
     depth = 1
     for i in range(start.end(), len(bare)):
         depth += {"{": 1, "}": -1}.get(bare[i], 0)
         if not depth:
             return start.start(), i
-    raise GuideError(f"Il manque une accolade à la fin de {name}().")
+    raise GuideError(f"a brace is missing at the end of {name}()")
 
 
 def _append(text: str, name: str, lines: list[str], title: str) -> str:
@@ -298,13 +298,13 @@ def insert(
     names of the types."""
     code = example(part)
     if code is None:
-        raise GuideError("Ce composant n'a pas encore d'exemple.")
+        raise GuideError("this part has no example yet")
     if inserted(str(part["id"]), sketch):
-        raise GuideError(f"Le programme s'occupe déjà de {part['id']}.")
+        raise GuideError(f"the program already deals with {part['id']}")
     v = values(part, project)
     everything = "".join(str(code.get(k) or "") for k in ("globals", "setup", "loop"))
     if v.get("wire", "Wire") != "Wire" and "$wire" not in everything:
-        raise GuideError(f"La bibliothèque de {part['id']} ne connaît que le premier bus I2C.")
+        raise GuideError(f"the library of {part['id']} only knows the first I2C bus")
     crlf = "\r\n" in sketch
     text = sketch.replace("\r\n", "\n")
     title = _title(part, names)

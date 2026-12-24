@@ -83,7 +83,7 @@ def main() -> int:
             launch = {"executable_path": args.chrome} if args.chrome else {}
             browser = pw.chromium.launch(**launch)
             # The page's CSP stays on here: the code editor has to live with it
-            page = browser.new_page(viewport={"width": 1500, "height": 950})
+            page = browser.new_page(locale="fr-FR", viewport={"width": 1500, "height": 950})
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("console", lambda m: m.type == "error" and errors.append(m.text))
             page.set_default_timeout(10000)

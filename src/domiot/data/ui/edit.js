@@ -75,7 +75,7 @@ function connect() {
       if (session) call("session", { session }).then(loggedIn, () => askLogin());
       else askLogin();
     };
-    socket.onerror = () => { if (!met) fail("Cette page a besoin du lien complet affiché par domiot studio (ou domiot edit)."); };
+    socket.onerror = () => { if (!met) fail(T("Cette page a besoin du lien complet affiché par domiot studio (ou domiot edit).")); };
   }
   listen();
 }
@@ -98,9 +98,9 @@ function resume(msg) {
     if (view !== "system" || !sysDirty) start(msg);
     return;
   }
-  if (!msg.project) { fail("Ce projet n'est plus ouvert dans l'atelier : copie ce que tu veux garder, puis recharge la page."); return; }
+  if (!msg.project) { fail(T("Ce projet n'est plus ouvert dans l'atelier : copie ce que tu veux garder, puis recharge la page.")); return; }
   if (msg.version !== versions.get(YAML) && !unsaved()) { loadProject(msg); return; }
-  if (!msg.running && runActive) { watchBuild(""); setRunning(false); setNote("La simulation s'est terminée pendant la coupure."); }
+  if (!msg.running && runActive) { watchBuild(""); setRunning(false); setNote(T("La simulation s'est terminée pendant la coupure.")); }
   if (msg.running && !runActive) setRunning(true);
   if (msg.running === "live") refresh();
   if (msg.running === "starting") watchBuild("run", msg.running_for);
@@ -109,7 +109,7 @@ function resume(msg) {
 }
 
 // The project this page showed before it was reloaded opens again (and its run, if any)
-function hello() { return call("hello", { open: sessionStorage.getItem("domiot-studio-open") || "" }); }
+function hello() { return call("hello", { lang: LANG, open: sessionStorage.getItem("domiot-studio-open") || "" }); }
 
 function askLogin() {
   show("login");
@@ -145,15 +145,15 @@ function listen() {
     waiting.clear();
     for (const w of runWaiting.values()) w.reject(new Error(CUT));
     runWaiting.clear();
-    if (!met) { setState("déconnecté", "failed"); return; }
-    setState("reconnexion…", "dirty");
+    if (!met) { setState(T("déconnecté"), "failed"); return; }
+    setState(T("reconnexion…"), "dirty");
     lost++;
-    if (lost === 5) fail("L'atelier ne répond plus. Ton travail reste dans cette page, qui se reconnecte toute seule. Si tu l'as arrêté, relance-le et ouvre son nouveau lien.");
+    if (lost === 5) fail(T("L'atelier ne répond plus. Ton travail reste dans cette page, qui se reconnecte toute seule. Si tu l'as arrêté, relance-le et ouvre son nouveau lien."));
     setTimeout(connect, Math.min(5000, 300 * 2 ** (lost - 1)));
   };
 }
 
-const CUT = "La connexion avec domIOT est coupée : la page se reconnecte toute seule, réessaie dans un instant.";
+const CUT = T("La connexion avec domIOT est coupée : la page se reconnecte toute seule, réessaie dans un instant.");
 
 function call(cmd, args = {}) {
   const id = ++ids;
@@ -180,11 +180,11 @@ function setState(text, kind = "") { const s = $("state"); s.textContent = text;
 function showState() {
   if (socket.readyState !== WebSocket.OPEN) return;
   const typed = [...buffers.values()].some(isTyped);
-  if (runActive) setState("Simulation en cours", "running");
-  else if (broken && !typed) setState("domiot.yaml à corriger", "failed");
-  else if (saving) setState("Enregistrement…", "dirty");
-  else if (dirty || typed) setState("Non enregistré", "dirty");
-  else setState("Enregistré", "saved");
+  if (runActive) setState(T("Simulation en cours"), "running");
+  else if (broken && !typed) setState(T("domiot.yaml à corriger"), "failed");
+  else if (saving) setState(T("Enregistrement…"), "dirty");
+  else if (dirty || typed) setState(T("Non enregistré"), "dirty");
+  else setState(T("Enregistré"), "saved");
   $("save").disabled = false;
 }
 
@@ -247,6 +247,16 @@ let projectsList = [];
 let files = [];            // [{path, size}]
 let broken = null;         // why domiot.yaml cannot be drawn, or null
 
+// The other language: the page starts again in it, on the same project
+function changeLanguage() {
+  if (view === "workshop" && unsaved() || view === "system" && sysDirty) {
+    fail(T("Enregistre d'abord (Ctrl+S) : la page se recharge pour changer de langue."));
+    return;
+  }
+  localStorage.setItem("domiot-lang", LANG === "fr" ? "en" : "fr");
+  location.reload();
+}
+
 function show(which) {
   view = which;
   for (const id of ["login", "home", "system", "workshop"]) $(id).hidden = which !== id;
@@ -254,13 +264,13 @@ function show(which) {
   for (const id of ["name", "board", "import", "save"]) $(id).hidden = !inProject;
   $("state").hidden = !inProject && socket.readyState === WebSocket.OPEN;
   $("go-home").hidden = !studio || which === "home" || which === "login";
-  if (which === "home") { document.title = "Atelier domIOT"; fillProjects(); }
+  if (which === "home") { document.title = T("Atelier domIOT"); fillProjects(); }
 }
 
 function leaving() {
-  if (view === "system" && sysDirty) { fail("system.yaml n'est pas enregistré : enregistre-le d'abord (Ctrl+S)."); return false; }
-  if (view === "workshop" && runActive) { fail("Une simulation tourne : arrête-la d'abord."); return false; }
-  if (view === "workshop" && unsaved()) { fail("Le projet n'est pas enregistré : enregistre-le d'abord (Ctrl+S)."); return false; }
+  if (view === "system" && sysDirty) { fail(T("system.yaml n'est pas enregistré : enregistre-le d'abord (Ctrl+S).")); return false; }
+  if (view === "workshop" && runActive) { fail(T("Une simulation tourne : arrête-la d'abord.")); return false; }
+  if (view === "workshop" && unsaved()) { fail(T("Le projet n'est pas enregistré : enregistre-le d'abord (Ctrl+S).")); return false; }
   fail("");
   return true;
 }
@@ -277,14 +287,14 @@ function entry(title, small, open, cls = "", image = "") {
   return make("li", { class: cls }, b);
 }
 
-const agoWords = new Intl.RelativeTimeFormat("fr", { numeric: "auto" });
+const agoWords = new Intl.RelativeTimeFormat(LANG, { numeric: "auto" });
 function ago(seconds) {
   const s = Date.now() / 1000 - seconds;
-  if (s < 60) return "à l'instant";
+  if (s < 60) return T("à l'instant");
   for (const [unit, size, next] of [["minute", 60, 3600], ["hour", 3600, 86400], ["day", 86400, 7 * 86400]]) {
     if (s < next) return agoWords.format(-Math.floor(s / size), unit);
   }
-  return `le ${new Date(seconds * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`;
+  return T`le ${new Date(seconds * 1000).toLocaleDateString(LOCALE, { day: "numeric", month: "long", year: "numeric" })}`;
 }
 
 let trash = [];            // [{key, name, deleted}]
@@ -307,19 +317,19 @@ function fillProjects() {
   const words = plainText($("projects-filter").value).split(/\s+/).filter(Boolean);
   const shown = projectsList.filter((p) => words.every((w) => plainText(p.name).includes(w)));
   list.replaceChildren();
-  if (some && !shown.length) list.append(make("li", { class: "empty" }, "Aucun projet ne correspond."));
+  if (some && !shown.length) list.append(make("li", { class: "empty" }, T("Aucun projet ne correspond.")));
   for (const p of shown) {
     const when = p.changed ? ` · ${ago(p.changed)}` : "";
     if (p.kind === "system") {
-      const row = entry(p.name, `Système de ${p.devices.length} appareils : ${p.devices.join(", ")}${when}`, () => openSystem(p.name), "system");
+      const row = entry(p.name, T`Système de ${p.devices.length} appareils : ${p.devices.join(", ")}${when}`, () => openSystem(p.name), "system");
       list.append(row);
       projectMenu(row, p.name);
       continue;
     }
     const b = cat.boards[p.board];
-    const parts = p.parts === 0 ? "aucun composant" : p.parts === 1 ? "1 composant" : `${p.parts} composants`;
+    const parts = p.parts === 0 ? T("aucun composant") : p.parts === 1 ? T("1 composant") : T`${p.parts} composants`;
     const kind = { platformio: "C++", esphome: "ESPHome", idf: "ESP-IDF" }[p.firmware];
-    const row = entry(p.name, `${[b ? b.name : p.board || "sans carte", kind, parts].filter(Boolean).join(" · ")}${when}`,
+    const row = entry(p.name, `${[b ? b.name : p.board || T("sans carte"), kind, parts].filter(Boolean).join(" · ")}${when}`,
       () => openProject(p.name), p.system ? "device" : "", cat.art[p.board] ? `/art/${p.board}.svg` : "");
     list.append(row);
     if (!p.system) projectMenu(row, p.name);
@@ -327,11 +337,11 @@ function fillProjects() {
   $("trash").hidden = !trash.length;
   $("trash-count").textContent = trash.length;
   delete $("trash-empty").dataset.armed;
-  $("trash-empty").textContent = "Vider la corbeille";
+  $("trash-empty").textContent = T("Vider la corbeille");
   $("trash-list").replaceChildren(...trash.map((t) => {
-    const b = make("button", { type: "button" }, "Restaurer");
+    const b = make("button", { type: "button" }, T("Restaurer"));
     b.addEventListener("click", () => restore(t.key));
-    return make("li", {}, make("span", {}, t.name, make("small", { class: "muted" }, ` · supprimé ${ago(t.deleted)}`)), b);
+    return make("li", {}, make("span", {}, t.name, make("small", { class: "muted" }, T` · supprimé ${ago(t.deleted)}`)), b);
   }));
 }
 
@@ -341,8 +351,8 @@ function closeMenus() {
 }
 
 function projectMenu(row, name) {
-  const more = make("button", { type: "button", class: "more", title: "Renommer, dupliquer, supprimer" });
-  more.setAttribute("aria-label", `Actions sur ${name}`);
+  const more = make("button", { type: "button", class: "more", title: T("Renommer, dupliquer, supprimer") });
+  more.setAttribute("aria-label", T`Actions sur ${name}`);
   more.setAttribute("aria-expanded", "false");
   more.append(icon("dots"));
   more.addEventListener("click", () => {
@@ -356,11 +366,11 @@ function projectMenu(row, name) {
     };
     more.setAttribute("aria-expanded", "true");
     row.append(make("div", { class: "menu" },
-      item("Renommer", () => renameForm(row, name)),
-      item("Dupliquer", () => call("duplicate_project", { name }).then((r) => { listed(r); homeNote(`« ${name} » est copié dans « ${r.made} ».`); }, (e) => fail(e.message))),
-      item("Supprimer", () => call("delete_project", { name }).then((r) => {
+      item(T("Renommer"), () => renameForm(row, name)),
+      item(T("Dupliquer"), () => call("duplicate_project", { name }).then((r) => { listed(r); homeNote(T`« ${name} » est copié dans « ${r.made} ».`); }, (e) => fail(e.message))),
+      item(T("Supprimer"), () => call("delete_project", { name }).then((r) => {
         listed(r);
-        homeNote(`« ${name} » est dans la corbeille.`, "Annuler", () => restore(r.key));
+        homeNote(T`« ${name} » est dans la corbeille.`, T("Annuler"), () => restore(r.key));
       }, (e) => fail(e.message)))));
     row.querySelector(".menu button").focus();
   });
@@ -369,9 +379,9 @@ function projectMenu(row, name) {
 
 function renameForm(row, name) {
   const input = make("input", { value: name, spellcheck: false, maxLength: 60 });
-  input.setAttribute("aria-label", "Nouveau nom");
-  const cancel = make("button", { type: "button" }, "Annuler");
-  const form = make("form", { class: "rename" }, input, make("button", { type: "submit", class: "primary" }, "Renommer"), cancel);
+  input.setAttribute("aria-label", T("Nouveau nom"));
+  const cancel = make("button", { type: "button" }, T("Annuler"));
+  const form = make("form", { class: "rename" }, input, make("button", { type: "submit", class: "primary" }, T("Renommer")), cancel);
   cancel.addEventListener("click", fillProjects);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -390,7 +400,7 @@ const restore = (key) => call("restore_project", { key }).then((r) => { fail("")
 // Two clicks, no dialog: the button asks once
 function emptyTrash() {
   const b = $("trash-empty");
-  if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Tout supprimer pour de bon ? Clique encore"; return; }
+  if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = T("Tout supprimer pour de bon ? Clique encore"); return; }
   homeNote("");
   call("empty_trash", { keys: trash.map((t) => t.key) }).then(listed, (e) => fail(e.message));
 }
@@ -423,7 +433,7 @@ function openProject(name) {
 function createProject(e) {
   e.preventDefault();
   fail("");
-  const name = slug($("new-name").value) || freeName("mon-projet");
+  const name = slug($("new-name").value) || freeName(T("mon-projet"));
   call("new_project", { name, chip: $("new-chip").value, firmware: $("new-firmware").value, starter: $("new-starter").value }).then((r) => {
     $("new-name").value = "";
     $("new-starter").value = "led";
@@ -440,8 +450,8 @@ function showTools(tools) {
   if (going) { if (watching !== "tools") watchBuild("tools", going.for); return; }
   if (watching === "tools") watchBuild("");
   $("ahead-text").textContent = tools && tools.arduino
-    ? "Les outils C++ sont prêts. Ceux d'ESPHome s'installent à part (plusieurs Go)."
-    : "Le premier programme a besoin d'environ 4 Go d'outils. Installe-les maintenant : tes projets se lanceront ensuite en quelques secondes.";
+    ? T("Les outils C++ sont prêts. Ceux d'ESPHome s'installent à part (plusieurs Go).")
+    : T("Le premier programme a besoin d'environ 4 Go d'outils. Installe-les maintenant : tes projets se lanceront ensuite en quelques secondes.");
 }
 
 function installTools(kind) {
@@ -459,12 +469,12 @@ let buildTimer = null;
 
 // PlatformIO's, ESPHome's, ESP-IDF's and Docker's lines -> what it means here
 const STAGES = [
-  [/^(Tool|Platform) Manager: (Installing|Updating)|Unable to find image|Pulling from|Pulling fs layer|Downloading (?!0%)\S+\.(tar|zip)|Installing ESP-IDF/i, "téléchargement des outils, la première fois seulement"],
-  [/^Library Manager: Installing/, "installation des bibliothèques"],
-  [/^(Compiling|Archiving|Indexing) |^Retrieved `/, "compilation"],
-  [/^Linking |^Building \S+\.(bin|elf)|Generating binary image/, "assemblage du programme"],
-  [/^Waiting for the build/, "la compilation déjà commencée se termine"],
-  [/^INFO (Generating|Reading|Compiling)/, "préparation d'ESPHome"],
+  [/^(Tool|Platform) Manager: (Installing|Updating)|Unable to find image|Pulling from|Pulling fs layer|Downloading (?!0%)\S+\.(tar|zip)|Installing ESP-IDF/i, T("téléchargement des outils, la première fois seulement")],
+  [/^Library Manager: Installing/, T("installation des bibliothèques")],
+  [/^(Compiling|Archiving|Indexing) |^Retrieved `/, T("compilation")],
+  [/^Linking |^Building \S+\.(bin|elf)|Generating binary image/, T("assemblage du programme")],
+  [/^Waiting for the build/, T("la compilation déjà commencée se termine")],
+  [/^INFO (Generating|Reading|Compiling)/, T("préparation d'ESPHome")],
 ];
 
 // since: the seconds it has been going. A run that waits for the build ahead goes on with
@@ -498,8 +508,8 @@ function buildDone() {
 let program = "";
 
 function showProgram() {
-  const said = { ready: "Programme prêt", bad: "Le programme ne compile pas" };
-  const text = watching === "ahead" ? `Compilation… ${Math.round(elapsed())} s` : said[program] || "";
+  const said = { ready: T("Programme prêt"), bad: T("Le programme ne compile pas") };
+  const text = watching === "ahead" ? T`Compilation… ${Math.round(elapsed())} s` : said[program] || "";
   $("program").textContent = text;
   $("program").className = watching === "ahead" ? "going" : program;
   $("program").hidden = !text;
@@ -509,12 +519,13 @@ function buildLines(lines) {
   if (!watching) return;
   for (const line of lines) {
     const ninja = /^\[(\d+)\/(\d+)\] /.exec(line);
-    if (ninja) { buildStage = `compilation, ${Math.floor((100 * ninja[1]) / ninja[2])} %`; continue; }
+    if (ninja) { buildStage = T`compilation, ${Math.floor((100 * ninja[1]) / ninja[2])} %`; continue; }
     const stage = STAGES.find(([pattern]) => pattern.test(line));
     if (!stage) continue;
     buildStage = stage[1];
+    if (stage[1] !== STAGES[2][1]) continue;
     if (/^(Compiling|Retrieved) /.test(line)) buildFiles++;
-    if (buildStage === "compilation" && buildFiles) buildStage += `, ${buildFiles} fichier${buildFiles > 1 ? "s" : ""}`;
+    if (buildFiles) buildStage += buildFiles > 1 ? T`, ${buildFiles} fichiers` : T(", 1 fichier");
   }
   showBuild();
 }
@@ -522,14 +533,14 @@ function buildLines(lines) {
 function showBuild() {
   const s = Math.round(elapsed());
   const say = (n) => (n < 60 ? `${n} s` : `${Math.floor(n / 60)} min ${String(n % 60).padStart(2, "0")} s`);
-  const what = buildStage ? ` : ${buildStage}` : "";
+  const what = buildStage ? T` : ${buildStage}` : "";
   if (watching === "ahead") { showProgram(); return; }
   if (watching === "tools") {
-    $("ahead-text").textContent = `Installation des outils${what} (${say(s)}). Tu peux créer un projet pendant ce temps.`;
+    $("ahead-text").textContent = T`Installation des outils${what} (${say(s)}). Tu peux créer un projet pendant ce temps.`;
     return;
   }
   const usual = buildFiles || buildStage ? pastBuilds[buildSize()] : 0;
-  setNote(`La simulation se prépare${what} (${say(s)}${usual > s ? ` sur ${say(usual)} environ` : ""})`, "building");
+  setNote(T`La simulation se prépare${what} (${say(s)}${usual > s ? T` sur ${say(usual)} environ` : ""})`, "building");
   // A bar that fills when the time is known, that slides when it is not
   $("run-note").classList.toggle("known", usual > s);
   $("run-note").style.setProperty("--done", usual > s ? String(s / usual) : "1");
@@ -558,8 +569,8 @@ function showSystem(r) {
   setSystemDirty(false);
   $("system-title").textContent = r.system;
   $("system-text").value = r.text;
-  $("system-devs").replaceChildren(...r.devices.map((d) => entry(d.name, `${cat.boards[d.board]?.name || d.board} · ouvrir`, () => {
-    if (!sysDirty && !sysRunning) openProject(d.project); else fail("Enregistre system.yaml et arrête la simulation d'abord.");
+  $("system-devs").replaceChildren(...r.devices.map((d) => entry(d.name, T`${cat.boards[d.board]?.name || d.board} · ouvrir`, () => {
+    if (!sysDirty && !sysRunning) openProject(d.project); else fail(T("Enregistre system.yaml et arrête la simulation d'abord."));
   })));
   $("system-errors").textContent = (r.errors || []).map(fr).join("\n");
   $("system-scenario").replaceChildren(...(r.scenarios || []).map((n) => make("option", { value: n }, n)));
@@ -568,7 +579,7 @@ function showSystem(r) {
 
 function setSystemDirty(on) {
   sysDirty = on;
-  $("system-state").textContent = on ? "Non enregistré" : "Enregistré";
+  $("system-state").textContent = on ? T("Non enregistré") : T("Enregistré");
 }
 
 function saveSystem() {
@@ -584,7 +595,7 @@ function setSystemRunning(on) {
 
 function runSystem() {
   if (!sys) return;
-  if (sysDirty) { fail("system.yaml n'est pas enregistré : enregistre-le d'abord."); return; }
+  if (sysDirty) { fail(T("system.yaml n'est pas enregistré : enregistre-le d'abord.")); return; }
   fail("");
   $("system-out").textContent = "";
   call("run_system", { name: sys.system, scenario: $("system-scenario").value }).then((r) => {
@@ -618,7 +629,7 @@ function createSystem(e) {
 function addDevice(e) {
   e.preventDefault();
   if (!sys) return;
-  if (sysDirty) { fail("system.yaml n'est pas enregistré : enregistre-le d'abord."); return; }
+  if (sysDirty) { fail(T("system.yaml n'est pas enregistré : enregistre-le d'abord.")); return; }
   const device = $("add-device-name").value.trim();
   if (!device) return;
   call("add_device", { name: sys.system, device }).then((r) => {
@@ -680,14 +691,14 @@ function showTabs() {
   const tabs = [];
   if (fw) tabs.push([fw, fw.split("/").pop()]);
   if (libraries()) tabs.push([libraries(), "platformio.ini"]);
-  tabs.push([YAML, "Schéma"]);
-  if (scenarioFile()) tabs.push([scenarioFile(), "Scénario"]);
+  tabs.push([YAML, T("Schéma")]);
+  if (scenarioFile()) tabs.push([scenarioFile(), T("Scénario")]);
   for (const path of buffers.keys()) {
     if ((path === openFile || isTyped(buffers.get(path))) && !tabs.some(([p]) => p === path)) tabs.push([path, path.split("/").pop()]);
   }
-  tabs.push(["", "Tous les fichiers"]);
+  tabs.push(["", T("Tous les fichiers")]);
   nav.replaceChildren(...tabs.map(([path, name]) => {
-    const b = make("button", { type: "button", title: path || "Tous les fichiers du projet", data: { tab: path } }, name);
+    const b = make("button", { type: "button", title: path || T("Tous les fichiers du projet"), data: { tab: path } }, name);
     b.setAttribute("role", "tab");
     b.setAttribute("aria-selected", String(path === openFile));
     b.classList.toggle("on", path === openFile);
@@ -706,12 +717,12 @@ function showFile() {
   $("file-name").textContent = openFile || "";
   const fixed = !b || openFile === YAML;
   $("file-delete").hidden = fixed;
-  $("file-delete").textContent = "Supprimer le fichier";
+  $("file-delete").textContent = T("Supprimer le fichier");
   $("file-delete").dataset.armed = "";
   showLine();
 }
 
-function showLine() { $("file-line").textContent = openFile ? `Ligne ${code.line()}` : ""; }
+function showLine() { $("file-line").textContent = openFile ? T`Ligne ${code.line()}` : ""; }
 
 function typed(text) {
   const b = buffers.get(openFile);
@@ -819,9 +830,9 @@ const base = (path) => (versions.has(path) ? { base: versions.get(path) } : {});
 function saveFailed(e, again) {
   if (!e.conflict) { fail(e.message); return; }
   const path = e.conflict;
-  fail(`${e.message}. Quelle version garder ?`, [
-    ["L'autre version", () => takeOther(path)],
-    ["La mienne", () => { versions.delete(path); again(); }],
+  fail(T`${e.message}. Quelle version garder ?`, [
+    [T("L'autre version"), () => takeOther(path)],
+    [T("La mienne"), () => { versions.delete(path); again(); }],
   ]);
 }
 
@@ -843,7 +854,7 @@ async function saveCode() {
       versions.set(path, r.version);
       afterFiles(r);
       b.saved = b.disk = text;
-      setNote("Enregistré. Relance la simulation pour essayer ce programme.");
+      setNote(T("Enregistré. Relance la simulation pour essayer ce programme."));
     }
   } catch (e) { saveFailed(e, saveCode); }
   showTabs();
@@ -856,7 +867,7 @@ function deleteFile() {
   if (!path || path === YAML) return;
   // Two clicks, no dialog: the button asks once
   const b = $("file-delete");
-  if (b.dataset.armed !== path) { b.dataset.armed = path; b.textContent = "Supprimer ? Clique encore"; return; }
+  if (b.dataset.armed !== path) { b.dataset.armed = path; b.textContent = T("Supprimer ? Clique encore"); return; }
   call("delete_file", { path }).then((r) => {
     buffers.delete(path);
     code.forget(path);
@@ -913,9 +924,9 @@ function remember() {
 }
 
 function locked() {
-  if (runActive) { fail("La simulation tourne : arrête-la pour changer le montage."); return true; }
-  if (broken) { fail("Corrige d'abord domiot.yaml, à gauche."); return true; }
-  if (typedYaml()) { fail("domiot.yaml est modifié à gauche : enregistre-le d'abord (Ctrl+S)."); return true; }
+  if (runActive) { fail(T("La simulation tourne : arrête-la pour changer le montage.")); return true; }
+  if (broken) { fail(T("Corrige d'abord domiot.yaml, à gauche.")); return true; }
+  if (typedYaml()) { fail(T("domiot.yaml est modifié à gauche : enregistre-le d'abord (Ctrl+S).")); return true; }
   return false;
 }
 
@@ -961,7 +972,7 @@ const type = (part) => cat.parts[part.type] || null;
 const board = () => cat.boards[project.board] || null;
 const partById = (id) => project.parts.find((p) => p.id === id);
 const buses = () => (project.buses && typeof project.buses === "object" ? project.buses : {});
-const named = (typeName) => cat.fr.parts[typeName] || TOOLS[typeName] || { name: typeName, text: "Composant à toi", group: "", words: "" };
+const named = (typeName) => cat.words.parts[typeName] || TOOLS[typeName] || { name: typeName, text: T("Composant à toi"), group: "", words: "" };
 const isPower = (t) => !!t && Object.keys(t.ports).length > 0 && !t.bus;
 
 function freshId(base) {
@@ -1004,8 +1015,8 @@ function addPart(typeName, at = null) {
 function renamePart(part, id) {
   const old = part.id;
   if (id === old) return true;
-  if (!ID_RE.test(id)) { fail("Un nom de composant commence par une lettre, puis des minuscules, des chiffres ou _."); return false; }
-  if (partById(id) || id in buses()) { fail(`« ${id} » est déjà pris.`); return false; }
+  if (!ID_RE.test(id)) { fail(T("Un nom de composant commence par une lettre, puis des minuscules, des chiffres ou _.")); return false; }
+  if (partById(id) || id in buses()) { fail(T`« ${id} » est déjà pris.`); return false; }
   part.id = id;
   for (const link of project.power || []) {
     for (const end of ["from", "to"]) {
@@ -1193,7 +1204,7 @@ function wireUp(from, to) {
   if (a.kind === "hole" || b.kind === "hole") return addJumper(a, b);
   if (a.kind === "out") [a, b] = [b, a];  // the switch second
   if (b.kind === "out") {
-    if (!feedable(a)) { fail("Un relais alimente une pompe, une vanne, un moteur ou une lampe, pas ce composant."); return false; }
+    if (!feedable(a)) { fail(T("Un relais alimente une pompe, une vanne, un moteur ou une lampe, pas ce composant.")); return false; }
     const part = partById(a.owner);
     const ref = type(partById(b.owner)).outputs.length > 1 ? `${b.owner}.${b.role}` : b.owner;
     if (a.role) {
@@ -1215,12 +1226,12 @@ function wireUp(from, to) {
     return true;
   }
   if (a.kind === "power" && (b.kind === "power" || b.kind === "rail")) {
-    if (b.kind === "power" && a.owner === b.owner) { fail("Relie l'alimentation à un autre composant."); return false; }
+    if (b.kind === "power" && a.owner === b.owner) { fail(T("Relie l'alimentation à un autre composant.")); return false; }
     // The link goes from an output to an input; a "both" port can be either end
     let [src, dst] = [a, b];
     if (b.kind !== "rail" && (src.dir === "in" || dst.dir === "out")) [src, dst] = [dst, src];
     if (src.dir === "in" || (dst.kind !== "rail" && dst.dir === "out")) {
-      fail(`${label(src)} et ${label(dst)} ne peuvent pas être reliés : une sortie va vers une entrée.`);
+      fail(T`${label(src)} et ${label(dst)} ne peuvent pas être reliés : une sortie va vers une entrée.`);
       return false;
     }
     const name = (c, want) => (c.kind === "rail" ? `board.${c.rail}` :
@@ -1229,17 +1240,17 @@ function wireUp(from, to) {
     project.power.push({ from: name(src, "out"), to: name(dst, "in") });
     return true;
   }
-  if (b.kind === "rail") fail("Une broche de signal va sur un GPIO de la carte. L'alimentation (3V3, 5V, GND) se relie toute seule.");
-  else if (b.kind === "board" && a.kind === "power") fail("Une alimentation va sur 3V3, 5V ou une autre borne d'alimentation, pas sur un GPIO.");
-  else if (onBoard(a)) fail("Tire le fil jusqu'à la broche d'un composant.");
-  else fail("Tire le fil jusqu'à une broche de la carte.");
+  if (b.kind === "rail") fail(T("Une broche de signal va sur un GPIO de la carte. L'alimentation (3V3, 5V, GND) se relie toute seule."));
+  else if (b.kind === "board" && a.kind === "power") fail(T("Une alimentation va sur 3V3, 5V ou une autre borne d'alimentation, pas sur un GPIO."));
+  else if (onBoard(a)) fail(T("Tire le fil jusqu'à la broche d'un composant."));
+  else fail(T("Tire le fil jusqu'à une broche de la carte."));
   return false;
 }
 
 function label(c) {
   if (c.kind === "board") return c.pin;
   if (c.kind === "rail") return c.rail.toUpperCase();
-  if (c.kind === "hole") return `breadboard, trou ${c.key.split(":")[2]}`;
+  if (c.kind === "hole") return T`breadboard, trou ${c.key.split(":")[2]}`;
   const what = { gpio: c.role, out: c.role, partbus: c.role, power: c.port }[c.kind];
   return what ? `${c.owner} (${String(what).toUpperCase()})` : c.owner;
 }
@@ -1364,7 +1375,7 @@ function draw() {
   drawWires(layers, supplies);
   for (const [id, f] of Object.entries(layers)) $(id).replaceChildren(f);
   $("canvas").classList.toggle("running", runActive);
-  const hint = !project.parts.length && !broken ? "Ajoute un premier composant avec le bouton +." : "";
+  const hint = !project.parts.length && !broken ? T("Ajoute un premier composant avec le bouton +.") : "";
   $("hint").textContent = hint;
   $("hint").hidden = !hint;
 }
@@ -1381,10 +1392,10 @@ function addConn(layer, conn, title) {
 }
 
 function pinNote(info) {
-  const said = (t) => cat.fr.notes[t] || t;
-  return [info.strapping && `au démarrage : ${said(info.strapping)}`, info.reserved && `à ne pas utiliser : ${said(info.reserved)}`,
+  const said = (t) => cat.words.notes[t] || t;
+  return [info.strapping && T`au démarrage : ${said(info.strapping)}`, info.reserved && T`à ne pas utiliser : ${said(info.reserved)}`,
     info.board && said(info.board), info.console && said(info.console), info.note && said(info.note),
-    info.adc && `entrée analogique (ADC${info.adc})`, info.wake && "peut réveiller la puce"].filter(Boolean).join(" · ");
+    info.adc && T`entrée analogique (ADC${info.adc})`, info.wake && T("peut réveiller la puce")].filter(Boolean).join(" · ");
 }
 
 function drawBoard(layers) {
@@ -1395,7 +1406,7 @@ function drawBoard(layers) {
   g.dataset.node = "board";
   if (s.art.plain) {
     el("rect", { class: "box", width: s.w, height: s.h, rx: 4 }, g);
-    el("text", { x: s.w / 2, y: s.h / 2 + 3, "text-anchor": "middle" }, g).textContent = project.board || "carte ?";
+    el("text", { x: s.w / 2, y: s.h / 2 + 3, "text-anchor": "middle" }, g).textContent = project.board || T("carte ?");
   } else g.append(picture("board", `/art/${project.board}.svg`, s.w, s.h));
   el("rect", { class: "frame", x: -4, y: -4, width: s.w + 8, height: s.h + 8, rx: 5 }, g);
   grab(g, "board", s, { kind: "board" });
@@ -1407,7 +1418,7 @@ function drawBoard(layers) {
     const at = { x: p.x + pin.x, y: p.y + pin.y, side: upright ? (pin.x < s.w / 2 ? "l" : "r") : pin.side, edge: upright ? pin.side : "", node: "board" };
     if (/^GPIO/.test(pin.to)) {
       const note = pinNote((b && b.pins[pin.to]) || {});
-      addConn(layers.pins, { key: `board:${pin.to}`, kind: "board", pin: pin.to, ...at }, note ? `${pin.to} : ${note}` : pin.to);
+      addConn(layers.pins, { key: `board:${pin.to}`, kind: "board", pin: pin.to, ...at }, note ? T`${pin.to} : ${note}` : pin.to);
     } else {
       const n = (seen[pin.to] = (seen[pin.to] || 0) + 1);
       addConn(layers.pins, { key: `rail:${pin.to}${n > 1 ? `#${n}` : ""}`, kind: "rail", rail: pin.to, ...at }, pin.to.toUpperCase());
@@ -1463,7 +1474,7 @@ function drawPart(layers, part, bad, supplies) {
     if (what === "bus") Object.assign(conn, { kind: "partbus", role: name });
     if (what === "out") Object.assign(conn, { kind: "out", role: name });
     if (what === "port") Object.assign(conn, { kind: "power", port: name, dir: t ? t.ports[name] : "both" });
-    addConn(layers.pins, conn, `${part.id} : ${pin.label || what}`);
+    addConn(layers.pins, conn, T`${part.id} : ${pin.label || what}`);
   }
   drawTag(layers.tags, part, p, s, key);
 }
@@ -1645,7 +1656,7 @@ function screenPicture(id, frame) {
 }
 
 function drawTag(layer, part, p, s, key) {
-  const where = typeof part.pin === "string" ? part.pin : typeof part.through === "string" ? `par ${part.through}` : "";
+  const where = typeof part.pin === "string" ? part.pin : typeof part.through === "string" ? T`par ${part.through}` : "";
   const now = liveText(part.id);
   const w1 = textWidth(part.id, true) + (where ? textWidth(where, false) + 4 : 0);
   const w = Math.max(w1, now ? textWidth(now, true) : 0) + 12;
@@ -2074,7 +2085,7 @@ function openPicker() {
   if (locked()) return;
   $("picker").hidden = false;
   $("add").setAttribute("aria-expanded", "true");
-  $("add").title = "Fermer";
+  $("add").title = T("Fermer");
   $("filter").value = "";
   selected = null;
   showForm();
@@ -2085,13 +2096,13 @@ function openPicker() {
 function closePicker() {
   $("picker").hidden = true;
   $("add").setAttribute("aria-expanded", "false");
-  $("add").title = "Ajouter un composant";
+  $("add").title = T("Ajouter un composant");
 }
 
 function fillGroups() {
   const names = [...Object.keys(cat.parts), ...Object.keys(TOOLS)];
-  $("filter").placeholder = `Chercher parmi ${names.length} composants : écran, relais, mouvement…`;
-  $("groups").replaceChildren(...Object.entries(cat.fr.groups).map(([id, title]) => {
+  $("filter").placeholder = T`Chercher parmi ${names.length} composants : écran, relais, mouvement…`;
+  $("groups").replaceChildren(...Object.entries(cat.words.groups).map(([id, title]) => {
     const n = names.filter((t) => named(t).group === id).length;
     const b = make("button", { type: "button", data: { group: id } }, title, make("span", {}, String(n)));
     b.addEventListener("click", () => { groupShown = id; $("filter").value = ""; fillPicker(); });
@@ -2101,17 +2112,17 @@ function fillGroups() {
 
 function fillPicker() {
   const words = plainText($("filter").value.trim()).split(/\s+/).filter(Boolean);
-  const list = [...Object.keys(cat.fr.parts).filter((name) => cat.parts[name]), ...Object.keys(TOOLS)].filter((name) => {
+  const list = [...Object.keys(cat.words.parts).filter((name) => cat.parts[name]), ...Object.keys(TOOLS)].filter((name) => {
     const n = named(name);
     if (!words.length) return n.group === groupShown;
-    const all = plainText(`${name} ${n.name} ${n.text} ${n.words} ${cat.fr.groups[n.group]} ${(cat.parts[name] || {}).description || ""}`);
+    const all = plainText(`${name} ${n.name} ${n.text} ${n.words} ${cat.words.groups[n.group]} ${(cat.parts[name] || {}).description || ""}`);
     return words.every((w) => all.includes(w));
   });
   for (const b of $("groups").children) b.classList.toggle("on", !words.length && b.dataset.group === groupShown);
   const cards = list.map((name) => {
     const n = named(name);
     const image = make("img", { src: name === "led" ? "/art/led-red.svg" : `/art/${name}.svg`, alt: "" });
-    const b = make("button", { type: "button", class: "type", draggable: true, title: (cat.parts[name] || {}).bus ? `Sur un bus ${cat.parts[name].bus.toUpperCase()}` : "", data: { type: name } },
+    const b = make("button", { type: "button", class: "type", draggable: true, title: (cat.parts[name] || {}).bus ? T`Sur un bus ${cat.parts[name].bus.toUpperCase()}` : "", data: { type: name } },
       image, make("strong", {}, n.name), make("small", {}, n.text));
     b.addEventListener("click", () => addPart(name));
     b.addEventListener("dragstart", (e) => {
@@ -2123,13 +2134,13 @@ function fillPicker() {
     b.addEventListener("dragend", () => $("picker").classList.remove("dragging"));
     return b;
   });
-  if (!cards.length) cards.push(make("p", { class: "muted" }, "Aucun composant ne correspond."));
+  if (!cards.length) cards.push(make("p", { class: "muted" }, T("Aucun composant ne correspond.")));
   $("types").replaceChildren(...cards);
   $("types").scrollTop = 0;
 }
 
 function fillBoards() {
-  const option = ([id, b]) => make("option", { value: id }, `${b.name}${b.emulated ? "" : " (pas encore simulée)"}`);
+  const option = ([id, b]) => make("option", { value: id }, `${b.name}${b.emulated ? "" : T(" (pas encore simulée)")}`);
   const known = Object.entries(cat.boards).sort((x, y) => x[1].name.localeCompare(y[1].name));
   const groups = Object.entries({ esp32: "ESP32", esp32s3: "ESP32-S3", esp32c3: "ESP32-C3", esp32c6: "ESP32-C6" })
     .map(([chip, name]) => make("optgroup", { label: name }, ...known.filter(([, b]) => b.chip === chip).map(option)));
@@ -2147,7 +2158,7 @@ function field(form, labelText, input, help = "", cls = "") {
   return input;
 }
 
-const said = (v) => cat.fr.values[v] || String(v);
+const said = (v) => cat.words.values[v] || String(v);
 const isAddress = (spec) => spec.type === "integer" && spec.maximum === 127;
 const hex = (v) => (typeof v === "number" ? `0x${v.toString(16)}` : String(v));
 
@@ -2155,7 +2166,7 @@ function inputFor(spec, value) {
   if (spec.enum) {
     const options = spec.required ? spec.enum : ["", ...spec.enum];
     const s = make("select", {}, ...options.map((v) => make("option", { value: String(v) },
-      v === "" ? (spec.default !== undefined ? `${said(spec.default)} (par défaut)` : "par défaut") : said(v))));
+      v === "" ? (spec.default !== undefined ? T`${said(spec.default)} (par défaut)` : T("par défaut")) : said(v))));
     s.value = value === undefined ? "" : String(value);
     return s;
   }
@@ -2166,7 +2177,7 @@ function inputFor(spec, value) {
   }
   const i = make("input", { value: value === undefined ? "" : isAddress(spec) ? hex(value) : String(value) });
   const usual = spec.default === undefined ? "" : isAddress(spec) ? hex(spec.default) : String(spec.default);
-  i.placeholder = spec.required ? `à remplir${spec.unit ? `, en ${spec.unit}` : ""}` : usual || (spec.unit ? `en ${spec.unit}` : "");
+  i.placeholder = spec.required ? (spec.unit ? T`à remplir, en ${spec.unit}` : T("à remplir")) : usual || (spec.unit ? T`en ${spec.unit}` : "");
   return i;
 }
 
@@ -2215,12 +2226,12 @@ function showForm() {
   if (selected.kind === "breadboard") {
     $("form-title").textContent = TOOLS.breadboard.name;
     $("form-kind").textContent = TOOLS.breadboard.text;
-    form.append(make("p", { class: "wide" }, "Pose un composant dessus : ses pattes entrent dans les trous. Tire un fil d'un trou à un autre trou ou à une broche de la carte."),
-      make("p", { class: "wide muted" }, "Les cinq trous d'une demi-colonne sont reliés entre eux. Les lignes + et − le sont sur toute la longueur ; elles partent du 3V3 et du GND de la carte."));
+    form.append(make("p", { class: "wide" }, T("Pose un composant dessus : ses pattes entrent dans les trous. Tire un fil d'un trou à un autre trou ou à une broche de la carte.")),
+      make("p", { class: "wide muted" }, T("Les cinq trous d'une demi-colonne sont reliés entre eux. Les lignes + et − le sont sur toute la longueur ; elles partent du 3V3 et du GND de la carte.")));
     return;
   }
   if (selected.kind === "wire") {
-    $("form-title").textContent = "Fil";
+    $("form-title").textContent = T("Fil");
     $("form-kind").textContent = "";
     const ends = [selected.wire.a, selected.wire.b].map((k) => (conns.has(k) ? label(conns.get(k)) : k));
     form.append(make("p", { class: "wide" }, `${ends[0]} → ${ends[1]}`));
@@ -2228,17 +2239,17 @@ function showForm() {
   }
   const t = type(part);
   $("form-title").textContent = part.id;
-  $("form-kind").textContent = `${named(part.type).name}, ${named(part.type).text[0].toLowerCase()}${named(part.type).text.slice(1)}`;
+  $("form-kind").textContent = `${named(part.type).name}, ${named(part.type).text.replace(/^\p{Lu}(?=\p{Ll}|[ '])/u, (c) => c.toLowerCase())}`;
   if (runActive) return liveForm(form, part, t);
   const quantities = t ? worldOf([part]) : [];
   if (quantities.length) addSliders(form, quantities);
-  const name = field(form, "Nom", make("input", { value: part.id, spellcheck: false, data: { param: "id" } }));
+  const name = field(form, T("Nom"), make("input", { value: part.id, spellcheck: false, data: { param: "id" } }));
   name.addEventListener("change", () => {
     if (!locked() && renamePart(part, name.value.trim())) { fail(""); changed(); showForm(); } else name.value = part.id;
   });
-  if (typeof part.pin === "string" && !Object.keys((t && t.params) || {}).length) fact(form, "Broche", part.pin);
+  if (typeof part.pin === "string" && !Object.keys((t && t.params) || {}).length) fact(form, T("Broche"), part.pin);
   for (const [key, spec] of Object.entries((t && t.params) || {})) {
-    const [title, help] = cat.fr.params[key] || [key, spec.description || ""];
+    const [title, help] = cat.words.params[key] || [key, spec.description || ""];
     const cls = spec.type === "boolean" ? "check" : spec.type === "object" ? "wide" : "";
     const input = field(form, title, inputFor(spec, part[key]), help, cls);
     input.dataset.param = key;
@@ -2253,7 +2264,7 @@ function showForm() {
   if (part.bus in buses()) busFields(form, part.bus);
   const known = new Set(["id", "type", "pin", "pins", "through", "bus", ...(t ? Object.keys(t.params) : [])]);
   const others = Object.keys(part).filter((k) => !known.has(k));
-  if (others.length) form.append(make("p", { class: "muted wide" }, `Gardé tel quel dans domiot.yaml : ${others.join(", ")}.`));
+  if (others.length) form.append(make("p", { class: "muted wide" }, T`Gardé tel quel dans domiot.yaml : ${others.join(", ")}.`));
   if (t) guideOf(form, part, t.guide);
 }
 
@@ -2261,12 +2272,12 @@ function showForm() {
 function guideOf(form, part, guide) {
   if (!guide.use) return;
   const box = make("section", { class: "wide guide" },
-    make("h3", {}, "À quoi ça sert"), make("p", {}, guide.use),
-    make("h3", {}, "Pour le brancher"), make("p", {}, guide.wiring));
+    make("h3", {}, T("À quoi ça sert")), make("p", {}, guide.use),
+    make("h3", {}, T("Pour le brancher")), make("p", {}, guide.wiring));
   if (guide.code && isSketch(firmwareFile()) && libraries()) {
-    const b = make("button", { type: "button", id: "insert-code" }, "Insérer le code");
+    const b = make("button", { type: "button", id: "insert-code" }, T("Insérer le code"));
     b.addEventListener("click", () => insertCode(part));
-    box.append(make("div", { class: "bar" }, b, make("span", { class: "muted" }, "Un exemple prêt à lancer, dans ton main.cpp.")));
+    box.append(make("div", { class: "bar" }, b, make("span", { class: "muted" }, T("Un exemple prêt à lancer, dans ton main.cpp."))));
   }
   form.append(box);
 }
@@ -2293,7 +2304,7 @@ async function insertCode(part) {
     code.goTo(at < 0 ? 1 : at + 1);
     showSide("code");
     fail("");
-    setNote(r.ini === before[ini] ? `Code de ${part.id} ajouté.` : `Code de ${part.id} ajouté, avec sa bibliothèque dans platformio.ini.`);
+    setNote(r.ini === before[ini] ? T`Code de ${part.id} ajouté.` : T`Code de ${part.id} ajouté, avec sa bibliothèque dans platformio.ini.`);
   } catch (e) { fail(fr(e.message)); }
 }
 
@@ -2302,7 +2313,7 @@ function busFields(form, id) {
   const i2c = bus.type === "i2c";
   const spec = { unit: i2c ? "kHz" : "MHz", default: i2c ? "100 kHz" : "10 MHz" };
   const with_ = project.parts.filter((p) => p.bus === id).map((p) => p.id);
-  const f = field(form, `Vitesse du bus ${bus.type.toUpperCase()}`, inputFor(spec, bus.frequency), `Le bus ${id}, partagé par : ${with_.join(", ") || "aucun composant"}`);
+  const f = field(form, T`Vitesse du bus ${bus.type.toUpperCase()}`, inputFor(spec, bus.frequency), T`Le bus ${id}, partagé par : ${with_.join(", ") || T("aucun composant")}`);
   f.dataset.bus = id;
   f.addEventListener("change", () => {
     if (locked()) { showForm(); return; }
@@ -2315,9 +2326,9 @@ function busFields(form, id) {
 function boardForm(form) {
   const b = board();
   $("form-title").textContent = b ? b.name : project.board;
-  $("form-kind").textContent = b ? `Carte ${b.chip.toUpperCase()}${b.emulated ? "" : ", pas encore simulée"}` : "Carte inconnue";
-  const wiresOn = field(form, "Montrer les fils d'alimentation", make("input", { type: "checkbox", checked: layout.supply !== false }),
-    "Les fils 3V3, 5V et GND des composants, posés automatiquement", "check wide");
+  $("form-kind").textContent = b ? T`Carte ${b.chip.toUpperCase()}${b.emulated ? "" : T(", pas encore simulée")}` : T("Carte inconnue");
+  const wiresOn = field(form, T("Montrer les fils d'alimentation"), make("input", { type: "checkbox", checked: layout.supply !== false }),
+    T("Les fils 3V3, 5V et GND des composants, posés automatiquement"), "check wide");
   wiresOn.addEventListener("change", () => {
     if (wiresOn.checked) delete layout.supply; else layout.supply = false;
     dirty = true;
@@ -2356,18 +2367,18 @@ function showIssues(list) {
   const warnings = issues.length - errors;
   const count = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
   $("count").textContent = String(issues.length);
-  $("problems").textContent = [errors && count(errors, "erreur"), warnings && count(warnings, "remarque")].filter(Boolean).join(", ") || "Aucune erreur";
+  $("problems").textContent = [errors && count(errors, T("erreur")), warnings && count(warnings, T("remarque"))].filter(Boolean).join(", ") || T("Aucune erreur");
   $("problems").className = `link ${errors ? "error" : warnings ? "warning" : "ok"}`;
   $("issues").replaceChildren(...issues.map((i) => {
     const id = ownerOf(i);
     const param = /^parts\[\d+\]\.(\w+)/.exec(i.where || "");
-    const setting = param && cat.fr.params[param[1]] ? `, ${cat.fr.params[param[1]][0].toLowerCase()}` : "";
-    const b = make("button", { type: "button" }, make("b", {}, `${id ? id + setting : [i.file, i.build ? `ligne ${i.line}` : i.where].filter(Boolean).join(", ")} : `), fr(i.message));
+    const setting = param && cat.words.params[param[1]] ? `, ${cat.words.params[param[1]][0].toLowerCase()}` : "";
+    const b = make("button", { type: "button" }, make("b", {}, T`${id ? id + setting : [i.file, i.build ? T`ligne ${i.line}` : i.where].filter(Boolean).join(", ")} : `), fr(i.message));
     b.addEventListener("click", () => {
       if (id) { selected = { kind: "part", id }; showForm(); draw(); reveal(`part:${id}`); } else showProblem(i);
     });
     return make("li", { class: i.severity }, b);
-  }), ...(issues.length ? [] : [make("li", { class: "muted" }, "Rien à corriger.")]));
+  }), ...(issues.length ? [] : [make("li", { class: "muted" }, T("Rien à corriger."))]));
   $("run").disabled = !canRun();
   draw();
 }
@@ -2428,7 +2439,7 @@ function fillScenarios(names) {
   const sel = $("scenario");
   const was = sel.value;
   const known = sel.options.length > 0;
-  sel.replaceChildren(...names.map((n) => make("option", { value: n }, n)), make("option", { value: "" }, "Sans scénario"));
+  sel.replaceChildren(...names.map((n) => make("option", { value: n }, n)), make("option", { value: "" }, T("Sans scénario")));
   if (names.includes(was) || (known && was === "" && !scenarioFree)) sel.value = was;
   scenarioFree = !names.length;  // no choice: a first scenario will be chosen by itself
   sel.hidden = !names.length || runActive;
@@ -2451,7 +2462,7 @@ async function startRun() {
   $("run").disabled = true;
   try {
     if (!await save()) return;
-    if (issues.some((i) => i.severity === "error")) { openPanel("issues"); fail("Corrige d'abord les erreurs de la liste des problèmes."); return; }
+    if (issues.some((i) => i.severity === "error")) { openPanel("issues"); fail(T("Corrige d'abord les erreurs de la liste des problèmes.")); return; }
     watchBuild("run");
     await call("run_start", { project, header, layout, ...base(YAML), scenario: $("scenario").value });
     setRunning(true);
@@ -2489,11 +2500,11 @@ function setRunning(on) {
 
 function runState(what) {
   $("run-state").dataset.state = what;
-  $("run-state").textContent = { starting: "démarrage…", paused: "en pause", end: "fin du scénario" }[what] || "";
+  $("run-state").textContent = { starting: T("démarrage…"), paused: T("en pause"), end: T("fin du scénario") }[what] || "";
   $("run-play").hidden = !["paused", "end"].includes(what);
   $("run-pause").hidden = what !== "running";
   for (const b of document.querySelectorAll("[data-action]")) b.disabled = what === "starting";
-  $("run-play").title = what === "end" ? "Voir le bilan" : "Reprendre";
+  $("run-play").title = what === "end" ? T("Voir le bilan") : T("Reprendre");
 }
 
 function runCall(cmd, args = {}) {
@@ -2536,7 +2547,7 @@ function stopRun() {
   if (ended) { quietly("resume"); return; }
   stopping = true;
   watchBuild("");
-  setNote("La simulation s'arrête…");
+  setNote(T("La simulation s'arrête…"));
   call("run_stop").catch((e) => fail(e.message));
 }
 
@@ -2547,7 +2558,7 @@ function pushed(msg) {
       return;
     case "system_exit":
       if (sys && msg.system === sys.system) {
-        appendOut(msg.code === 0 ? "\n(simulation terminée, tout est bon)\n" : `\n(simulation terminée, code ${msg.code})\n`);
+        appendOut(msg.code === 0 ? T("\n(simulation terminée, tout est bon)\n") : T`\n(simulation terminée, code ${msg.code})\n`);
         setSystemRunning(false);
       }
       return;
@@ -2584,7 +2595,7 @@ function pushed(msg) {
       showTools(msg.tools);
       if (msg.code !== 0) {
         const why = (/^(Cannot (prepare|install):|The emulator is installed but)[^]*/m.exec(msg.tail) || [""])[0];
-        fail(why ? fr(why) : `L'installation des outils a échoué :\n${msg.tail.split("\n").slice(-6).join("\n")}`);
+        fail(why ? fr(why) : T`L'installation des outils a échoué :\n${msg.tail.split("\n").slice(-6).join("\n")}`);
       }
       return;
     case "run_started":
@@ -2596,10 +2607,12 @@ function pushed(msg) {
       watchBuild("");
       setRunning(false);
       if (msg.errors && msg.errors.length && !stopping) { stopping = false; buildFailed(msg.errors); return; }
-      if (stopping) setNote("Simulation arrêtée.", "brief");
-      else if (msg.code === 0) setNote($("events").querySelector(".check") ? "Simulation terminée : toutes les vérifications du scénario sont bonnes." : "Simulation terminée.", "passed");
-      else if (failed) setNote(`Simulation terminée : ${failed} vérification${failed > 1 ? "s ont échoué" : " a échoué"}. Le détail est dans le journal.`, "lost");
-      else setNote("La simulation s'est arrêtée sur une erreur.", "lost");
+      if (stopping) setNote(T("Simulation arrêtée."), "brief");
+      else if (msg.code === 0) setNote($("events").querySelector(".check") ? T("Simulation terminée : toutes les vérifications du scénario sont bonnes.") : T("Simulation terminée."), "passed");
+      else if (failed) setNote(failed > 1
+        ? T`Simulation terminée : ${failed} vérifications ont échoué. Le détail est dans le journal.`
+        : T("Simulation terminée : une vérification a échoué. Le détail est dans le journal."), "lost");
+      else setNote(T("La simulation s'est arrêtée sur une erreur."), "lost");
       if (msg.code !== 0 && msg.tail && !stopping && !failed) {
         const why = msg.tail.split("\n").find((l) => l.startsWith("Cannot start:"));
         fail(why ? fr(why) : msg.tail.split("\n").slice(-6).join("\n"));
@@ -2618,7 +2631,8 @@ function buildFailed(errors) {
   openPanel("issues");
   program = "bad";
   showProgram();
-  setNote(`Le programme ne compile pas : ${errors.length > 1 ? `${errors.length} erreurs` : "une erreur"} à corriger.`, "lost");
+  setNote(errors.length > 1
+    ? T`Le programme ne compile pas : ${errors.length} erreurs à corriger.` : T("Le programme ne compile pas : une erreur à corriger."), "lost");
   showProblem(buildErrors[0]);
 }
 
@@ -2642,7 +2656,7 @@ function runMessage(m) {
   if (m.msg === "paused" || m.msg === "resumed") {
     ended = m.msg === "paused" && !!m.at_end;
     if ($("run-state").dataset.state !== "starting" || ended) runState(m.msg === "resumed" ? "running" : ended ? "end" : "paused");
-    if (ended) setNote("Le scénario est fini. Appuie sur ▶ pour voir le bilan."); else if (m.msg === "resumed") setNote("");
+    if (ended) setNote(T("Le scénario est fini. Appuie sur ▶ pour voir le bilan.")); else if (m.msg === "resumed") setNote("");
     refresh();
   }
 }
@@ -2651,12 +2665,13 @@ function runMessage(m) {
 function clock(label, short = false) {
   const m = /^day (\d+) (\d\d:\d\d:\d\d)(?:\.(\d))?/.exec(label || "");
   if (!m) return label || "";
-  return short ? `J${m[1]} ${m[2]},${m[3] || 0}` : `${m[1] === "1" ? "" : `Jour ${m[1]}, `}${m[2]}`;
+  return short ? `${LANG === "fr" ? "J" : "D"}${m[1]} ${m[2]}${LANG === "fr" ? "," : "."}${m[3] || 0}` : `${m[1] === "1" ? "" : T`Jour ${m[1]}, `}${m[2]}`;
 }
 
-// What a part's text says, in French: "on", "turned left 20 %", "played 1.5 s"
+// What a part's text says, in the page's language: "on", "turned left 20 %", "played 1.5 s"
 function spoken(text) {
-  const words = cat.fr.texts;
+  const words = cat.words.texts;
+  if (LANG !== "fr") return String(text);
   if (text in words) return words[text];
   return String(text)
     .replace(/^off, (\S+) mL given$/, "éteint, $1 mL donnés").replace(/^([\d, ]+) on$/, "$1 en marche")
@@ -2669,25 +2684,25 @@ function spoken(text) {
     .replace(/^fix /, "position ").replace(/ deg$/, "°").replace(/ turns$/, " tours").replace(/^blank$/, "écran vide");
 }
 
-const did = (action) => (cat.fr.actions[action] || cat.fr.actions[String(action).split("_")[0]] || [action, action])[1]
-  + (cat.fr.actions[action] || !String(action).includes("_") ? "" : ` ${String(action).split("_").slice(1).join("_")}`);
+const did = (action) => (cat.words.actions[action] || cat.words.actions[String(action).split("_")[0]] || [action, action])[1]
+  + (cat.words.actions[action] || !String(action).includes("_") ? "" : ` ${String(action).split("_").slice(1).join("_")}`);
 
 // An event of the run: who, what, and its colour
 function told(e) {
   switch (e.kind) {
-    case "wake": return ["carte", e.cause === "timer" ? "se réveille à l'heure prévue" : `se réveille par ${[].concat(e.pins || []).map((p) => (typeof p === "number" ? `GPIO${p}` : p)).join(", ") || "une broche"}`];
-    case "chip": case "sleep": return ["carte", "s'endort"];
+    case "wake": return [T("carte"), e.cause === "timer" ? T("se réveille à l'heure prévue") : T`se réveille par ${[].concat(e.pins || []).map((p) => (typeof p === "number" ? `GPIO${p}` : p)).join(", ") || T("une broche")}`];
+    case "chip": case "sleep": return [T("carte"), T("s'endort")];
     case "scenario": { const [who, what] = String(e.action || "").split("."); return [who, did(what)]; }
-    case "world": { const w = cat.fr.world[e.quantity]; return w ? [w[0], e.value === null ? "selon le scénario" : worldText(e.quantity, e.value)] : null; }
+    case "world": { const w = cat.words.world[e.quantity]; return w ? [w[0], e.value === null ? T("selon le scénario") : worldText(e.quantity, e.value)] : null; }
     case "output": return [e.part, spoken(e.shows ?? "")];
-    case "mqtt": return ["MQTT", `${e.topic} : ${e.payload}`];
+    case "mqtt": return ["MQTT", T`${e.topic} : ${e.payload}`];
     case "ha": return ["Notification", [e.title, e.message].filter(Boolean).join(" : ")];
     // The serial monitor has them all; the journal, those meant for domIOT
-    case "firmware": return String(e.line).startsWith("[domiot]") ? ["programme", e.line] : null;
-    case "stall": return ["carte", `ne répond plus : ${e.why || ""}`, "bad"];
+    case "firmware": return String(e.line).startsWith("[domiot]") ? [T("programme"), e.line] : null;
+    case "stall": return [T("carte"), T`ne répond plus : ${e.why || ""}`, "bad"];
     case "check": {
-      const word = { ok: "réussie", failed: "échouée", later: "pas encore vérifiable", none: "non vérifiée" }[e.status] || e.status;
-      return ["Vérification", `${word} : ${e.check}${e.detail ? ` (${fr(e.detail)})` : ""}`, e.status === "ok" ? "good" : e.status === "failed" ? "bad" : ""];
+      const word = { ok: T("réussie"), failed: T("échouée"), later: T("pas encore vérifiable"), none: T("non vérifiée") }[e.status] || e.status;
+      return [T("Vérification"), T`${word} : ${e.check}${e.detail ? ` (${fr(e.detail)})` : ""}`, e.status === "ok" ? "good" : e.status === "failed" ? "bad" : ""];
     }
   }
   return null;
@@ -2738,9 +2753,9 @@ function actionsOf(part) {
   const names = { rc522: "cards", ir_receiver: "codes", rf_receiver: "codes", microphone: "sounds" }[part.type];
   return (t ? t.actions : []).flatMap((a) => {
     if (["press", "release"].includes(a) && "sw" in namedRoles(t) && !wired.sw) return [];
-    const text = (cat.fr.actions[a] || [a])[0];
+    const text = (cat.words.actions[a] || [a])[0];
     if (!["present", "receive", "say"].includes(a)) return [[a, text]];
-    return Object.keys(part[names] || {}).map((n) => [`${a}_${n}`, `${text} : ${n}`]);
+    return Object.keys(part[names] || {}).map((n) => [`${a}_${n}`, T`${text} : ${n}`]);
   });
 }
 
@@ -2785,14 +2800,14 @@ function liveText(id) {
   if (!live) return "";
   const bits = [];
   const p = (live.parts || []).find((x) => x.id === id);
-  if (p && p.closed) bits.push(p.closed.length ? `marche : ${p.closed.join(", ")}` : "tous sur arrêt");
+  if (p && p.closed) bits.push(p.closed.length ? T`marche : ${p.closed.join(", ")}` : T("tous sur arrêt"));
   else if (p && p.state && !/^(set|touch)_\d/.test(p.state)) bits.push(did(p.state));
   const out = live.outputs && live.outputs[id];
   if (out && out.shows) bits.push(spoken(out.shows));
   const sensor = live.sensors && live.sensors[id];
   if (sensor) {
     for (const [k, v] of Object.entries(sensor)) {
-      const known = cat.fr.quantities[k];
+      const known = cat.words.quantities[k];
       if (known && typeof v === "number") bits.push(`${known[0]}${nicely(v * known[2], 1)} ${known[1]}`);
     }
   }
@@ -2801,11 +2816,11 @@ function liveText(id) {
   return text.length > 44 ? `${text.slice(0, 43)}…` : text;
 }
 
-const nicely = (v, digits) => v.toLocaleString("fr-FR", { maximumFractionDigits: digits });
+const nicely = (v, digits) => v.toLocaleString(LOCALE, { maximumFractionDigits: digits });
 
 function liveForm(form, part, t) {
   if (t) addSliders(form, worldOf([part]));
-  const line = make("div", { class: "fact wide" }, make("span", {}, "En ce moment"), make("span", { class: "now" }, liveText(part.id) || "–"));
+  const line = make("div", { class: "fact wide" }, make("span", {}, T("En ce moment")), make("span", { class: "now" }, liveText(part.id) || "–"));
   form.append(line);
   if (isKnob(part)) form.append(knobSlider(part));
   const acts = actionButtons(part);
@@ -2820,18 +2835,18 @@ const sending = new Map(); // quantity -> the value to send next
 // The world's quantities some parts measure
 function worldOf(parts) {
   const all = new Set();
-  for (const p of parts) for (const q of (type(p) || {}).quantities || []) if (q in cat.fr.world && !isPower(type(p))) all.add(q);
+  for (const p of parts) for (const q of (type(p) || {}).quantities || []) if (q in cat.words.world && !isPower(type(p))) all.add(q);
   return [...all];
 }
 
 function worldText(quantity, value) {
-  const [, unit, factor, , , , digits] = cat.fr.world[quantity];
+  const [, unit, factor, , , , digits] = cat.words.world[quantity];
   return `${nicely(value * factor, digits)} ${unit}`;
 }
 
 // A wide range (light, CO2) has more room for its small values
 function scaleOf(quantity) {
-  const [, , factor, min, max, step] = cat.fr.world[quantity];
+  const [, , factor, min, max, step] = cat.words.world[quantity];
   const power = max - min >= 4000 ? 3 : 1;
   return {
     toValue: (at) => { const v = min + (max - min) * (at / 1000) ** power; return Math.round(v / step) * step / factor; },
@@ -2842,11 +2857,11 @@ function scaleOf(quantity) {
 function addSliders(box, quantities) {
   for (const quantity of quantities) {
     const scale = scaleOf(quantity);
-    const name = cat.fr.world[quantity][0];
+    const name = cat.words.world[quantity][0];
     const input = make("input", { type: "range", min: 0, max: 1000, step: 1, data: { world: quantity } });
     input.setAttribute("aria-label", name);
     const text = make("b", {});
-    const reset = make("button", { type: "button", class: "link", title: "Suivre de nouveau le scénario" }, "scénario");
+    const reset = make("button", { type: "button", class: "link", title: T("Suivre de nouveau le scénario") }, T("scénario"));
     box.append(make("div", { class: "slider" }, make("div", { class: "bar" }, make("span", { class: "muted" }, name), reset, make("span", { class: "grow" }), text), input));
     input.addEventListener("input", () => setWorld(quantity, scale.toValue(+input.value)));
     reset.addEventListener("click", () => setWorld(quantity, null));
@@ -2865,7 +2880,7 @@ function setWorld(quantity, value) {
     syncSliders();
     return;
   }
-  if (live && live.world) live.world[quantity] = { value: value ?? cat.fr.defaults[quantity], set: value !== null };
+  if (live && live.world) live.world[quantity] = { value: value ?? cat.words.defaults[quantity], set: value !== null };
   syncSliders();
   const busy = sending.has(quantity);
   sending.set(quantity, value);
@@ -2881,13 +2896,13 @@ function syncSliders() {
   const world = (runActive && live && live.world) || {};
   for (const { quantity, input, text, reset, scale } of sliders) {
     const preset = (layout.world || {})[quantity];
-    const now = runActive ? world[quantity] : { value: preset ?? cat.fr.defaults[quantity], set: preset !== undefined };
+    const now = runActive ? world[quantity] : { value: preset ?? cat.words.defaults[quantity], set: preset !== undefined };
     input.disabled = isStarting();
     if (!now) { text.textContent = "–"; continue; }
     if (sending.has(quantity) && runActive) continue;
     if (document.activeElement !== input || !input.matches(":active")) input.value = scale.toPlace(now.value);
     input.style.setProperty("--at", `${input.value / 10}%`);
-    text.textContent = runActive || now.set ? worldText(quantity, now.value) : "selon le scénario";
+    text.textContent = runActive || now.set ? worldText(quantity, now.value) : T("selon le scénario");
     reset.hidden = !now.set;
   }
 }
@@ -2897,7 +2912,7 @@ function fillAct() {
   $("sliders").replaceChildren();
   addSliders($("sliders"), worldOf(project.parts));
   $("actions").replaceChildren(...project.parts.filter((p) => actionsOf(p).length || isKnob(p) && runActive).map((p) => make("div", { class: "of" }, make("span", {}, p.id), ...(isKnob(p) ? [knobSlider(p)] : actionButtons(p)))));
-  if (!$("sliders").children.length && !$("actions").children.length) $("actions").append(make("p", { class: "muted" }, "Ce montage n'a pas de capteur à régler."));
+  if (!$("sliders").children.length && !$("actions").children.length) $("actions").append(make("p", { class: "muted" }, T("Ce montage n'a pas de capteur à régler.")));
 }
 
 // --- Wokwi ------------------------------------------------------------------------------
@@ -2915,7 +2930,7 @@ function importWokwi(file) {
     showForm();
     changed();
     fit();
-    setNote(r.notes.length ? `Câblage repris, avec des remarques : ${r.notes.map(fr).join(" ; ")}` : "Câblage repris : vérifie-le, puis enregistre.");
+    setNote(r.notes.length ? T`Câblage repris, avec des remarques : ${r.notes.map(fr).join(" ; ")}` : T("Câblage repris : vérifie-le, puis enregistre."));
   }, (e) => fail(e.message));
 }
 
@@ -3001,6 +3016,7 @@ function setup() {
   on("trash-empty", "click", emptyTrash);
   on("new-firmware", "change", () => { $("new-starter-label").hidden = $("new-firmware").value !== "arduino"; });
   document.addEventListener("click", (e) => { if (!e.target.closest(".more, .menu")) closeMenus(); });
+  on("lang", "click", changeLanguage);
   on("file-delete", "click", deleteFile);
   on("new-file", "submit", newFile);
   on("new-scenario", "submit", newScenario);

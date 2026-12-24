@@ -45,7 +45,7 @@ def main() -> int:
             browser = pw.chromium.launch(**launch)
 
             def open_page():
-                page = browser.new_page(viewport={"width": 1500, "height": 900})
+                page = browser.new_page(locale="fr-FR", viewport={"width": 1500, "height": 900})
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 page.set_default_timeout(10000)
                 page.goto(url)

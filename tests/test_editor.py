@@ -213,7 +213,7 @@ def test_every_part_and_board_has_its_drawing_and_its_pins() -> None:
 
 def test_every_word_of_the_catalogue_is_in_french() -> None:
     data = editor.catalogue_data()
-    words = data["fr"]
+    words = data["words"]
     for name, t in data["parts"].items():
         assert words["parts"][name]["group"] in words["groups"], name
         assert set(t["params"]) <= set(words["params"]), name

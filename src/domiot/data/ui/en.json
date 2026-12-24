@@ -1,0 +1,1734 @@
+{
+ "groups": {
+  "lumiere": "Light",
+  "contacts": "Buttons and contacts",
+  "air": "Temperature and air",
+  "meteo": "Presence and weather",
+  "ecrans": "Screens",
+  "puissance": "Relays and pumps",
+  "moteurs": "Motors",
+  "son": "Sound",
+  "radio": "Radio and badges",
+  "energie": "Power supply",
+  "montage": "Assembly"
+ },
+ "parts": {
+  "led": {
+   "name": "LED",
+   "text": "With its resistor",
+   "group": "lumiere",
+   "words": "lamp light diode"
+  },
+  "rgb_led": {
+   "name": "RGB LED",
+   "text": "Three colours, three pins",
+   "group": "lumiere",
+   "words": "lamp colour color diode"
+  },
+  "ws2812": {
+   "name": "WS2812 LED strip",
+   "text": "NeoPixel, a single pin",
+   "group": "lumiere",
+   "words": "neopixel colour color lamp"
+  },
+  "push_button": {
+   "name": "Push button",
+   "text": "Or a switch",
+   "group": "contacts",
+   "words": "press key"
+  },
+  "reed_switch": {
+   "name": "Magnetic contact",
+   "text": "Door, hatch or window",
+   "group": "contacts",
+   "words": "reed magnet door window opening"
+  },
+  "hall_sensor": {
+   "name": "Hall effect sensor",
+   "text": "Detects a magnet (A3144)",
+   "group": "contacts",
+   "words": "magnetic"
+  },
+  "touch_sensor": {
+   "name": "Touch pad",
+   "text": "TTP223 module",
+   "group": "contacts",
+   "words": "capacitive button"
+  },
+  "tilt_switch": {
+   "name": "Tilt sensor",
+   "text": "SW-520D ball switch",
+   "group": "contacts",
+   "words": "lean fall"
+  },
+  "vibration_sensor": {
+   "name": "Vibration sensor",
+   "text": "SW-420 module",
+   "group": "contacts",
+   "words": "shock shake"
+  },
+  "dht22": {
+   "name": "DHT22",
+   "text": "Temperature, humidity",
+   "group": "air",
+   "words": "thermometer am2302"
+  },
+  "dht11": {
+   "name": "DHT11",
+   "text": "Temperature, humidity",
+   "group": "air",
+   "words": "thermometer"
+  },
+  "ds18b20": {
+   "name": "DS18B20",
+   "text": "1-Wire thermometer",
+   "group": "air",
+   "words": "temperature probe"
+  },
+  "bme280": {
+   "name": "BME280",
+   "text": "Temperature, humidity, pressure",
+   "group": "air",
+   "words": "thermometer barometer"
+  },
+  "aht20": {
+   "name": "AHT20",
+   "text": "Temperature, humidity",
+   "group": "air",
+   "words": "thermometer"
+  },
+  "sht31": {
+   "name": "SHT31",
+   "text": "Temperature, humidity",
+   "group": "air",
+   "words": "thermometer"
+  },
+  "scd40": {
+   "name": "SCD40 / SCD41",
+   "text": "CO₂, temperature, humidity",
+   "group": "air",
+   "words": "air quality"
+  },
+  "mq2": {
+   "name": "MQ-2",
+   "text": "Smoke and gas",
+   "group": "air",
+   "words": "detector lpg"
+  },
+  "mq135": {
+   "name": "MQ-135",
+   "text": "Air quality",
+   "group": "air",
+   "words": "co2 pollution"
+  },
+  "pir": {
+   "name": "Motion detector",
+   "text": "PIR HC-SR501",
+   "group": "meteo",
+   "words": "presence infrared"
+  },
+  "flame_sensor": {
+   "name": "Flame detector",
+   "text": "KY-026 module",
+   "group": "meteo",
+   "words": "fire"
+  },
+  "bh1750": {
+   "name": "Light sensor",
+   "text": "BH1750, in lux",
+   "group": "meteo",
+   "words": "brightness lux sun"
+  },
+  "rain_sensor": {
+   "name": "Rain sensor",
+   "text": "YL-83 plate",
+   "group": "meteo",
+   "words": "water weather"
+  },
+  "soil_moisture": {
+   "name": "Soil moisture",
+   "text": "Capacitive v1.2",
+   "group": "meteo",
+   "words": "earth plant watering garden"
+  },
+  "voltage_divider": {
+   "name": "Voltage divider",
+   "text": "Read a voltage, a battery",
+   "group": "energie",
+   "words": "resistor adc"
+  },
+  "lcd1602": {
+   "name": "16 × 2 LCD screen",
+   "text": "Or 20 × 4, over I2C",
+   "group": "ecrans",
+   "words": "display text"
+  },
+  "ssd1306": {
+   "name": "OLED screen",
+   "text": "SSD1306, 128 × 64",
+   "group": "ecrans",
+   "words": "display"
+  },
+  "tft": {
+   "name": "TFT colour screen",
+   "text": "ILI9341 or ST7789",
+   "group": "ecrans",
+   "words": "display color"
+  },
+  "epaper": {
+   "name": "E-paper",
+   "text": "Black and white, SPI",
+   "group": "ecrans",
+   "words": "display e-ink"
+  },
+  "nextion": {
+   "name": "Nextion screen",
+   "text": "Touch, over UART",
+   "group": "ecrans",
+   "words": "display hmi"
+  },
+  "minitel": {
+   "name": "Minitel",
+   "text": "On its DIN socket",
+   "group": "ecrans",
+   "words": "3615 terminal keyboard"
+  },
+  "relay": {
+   "name": "Relay",
+   "text": "5 V module",
+   "group": "puissance",
+   "words": "switch lamp mains"
+  },
+  "servo": {
+   "name": "Servo",
+   "text": "SG90, 0 to 180°",
+   "group": "moteurs",
+   "words": "motor angle"
+  },
+  "stepper_a4988": {
+   "name": "Stepper motor",
+   "text": "With an A4988 driver",
+   "group": "moteurs",
+   "words": "nema drv8825"
+  },
+  "stepper_uln2003": {
+   "name": "28BYJ-48 stepper motor",
+   "text": "With a ULN2003 driver",
+   "group": "moteurs",
+   "words": ""
+  },
+  "dc_motor": {
+   "name": "DC motor",
+   "text": "With an L298N driver",
+   "group": "moteurs",
+   "words": "wheel pump"
+  },
+  "solenoid_valve": {
+   "name": "Solenoid valve",
+   "text": "For water, 12 V",
+   "group": "puissance",
+   "words": "watering"
+  },
+  "buzzer": {
+   "name": "Buzzer",
+   "text": "Active or passive",
+   "group": "son",
+   "words": "beep alarm ring"
+  },
+  "speaker": {
+   "name": "Speaker",
+   "text": "With a MAX98357A amplifier",
+   "group": "son",
+   "words": "i2s audio sound"
+  },
+  "microphone": {
+   "name": "Microphone",
+   "text": "INMP441, I2S",
+   "group": "son",
+   "words": "voice audio sound"
+  },
+  "sound_sensor": {
+   "name": "Noise detector",
+   "text": "KY-038 module",
+   "group": "meteo",
+   "words": "microphone sound"
+  },
+  "ir_transmitter": {
+   "name": "Infrared transmitter",
+   "text": "NEC remote control",
+   "group": "radio",
+   "words": "ir led remote"
+  },
+  "ir_receiver": {
+   "name": "Infrared receiver",
+   "text": "TSOP38238, VS1838B",
+   "group": "radio",
+   "words": "ir remote control"
+  },
+  "rf_transmitter": {
+   "name": "433 MHz transmitter",
+   "text": "FS1000A module",
+   "group": "radio",
+   "words": "rf radio plug"
+  },
+  "rf_receiver": {
+   "name": "433 MHz receiver",
+   "text": "RXB6 module",
+   "group": "radio",
+   "words": "rf radio"
+  },
+  "rc522": {
+   "name": "Badge reader",
+   "text": "RFID RC522",
+   "group": "radio",
+   "words": "nfc card mifare tag"
+  },
+  "gps": {
+   "name": "GPS",
+   "text": "NEO-6M",
+   "group": "radio",
+   "words": "position satellite"
+  },
+  "li_ion_18650": {
+   "name": "18650 battery",
+   "text": "Li-ion 3.7 V",
+   "group": "energie",
+   "words": "cell accumulator"
+  },
+  "solar_panel": {
+   "name": "Solar panel",
+   "text": "Follows the hour and the weather",
+   "group": "energie",
+   "words": "sun photovoltaic"
+  },
+  "usb_power": {
+   "name": "USB power",
+   "text": "5 V, can be unplugged",
+   "group": "energie",
+   "words": "mains charger"
+  },
+  "tp4056": {
+   "name": "TP4056 charger",
+   "text": "Li-ion, from USB",
+   "group": "energie",
+   "words": "battery charge"
+  },
+  "cn3791": {
+   "name": "CN3791 solar charger",
+   "text": "MPPT",
+   "group": "energie",
+   "words": "battery charge"
+  },
+  "ldo_ht7333": {
+   "name": "HT7333 regulator",
+   "text": "3.3 V, very low consumption",
+   "group": "energie",
+   "words": "ldo voltage"
+  },
+  "ldo_ams1117": {
+   "name": "AMS1117 regulator",
+   "text": "3.3 V",
+   "group": "energie",
+   "words": "ldo voltage"
+  },
+  "ldo_me6211": {
+   "name": "ME6211 regulator",
+   "text": "3.3 V",
+   "group": "energie",
+   "words": "ldo voltage"
+  },
+  "dw01": {
+   "name": "Battery protection",
+   "text": "DW01 + FS8205",
+   "group": "energie",
+   "words": "cut-off"
+  },
+  "max17048": {
+   "name": "Battery gauge",
+   "text": "MAX17048",
+   "group": "energie",
+   "words": "level percentage fuel"
+  },
+  "ina219": {
+   "name": "Current meter",
+   "text": "INA219",
+   "group": "energie",
+   "words": "ammeter voltage"
+  },
+  "pzem004t": {
+   "name": "Electricity meter",
+   "text": "PZEM-004T, mains",
+   "group": "energie",
+   "words": "consumption watt energy"
+  },
+  "dfplayer": {
+   "name": "DFPlayer MP3 player",
+   "text": "Sounds from an SD card, UART",
+   "group": "son",
+   "words": "music audio"
+  },
+  "slide_switch": {
+   "name": "Slide switch",
+   "text": "Stays where you push it",
+   "group": "contacts",
+   "words": "button lever on off"
+  },
+  "dip_switch": {
+   "name": "DIP switches",
+   "text": "A block of 8",
+   "group": "contacts",
+   "words": "setting address configuration"
+  },
+  "rotary_encoder": {
+   "name": "Rotary encoder",
+   "text": "KY-040, with a button",
+   "group": "contacts",
+   "words": "knob volume menu"
+  },
+  "potentiometer": {
+   "name": "Potentiometer",
+   "text": "Rotary, 10 kΩ",
+   "group": "contacts",
+   "words": "knob setting volume dimmer"
+  },
+  "slide_potentiometer": {
+   "name": "Slide potentiometer",
+   "text": "As on a mixing desk",
+   "group": "contacts",
+   "words": "slider fader setting"
+  },
+  "joystick": {
+   "name": "Joystick",
+   "text": "Two axes and a button",
+   "group": "contacts",
+   "words": "gamepad game ky-023 drone"
+  },
+  "led_bar": {
+   "name": "10-LED bar",
+   "text": "A level at a glance",
+   "group": "lumiere",
+   "words": "bargraph level meter"
+  },
+  "relay_dpdt": {
+   "name": "Double relay",
+   "text": "DPDT, two circuits",
+   "group": "puissance",
+   "words": "ks2e reverse motor direction"
+  },
+  "photoresistor": {
+   "name": "Photoresistor",
+   "text": "GL5528 LDR module",
+   "group": "meteo",
+   "words": "light brightness ldr day night"
+  },
+  "ntc_thermistor": {
+   "name": "Thermistor",
+   "text": "NTC 10 kΩ",
+   "group": "air",
+   "words": "temperature analog probe"
+  },
+  "bmp180": {
+   "name": "Temperature and pressure",
+   "text": "BMP180",
+   "group": "air",
+   "words": "barometer altitude bmp085 bosch"
+  },
+  "mpu6050": {
+   "name": "Accelerometer and gyroscope",
+   "text": "MPU6050",
+   "group": "contacts",
+   "words": "tilt motion balance drone imu"
+  },
+  "ds1307": {
+   "name": "Clock with a battery",
+   "text": "DS1307",
+   "group": "energie",
+   "words": "time date rtc calendar"
+  },
+  "touch_ft6206": {
+   "name": "Touch panel",
+   "text": "FT6206, on the TFT screen",
+   "group": "ecrans",
+   "words": "finger ili9341 capacitive"
+  },
+  "nokia5110": {
+   "name": "Nokia 5110 screen",
+   "text": "84 × 48, black on grey",
+   "group": "ecrans",
+   "words": "display pcd8544 lcd"
+  },
+  "max7219": {
+   "name": "LED matrix",
+   "text": "MAX7219, 8 × 8 per module",
+   "group": "ecrans",
+   "words": "display scrolling text"
+  },
+  "sh1107": {
+   "name": "Square OLED screen",
+   "text": "SH1107, 128 × 128",
+   "group": "ecrans",
+   "words": "display"
+  },
+  "water_pump": {
+   "name": "Water pump",
+   "text": "Waters: the soil gets wetter",
+   "group": "puissance",
+   "words": "watering submersible plant tank"
+  },
+  "peristaltic_pump": {
+   "name": "Peristaltic pump",
+   "text": "Gives an exact dose",
+   "group": "puissance",
+   "words": "dosing fertiliser aquarium cocktail"
+  },
+  "heater": {
+   "name": "Heating element",
+   "text": "Warms the measured air",
+   "group": "puissance",
+   "words": "heating mat cartridge radiator"
+  },
+  "peltier": {
+   "name": "Peltier module",
+   "text": "Cools the measured air",
+   "group": "puissance",
+   "words": "cold fridge tec1 12706"
+  },
+  "humidifier": {
+   "name": "Humidifier",
+   "text": "Ultrasonic mist",
+   "group": "puissance",
+   "words": "mister steam piezo terrarium"
+  },
+  "mosfet": {
+   "name": "MOSFET module",
+   "text": "Switches or sets the power",
+   "group": "puissance",
+   "words": "irf520 irlz44n transistor switch"
+  },
+  "solid_state_relay": {
+   "name": "Solid state relay",
+   "text": "SSR, silent",
+   "group": "puissance",
+   "words": "mains triac g3mb"
+  },
+  "relay_board": {
+   "name": "Relay board",
+   "text": "2 to 8 relays",
+   "group": "puissance",
+   "words": "4 relays 8 relays multiple module"
+  },
+  "latching_valve": {
+   "name": "Latching valve",
+   "text": "Keeps its position without power",
+   "group": "puissance",
+   "words": "bistable watering battery"
+  },
+  "motorized_valve": {
+   "name": "Motorised valve",
+   "text": "Ball valve, 12 V",
+   "group": "puissance",
+   "words": "motorized tap water tank"
+  },
+  "electric_strike": {
+   "name": "Electric strike",
+   "text": "Opens the door when powered",
+   "group": "puissance",
+   "words": "lock gate badge"
+  },
+  "magnetic_lock": {
+   "name": "Magnetic lock",
+   "text": "Holds the door when powered",
+   "group": "puissance",
+   "words": "magnet maglock"
+  },
+  "fan": {
+   "name": "Fan",
+   "text": "5 or 12 V, variable speed",
+   "group": "moteurs",
+   "words": "ventilation air cooling propeller"
+  },
+  "cover_motor": {
+   "name": "Shutter motor",
+   "text": "With limit switches",
+   "group": "moteurs",
+   "words": "roller blind garage curtain"
+  },
+  "linear_actuator": {
+   "name": "Linear actuator",
+   "text": "A rod that goes out and in",
+   "group": "moteurs",
+   "words": "piston skylight hatch"
+  },
+  "servo_continuous": {
+   "name": "Continuous rotation servo",
+   "text": "FS90R",
+   "group": "moteurs",
+   "words": "wheel robot 360"
+  },
+  "drv8833": {
+   "name": "Two motors, DRV8833 driver",
+   "text": "Two-wheeled robot",
+   "group": "moteurs",
+   "words": "h bridge l9110"
+  },
+  "coreless_motor": {
+   "name": "Mini drone motor",
+   "text": "Coreless, with a MOSFET",
+   "group": "moteurs",
+   "words": "8520 716 propeller"
+  },
+  "brushless_esc": {
+   "name": "Brushless motor",
+   "text": "With its ESC controller",
+   "group": "moteurs",
+   "words": "drone propeller"
+  },
+  "led_strip": {
+   "name": "12 V LED strip",
+   "text": "One colour, variable brightness",
+   "group": "lumiere",
+   "words": "lighting lamp dimmer color"
+  },
+  "warning_light": {
+   "name": "Warning light",
+   "text": "Flashes by itself",
+   "group": "lumiere",
+   "words": "beacon alarm gate lamp"
+  },
+  "siren": {
+   "name": "Siren",
+   "text": "12 V, for an alarm",
+   "group": "son",
+   "words": "noise"
+  },
+  "limit_switch": {
+   "name": "Limit switch",
+   "text": "Lever contact",
+   "group": "contacts",
+   "words": "end stop microswitch shutter"
+  },
+  "float_switch": {
+   "name": "Float switch",
+   "text": "Water level of a tank",
+   "group": "contacts",
+   "words": "reservoir"
+  }
+ },
+ "params": {
+  "pull": [
+   "Pull resistor",
+   "What holds the pin when the contact is open."
+  ],
+  "pull_resistor": [
+   "External resistor",
+   "For example 100 kohm. Empty: the chip's own resistor."
+  ],
+  "wake": [
+   "Wakes the chip",
+   "The program wakes up thanks to this pin."
+  ],
+  "normally": [
+   "Contact at rest",
+   "At rest (door closed): open, the pin changes when it opens; closed, the other way round."
+  ],
+  "bounce": [
+   "Bounces",
+   "How long the contact bounces."
+  ],
+  "color": [
+   "Colour",
+   ""
+  ],
+  "resistor": [
+   "Resistor",
+   "The one in series with the LED, or the divider's for a sensor."
+  ],
+  "active": [
+   "Active level",
+   "The pin's level when the part is active."
+  ],
+  "common": [
+   "Common leg",
+   "Cathode: to GND. Anode: to 3V3."
+  ],
+  "count": [
+   "Number of LEDs",
+   ""
+  ],
+  "steps_per_turn": [
+   "Steps per turn",
+   "Microsteps included."
+  ],
+  "codes": [
+   "Codes",
+   "One per line: name: code. Infrared: NEC 0x00FF 0x45. Radio: the code's bits."
+  ],
+  "coil_current": [
+   "Coil current",
+   ""
+  ],
+  "board_current": [
+   "Current drawn from the board",
+   "On the board's 5 V."
+  ],
+  "min_pulse": [
+   "Pulse at 0°",
+   ""
+  ],
+  "max_pulse": [
+   "Pulse at 180°",
+   ""
+  ],
+  "kind": [
+   "Model",
+   "Active: it beeps by itself. Passive: it plays the frequency it receives."
+  ],
+  "r_top": [
+   "Top resistor",
+   "From the battery to the pin."
+  ],
+  "r_bottom": [
+   "Bottom resistor",
+   "From the pin to GND."
+  ],
+  "capacitor": [
+   "Capacitor",
+   "From the pin to GND; useful above about 200 kohm."
+  ],
+  "dry": [
+   "Voltage when dry",
+   "Output in dry air."
+  ],
+  "wet": [
+   "Voltage in water",
+   ""
+  ],
+  "supply": [
+   "Supply",
+   ""
+  ],
+  "scale": [
+   "Divider ratio",
+   "Between the module's output and the pin."
+  ],
+  "capacity": [
+   "Capacity",
+   "For example 3000 mAh."
+  ],
+  "soc_start": [
+   "Charge at the start",
+   ""
+  ],
+  "internal_resistance": [
+   "Internal resistance",
+   ""
+  ],
+  "power": [
+   "Power",
+   "Peak power, for example 1 W."
+  ],
+  "voltage": [
+   "Voltage",
+   ""
+  ],
+  "tilt": [
+   "Tilt",
+   ""
+  ],
+  "azimuth": [
+   "Orientation",
+   "180 deg: due south."
+  ],
+  "charge_current": [
+   "Charge current",
+   ""
+  ],
+  "mppt_voltage": [
+   "MPPT voltage",
+   ""
+  ],
+  "address": [
+   "Address",
+   "The module's address on its bus."
+  ],
+  "shunt": [
+   "Shunt resistor",
+   "R100 on most modules: 100 mohm."
+  ],
+  "measures": [
+   "Measures",
+   "The project's battery, or the fixed voltage and current below."
+  ],
+  "current": [
+   "Current",
+   "With a fixed measurement."
+  ],
+  "width": [
+   "Width",
+   "In pixels."
+  ],
+  "height": [
+   "Height",
+   "In pixels."
+  ],
+  "controller": [
+   "Controller",
+   ""
+  ],
+  "cards": [
+   "Badges",
+   "One per line: name: DE-AD-BE-EF."
+  ],
+  "columns": [
+   "Columns",
+   ""
+  ],
+  "rows": [
+   "Rows",
+   ""
+  ],
+  "uart": [
+   "Serial port",
+   "The UART the program uses (UART0 carries the log)."
+  ],
+  "frequency": [
+   "Frequency",
+   ""
+  ],
+  "power_factor": [
+   "Power factor",
+   ""
+  ],
+  "latitude": [
+   "Latitude",
+   ""
+  ],
+  "longitude": [
+   "Longitude",
+   ""
+  ],
+  "altitude": [
+   "Altitude",
+   "In metres."
+  ],
+  "satellites": [
+   "Satellites",
+   ""
+  ],
+  "port": [
+   "I2S port",
+   "The first one is 0."
+  ],
+  "sounds": [
+   "Sounds",
+   "One per line: name: file.wav."
+  ],
+  "r10": [
+   "Resistance at 10 lx",
+   "The cell's: 10 to 20 kohm for a GL5528."
+  ],
+  "gamma": [
+   "Gamma",
+   "The cell's slope: 0.7 for a GL5528."
+  ],
+  "r25": [
+   "Resistance at 25 °C",
+   "Often 10 kohm."
+  ],
+  "beta": [
+   "B coefficient",
+   "In kelvins; most often 3950."
+  ],
+  "position": [
+   "Position at the start",
+   "From 0 to 100%."
+  ],
+  "modules": [
+   "Number of matrices",
+   "Chained, from left to right."
+  ],
+  "effect": [
+   "Effect in one minute",
+   "What the project's sensors measure changes by this much, at full power. For a light: the effect is immediate. 0: no effect."
+  ],
+  "per_minute": [
+   "Flow",
+   "The volume given in one minute, at full power."
+  ],
+  "travel_time": [
+   "Travel time",
+   "From one end to the other."
+  ],
+  "pulse": [
+   "Minimum pulse",
+   "With a shorter one, the valve does not move."
+  ],
+  "stop_pulse": [
+   "Pulse when stopped",
+   ""
+  ],
+  "full_pulse": [
+   "Pulse at full speed",
+   ""
+  ]
+ },
+ "values": {
+  "down": "to GND",
+  "up": "to 3V3",
+  "open": "open",
+  "closed": "closed",
+  "high": "high",
+  "low": "low",
+  "red": "red",
+  "yellow": "yellow",
+  "orange": "orange",
+  "green": "green",
+  "blue": "blue",
+  "white": "white",
+  "cathode": "cathode",
+  "anode": "anode",
+  "active": "active",
+  "passive": "passive",
+  "battery": "the battery",
+  "fixed": "a fixed value"
+ },
+ "actions": {
+  "open": [
+   "Open",
+   "open"
+  ],
+  "close": [
+   "Close",
+   "closed"
+  ],
+  "magnet_near": [
+   "Bring the magnet near",
+   "magnet near"
+  ],
+  "magnet_away": [
+   "Take the magnet away",
+   "magnet away"
+  ],
+  "press": [
+   "Press",
+   "pressed"
+  ],
+  "release": [
+   "Release",
+   "released"
+  ],
+  "motion": [
+   "Move in front",
+   "motion"
+  ],
+  "still": [
+   "Stop moving",
+   "at rest"
+  ],
+  "shake": [
+   "Shake",
+   "shaken"
+  ],
+  "touch": [
+   "Touch",
+   "touched"
+  ],
+  "flame": [
+   "Light a flame",
+   "flame"
+  ],
+  "no_flame": [
+   "Put the flame out",
+   "no flame"
+  ],
+  "tilt": [
+   "Tilt",
+   "tilted"
+  ],
+  "level": [
+   "Straighten",
+   "upright"
+  ],
+  "noise": [
+   "Make noise",
+   "noise"
+  ],
+  "quiet": [
+   "Silence",
+   "silence"
+  ],
+  "unplug": [
+   "Unplug",
+   "unplugged"
+  ],
+  "plug": [
+   "Plug in",
+   "plugged in"
+  ],
+  "present": [
+   "Present a badge",
+   "badge"
+  ],
+  "remove": [
+   "Take the badge away",
+   "no badge"
+  ],
+  "receive": [
+   "Receive",
+   "code received"
+  ],
+  "say": [
+   "Say",
+   "sound played"
+  ],
+  "envoi": [
+   "Envoi",
+   "Envoi key"
+  ],
+  "retour": [
+   "Retour",
+   "Retour key"
+  ],
+  "repetition": [
+   "Répétition",
+   "Répétition key"
+  ],
+  "guide": [
+   "Guide",
+   "Guide key"
+  ],
+  "annulation": [
+   "Annulation",
+   "Annulation key"
+  ],
+  "sommaire": [
+   "Sommaire",
+   "Sommaire key"
+  ],
+  "correction": [
+   "Correction",
+   "Correction key"
+  ],
+  "suite": [
+   "Suite",
+   "Suite key"
+  ],
+  "connexion_fin": [
+   "Connexion/Fin",
+   "Connexion/Fin key"
+  ],
+  "key_star": [
+   "*",
+   "* key"
+  ],
+  "key_hash": [
+   "#",
+   "# key"
+  ],
+  "key_0": [
+   "0",
+   "0 key"
+  ],
+  "key_1": [
+   "1",
+   "1 key"
+  ],
+  "key_2": [
+   "2",
+   "2 key"
+  ],
+  "key_3": [
+   "3",
+   "3 key"
+  ],
+  "key_4": [
+   "4",
+   "4 key"
+  ],
+  "key_5": [
+   "5",
+   "5 key"
+  ],
+  "key_6": [
+   "6",
+   "6 key"
+  ],
+  "key_7": [
+   "7",
+   "7 key"
+  ],
+  "key_8": [
+   "8",
+   "8 key"
+  ],
+  "key_9": [
+   "9",
+   "9 key"
+  ],
+  "sunny": [
+   "Sunny",
+   "sunny"
+  ],
+  "cloudy": [
+   "Cloudy",
+   "cloudy"
+  ],
+  "overcast": [
+   "Overcast",
+   "overcast"
+  ],
+  "on": [
+   "Switch on",
+   "on"
+  ],
+  "off": [
+   "Switch off",
+   "off"
+  ],
+  "turn_right": [
+   "Turn right",
+   "turned right"
+  ],
+  "turn_left": [
+   "Turn left",
+   "turned left"
+  ],
+  "set": [
+   "Set",
+   "set to"
+  ],
+  "left": [
+   "Left",
+   "left"
+  ],
+  "right": [
+   "Right",
+   "right"
+  ],
+  "up": [
+   "Up",
+   "up"
+  ],
+  "down": [
+   "Down",
+   "down"
+  ],
+  "center": [
+   "Centre",
+   "centred"
+  ],
+  "tilt_left": [
+   "Tilt left",
+   "tilted left"
+  ],
+  "tilt_right": [
+   "Tilt right",
+   "tilted right"
+  ],
+  "tilt_forward": [
+   "Tilt forward",
+   "tilted forward"
+  ],
+  "tilt_back": [
+   "Tilt back",
+   "tilted back"
+  ],
+  "upside_down": [
+   "Turn over",
+   "upside down"
+  ],
+  "rise": [
+   "Raise the water",
+   "water high"
+  ],
+  "fall": [
+   "Lower the water",
+   "water low"
+  ]
+ },
+ "world": {
+  "temperature": [
+   "Temperature",
+   "°C",
+   1,
+   -20,
+   50,
+   0.1,
+   1
+  ],
+  "humidity": [
+   "Humidity",
+   "%",
+   1,
+   0,
+   100,
+   1,
+   0
+  ],
+  "pressure": [
+   "Pressure",
+   "hPa",
+   0.01,
+   950,
+   1050,
+   1,
+   0
+  ],
+  "light": [
+   "Light",
+   "lx",
+   1,
+   0,
+   20000,
+   10,
+   0
+  ],
+  "soil_moisture": [
+   "Soil moisture",
+   "%",
+   1,
+   0,
+   100,
+   1,
+   0
+  ],
+  "rain": [
+   "Rain",
+   "%",
+   1,
+   0,
+   100,
+   1,
+   0
+  ],
+  "co2": [
+   "CO₂",
+   "ppm",
+   1,
+   400,
+   5000,
+   10,
+   0
+  ],
+  "gas": [
+   "Gas and smoke",
+   "ppm",
+   1,
+   0,
+   10000,
+   10,
+   0
+  ],
+  "power": [
+   "Mains power",
+   "W",
+   1,
+   0,
+   9000,
+   10,
+   0
+  ]
+ },
+ "quantities": {
+  "temperature": [
+   "",
+   "°C",
+   1
+  ],
+  "humidity": [
+   "humidity ",
+   "%",
+   1
+  ],
+  "pressure": [
+   "",
+   "hPa",
+   0.01
+  ],
+  "light": [
+   "",
+   "lx",
+   1
+  ],
+  "voltage": [
+   "",
+   "V",
+   1
+  ],
+  "soc": [
+   "",
+   "%",
+   1
+  ],
+  "co2": [
+   "CO₂ ",
+   "ppm",
+   1
+  ],
+  "soil_moisture": [
+   "",
+   "%",
+   1
+  ],
+  "rain": [
+   "",
+   "%",
+   1
+  ],
+  "gas": [
+   "",
+   "ppm",
+   1
+  ],
+  "power": [
+   "",
+   "W",
+   1
+  ],
+  "position": [
+   "",
+   "%",
+   1
+  ],
+  "x": [
+   "x ",
+   "%",
+   1
+  ],
+  "y": [
+   "y ",
+   "%",
+   1
+  ],
+  "accel_x": [
+   "x ",
+   "g",
+   1
+  ],
+  "accel_y": [
+   "y ",
+   "g",
+   1
+  ],
+  "accel_z": [
+   "z ",
+   "g",
+   1
+  ]
+ },
+ "notes": {},
+ "texts": {},
+ "defaults": {
+  "temperature": 20,
+  "humidity": 50,
+  "pressure": 101325,
+  "light": 0,
+  "soil_moisture": 40,
+  "rain": 0,
+  "co2": 420,
+  "gas": 0,
+  "power": 0
+ },
+ "guides": {
+  "water_pump": {
+   "use": "A small pump to water a plant or empty a tank. During the run, the soil gets wetter while it turns: a soil moisture sensor of the same project sees it.",
+   "wiring": "Never straight on a pin: the pump has its own supply, and the board drives a MOSFET or a relay, with a flyback diode. On the plan, pull a wire from the pump to the relay's output (NO). A submersible pump must not run dry. The \"Effect\" setting says how much wetter the soil gets in one minute."
+  },
+  "peristaltic_pump": {
+   "use": "A pump that pushes the liquid by squeezing a tube: it gives an exact dose, for fertiliser, an aquarium or a cocktail machine.",
+   "wiring": "A supply of its own, often 12 V, through a MOSFET with a flyback diode. Measure what your pump really gives in one minute and correct the \"Flow\" setting."
+  },
+  "heater": {
+   "use": "A resistor, a mat or a cartridge that heats: greenhouse, terrarium, a box to keep dry. During the run, the temperature sensors of the same project see the air warm up.",
+   "wiring": "A supply of its own, through a MOSFET or a relay rated for its current. Always add a safety that cuts off without the board (fuse or thermostat): a stuck program must not be able to start a fire."
+  },
+  "peltier": {
+   "use": "A plate that cools on one side and heats on the other: mini fridge, water condensation. During the run, it cools the air the sensors measure.",
+   "wiring": "It draws up to 6 A at 12 V: a big supply and a MOSFET rated for it. The hot side must have a heatsink and a fan, or it destroys itself in a few seconds. No fast on/off switching: it wears out."
+  },
+  "fan": {
+   "use": "It renews the air of a box, a greenhouse or a bathroom. During the run, it lowers the temperature that the sensors of the same project measure.",
+   "wiring": "A supply of its own (5 or 12 V), through a MOSFET with a flyback diode. Below about 30%, many do not start."
+  },
+  "humidifier": {
+   "use": "A disc that vibrates very fast and turns water into mist: terrarium, greenhouse, mushrooms. During the run, the humidity that the sensors of the same project measure goes up.",
+   "wiring": "The small piezo disc module takes 5 V. Many have a button: choose a model that starts as soon as it is powered, through a MOSFET. The disc must not run dry."
+  },
+  "led_strip": {
+   "use": "A strip of LEDs of a single colour, whose brightness the board sets: kitchen or furniture lighting, wake-up light.",
+   "wiring": "The strip takes 12 or 24 V: its plus to the supply, its minus through a MOSFET driven by the pin, and all the grounds joined. Count about 1 A per metre at 12 V. \"Effect\" adds its light to what the sensors read."
+  },
+  "mosfet": {
+   "use": "An electronic switch, silent and fast, for what runs on direct current: pump, LED strip, fan. It can also set the power, which a relay cannot do.",
+   "wiring": "It cuts the device's minus; the supply's ground also goes to the board. At 3.3 V, the IRF520 opens badly and heats up: prefer an IRLZ44N or an AO3400. A flyback diode is a must with a motor, a pump or a solenoid valve."
+  },
+  "solid_state_relay": {
+   "use": "A relay with no moving part: no click, no wear. Perfect for a heater switched on and off very often.",
+   "wiring": "An SSR-25DA switches from 3 V: its input goes to the pin and to ground. The G3MB modules need 5 V. It only cuts alternating current, heats up (heatsink above 2 A) and lets a little current through when off. Mains voltage is dangerous: switch it off before touching."
+  },
+  "relay_board": {
+   "use": "Two to eight relays on one board, one per pin: enough to drive several valves, lamps or shutters.",
+   "wiring": "The board takes 5 V: all relays on, it draws more than 500 mA, so give it a supply of its own from four relays up. Most switch on a low level. Mains voltage is dangerous: switch the power off before touching."
+  },
+  "latching_valve": {
+   "use": "A solenoid valve that keeps its position without power: one pulse opens it, another closes it. It is the one in battery-powered watering timers.",
+   "wiring": "Two coils, so two MOSFETs; or a single coil and an H-bridge (DRV8833) that reverses the current. Close it when the program starts: after a power cut, it may have stayed open."
+  },
+  "motorized_valve": {
+   "use": "A tap turned by a small motor. It is slow, but lets all the water through, even without pressure, and draws nothing once in place: tank, heating.",
+   "wiring": "Three-wire 12 V model: a common, one to open, one to close, driven by two relays. It stops by itself at the end. Never drive both directions at once."
+  },
+  "electric_strike": {
+   "use": "The strike of a door or a gate: power it for a few seconds and the door can be opened. Without power, it stays shut.",
+   "wiring": "Often 12 V, through a relay or a MOSFET with a flyback diode. Most cannot stay powered for long: the program cuts it after 3 s."
+  },
+  "magnetic_lock": {
+   "use": "An electromagnet that holds a door shut as long as it is powered. In a power cut, the door opens: this is on purpose, so that people can get out.",
+   "wiring": "12 V and about 0.5 A all the time, through a relay or a MOSFET, with a flyback diode. Plan an exit button that cuts the power without going through the board."
+  },
+  "cover_motor": {
+   "use": "The motor of a roller shutter or a blind, raised or lowered by the board. The program stops on the limit switches, like a real one.",
+   "wiring": "One relay to go up, one to go down, and never both together: the motor would burn out. The limit switches are optional and go from a pin to ground. A shop-bought shutter runs on 230 V and already has its own: have it wired by someone qualified if you are not used to it."
+  },
+  "linear_actuator": {
+   "use": "An electric ram: a rod that goes out and in with force. It opens a greenhouse window or a hatch, or lifts a solar panel.",
+   "wiring": "12 V through an H-bridge or two relays that reverse the current. Internal contacts stop it at both ends. The settings give the time of a full stroke: measure it."
+  },
+  "servo_continuous": {
+   "use": "A servo that turns without end, like a small motor whose speed and direction you set: robot wheel, pet feeder. It does not know its angle.",
+   "wiring": "Three wires: 5 V, ground and signal. If it still turns when stopped, adjust the small screw underneath or change the program's 1500 a little."
+  },
+  "drv8833": {
+   "use": "A tiny driver for two DC motors, each in both directions and at a variable speed: the base of a two-wheeled robot on battery.",
+   "wiring": "The motors take 2.7 to 10 V, on VM; join the grounds. It loses much less voltage than an L298N. On some modules, the SLP pin must be tied to 3.3 V."
+  },
+  "coreless_motor": {
+   "use": "The small motor of mini drones: very light, it turns very fast. You set its speed, in one direction only.",
+   "wiring": "A 3.7 V battery, a MOSFET (AO3400, SI2302) driven by the pin, a flyback diode, and a 10 kΩ resistor from the pin to ground so that it does not start at power-up. Always test without a propeller."
+  },
+  "brushless_esc": {
+   "use": "A motor without brushes, powerful and long-lasting, with its controller (ESC): drone, plane, boat. The ESC is driven like a servo.",
+   "wiring": "The motor's three wires go to the ESC, the ESC to the battery, and its signal wire to the pin, grounds joined. It refuses to start until it has seen the throttle at zero: the program arms it for 3 s. Take the propeller off for every test."
+  },
+  "siren": {
+   "use": "An alarm's siren: it howls as soon as it is powered. For a simple beep, take the buzzer instead.",
+   "wiring": "12 V, through a relay or a MOSFET. It often goes above 100 dB: protect your ears during tests, and always keep a maximum duration in the program."
+  },
+  "warning_light": {
+   "use": "A lamp that flashes by itself to warn: moving gate, running machine, alarm.",
+   "wiring": "12 or 24 V, through a relay or a MOSFET. It flashes its lamp by itself: the board only switches the power on or off."
+  },
+  "limit_switch": {
+   "use": "A small lever contact, pushed by what reaches the end of its travel: shutter, gate, 3D printer. It tells the program to stop the motor.",
+   "wiring": "The common wire (COM) to ground, NO or NC to the pin. With NC, a cut wire reads as \"reached the end\": safer for a motor."
+  },
+  "float_switch": {
+   "use": "A float that says whether the water reaches its level: stop the pump of an empty tank, avoid an overflow, watch for a leak.",
+   "wiring": "Two wires: the pin and ground. On many models, turning the float over reverses the contact. Water moves: the program waits for a steady level before believing it."
+  },
+  "dht22": {
+   "use": "The most common temperature and humidity sensor, for a room, a cellar or a greenhouse. It is accurate to about 0.5 °C and 2 to 5% humidity.",
+   "wiring": "A single data wire, with a 10 kΩ resistor between it and 3.3 V (already fitted on the small modules). It gives only one measurement every 2 seconds."
+  },
+  "dht11": {
+   "use": "The DHT22's little brother, cheaper and less accurate (about 2 °C and 5% humidity). It is enough to learn or to watch a room, not a greenhouse.",
+   "wiring": "A single data wire, with a 10 kΩ resistor between it and 3.3 V (already fitted on the small modules). One measurement per second at most."
+  },
+  "ds18b20": {
+   "use": "A thermometer accurate to 0.5 °C, also sold as a waterproof probe: pond water, freezer, hot water tank, outdoors.",
+   "wiring": "One data wire, with a 4.7 kΩ resistor between it and 3.3 V. Several probes can share the same pin: each has its own number."
+  },
+  "bme280": {
+   "use": "Temperature, humidity and air pressure in one small module: the heart of a weather station. The pressure also gives an estimate of the altitude.",
+   "wiring": "Four wires: 3.3 V, ground, SDA and SCL. Its address is 0x76, or 0x77 when SDO is tied to 3.3 V. Beware of the BMP280, which looks like it but does not measure humidity."
+  },
+  "aht20": {
+   "use": "Temperature and humidity, for a room or a box. It is small, cheap and more reliable than a DHT11.",
+   "wiring": "Four wires: 3.3 V, ground, SDA and SCL. Its address, 0x38, cannot be changed: only one per bus."
+  },
+  "sht31": {
+   "use": "Temperature and humidity with good accuracy (about 0.2 °C and 2%). It is the right choice for a cellar, a greenhouse or a heating control.",
+   "wiring": "Four wires: 3.3 V, ground, SDA and SCL. Its address is 0x44, or 0x45 when ADDR is tied to 3.3 V."
+  },
+  "scd40": {
+   "use": "It really measures the CO₂ in the air, and tells you when to open a window: about 420 ppm outdoors, too much above 1000 in a bedroom or an office. It also gives temperature and humidity.",
+   "wiring": "Four wires: 3.3 V, ground, SDA and SCL. It gives a measurement every 5 seconds and draws peaks of current: plan a solid supply."
+  },
+  "mq2": {
+   "use": "It reacts to smoke and to gases such as butane or propane. It is a sensor for experiments: for the safety of your home, keep a real certified detector.",
+   "wiring": "It heats itself from 5 V and draws about 150 mA: not on battery. Its output goes up to 5 V, so it needs a voltage divider (10 kΩ and 20 kΩ) before the analog pin. Let it warm up for a few minutes."
+  },
+  "mq135": {
+   "use": "It gives an idea of the air quality (smoke, solvents, stale air). It does not really measure CO₂: for that, take an SCD40.",
+   "wiring": "It heats itself from 5 V and draws about 150 mA: not on battery. Its output goes up to 5 V, so it needs a voltage divider (10 kΩ and 20 kΩ) before the analog pin. Let it warm up for a long time before trusting it."
+  },
+  "ntc_thermistor": {
+   "use": "A resistor that changes with temperature, cheap and very common: water heater, 3D printer, battery.",
+   "wiring": "The output goes to an analog pin, with the module powered from 3.3 V. The hotter it is, the lower the voltage. The B coefficient and the value at 25 °C are on the thermistor's datasheet."
+  },
+  "bmp180": {
+   "use": "It measures air pressure, and from it the altitude or the weather trend. The BME280 has replaced it and also measures humidity.",
+   "wiring": "Four wires: 3.3 V, ground, SDA and SCL. Its address is 0x77 and cannot be changed."
+  },
+  "push_button": {
+   "use": "A button gives the circuit an order: switch on, confirm, reset. A switch or a limit switch is read the same way.",
+   "wiring": "One leg to the pin, the other to ground. The chip's own pull-up resistor is enough: the pin reads LOW when pressed. The contact bounces for a few milliseconds, hence the short wait in the program."
+  },
+  "reed_switch": {
+   "use": "It says whether a door, a window or a hatch is open. A magnet is glued to the moving part; the contact, with no wear and no consumption, is on the fixed part.",
+   "wiring": "One wire to the pin, the other to ground. On battery, an external resistor larger than the chip's (100 kΩ or more) saves current while the contact is closed."
+  },
+  "hall_sensor": {
+   "use": "It detects a magnet without any mechanical contact. It is used for a hatch, a wheel turn counter or a motor's speed.",
+   "wiring": "Three legs: supply, ground, signal. The A3144 needs at least 4.5 V; the DRV5032 works at 3.3 V and suits batteries better. The output needs a pull-up resistor to 3.3 V."
+  },
+  "touch_sensor": {
+   "use": "A button with no moving part: you put a finger on it, even through a thin plate of plastic or wood. Handy for a lamp or a closed box.",
+   "wiring": "Three wires: 3.3 V, ground and signal. The TTP223 module gives HIGH as long as the finger is there."
+  },
+  "tilt_switch": {
+   "use": "A small ball closes a contact depending on the position. It says whether an object leans or has fallen, such as a box, a lid or a heater.",
+   "wiring": "Like a button: one leg to the pin, the other to ground. The ball trembles, so the state must stay steady for a moment before it is believed."
+  },
+  "vibration_sensor": {
+   "use": "It reacts to shocks and vibrations: running washing machine, knock on a mailbox, break-in attempt.",
+   "wiring": "Three wires: 3.3 V, ground and signal. The module's small blue screw sets the sensitivity."
+  },
+  "slide_switch": {
+   "use": "A switch that stays where you push it: on or off, summer or winter mode. You read its position instead of waiting for a press.",
+   "wiring": "The middle leg to the pin, a side leg to ground. The chip's own pull-up resistor is enough: the pin reads LOW when on."
+  },
+  "dip_switch": {
+   "use": "Eight small switches to set a circuit once and for all: a device number, an address, options.",
+   "wiring": "Each switch ties its pin to ground. Wire only the ones you need: the chip's own pull-up resistors are enough."
+  },
+  "rotary_encoder": {
+   "use": "A knob without end stops, with a button when you press it: volume, menu choice, setpoint.",
+   "wiring": "CLK, DT and SW each go to a pin; the module has its own pull-up resistors and runs on 3.3 V. If the direction is reversed, swap CLK and DT."
+  },
+  "potentiometer": {
+   "use": "A knob you turn to set a value: brightness, speed, wanted temperature.",
+   "wiring": "One side leg to 3.3 V, the other to ground, the middle one to an analog pin. Never on 5 V. At the very top of its travel, the chip no longer measures the voltage to the end: the program therefore takes 100% a little earlier."
+  },
+  "slide_potentiometer": {
+   "use": "A slider, as on a mixing desk. You see the setting at a glance.",
+   "wiring": "One side leg to 3.3 V, the other to ground, the middle one to an analog pin. Never on 5 V. At the very top of its travel, the chip no longer measures the voltage to the end: the program therefore takes 100% a little earlier."
+  },
+  "joystick": {
+   "use": "A small stick with two axes, and a button when you press it: steer a robot, a camera or a game, or fly a drone.",
+   "wiring": "Two analog pins for VRx and VRy, an ordinary pin for SW. Power the module from 3.3 V, not 5 V. Here, left and up give the highest voltage; on your module, it may be the other way round."
+  },
+  "mpu6050": {
+   "use": "It feels which way it leans and how it turns: it is what keeps a drone level. It also detects a shock, a moving door or an overturned object.",
+   "wiring": "Four wires: 3.3 V, ground, SDA and SCL. Its address is 0x68, or 0x69 when AD0 is at 3.3 V; the DS1307 clock also uses 0x68. Lying flat, the z axis reads 1 g: that is gravity."
+  },
+  "lcd1602": {
+   "use": "Two lines of sixteen characters, always readable: temperature, menu, message. Simple when you only show text.",
+   "wiring": "Four wires: 5 V, ground, SDA and SCL. The screen's I2C lines are then at 5 V: a level shifter protects the board. If nothing shows, turn the screw on the back, it is the contrast. Address 0x27, or 0x3F."
+  },
+  "ssd1306": {
+   "use": "A small, sharp screen that shows text and drawings without a backlight. Perfect for a pocket device.",
+   "wiring": "Four wires: 3.3 V, ground, SDA and SCL. Its address is 0x3C, more rarely 0x3D. A picture left for months ends up marking the screen."
+  },
+  "tft": {
+   "use": "A colour screen for a dashboard, a thermostat or a small game.",
+   "wiring": "It is wired over SPI: MOSI, SCLK, CS and DC, plus RESET if the screen has one. Supply and signals at 3.3 V."
+  },
+  "epaper": {
+   "use": "A screen that keeps its picture without power, like an e-reader. Ideal on battery, for a display that changes little: today's weather, label, calendar.",
+   "wiring": "It is wired over SPI: MOSI, SCLK, CS and DC, plus BUSY and RESET. Changing the picture takes one to several seconds and flickers: this is normal."
+  },
+  "nextion": {
+   "use": "A touch screen that draws its pages by itself: you prepare them on a computer with the Nextion Editor software, and the board only sends the values.",
+   "wiring": "A two-wire serial link, and 5 V. The screen's TX goes to the board's RX, and the other way round."
+  },
+  "minitel": {
+   "use": "The French terminal of the 1980s, with its screen and keyboard. The socket on its back lets you turn it into a home automation screen.",
+   "wiring": "It speaks at 5 V on its DIN socket: it needs a level adapter to the board's 3.3 V, such as the iodeo module. domIOT's \"minitel\" example shows a complete program."
+  },
+  "sh1107": {
+   "use": "A square OLED screen, larger than the SSD1306: room for some text and a small drawing.",
+   "wiring": "Four wires: 3.3 V, ground, SDA and SCL. Its address is 0x3C, more rarely 0x3D. Examples written for the SSD1306 do not work on it: it needs its own library."
+  },
+  "nokia5110": {
+   "use": "The screen of old Nokia phones: readable in full sun, and it draws very little. Good for a battery-powered device.",
+   "wiring": "It is wired over SPI: DIN to MOSI, CLK to SCLK, plus CE, DC and RST. Supply and signals at 3.3 V. If all is black or empty, change the contrast, between 40 and 65."
+  },
+  "max7219": {
+   "use": "Squares of 64 LEDs that you put end to end: scrolling text, the time, an icon.",
+   "wiring": "Three signal wires: DIN to MOSI, CLK to SCLK, and CS. The module takes 5 V, and a lot of current when everything is lit: keep the brightness low on USB. A module's DOUT output goes to the next one's DIN."
+  },
+  "touch_ft6206": {
+   "use": "The touch glass of some ILI9341 screens: it says where the finger is, to make buttons on the screen.",
+   "wiring": "It is wired separately from the screen, over I2C: SDA and SCL, at address 0x38. Also add the TFT colour screen, which is wired over SPI. Cheaper touch screens have another chip, the XPT2046, which is programmed differently."
+  },
+  "voltage_divider": {
+   "use": "Two resistors that lower a voltage too high for the board. It is mostly used to know how much is left in a battery.",
+   "wiring": "The top resistor goes from the battery to the pin, the bottom one from the pin to ground. With two 220 kΩ resistors, a 4.2 V battery reads 2.1 V. A 100 nF capacitor on the pin steadies the reading."
+  },
+  "ina219": {
+   "use": "It measures a voltage and a current: a circuit's consumption, a battery's charge, a solar panel's output.",
+   "wiring": "The current to measure goes through it, between VIN+ and VIN-. The rest is wired over I2C: 3.3 V, ground, SDA and SCL. With its original resistor, it measures up to 3.2 A."
+  },
+  "max17048": {
+   "use": "A battery gauge: it gives the remaining percentage directly, more accurately than a simple calculation from the voltage.",
+   "wiring": "It is wired to the battery, and to the board over I2C. The simulator computes the battery, but does not answer the program on this bus yet."
+  },
+  "pzem004t": {
+   "use": "An electricity meter: voltage, current, power and energy of a device or of the whole house, on the mains.",
+   "wiring": "A two-wire serial link to the board. Its other side is wired to 230 V, which can kill: switch off at the breaker, put it in a closed box, and get help if in doubt."
+  },
+  "li_ion_18650": {
+   "use": "The rechargeable battery of cordless devices: 3.7 V, 2000 to 3500 mAh. The simulator computes how many days your circuit lasts on it.",
+   "wiring": "It goes from 4.2 V when full to about 3 V when empty: a regulator is needed for the board's 3.3 V. Never short-circuit it, and always keep a protection (DW01 or a protected battery)."
+  },
+  "solar_panel": {
+   "use": "It recharges the battery of an outdoor device. The simulator follows the sun, the season, the weather and the tilt: you see whether it gets through the winter.",
+   "wiring": "Never straight to the battery: it goes through a charger (TP4056 or CN3791). A 6 V panel suits a 3.7 V battery."
+  },
+  "usb_power": {
+   "use": "The 5 V of a charger or a computer. In a simulation, you can unplug it to see whether the battery takes over.",
+   "wiring": "It powers the board through its socket or its 5 V pin, or the input of a battery charger."
+  },
+  "tp4056": {
+   "use": "It recharges an 18650 Li-ion battery from USB or a small solar panel, and stops by itself when it is full.",
+   "wiring": "The input on 5 V, B+ and B- on the battery, OUT+ and OUT- to the circuit. Take the version with protection (three chips). It has no MPPT: on solar, it loses part of the energy."
+  },
+  "cn3791": {
+   "use": "A charger made for solar: it runs the panel at its best voltage (MPPT) and gets more energy than a TP4056 in grey weather.",
+   "wiring": "The panel on the input, the battery on the output. Choose the version of the module that matches your panel's voltage (6 V, 9 V or 12 V)."
+  },
+  "ldo_ht7333": {
+   "use": "It makes the board's 3.3 V from the battery. It draws almost nothing (4 µA): the right choice for a device that sleeps.",
+   "wiring": "A 10 µF capacitor on the input and on the output. It gives 250 mA at most: Wi-Fi can go above that for an instant, hence a large capacitor (100 to 470 µF) on the board's side."
+  },
+  "ldo_ams1117": {
+   "use": "The 3.3 V regulator of many boards. It is sturdy, but draws several milliamperes all the time: avoid it on battery.",
+   "wiring": "It needs about 1 V more at its input than at its output: a 3.7 V battery is not enough. Use it with 5 V."
+  },
+  "ldo_me6211": {
+   "use": "A 3.3 V regulator that gives up to 500 mA and draws little at rest (about 40 µA). A good compromise for Wi-Fi on battery.",
+   "wiring": "6 V at most on the input, with a 1 µF capacitor on each side. Its EN pin must be tied to the input for it to switch on."
+  },
+  "dw01": {
+   "use": "It protects a Li-ion battery: it cuts off when the battery is too empty, too full or short-circuited. Without it, a fully drained battery is lost, and can become dangerous.",
+   "wiring": "It goes between the battery's minus and the circuit's ground. Many TP4056 modules and \"protected\" batteries already have it."
+  },
+  "ds1307": {
+   "use": "It keeps the date and time even when the board is off, thanks to its battery. Useful far from Wi-Fi; with a network, the board can ask the Internet for the time.",
+   "wiring": "Four wires: 5 V, ground, SDA and SCL. The module's I2C lines are then at 5 V: a level shifter protects the board. It drifts by a few seconds a day; the DS3231, programmed the same way, is much more accurate."
+  },
+  "led": {
+   "use": "The simplest light: it shows a state (running, alert, door open) without wiring anything else.",
+   "wiring": "Always with a resistor, 220 to 330 Ω, or the LED or the pin gets damaged. The longest leg goes to the pin, the other to ground."
+  },
+  "rgb_led": {
+   "use": "Three LEDs in one: by mixing red, green and blue, you get every colour. A single light can show several states.",
+   "wiring": "Three pins and one resistor per colour. The fourth leg, the longest, goes to ground (common cathode) or to 3.3 V (common anode): the \"Common leg\" setting must match."
+  },
+  "ws2812": {
+   "use": "A strip or a ring where each LED has its own colour, driven by a single pin. For mood lighting, a light gauge or a clock.",
+   "wiring": "5 V supply, with its ground joined to the board's. Count up to 60 mA per LED in white: beyond about ten, a separate supply is needed. A 330 Ω resistor on the data wire protects the first LED."
+  },
+  "led_bar": {
+   "use": "Ten LEDs side by side to show a level at a glance: a battery's charge, volume, how full a tank is.",
+   "wiring": "Each LED has its pin and its resistor; all the other legs go to ground. Wire only the ones you need. With ten LEDs, a 74HC595 register saves pins."
+  },
+  "pir": {
+   "use": "It sees a person or an animal move, thanks to body heat. It is the sensor of automatic lamps and alarms.",
+   "wiring": "It runs on 5 V and its signal is at 3.3 V. After power-up, it needs up to a minute to settle. Its two screws set the range and how long the signal lasts."
+  },
+  "flame_sensor": {
+   "use": "It sees the infrared light of a flame nearby, such as a candle's. It is a module for experiments: it never replaces a real smoke detector.",
+   "wiring": "Three wires: 3.3 V, ground and the D0 output. Most modules give LOW when they see a flame. The sun can fool them; the screw sets the threshold."
+  },
+  "sound_sensor": {
+   "use": "It signals a loud noise: hands clapping, a slamming door. It does not measure the volume in decibels and does not record sound.",
+   "wiring": "Three wires: 3.3 V, ground and the D0 output. The module's screw sets the noise level that triggers it."
+  },
+  "bh1750": {
+   "use": "It measures light in lux: about 100 in a room in the evening, 10,000 outdoors in the shade. It is used to switch a lamp on at nightfall or to follow a plant's lighting.",
+   "wiring": "Four wires: 3.3 V, ground, SDA and SCL. Its address is 0x23, or 0x5C when the ADDR pin is tied to 3.3 V."
+  },
+  "rain_sensor": {
+   "use": "The plate says whether it is raining: drops join its tracks together. Enough to close a shutter or bring in the laundry, but not to measure millimetres of rain.",
+   "wiring": "The module's A0 output goes to an analog pin, with the module powered from 3.3 V. The plate corrodes quickly if it stays powered: better to switch it on only to read it."
+  },
+  "soil_moisture": {
+   "use": "It says whether the soil of a pot or a vegetable garden is dry, to know when to water. The capacitive model does not rust, unlike the probes with two metal spikes.",
+   "wiring": "Three wires: 3.3 V, ground and the output to an analog pin. Each sensor is a little different: note its voltage in air, then in a glass of water, and correct the program's two values."
+  },
+  "photoresistor": {
+   "use": "The simplest way to know whether it is day or night. For accurate lux, the BH1750 is better.",
+   "wiring": "The module's A0 output goes to an analog pin, with the module powered from 3.3 V. The more light there is, the lower the voltage. The lux calculation is approximate: two cells of the same model differ a lot."
+  },
+  "relay": {
+   "use": "A switch driven by the board: it turns on a device the board cannot power, such as a lamp, a pump or a heater.",
+   "wiring": "The module takes 5 V. Wire the pump or the lamp to its NO output (on when the relay is active) or NC (the other way round). Many modules switch on a low level: the \"Active level\" setting must match. Mains voltage (230 V) is dangerous: switch the power off before touching, and prefer a closed, certified module."
+  },
+  "solenoid_valve": {
+   "use": "An electric tap: it lets water through as long as it is powered. It is the basic part of automatic watering.",
+   "wiring": "It has its own supply, often 12 V, switched by a relay or a MOSFET, with a flyback diode on the coil. Many models need a minimum water pressure to open."
+  },
+  "servo": {
+   "use": "A small motor that goes to an exact angle and stays there: open a hatch, turn a needle, aim a sensor.",
+   "wiring": "Three wires: 5 V, ground and signal. It draws a lot of current when it moves: with several servos, or if the board restarts by itself, give them their own 5 V supply, grounds joined."
+  },
+  "stepper_a4988": {
+   "use": "A motor that moves step by step, precise and powerful: 3D printer, curtain, turntable. The A4988 driver receives one pulse per step.",
+   "wiring": "The motor has its own supply (8 to 35 V), with a 100 µF capacitor next to the driver. Set the current limit before connecting the motor, and never unplug it while powered."
+  },
+  "stepper_uln2003": {
+   "use": "A small stepper motor, slow and cheap, sold with its driver: miniature blind, pet feeder, clock hand.",
+   "wiring": "Four pins to IN1 to IN4, and 5 V for the motor (about 200 mA). It heats up if it stays powered without moving: the program switches its coils off when stopped."
+  },
+  "dc_motor": {
+   "use": "A motor that turns continuously, in both directions and at a variable speed: robot wheel, fan, small pump.",
+   "wiring": "Never straight on the board: the L298N driver sits in between, with the motor's supply, and its ground joined to the board's. The L298N loses about 2 V: allow for them."
+  },
+  "relay_dpdt": {
+   "use": "A relay that switches two circuits at the same time. It is used to cut two wires at once, or to reverse a motor's direction.",
+   "wiring": "A pin does not give enough current for its coil: it goes through a transistor, with a flyback diode across the coil, powered from 5 V. This small model is made for low voltage, not for the mains."
+  },
+  "rc522": {
+   "use": "It reads the number of a contactless badge or card placed on it: open a door, clock in, start some music. This number is easy to copy: protect nothing valuable with it alone.",
+   "wiring": "It is wired over SPI: MOSI, MISO, SCK and SDA (that is CS's name on the module), plus RST. At 3.3 V only: 5 V destroys it."
+  },
+  "gps": {
+   "use": "It gives the position, altitude, speed and exact time, anywhere in the world and without a subscription. For a tracker or a hiking log.",
+   "wiring": "A serial link: the module's TX goes to the board's RX. It needs to see the sky, and several minutes for its first position. Indoors, it often finds nothing."
+  },
+  "ir_transmitter": {
+   "use": "It imitates a remote control: switch the TV on, set the air conditioning, change an LED strip's colour.",
+   "wiring": "The infrared LED needs a transistor to reach several metres. It must point at the device: infrared does not go through walls."
+  },
+  "ir_receiver": {
+   "use": "It receives a remote control's orders: you can reuse an old remote to drive your circuit, or learn a device's codes.",
+   "wiring": "Three legs: signal, ground and 3.3 V. The order depends on the model: check it before wiring."
+  },
+  "rf_transmitter": {
+   "use": "It drives 433 MHz plugs, shutters or doorbells, through walls. There is no acknowledgement: you never know whether the order arrived.",
+   "wiring": "Three wires, and an antenna: a simple 17 cm wire changes everything. At 5 V, it reaches further than at 3.3 V."
+  },
+  "rf_receiver": {
+   "use": "It listens to 433 MHz remote controls and sensors: wireless switches, doorbells, door detectors.",
+   "wiring": "Three wires, and a 17 cm antenna. Take an RXB6 or SRX882 module: those sold with the cheap transmitter hear very badly."
+  },
+  "buzzer": {
+   "use": "It beeps: alarm, timer, confirming a press. The active one has a single sound; the passive one plays notes.",
+   "wiring": "The + to the pin, the other leg to ground. To know which one you have: on a battery, the active one sounds by itself, the passive one only clicks."
+  },
+  "speaker": {
+   "use": "It plays real sounds: voice, music, ringtone. The MAX98357A amplifier receives digital sound and the small speaker is wired to it.",
+   "wiring": "Three pins (WS, SCK, DIN), plus 5 V and ground. In the simulator, it works on the ESP32-S3, and what it plays is kept in a sound file."
+  },
+  "microphone": {
+   "use": "It really captures sound, for a voice command or a noise measurement. Not to be confused with the noise detector, which only says \"there is noise\".",
+   "wiring": "Three pins (WS, SCK, SD), plus 3.3 V and ground. In the simulator, it works on the ESP32-S3 and hears the scenario's sound files."
+  },
+  "dfplayer": {
+   "use": "It plays the MP3s of a microSD card on a small speaker: music box, custom doorbell, talking toy.",
+   "wiring": "A two-wire serial link, and 5 V. A 1 kΩ resistor on its RX wire removes the crackling. The files are named 0001.mp3, 0002.mp3, and so on."
+  }
+ }
+}

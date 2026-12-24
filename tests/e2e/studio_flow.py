@@ -55,7 +55,9 @@ def main() -> int:
                 else pw.chromium.launch()
             )
             # bypass_csp: the page forbids eval, which wait_for_function needs
-            page = browser.new_page(viewport={"width": 1500, "height": 950}, bypass_csp=True)
+            page = browser.new_page(
+                locale="fr-FR", viewport={"width": 1500, "height": 950}, bypass_csp=True
+            )
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("console", lambda m: m.type == "error" and errors.append(m.text))
             page.goto(url)
@@ -134,7 +136,7 @@ def main() -> int:
             page.locator("#projects li", has_text="veilleuse").click()
             page.wait_for_selector('[data-node="part:buzzer"]')
             # A second page on another project: the first one still saves to its own
-            phone = browser.new_page()
+            phone = browser.new_page(locale="fr-FR")
             phone.on("pageerror", lambda e: errors.append(str(e)))
             phone.goto(url)
             phone.locator("#projects li.device", has_text="maison/detecteur").click()

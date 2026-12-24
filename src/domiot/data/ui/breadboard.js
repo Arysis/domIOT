@@ -7,7 +7,7 @@
 // connector keys (edit.js).
 "use strict";
 
-const TOOLS = { breadboard: { name: "Breadboard", text: "Plaque d'essai, 400 points", group: "montage", words: "plaque essai prototype montage sans soudure trous" } };
+const TOOLS = { breadboard: { name: "Breadboard", text: T("Plaque d'essai, 400 points"), group: "montage", words: T("plaque essai prototype montage sans soudure trous") } };
 const PITCH = 9.6;
 const COLUMNS = 30;
 const ROWS = { tp: 10, tn: 19.6, a: 38.8, b: 48.4, c: 58, d: 67.6, e: 77.2, f: 106, g: 115.6, h: 125.2, i: 134.8, j: 144.4, bp: 163.6, bn: 173.2 };
@@ -150,13 +150,13 @@ function shortCircuit(net) {
   const names = [...rails.map((r) => r.toUpperCase()), ...net.gpios.map((g) => g.slice(6))];
   const wrong = rails.length > 1 || net.gpios.length > 1 || (rails.length && (net.gpios.length || net.pins.length));
   if (!wrong) return null;
-  const what = names.length > 1 ? names.join(" et ") : `${names[0]} et une broche de signal`;
-  return `Attention, ${what} se touchent sur la breadboard${placeOf(net)}.`;
+  const what = names.length > 1 ? names.join(T(" et ")) : T`${names[0]} et une broche de signal`;
+  return T`Attention, ${what} se touchent sur la breadboard${placeOf(net)}.`;
 }
 
 function placeOf(net) {
   const column = net.strips.map((s) => /:[TB](\d+)$/.exec(s)).find(Boolean);
-  return column ? `, colonne ${column[1]}` : "";
+  return column ? T`, colonne ${column[1]}` : "";
 }
 
 function addBreadboard(at = null) {
@@ -191,7 +191,7 @@ function removeBreadboard(key) {
 
 function addJumper(a, b) {
   if (a.key === b.key) return false;
-  if (a.kind === "power" || b.kind === "power") { fail("Une batterie ou un chargeur se relie directement, pas par la breadboard."); return false; }
+  if (a.kind === "power" || b.kind === "power") { fail(T("Une batterie ou un chargeur se relie directement, pas par la breadboard.")); return false; }
   layout.jumpers.push([a.key, b.key]);
   syncNets();
   return true;

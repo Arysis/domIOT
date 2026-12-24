@@ -335,8 +335,9 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
   body > header { padding: 0 10px; gap: 6px; }
   #brand, #import, #go-home span { display: none; }
   header:has(#go-home[hidden]) #brand { display: inline; }
+  header:has(#name:not([hidden])) #lang { display: none; }  /* it is on the first page */
   header #name { flex: 1; width: 0; }
-  header > .grow { display: none; }
+  header:has(#name:not([hidden])) > .grow { display: none; }
   #workshop { flex-direction: column; }
   #sides { flex: none; display: flex; background: var(--code-2); }
   #sides button { flex: 1; height: 42px; background: transparent; border-radius: 0; color: var(--mut); }
