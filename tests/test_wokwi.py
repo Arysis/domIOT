@@ -83,3 +83,91 @@ def test_import_wokwi_writes_a_project_that_checks(
     assert project["firmware"] == {"binary": "../wokwi/firmware.bin"}
     assert main(["check", str(out)]) == 0
     assert main(["import-wokwi", str(src / "diagram.json"), str(out)]) == 1
+
+
+def _wokwi(board: str, parts: dict[str, dict], wires: str) -> wokwi.Imported:
+    """``wires``: 'esp:4 pot1:SIG, ...'."""
+    listed = [{"id": k, **v} for k, v in parts.items()] + [{"type": board, "id": "esp"}]
+    connections = [[*w.split(), "", []] for w in wires.split(",")]
+    return wokwi.convert({"parts": listed, "connections": connections}, "essai")
+
+
+def test_the_analog_parts_and_the_controls() -> None:
+    result = _wokwi(
+        "board-esp32-c3-devkitm-1",
+        {
+            "pot1": {"type": "wokwi-potentiometer"},
+            "sw1": {"type": "wokwi-slide-switch"},
+            "joy1": {"type": "wokwi-analog-joystick"},
+            "enc1": {"type": "wokwi-ky-040"},
+            "dip1": {"type": "wokwi-dip-switch-8"},
+            "bar1": {"type": "wokwi-led-bar-graph"},
+            "ldr1": {"type": "wokwi-photoresistor-sensor"},
+        },
+        "esp:4 pot1:SIG, esp:5 sw1:2, sw1:3 esp:3V3.1, esp:0 joy1:HORZ, esp:1 joy1:VERT,"
+        "esp:6 enc1:CLK, esp:7 enc1:DT, esp:10 dip1:3a, dip1:3b esp:GND.1, esp:8 bar1:C2,"
+        "bar1:A2 esp:3V3.2",
+    )
+    parts = {x["id"]: x for x in result.project["parts"]}
+    assert parts["pot1"]["pin"] == "GPIO4"
+    assert parts["sw1"] == {"id": "sw1", "type": "slide_switch", "pin": "GPIO5", "pull": "down"}
+    assert parts["joy1"]["pins"] == {"x": "GPIO0", "y": "GPIO1"}
+    assert parts["enc1"]["pins"] == {"clk": "GPIO6", "dt": "GPIO7"}
+    assert parts["dip1"]["pins"] == {"sw3": "GPIO10"} and parts["dip1"]["pull"] == "up"
+    assert parts["bar1"]["pins"] == {"led2": "GPIO8"} and parts["bar1"]["active"] == "low"
+    assert "ldr1" not in parts and any("ldr1" in n for n in result.notes)
+
+
+def test_a_screen_with_its_touch_panel_and_a_second_part_on_i2c() -> None:
+    result = _wokwi(
+        "board-esp32-devkit-c-v4",
+        {
+            "lcd1": {"type": "board-ili9341-cap-touch"},
+            "imu1": {"type": "wokwi-mpu6050"},
+            "mat1": {"type": "wokwi-max7219-matrix", "attrs": {"chain": "4"}},
+        },
+        "esp:23 lcd1:MOSI, esp:18 lcd1:SCK, esp:19 lcd1:MISO, esp:15 lcd1:CS, esp:2 lcd1:D/C,"
+        "esp:21 lcd1:SDA, esp:22 lcd1:SCL, imu1:SDA lcd1:SDA, imu1:SCL lcd1:SCL,"
+        "imu1:AD0 esp:3V3, mat1:DIN esp:23, mat1:CLK esp:18, mat1:CS esp:5",
+    )
+    assert result.notes == []
+    assert result.project["buses"] == {
+        "i2c0": {"type": "i2c", "sda": "GPIO21", "scl": "GPIO22"},
+        "spi0": {"type": "spi", "mosi": "GPIO23", "sclk": "GPIO18", "miso": "GPIO19"},
+    }
+    parts = {x["id"]: x for x in result.project["parts"]}
+    assert parts["lcd1"]["pins"] == {"cs": "GPIO15", "dc": "GPIO2"}
+    assert parts["lcd1_touch"]["type"] == "touch_ft6206"
+    assert parts["imu1"]["address"] == 0x69
+    assert parts["mat1"]["modules"] == 4
+
+
+@pytest.mark.parametrize(
+    ("board", "pin", "gpio"),
+    [
+        ("wokwi-esp32-devkit-v1", "D4", "GPIO4"),
+        ("wokwi-esp32-devkit-v1", "TX2", "GPIO17"),
+        ("board-xiao-esp32-c3", "D2", "GPIO4"),
+        ("board-xiao-esp32-s3", "D10", "GPIO9"),
+        ("board-arduino-nano-esp32", "D2", "GPIO5"),
+        ("board-arduino-nano-esp32", "A6", "GPIO13"),
+        ("board-m5stack-core-s3", "G9.2", "GPIO9"),
+        ("board-esp32-2432s028r", "IO27", "GPIO27"),
+        ("board-esp32-c3-rust-1", "7", "GPIO7"),
+    ],
+)
+def test_the_names_on_the_boards(board: str, pin: str, gpio: str) -> None:
+    result = _wokwi(board, {"led1": {"type": "wokwi-led"}}, f"esp:{pin} led1:A")
+    assert result.project["parts"][0]["pin"] == gpio
+    assert result.project["board"] == board.split("-", 1)[1]
+
+
+def test_the_drawings_and_the_import_agree_on_the_pins() -> None:
+    """What a drawing prints by a pin is what a Wokwi diagram calls it."""
+    from domiot import catalogue, editor
+
+    art = editor.catalogue_data()["art"]
+    for board, spec in catalogue.boards().items():
+        for name, to, _x, _y in art[board]["pins"]:
+            if to.startswith("GPIO") and "reserved" not in spec.pins[to]:
+                assert wokwi._board_pin(board, name) == to, (board, name)

@@ -17,7 +17,7 @@ Les fichiers de ce guide sont vérifiés par les tests du dépôt (`tests/test_d
 ils passent `domiot check --strict`.
 
 Dans l'atelier (`domiot studio`), clique sur un composant du plan : domIOT explique à quoi il
-sert et comment le brancher. Pour 37 composants, « Insérer le code » ajoute à `main.cpp` un
+sert et comment le brancher. Pour 54 composants, « Insérer le code » ajoute à `main.cpp` un
 exemple qui marche, avec tes broches, et sa bibliothèque dans `platformio.ini`. Ctrl+Z l'enlève.
 
 ## Ce que domIOT sait émuler
@@ -27,6 +27,12 @@ exemple qui marche, avec tes broches, et sa bibliothèque dans `platformio.ini`.
 | `esp32-c3-devkitm-1` | ESP32-C3 | Wi-Fi ouvert | oui, réveil par GPIO0 à GPIO5 | ESPHome, Arduino, ESP-IDF |
 | `esp32-devkitc-v4` | ESP32 classique | Wi-Fi ouvert | oui | Arduino |
 | `esp32-s3-devkitc-1` | ESP32-S3 | Ethernet émulé (OPENETH) | non | ESPHome |
+
+Quatorze autres cartes ont une de ces trois puces et se comportent pareil, avec leurs
+propres broches : `esp32-devkit-v1`, `esp32-cam`, `esp32-2432s028r`, `wemos-lolin32-lite`,
+`mch2022-badge`, `esp32-c3-rust-1`, `xiao-esp32-c3`, `aitewinrobot-esp32c3-supermini`,
+`xiao-esp32-s3`, `arduino-nano-esp32`, `esp32-s3-box`, `esp32-s3-box-3`, `m5stack-core-s3`
+et `deneyap-kart-v2`. Leurs écrans et capteurs intégrés s'ajoutent comme des composants.
 
 `esp32-c6-devkitc-1` est connue mais pas émulée (sa radio 802.15.4 non plus).
 

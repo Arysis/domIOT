@@ -105,7 +105,7 @@ The page (in French) lists the projects of the folder and creates new ones, in C
 compiler's errors on their lines, and its plan on the right: the board and the parts as
 they look, a + button with all the parts by category, and ▶ to run the program in the
 emulator, with a serial monitor and sliders for what the sensors measure. Each part says what it is
-for and how to wire it, and 37 of them have a C++ example that goes in the program in one
+for and how to wire it, and 54 of them have a C++ example that goes in the program in one
 click ([data/guides](src/domiot/data/guides/)). A scenario is optional. Like the editor, it listens on
 127.0.0.1 only, with a token in its link, and reaches only the projects' text files.
 On a server, behind HTTPS and with a password: [docs/en/vps.md](docs/en/vps.md)
@@ -466,9 +466,9 @@ assistant in ESPHome ([ADR 0019](docs/adr/0019-esp32-s3-and-voice.md)).
 ### From a Wokwi circuit
 
 `domiot import-wokwi diagram.json` writes a `domiot.yaml` from a Wokwi project: the
-board, and each part it knows (LED with its resistor, push button, PIR, relay, servo,
-buzzer, WS2812 and NeoPixel rings, DHT22, DS18B20, SSD1306 and LCD on I2C), on the GPIO
-its wires reach. It says what it left out. The firmware next to the diagram becomes the
+board (17 of Wokwi's ESP32, ESP32-S3 and ESP32-C3 boards), and each part it knows (LEDs,
+buttons, switches, potentiometers, joystick, encoder, relays, servo, buzzer, WS2812, the
+common sensors, and the I2C and SPI screens), on the GPIO its wires reach. It says what it left out. The firmware next to the diagram becomes the
 project's (`platformio.ini`, an ESP-IDF `CMakeLists.txt`, an ESPHome YAML); for a bare
 `sketch.ino`, give the merged image as `firmware.bin`. Then add a scenario.
 

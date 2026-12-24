@@ -1,0 +1,23 @@
+# ESP32-C3-DevKit-RUST-1 (esp-rs/esp-rust-board). Its ICM-42670-P and SHTC3 sensors are not
+# simulated.
+format: 1
+id: esp32-c3-rust-1
+name: ESP32-C3-DevKit-RUST-1
+base: esp32-c3-devkitm-1
+rails: [3v3, 5v, gnd]
+pins:
+  GPIO0: {}
+  GPIO1: {}
+  GPIO2: {board: "drives the addressable RGB LED of the board"}
+  GPIO3: {}
+  GPIO4: {}
+  GPIO5: {}
+  GPIO6: {}
+  GPIO7: {board: "drives the board's LED"}
+  GPIO8: {board: "is wired to the board's own I2C parts"}
+  GPIO9: {board: "is wired to the BOOT button"}
+  GPIO10: {board: "is wired to the board's own I2C parts"}
+  GPIO18: {}
+  GPIO19: {}
+  GPIO20: {}
+  GPIO21: {}

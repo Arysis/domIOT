@@ -16,19 +16,72 @@ from typing import Any
 
 import yaml
 
+from . import catalogue
+
+# Wokwi's boards: "board-" and domiot's id, but for these
 BOARDS = {
-    "board-esp32-c3-devkitm-1": "esp32-c3-devkitm-1",
-    "board-esp32-c3-rust-1": "esp32-c3-devkitm-1",
     "board-esp32-devkit-c-v4": "esp32-devkitc-v4",
-    "wokwi-esp32-devkit-v1": "esp32-devkitc-v4",
-    "board-esp32-c6-devkitc-1": "esp32-c6-devkitc-1",
+    "wokwi-esp32-devkit-v1": "esp32-devkit-v1",
 }
-# Names of the classic ESP32's and the C3's UART pins on Wokwi's boards
+# What Wokwi's boards print by their pins, when it is not the GPIO's number
 _NAMED = {
-    "esp32-devkitc-v4": {"TX": 1, "TX0": 1, "RX": 3, "RX0": 3, "VP": 36, "VN": 39},
-    "esp32-c3-devkitm-1": {"TX": 21, "RX": 20},
-    "esp32-c6-devkitc-1": {"TX": 16, "RX": 17},
+    "esp32-devkitc-v4": "TX=1 TX0=1 RX=3 RX0=3 VP=36 VN=39",
+    "esp32-devkit-v1": "TX0=1 RX0=3 TX2=17 RX2=16 VP=36 VN=39",
+    "esp32-cam": "TX=1 RX=3",
+    "esp32-2432s028r": "TX=1 RX=3",
+    "wemos-lolin32-lite": "VP=36 VN=39",
+    "mch2022-badge": "TX=1 TX0=1 RX=3 RX0=3 SDA=22 SCL=21",
+    "esp32-c3-devkitm-1": "TX=21 RX=20",
+    "aitewinrobot-esp32c3-supermini": "TX=21 RX=20",
+    "xiao-esp32-c3": "D0=2 D1=3 D2=4 D3=5 D4=6 D5=7 D6=21 D7=20 D8=8 D9=9 D10=10",
+    "esp32-s3-devkitc-1": "TX=43 RX=44",
+    "xiao-esp32-s3": "D0=1 D1=2 D2=3 D3=4 D4=5 D5=6 D6=43 D7=44 D8=7 D9=8 D10=9",
+    "arduino-nano-esp32": "D2=5 D3=6 D4=7 D5=8 D6=9 D7=10 D8=17 D9=18 D10=21 D11=38 D12=47 "
+    "D13=48 A0=1 A1=2 A2=3 A3=4 A4=11 A5=12 A6=13 A7=14 B0=46 B1=0 RX0=44 TX1=43",
+    "m5stack-core-s3": "SDA=2 SCL=1 RX=18 TX=17",
+    "deneyap-kart-v2": "D0=1 D1=2 D4=42 D5=41 D6=40 D7=39 D8=38 D9=48 D12=11 D13=10 D14=9 "
+    "D15=8 A0=4 A1=5 A2=6 A3=7 A4=15 A5=16 A6=17 A7=18 SDA=47 SCL=21 TX=43 RX=44",
+    "esp32-c6-devkitc-1": "TX=16 RX=17",
 }
+# Parts that only need their pins. Wokwi's type: (domiot's, {"pin" or a role: its pin})
+_SIMPLE: dict[str, tuple[str, dict[str, str]]] = {
+    "wokwi-pir-motion-sensor": ("pir", {"pin": "OUT"}),
+    "wokwi-relay-module": ("relay", {"pin": "IN"}),
+    "wokwi-servo": ("servo", {"pin": "PWM"}),
+    "wokwi-dht22": ("dht22", {"pin": "SDA"}),
+    "wokwi-ds18b20": ("ds18b20", {"pin": "DQ"}),
+    "board-ds18b20": ("ds18b20", {"pin": "DQ"}),
+    "wokwi-potentiometer": ("potentiometer", {"pin": "SIG"}),
+    "wokwi-slide-potentiometer": ("slide_potentiometer", {"pin": "SIG"}),
+    "wokwi-photoresistor-sensor": ("photoresistor", {"pin": "AO"}),
+    "wokwi-ntc-temperature-sensor": ("ntc_thermistor", {"pin": "OUT"}),
+    "wokwi-analog-joystick": ("joystick", {"x": "HORZ", "y": "VERT", "sw?": "SEL"}),
+    "wokwi-ky-040": ("rotary_encoder", {"clk": "CLK", "dt": "DT", "sw?": "SW"}),
+}
+# On I2C: (domiot's type, its SDA and SCL)
+_ON_I2C = {
+    "board-ssd1306": ("ssd1306", "SDA", "SCL"),
+    "wokwi-lcd1602": ("lcd1602", "SDA", "SCL"),
+    "wokwi-lcd2004": ("lcd1602", "SDA", "SCL"),
+    "board-bmp180": ("bmp180", "SDA", "SCL"),
+    "wokwi-mpu6050": ("mpu6050", "SDA", "SCL"),
+    "wokwi-ds1307": ("ds1307", "SDA", "SCL"),
+    "board-grove-oled-sh1107": ("sh1107", "SDA", "SCL.1"),
+}
+# On SPI: (domiot's type, its MOSI, SCK and MISO, {role: its pin})
+_TFT = {"cs": "CS", "dc": "D/C", "reset?": "RST", "backlight?": "LED"}
+_ON_SPI: dict[str, tuple[str, str, str, str, dict[str, str]]] = {
+    "wokwi-ili9341": ("tft", "MOSI", "SCK", "MISO", _TFT),
+    "board-ili9341-cap-touch": ("tft", "MOSI", "SCK", "MISO", _TFT),
+    "board-st7789": (
+        "tft", "SDA", "SCL", "", {"cs": "CS", "dc": "DC", "reset?": "RST", "backlight?": "BL"},
+    ),
+    "board-nokia-5110": (
+        "nokia5110", "DIN", "CLK", "", {"cs": "CE", "dc": "DC", "reset?": "RST", "backlight?": "BL"},
+    ),
+    "wokwi-max7219-matrix": ("max7219", "DIN", "CLK", "", {"cs": "CS"}),
+    "board-mfrc522": ("rc522", "MOSI", "SCK", "MISO", {"cs": "SDA", "reset?": "RST", "irq?": "IRQ"}),
+}  # fmt: skip
 LED_COLORS = ("red", "yellow", "orange", "green", "blue", "white")
 
 
@@ -61,18 +114,25 @@ class _Nets:
 
 def _board_pin(board: str, name: str) -> str | None:
     """'2', 'D2', 'GPIO2' or 'TX' to 'GPIO2'; None for power and ground."""
-    if m := re.fullmatch(r"(?:GPIO|D|IO)?(\d+)", name):
-        return f"GPIO{int(m.group(1))}"
-    if (n := _NAMED.get(board, {}).get(name)) is not None:
-        return f"GPIO{n}"
+    named = dict(word.split("=") for word in _NAMED.get(board, "").split())
+    for text in (name, name.split(".")[0]):  # "G9.2" is a second pin of the same GPIO
+        if text in named:
+            return f"GPIO{named[text]}"
+        if m := re.fullmatch(r"(?:GPIO|IO|D|G)?(\d+)", text):
+            return f"GPIO{int(m.group(1))}"
     return None
+
+
+def _board_id(kind: str) -> str | None:
+    board = BOARDS.get(kind, kind.removeprefix("board-"))
+    return board if board in catalogue.boards() else None
 
 
 def _rail(name: str) -> str | None:
     base = name.split(".")[0].upper()
     if base in ("GND", "VSS"):
         return "gnd"
-    if base in ("3V3", "3.3V", "VCC", "VDD"):
+    if base in ("3V3", "3V", "3.3V", "VCC", "VDD"):
         return "3v3"
     if base in ("5V", "VIN", "VBUS"):
         return "5v"
@@ -88,15 +148,16 @@ def convert(diagram: dict[str, Any], name: str) -> Imported:
     boards = [
         p for p in by_id.values() if str(p.get("type", "")).startswith(("board-", "wokwi-esp32"))
     ]
+    boards.sort(key=lambda p: _board_id(str(p["type"])) is None)  # some parts are "board-" too
     if not boards:
         raise WokwiError("the diagram has no ESP32 board")
     board_part = boards[0]
-    board = BOARDS.get(str(board_part["type"]))
+    board = _board_id(str(board_part["type"]))
     notes: list[str] = []
     if board is None:
         raise WokwiError(
             f"the board {board_part['type']} is not emulated by domiot: "
-            f"{', '.join(sorted(set(BOARDS.values())))}"
+            f"{', '.join(b.id for b in catalogue.boards().values() if b.emulated)}"
         )
     esp = str(board_part["id"])
 
@@ -136,8 +197,43 @@ def convert(diagram: dict[str, Any], name: str) -> Imported:
                 return f"{value} ohm"
         return None
 
+    def pull(rail: str | None) -> str:
+        """The resistor that holds a contact's pin while it is open."""
+        return "down" if rail in ("3v3", "5v") else "up"
+
+    def pins_of(part_id: str, roles: dict[str, str]) -> dict[str, str] | None:
+        """The GPIO of each role; None if one that is needed has none."""
+        found = {role: gpio(part_id, pin) for role, pin in roles.items()}
+        if any(g is None and not role.endswith("?") for role, g in found.items()):
+            return None
+        return {role.rstrip("?"): g for role, g in found.items() if g}
+
     out: list[dict[str, Any]] = []
     i2c: tuple[str, str] | None = None
+    spi: dict[str, str] = {}
+
+    def on_i2c(part_id: str, sda_pin: str, scl_pin: str) -> None:
+        nonlocal i2c
+        sda, scl = gpio(part_id, sda_pin), gpio(part_id, scl_pin)
+        if sda is None or scl is None:
+            notes.append(f"{part_id}: SDA or SCL is not wired to a GPIO")
+            return
+        i2c = i2c or (sda, scl)
+        if (sda, scl) != i2c:
+            notes.append(f"{part_id}: on a second I2C bus, which domiot does not import")
+
+    def on_spi(part_id: str, mosi: str, sclk: str, miso: str) -> None:
+        lines = {"mosi": gpio(part_id, mosi), "sclk": gpio(part_id, sclk)}
+        if None in lines.values():
+            notes.append(f"{part_id}: MOSI or SCK is not wired to a GPIO")
+            return
+        lines["miso"] = gpio(part_id, miso) if miso else None
+        wired = {role: g for role, g in lines.items() if g}
+        if any(spi.get(role, g) != g for role, g in wired.items()):
+            notes.append(f"{part_id}: on a second SPI bus, which domiot does not import")
+        for role, g in wired.items():
+            spi.setdefault(role, g)
+
     for pid, p in by_id.items():
         kind = str(p.get("type"))
         attrs = p.get("attrs") or {}
@@ -166,13 +262,38 @@ def convert(diagram: dict[str, Any], name: str) -> Imported:
             sig = next((x for x in pins if x), None)
             other = rails[1] if pins[0] else rails[0]
             item = {"id": ident, "type": "push_button", "pin": sig}
-            item["pull"] = "down" if other in ("3v3", "5v") else "up"
-        elif kind == "wokwi-pir-motion-sensor":
-            item = {"id": ident, "type": "pir", "pin": gpio(pid, "OUT")}
-        elif kind == "wokwi-relay-module":
-            item = {"id": ident, "type": "relay", "pin": gpio(pid, "IN")}
-        elif kind == "wokwi-servo":
-            item = {"id": ident, "type": "servo", "pin": gpio(pid, "PWM")}
+            item["pull"] = pull(other)
+        elif kind == "wokwi-slide-switch":
+            item = {"id": ident, "type": "slide_switch", "pin": gpio(pid, "2")}
+            item["pull"] = pull(on(pid, "1") or on(pid, "3"))
+        elif kind == "wokwi-dip-switch-8":
+            sides = [(f"{n}a", f"{n}b") for n in range(1, 9)]
+            contacts = {f"sw{n}": gpio(pid, a) or gpio(pid, b) for n, (a, b) in enumerate(sides, 1)}
+            item = {"id": ident, "type": "dip_switch"}
+            item["pins"] = {k: v for k, v in contacts.items() if v} or None
+            others = [on(pid, side) for ab in sides for side in ab]
+            item["pull"] = pull(next((r for r in others if r in ("3v3", "5v", "gnd")), None))
+        elif kind == "wokwi-led-bar-graph":
+            high = pins_of(pid, {f"led{n}?": f"A{n}" for n in range(1, 11)})
+            low = pins_of(pid, {f"led{n}?": f"C{n}" for n in range(1, 11)})
+            item = {"id": ident, "type": "led_bar", "pins": high or low or None}
+            if low and not high:
+                item["active"] = "low"
+        elif kind == "wokwi-ks2e-m-dc5":
+            one, two = gpio(pid, "COIL1"), gpio(pid, "COIL2")
+            item = {"id": ident, "type": "relay_dpdt", "pin": one or two}
+            if "3v3" in (on(pid, "COIL1"), on(pid, "COIL2")) or "5v" in (
+                on(pid, "COIL1"),
+                on(pid, "COIL2"),
+            ):
+                item["active"] = "low"
+        elif kind in _SIMPLE:
+            to, roles = _SIMPLE[kind]
+            item = {"id": ident, "type": to}
+            if "pin" in roles:
+                item["pin"] = gpio(pid, roles["pin"])
+            else:
+                item["pins"] = pins_of(pid, roles)
         elif kind == "wokwi-buzzer":
             item = {"id": ident, "type": "buzzer", "pin": gpio(pid, "2") or gpio(pid, "1")}
             item["kind"] = "passive"
@@ -183,39 +304,43 @@ def convert(diagram: dict[str, Any], name: str) -> Imported:
             elif kind == "wokwi-neopixel-matrix":
                 count = int(attrs.get("rows", 8)) * int(attrs.get("cols", 8))
             item = {"id": ident, "type": "ws2812", "pin": gpio(pid, "DIN"), "count": count}
-        elif kind == "wokwi-dht22":
-            item = {"id": ident, "type": "dht22", "pin": gpio(pid, "SDA")}
-        elif kind in ("wokwi-ds18b20", "board-ds18b20"):
-            item = {"id": ident, "type": "ds18b20", "pin": gpio(pid, "DQ")}
-        elif kind in ("board-ssd1306", "wokwi-lcd1602", "wokwi-lcd2004") and (
-            kind == "board-ssd1306" or attrs.get("pins") == "i2c"
-        ):
-            sda, scl = gpio(pid, "SDA"), gpio(pid, "SCL")
-            if sda and scl:
-                i2c = i2c or (sda, scl)
-                if (sda, scl) != i2c:
-                    notes.append(f"{pid}: on a second I2C bus, which domiot does not import")
-            item = {"id": ident, "bus": "i2c0"}
-            if kind == "board-ssd1306":
-                item["type"] = "ssd1306"
-            else:
-                item["type"] = "lcd1602"
-                if kind == "wokwi-lcd2004":
-                    item |= {"columns": 20, "rows": 4}
-            if sda is None or scl is None:
-                notes.append(f"{pid}: SDA or SCL is not wired to a GPIO")
+        elif kind in _ON_I2C and (not kind.startswith("wokwi-lcd") or attrs.get("pins") == "i2c"):
+            to, sda, scl = _ON_I2C[kind]
+            on_i2c(pid, sda, scl)
+            item = {"id": ident, "bus": "i2c0", "type": to}
+            if kind == "wokwi-lcd2004":
+                item |= {"columns": 20, "rows": 4}
+            if kind == "wokwi-mpu6050" and on(pid, "AD0") in ("3v3", "5v"):
+                item["address"] = 0x69
+        elif kind in _ON_SPI:
+            to, mosi, sclk, miso, roles = _ON_SPI[kind]
+            item = {"id": ident, "bus": "spi0", "type": to, "pins": pins_of(pid, roles)}
+            if item["pins"] is not None:
+                on_spi(pid, mosi, sclk, miso)
+            if kind == "board-st7789":
+                item["controller"] = "st7789"
+            if kind == "wokwi-max7219-matrix" and int(attrs.get("chain", 1)) > 1:
+                item["modules"] = int(attrs["chain"])
+            if kind == "board-ili9341-cap-touch":
+                on_i2c(pid, "SDA", "SCL")
+                out.append({"id": f"{ident}_touch", "bus": "i2c0", "type": "touch_ft6206"})
         else:
             notes.append(f"{pid} ({kind}): not a part domiot imports, left out")
             continue
-        if "pin" in item and item["pin"] is None:
+        if None in (item.get("pin", ""), item.get("pins", "")):
             notes.append(f"{pid} ({kind}): its signal pin is not wired to a GPIO, left out")
             continue
         out.append(item)
 
     project: dict[str, Any] = {"format": 1, "name": name, "board": board}
     project["firmware"] = {"binary": "firmware.bin"}
+    buses: dict[str, Any] = {}
     if i2c is not None:
-        project["buses"] = {"i2c0": {"type": "i2c", "sda": i2c[0], "scl": i2c[1]}}
+        buses["i2c0"] = {"type": "i2c", "sda": i2c[0], "scl": i2c[1]}
+    if spi:
+        buses["spi0"] = {"type": "spi", **spi}
+    if buses:
+        project["buses"] = buses
     project["parts"] = out
     return Imported(project, notes)
 

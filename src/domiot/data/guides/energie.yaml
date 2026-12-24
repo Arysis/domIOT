@@ -124,3 +124,31 @@ dw01:
   wiring: >-
     Il se place entre le moins de la batterie et la masse du montage. Beaucoup de modules TP4056
     et de batteries « protégées » l'ont déjà.
+ds1307:
+  use: >-
+    Elle garde la date et l'heure même quand la carte est éteinte, grâce à sa pile. Utile loin du
+    Wi-Fi ; avec du réseau, la carte peut demander l'heure à Internet.
+  wiring: >-
+    Quatre fils : 5 V, masse, SDA et SCL. Les lignes I2C du module sont alors en 5 V : un
+    convertisseur de niveau protège la carte. Elle se décale de quelques secondes par jour ; la
+    DS3231, qui se programme pareil, est bien plus précise.
+  code:
+    libraries: [adafruit/RTClib@^2.1.4]
+    includes: [Wire.h, RTClib.h]
+    globals: |
+      RTC_DS1307 $id;
+      unsigned long lecture_$id = 0;
+    setup: |
+      $begin_bus
+      if (!$id.begin(&$wire)) Serial.println("$id : DS1307 introuvable");
+      // La pile est neuve : on met l'horloge à la date de la compilation
+      if (!$id.isrunning()) $id.adjust(DateTime(F(__DATE__), F(__TIME__)));
+    loop: |
+      if (millis() - lecture_$id >= 1000) {
+        lecture_$id = millis();
+        DateTime date_$id = $id.now();
+        Serial.printf("$id : %02d/%02d/%d %02d:%02d:%02d\n", date_$id.day(), date_$id.month(), date_$id.year(),
+                      date_$id.hour(), date_$id.minute(), date_$id.second());
+      }
+  test:
+    serial: ["essai : 11/01/2027 08:00:0\\d", "essai : 11/01/2027 08:00:3\\d"]

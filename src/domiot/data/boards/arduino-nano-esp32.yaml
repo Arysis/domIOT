@@ -1,0 +1,32 @@
+# Arduino Nano ESP32 (ABX00083). The names on the board are Arduino's: D2 is GPIO5.
+format: 1
+id: arduino-nano-esp32
+name: Arduino Nano ESP32
+base: esp32-s3-devkitc-1
+rails: [3v3, 5v, gnd]
+pins:
+  GPIO0: {board: "drives the board's RGB LED, on when low"}
+  GPIO1: {}
+  GPIO2: {}
+  GPIO3: {}
+  GPIO4: {}
+  GPIO5: {}
+  GPIO6: {}
+  GPIO7: {}
+  GPIO8: {}
+  GPIO9: {}
+  GPIO10: {}
+  GPIO11: {}
+  GPIO12: {}
+  GPIO13: {}
+  GPIO14: {}
+  GPIO17: {}
+  GPIO18: {}
+  GPIO21: {}
+  GPIO38: {}
+  GPIO43: {}
+  GPIO44: {}
+  GPIO45: {board: "drives the board's RGB LED, on when low"}
+  GPIO46: {board: "drives the board's RGB LED, on when low"}
+  GPIO47: {}
+  GPIO48: {board: "drives the board's LED"}

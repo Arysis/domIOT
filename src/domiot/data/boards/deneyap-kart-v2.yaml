@@ -1,0 +1,32 @@
+# Pins: arduino-esp32's variant deneyapkartv2.
+format: 1
+id: deneyap-kart-v2
+name: Deneyap Kart v2
+base: esp32-s3-devkitc-1
+rails: [3v3, 5v, gnd]
+pins:
+  GPIO1: {}
+  GPIO2: {}
+  GPIO4: {}
+  GPIO5: {}
+  GPIO6: {}
+  GPIO7: {}
+  GPIO8: {}
+  GPIO9: {}
+  GPIO10: {}
+  GPIO11: {}
+  GPIO15: {}
+  GPIO16: {}
+  GPIO17: {}
+  GPIO18: {}
+  GPIO21: {}
+  GPIO38: {}
+  GPIO39: {}
+  GPIO40: {}
+  GPIO41: {}
+  GPIO42: {}
+  GPIO43: {}
+  GPIO44: {}
+  GPIO46: {board: "drives the addressable RGB LED of the board"}
+  GPIO47: {}
+  GPIO48: {}

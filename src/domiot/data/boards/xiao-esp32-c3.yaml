@@ -1,0 +1,18 @@
+# Pins: arduino-esp32's variant XIAO_ESP32C3.
+format: 1
+id: xiao-esp32-c3
+name: Seeed Studio XIAO ESP32C3
+base: esp32-c3-devkitm-1
+rails: [3v3, 5v, gnd]
+pins:
+  GPIO2: {}
+  GPIO3: {}
+  GPIO4: {}
+  GPIO5: {}
+  GPIO6: {}
+  GPIO7: {}
+  GPIO8: {}
+  GPIO9: {board: "is wired to the BOOT button"}
+  GPIO10: {}
+  GPIO20: {}
+  GPIO21: {}

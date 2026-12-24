@@ -29,9 +29,9 @@ NAMES = Path(guides.__file__).parent / "data" / "ui" / "fr.json"
 CRASH = re.compile(
     r"Guru Meditation|abort\(\)|assert failed|panic|Stack smashing|E \(\d+\) (?!esp_core)"
 )
-# By chip: the pins left by the new project's button and LED, one of ADC1 first, and by bus
+# By chip: the pins left by the new project's button and LED, those of ADC1 first, and by bus
 FREE = {
-    "c3": ["GPIO4", "GPIO5", "GPIO1", "GPIO0"],
+    "c3": ["GPIO4", "GPIO1", "GPIO5", "GPIO0"],
     "s3": ["GPIO6", "GPIO7", "GPIO15", "GPIO16"],
     "esp32": ["GPIO32", "GPIO33", "GPIO25", "GPIO26"],
 }
@@ -39,6 +39,14 @@ BUSES = {
     "c3": {"i2c": ("GPIO6", "GPIO7"), "spi": ("GPIO6", "GPIO7", "GPIO0")},
     "s3": {"i2c": ("GPIO8", "GPIO9"), "spi": ("GPIO12", "GPIO11", "GPIO13")},
     "esp32": {"i2c": ("GPIO21", "GPIO22"), "spi": ("GPIO14", "GPIO13", "GPIO27")},
+}
+# The optional pins an example needs to show what its guide says
+OPTIONAL = {
+    "dc_motor": ["ena"],
+    "rotary_encoder": ["sw"],
+    "joystick": ["sw"],
+    "dip_switch": ["sw1", "sw2", "sw3"],
+    "led_bar": ["led1", "led2", "led3"],
 }
 ROLES = {"i2c": ("sda", "scl"), "spi": ("sclk", "mosi", "miso")}
 BATTERY: dict[str, Any] = {
@@ -67,8 +75,7 @@ def write(folder: Path, name: str, chip: str) -> Path:
         part["pin"] = next(free)
     if spec.roles:
         part["pins"] = {role: next(free) for role in spec.roles if not role.endswith("?")}
-        if name == "dc_motor":
-            part["pins"]["ena"] = next(free)
+        part["pins"].update({role: next(free) for role in OPTIONAL.get(name, ())})
     if spec.bus:
         part["bus"] = f"{spec.bus}0"
         project["buses"] = {

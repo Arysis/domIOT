@@ -1,0 +1,18 @@
+# AI Thinker ESP32-CAM. The camera is not simulated: its pins are not on the header.
+format: 1
+id: esp32-cam
+name: ESP32-CAM
+base: esp32-devkitc-v4
+rails: [3v3, 5v, gnd]
+pins:
+  GPIO0: {}
+  GPIO1: {}
+  GPIO2: {board: "is wired to the board's microSD slot"}
+  GPIO3: {}
+  GPIO4: {board: "drives the board's white flash LED"}
+  GPIO12: {board: "is wired to the board's microSD slot"}
+  GPIO13: {board: "is wired to the board's microSD slot"}
+  GPIO14: {board: "is wired to the board's microSD slot"}
+  GPIO15: {board: "is wired to the board's microSD slot"}
+  GPIO16: {board: "is wired to the board's PSRAM"}
+  GPIO33: {board: "drives the board's LED, on when low"}

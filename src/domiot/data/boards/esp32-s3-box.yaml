@@ -1,0 +1,33 @@
+# ESP32-S3-BOX. Pins: espressif/esp-bsp. Its screen's controller is an ILI9342C, close to the tft
+# part's ILI9341. Its microphones and speaker are not declared here.
+format: 1
+id: esp32-s3-box
+name: ESP32-S3-BOX
+base: esp32-s3-devkitc-1
+rails: [3v3, gnd]
+pins:
+  GPIO3: {board: "is wired to the board's touch panel"}
+  GPIO4: {board: "is wired to the board's screen"}
+  GPIO5: {board: "is wired to the board's screen"}
+  GPIO6: {board: "is wired to the board's screen"}
+  GPIO7: {board: "is wired to the board's screen"}
+  GPIO8: {board: "is wired to the board's own I2C parts"}
+  GPIO9: {}
+  GPIO10: {}
+  GPIO11: {}
+  GPIO12: {}
+  GPIO13: {}
+  GPIO14: {}
+  GPIO18: {board: "is wired to the board's own I2C parts"}
+  GPIO19: {}
+  GPIO20: {}
+  GPIO21: {}
+  GPIO38: {}
+  GPIO39: {}
+  GPIO40: {}
+  GPIO41: {}
+  GPIO42: {}
+  GPIO43: {}
+  GPIO44: {}
+  GPIO45: {board: "drives the backlight of the board's screen"}
+  GPIO48: {board: "is wired to the board's screen"}

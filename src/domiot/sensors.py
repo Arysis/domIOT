@@ -46,7 +46,7 @@ class Sensors:
                 raise SensorError(f"part {part.get('id')!r}: {exc}") from None
         self.by_address = {(p.bus, p.address): p for p in self.parts if isinstance(p, I2cPart)}
         self.spi_parts = [p for p in self.parts if isinstance(p, SpiPart)]
-        self.sent: dict[str, dict[str, Any]] = {}  # part id -> the fields last sent
+        self.sent: dict[str, dict] = {}  # part id -> the fields last sent
         self.frames: dict[str, int] = {}  # display id -> its change count last shown
 
     def __bool__(self) -> bool:
@@ -76,12 +76,25 @@ class Sensors:
             if isinstance(part, SpiPart):
                 machine.spi_dev(**fields)
             elif isinstance(part, AnalogPart):
-                machine.set_adc(part.gpio, fields["raw"])
+                for gpio, raw in fields.items():
+                    machine.set_adc(gpio, raw)
             elif isinstance(part, WirePart):
                 machine.wire_dev(gpio=part.gpio, **fields)
             else:
                 machine.i2c_dev(bus=part.bus, addr=part.address, report=True, **fields)
             self.sent[part.id] = fields
+
+    @property
+    def slice_ns(self) -> int:
+        """How often the tables follow the world while the chip is awake: a clock wants
+        every second."""
+        return min(getattr(p, "SLICE_NS", SLICE_NS) for p in self.parts)
+
+    def place(self, part_id: str, position: Any) -> None:
+        """A hand moved a part (domiot.controls)."""
+        for part in self.parts:
+            if part.id == part_id:
+                part.place(position)  # type: ignore[union-attr]
 
     def hold_card(self, part_id: str, uid: str) -> None:
         """A card on an RC522 reader (its UID in hex), or none ("")."""
@@ -142,7 +155,7 @@ def png(frame: dict[str, Any], scale: int = 4) -> bytes:
     white), each pixel scale x scale."""
     width, height = frame["width"], frame["height"]
     bits = bytes.fromhex(frame["bits"])
-    stride = width // 8
+    stride = (width + 7) // 8
     lit, dark = b"\x7f\xd4\xff", b"\x00\x00\x00"
     if frame.get("ink"):
         lit, dark = b"\x1a\x1a\x1a", b"\xf2\xf0\xe8"

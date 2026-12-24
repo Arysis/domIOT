@@ -51,6 +51,18 @@ WOKWI = {
     "ssd1306": ("ssd1306", {}),
     "tft": ("ili9341", {}),
     "mq2": ("gas-sensor", {}),
+    "joystick": ("analog-joystick", {}),
+    "dip_switch": ("dip-switch-8", {}),
+    "ds1307": ("ds1307", {}),
+    "rotary_encoder": ("ky-040", {}),
+    "led_bar": ("led-bar-graph", {}),
+    "mpu6050": ("mpu6050", {}),
+    "ntc_thermistor": ("ntc-temperature-sensor", {}),
+    "photoresistor": ("photoresistor-sensor", {}),
+    "potentiometer": ("potentiometer", {}),
+    "slide_potentiometer": ("slide-potentiometer", {}),
+    "slide_switch": ("slide-switch", {}),
+    "relay_dpdt": ("ks2e-m-dc5", {}),
 }  # fmt: skip
 # part type: {the element's pin: what it is wired to}
 WOKWI_PINS = {
@@ -71,6 +83,21 @@ WOKWI_PINS = {
             "D/C": "role:dc", "MOSI": "bus:mosi", "SCK": "bus:sclk", "LED": "role:backlight",
             "MISO": "bus:miso"},
     "mq2": {"AOUT": "pin", "GND": "gnd", "VCC": "5v"},
+    "joystick": {"VCC": "3v3", "VERT": "role:y", "HORZ": "role:x", "SEL": "role:sw", "GND": "gnd"},
+    "dip_switch": {**{f"{n}a": f"role:sw{n}" for n in range(1, 9)},
+                   **{f"{n}b": "rest" for n in range(1, 9)}},
+    "ds1307": {"GND": "gnd", "5V": "5v", "SDA": "bus:sda", "SCL": "bus:scl"},
+    "rotary_encoder": {"CLK": "role:clk", "DT": "role:dt", "SW": "role:sw", "VCC": "3v3",
+                       "GND": "gnd"},
+    "led_bar": {**{f"A{n}": f"role:led{n}" for n in range(1, 11)},
+                **{f"C{n}": "rest" for n in range(1, 11)}},
+    "mpu6050": {"SCL": "bus:scl", "SDA": "bus:sda", "GND": "gnd", "VCC": "3v3"},
+    "ntc_thermistor": {"GND": "gnd", "VCC": "3v3", "OUT": "pin"},
+    "photoresistor": {"VCC": "3v3", "GND": "gnd", "AO": "pin"},
+    "potentiometer": {"GND": "gnd", "SIG": "pin", "VCC": "3v3"},
+    "slide_potentiometer": {"VCC": "3v3", "SIG": "pin", "GND": "gnd"},
+    "slide_switch": {"1": "rest", "2": "pin"},
+    "relay_dpdt": {"COIL1": "pin", "COIL2": "gnd"},
 }  # fmt: skip
 
 
@@ -104,6 +131,11 @@ def take_wokwi(bundle: Path, art: dict) -> None:
             svg = re.sub(r"<!--.*?-->", "", r["svg"], flags=re.DOTALL)
             svg = re.sub(r">\s+<", "><", re.sub(r"[ \t]*\n\s*", " ", svg))
             svg = re.sub(r"^<svg[^>]*>", lambda m, r=r: _sized(m[0], r["sw"], r["sh"]), svg)
+            if name == "slide_potentiometer":  # the page draws its handle where it is
+                svg = re.sub(r'<g id="tip".*?</g>', "", svg)
+            if name == "potentiometer":  # its style sheet is not in the drawing
+                svg = svg.replace("<text ", '<text font-size="1.1" fill="#fff" ')
+                svg = re.sub(r'<rect id="rotating"[^>]*/>', "", svg)  # the page turns it
             credit = "<!-- Wokwi Elements 1.9.2, (c) 2020 Uri Shaked, MIT license -->"
             (OUT / f"{name}.svg").write_text(f"{credit}{svg}\n", encoding="utf-8", newline="\n")
             kind = "led" if name.startswith("led-") else name
@@ -292,6 +324,9 @@ def parts() -> dict[str, Drawing]:
         label(26, 5, "BME280", 4.4, weight=600),
         smd(9, 14),
     )
+    d["bmp180"] = module(
+        52, 46, "#1d5aa8", [("VIN", "3v3"), ("GND", "gnd"), ("SCL", "bus:scl"), ("SDA", "bus:sda")],
+        metal(19, 8, 14, 11), smd(38, 14, "c"), smd(8, 14), label(26, 5, "BMP180", 4.4, weight=600))  # fmt: skip
     d["aht20"] = module(
         52,
         46,
@@ -518,6 +553,33 @@ def parts() -> dict[str, Drawing]:
         names=False,
     )
     d["nextion"] = nex
+    d["sh1107"] = module(
+        112, 134, "#17191c", [("GND", "gnd"), ("VCC", "3v3"), ("SCL", "bus:scl"), ("SDA", "bus:sda")],
+        rect(5, 13, 102, 106, "#26292c", 2), rect(8, 16, 96, 96, "#0a0c0e", 1),
+        label(56, 8, "SH1107  128 × 128", 5))  # fmt: skip
+    d["nokia5110"] = module(
+        118, 122, "#b3262e", [("RST", "role:reset"), ("CE", "role:cs"), ("DC", "role:dc"), ("DIN", "bus:mosi"), ("CLK", "bus:sclk"), ("VCC", "3v3"), ("BL", "role:backlight"), ("GND", "gnd")],
+        rect(6, 13, 106, 82, "#c9ccd0", 3), rect(10, 17, 98, 70, "#a9b79c", 1), rect(13, 24, 92, 54, "#b9c7ab", 0.5),
+        label(59, 9, "NOKIA 5110", 5))  # fmt: skip
+    matrix = module(
+        96, 128, "#1c4f9c", [("VCC", "5v"), ("GND", "gnd"), ("DIN", "bus:mosi"), ("CS", "role:cs"), ("CLK", "bus:sclk")],
+        rect(4, 4, 88, 88, "#1b1d20", 1.5), chip(12, 97, 26, 9, "MAX7219", 7, 4.4), smd(76, 98, "c"), smd(76, 104), holes=False)  # fmt: skip
+    d["max7219"] = matrix.add(
+        *[disc(9.5 + c * 11, 9.5 + r * 11, 4.4, "#4a2020") for r in range(8) for c in range(8)]
+    )
+    glass = Drawing(170, 270)
+    for i, (n, to) in enumerate(
+        (("VCC", "3v3"), ("GND", "gnd"), ("SCL", "bus:scl"), ("SDA", "bus:sda"))
+    ):
+        x = 85 + (i - 1.5) * P
+        glass.add(rect(x - 1.1, 246, 2.2, 24, "#c8a452")).pin(n, to, x, 270)
+    d["touch_ft6206"] = glass.add(
+        rect(0, 0, 170, 242, "#20252b", 5), rect(5, 5, 160, 232 - 18.7, "#33414d", 2),
+        path("M5 5H80L20 218H5z", "#fff", more="opacity='.07'"),
+        *[path(f"M{5 + 20 * i} 5V218.3", stroke="#5d7484", w=0.4) for i in range(1, 8)],
+        *[path(f"M5 {5 + 21.33 * i:.1f}H165", stroke="#5d7484", w=0.4) for i in range(1, 10)],
+        label(85, 105, "Dalle tactile", 11, "#c3d2dc"), label(85, 119, "FT6206", 7, "#9fb2bf"),
+        rect(62, 238, 46, 12, "#c98b3b", 1), label(85, 231, "à poser sur l'écran TFT", 6, "#9fb2bf"))  # fmt: skip
     mini = Drawing(190, 176)
     mini.add(path("M14 0H176L186 16V118H4V16z", "#c9b893"), path("M14 0H176L186 16H4z", "#ddceab"), rect(18, 14, 134, 92, "#4b4234", 8),
              rect(25, 20, 120, 80, "#15181a", 9), label(85, 63, "3615", 15, "#8fa39a"), rect(160, 24, 18, 4, "#8d7d5b"), rect(160, 34, 18, 4, "#8d7d5b"), disc(169, 94, 4, "#7a6b4b"),
@@ -741,6 +803,246 @@ def board(sides: tuple[str, str], name: str, shield: float, ports: int) -> Drawi
     return d
 
 
+MM = P / 2.54
+RAILS = {"3V3": "3v3", "3V": "3v3", "5V": "5v", "VIN": "5v", "VBUS": "5v", "GND": "gnd"}
+UNWIRED = {"RST", "EN", "NC", "BAT", "BAT+"}
+
+
+def pads(d: Drawing, names: str, x: float, y: float, side: str, step: float = P,
+         ink: str = "#f1f1f1", gap: float = 5.6) -> Drawing:  # fmt: skip
+    """A header of a board: its names from ``x``, ``y`` on. ``side``: which edge it is
+    on (l, r: a column; t, b: a row), so its names go on the other side. ``D2:5`` is the
+    GPIO5; ``IO8:-`` is a pin that is drawn elsewhere too, and not wired here."""
+    for i, name in enumerate(names.split()):
+        text, _, gpio = name.partition(":")
+        px, py = (x, y + i * step) if side in "lr" else (x + i * step, y)
+        d.add(disc(px, py, 3.1, "#d3ac5a"), disc(px, py, 1.5, "#1b1d1f"))
+        if side in "lr":
+            d.add(label(px + (6 if side == "l" else -6), py + 1.9, text, 5.2, ink,
+                        "start" if side == "l" else "end"))  # fmt: skip
+        else:
+            to = py + (-gap if side == "b" else gap)
+            d.add(label(0, 0, text, 5.2, ink, "end" if side == "b" else "start", 500,
+                        f"transform='translate({px - 1.9:g} {to:g}) rotate(90)'"))  # fmt: skip
+        if text not in UNWIRED and gpio != "-":
+            d.pin(text, RAILS.get(text) or f"GPIO{gpio or text}", px, py)
+    return d
+
+
+def inner(d: Drawing, title: str, pins: str, x: float, y: float, ink: str = "#f1f1f1") -> Drawing:
+    """What the board wires itself (its screen, its LED): small pads, with a name."""
+    d.add(label(x - 6, y + 1.8, title, 4.8, ink, "end", 600))
+    ring = "#d3ac5a" if ink == "#f1f1f1" else ink
+    for i, gpio in enumerate(pins.split()):
+        px = x + i * P
+        d.add(disc(px, y, 2.6, "none", f"stroke='{ring}' stroke-width='1.1'"))
+        d.add(label(px, y + 7.4, gpio, 3.9, ink))
+        d.pin(gpio, f"GPIO{gpio}", px, y)
+    return d
+
+
+def pcb(w: float, h: float, color: str, r: float = 4.0) -> Drawing:
+    """A bare board, in millimetres."""
+    d = Drawing(round(w * MM, 1), round(h * MM, 1))
+    return d.add(
+        rect(0, 0, d.w, d.h, color, r),
+        rect(0.4, 0.4, d.w - 0.8, d.h - 0.8, "none", r, "stroke='#fff' stroke-opacity='.25' stroke-width='.8'"),
+    )  # fmt: skip
+
+
+def usb(cx: float, y: float, w: float = 22.0, h: float = 17.0) -> str:
+    return rect(cx - w / 2, y, w, h, "#aeb4b9", 2.4) + rect(
+        cx - w / 2 + 1.2, y + 1.2, w - 2.4, h - 2.4, "#d5d8da", 1.8
+    )
+
+
+def antenna(x: float, y: float, w: float) -> str:
+    """The antenna's end of an ESP32 module."""
+    n = 5
+    s = w / (n + 0.5)
+    d = f"M{x + 3:g} {y + 12:g}v-8" + "".join(f"h{s / 2:g}v7h{s / 2:g}v-7" for _ in range(n - 1))
+    return rect(x, y, w, 15, "#15171a") + path(d, stroke="#c9a45c", w=1.4)
+
+
+def esp_module(x: float, y: float, w: float, h: float, name: str) -> str:
+    return (antenna(x, y, w) + metal(x, y + 15, w, h - 15, vent=False)
+            + label(x + w / 2, y + 15 + (h - 15) / 2, name, 4.6, "#4b5055"))  # fmt: skip
+
+
+def button(x: float, y: float, text: str = "", ink: str = "#e6e6e6") -> str:
+    s = rect(x - 5.5, y - 4.5, 11, 9, "#d4d7d9", 1) + disc(x, y, 2.7, "#2a2c2f")
+    return s + (label(x, y + 10, text, 4.2, ink) if text else "")
+
+
+def screen(x: float, y: float, w: float, h: float, text: str) -> str:
+    return (rect(x, y, w, h, "#0c0d0f", 2) + rect(x + 4, y + 4, w - 8, h - 8, "#1d2833", 1)
+            + path(f"M{x + 4:g} {y + h - 4:g}L{x + w - 4:g} {y + 4:g}V{y + h - 4:g}z", "#243341")
+            + label(x + w / 2, y + h / 2 + 2, text, 7, "#7f93a6"))  # fmt: skip
+
+
+def kits() -> dict[str, Drawing]:
+    """The boards other than Espressif's DevKits."""
+    k: dict[str, Drawing] = {}
+
+    d = k["esp32-devkit-v1"] = pcb(28.2, 53, "#17191b")
+    x = d.w / 2
+    d.add(hole(6, 6), hole(d.w - 6, 6), hole(6, d.h - 6), hole(d.w - 6, d.h - 6),
+          esp_module(x - 25, 2, 50, 82, "ESP32-WROOM-32"), usb(x, d.h - 15, 24, 16),
+          chip(x - 9, 100, 18, 18, "CP2102"), chip(x - 8, 128, 16, 9), smd(x - 16, 142, "l"),
+          smd(x + 11, 142, "l"), button(x - 23, 172, "EN"), button(x + 23, 172, "BOOT"))  # fmt: skip
+    pads(d, "EN VN:39 VP:36 D34:34 D35:35 D32:32 D33:33 D25:25 D26:26 D27:27 D14:14 D12:12 "
+            "D13:13 GND VIN", 5, 22, "l")  # fmt: skip
+    pads(d, "D23:23 D22:22 TX0:1 RX0:3 D21:21 D19:19 D18:18 D5:5 TX2:17 RX2:16 D4:4 D2:2 "
+            "D15:15 GND 3V3", d.w - 5, 22, "r")  # fmt: skip
+
+    d = k["esp32-cam"] = pcb(27.2, 40.4, "#17191b")
+    x = d.w / 2
+    d.add(rect(x - 22, 12, 44, 42, "#24272b", 2), disc(x, 33, 15, "#3a3e43"), disc(x, 33, 9, "#101113"),
+          disc(x - 3, 30, 2.4, "#5a86c4"), rect(x - 20, 62, 40, 34, "#c3c8cc", 1.5),
+          label(x, 82, "microSD", 5, "#565b61"), rect(d.w - 20, 106, 13, 13, "#f7f2cf", 1),
+          disc(d.w - 13.5, 112.5, 4, "#fffbe0"), smd(8, 112, "l"))  # fmt: skip
+    pads(d, "5V GND 12 13 15 14 2 4", 5.6, 18.7, "l")
+    pads(d, "3V3 16 0 GND 5V RX:3 TX:1 GND", d.w - 5.6, 18.7, "r")
+    inner(d, "LED", "33", 34, 136)
+
+    d = k["esp32-2432s028r"] = pcb(86, 58, "#d9b62c")
+    ink = "#2b2408"
+    d.add(hole(8, 8), hole(d.w - 8, 8), hole(8, d.h - 8), hole(d.w - 8, d.h - 8),
+          screen(62, 6, 218, 160, "2,8 pouces, 320 x 240"))  # fmt: skip
+    for y, n in ((20, 4), (72, 4), (124, 3)):
+        d.add(rect(3, y - 6, 8, n * P + 2, "#f3efe2", 1))
+    pads(d, "VIN TX:1 RX:3 GND", 7, 21, "l", ink=ink)
+    pads(d, "GND IO35:35 IO22:22 IO21:21", 7, 73, "l", ink=ink)
+    pads(d, "3V3 IO27:27 GND", 7, 125, "l", ink=ink)
+    inner(d, "ÉCRAN", "12 13 14 15 2", 94, 178, ink)
+    inner(d, "TACTILE", "25 32 33 36 39", 94, 197, ink)
+    inner(d, "LED RVB", "4 16 17", 198, 178, ink)
+    inner(d, "MICROSD", "5 18 19 23", 198, 197, ink)
+    inner(d, "LUMIÈRE", "34", 280, 178, ink)
+    inner(d, "SON", "26", 280, 197, ink)
+
+    d = k["wemos-lolin32-lite"] = pcb(25.6, 50, "#1d3f73")
+    x = d.w / 2
+    d.add(antenna(x - 20, 1, 40), metal(x - 16, 18, 32, 30, vent=False), label(x, 35, "ESP32", 5, "#4b5055"),
+          label(x, 62, "LOLIN32", 6, "#fff", weight=700), label(x, 69, "Lite", 5),
+          chip(x - 7, 80, 14, 14), smd(x - 12, 100), smd(x + 6, 100), chip(x - 5, 110, 10, 8),
+          button(x, 134, "RESET"), rect(x - 21, d.h - 23, 16, 20, "#f3efe2", 1),
+          label(x - 13, d.h - 11, "LiPo", 4.4, "#5b5647"), usb(x + 11, d.h - 14, 17, 14))  # fmt: skip
+    pads(d, "VP:36 VN:39 EN 34 35 32 33 25 26 27 14 12 GND", 5, 24, "l")
+    pads(d, "3V 22 19 23 18 5 17 16 4 0 2 15 13", d.w - 5, 24, "r")
+
+    d = k["mch2022-badge"] = Drawing(400, 262)
+    d.add(path("M60 6H340L394 60V202L340 256H60L6 202V60z", "#1c2b52", "#5b77b8", 1.2),
+          path("M84 24l34 26-34 44-34-44z", "none", "#8fb0ff", 1.6), screen(140, 40, 190, 146, "2 pouces, 320 x 240"),
+          label(235, 26, "MCH2022", 10, "#cfe0ff", weight=700), *[disc(cx, cy, 3.6, "#f4f6fb", "stroke='#8fb0ff'")
+          for cx, cy in ((84, 24), (118, 50), (84, 94), (50, 50), (84, 56))],
+          disc(72, 150, 19, "#10182f"), rect(66, 134, 12, 32, "#2c3a63", 2), rect(56, 144, 32, 12, "#2c3a63", 2),
+          disc(352, 134, 8, "#c94f4f"), disc(370, 154, 8, "#4f8fc9"))  # fmt: skip
+    pads(d, "3V3 GND SDA:22 SCL:21 TX:1 RX:3 5V", 24 + 60, 250 - 6, "b")
+    inner(d, "ÉCRAN", "18 23 35 32 33 25 26", 212, 200)
+    inner(d, "LED", "5 19", 212, 220)
+    inner(d, "MICROSD", "2 14 15", 282, 220)
+
+    d = k["esp32-c3-rust-1"] = pcb(22.9, 63.7, "#17191b")
+    x = d.w / 2
+    d.add(antenna(x - 24, 2, 48), metal(x - 18, 18, 36, 34, vent=False), label(x, 36, "ESP32-C3", 5, "#4b5055"),
+          chip(x - 5, 64, 10, 10), chip(x - 6, 86, 12, 12), label(x, 118, "RUST", 8, "#e07b3c", weight=700),
+          rect(x - 4, 130, 8, 8, "#f1efe6", 1), button(x - 13, 196, "RST"), button(x + 13, 196, "BOOT"),
+          smd(x - 13, 152, "l"), chip(x - 5, 164, 10, 9), usb(x, d.h - 19, 22, 20))  # fmt: skip
+    pads(d, "RST 3V3 NC GND IO0:0 IO1:1 IO2:2 IO3:3 IO4:4 IO5:5 IO6:6 IO7:7 IO8:8 IO21:21 IO20:20 "
+            "IO9:9", 5, 42, "l")  # fmt: skip
+    pads(d, "BAT EN 5V NC NC NC NC NC IO19:19 IO18:18 IO8:- IO10:10", d.w - 5, 80, "r")
+
+    for name, text, left, right in (
+        ("xiao-esp32-c3", "ESP32-C3", "D0:2 D1:3 D2:4 D3:5 D4:6 D5:7 D6:21",
+         "5V GND 3V3 D10:10 D9:9 D8:8 D7:20"),
+        ("xiao-esp32-s3", "ESP32-S3", "D0:1 D1:2 D2:3 D3:4 D4:5 D5:6 D6:43",
+         "5V GND 3V3 D10:9 D9:8 D8:7 D7:44"),
+    ):  # fmt: skip
+        d = k[name] = pcb(18.1, 23.4, "#17191b")
+        x = d.w / 2
+        d.add(usb(x, -4, 26, 22), metal(x - 12, 27, 24, 30, vent=False), label(x, 41, "XIAO", 5.4, "#4b5055", weight=700),
+              label(x, 48, text, 4, "#4b5055"), button(x - 8, 82), button(x + 8, 82))  # fmt: skip
+        pads(d, left, 5, 21, "l")
+        pads(d, right, d.w - 5, 21, "r")
+    inner(k["xiao-esp32-s3"], "LED", "21", 38, 65)
+
+    d = k["aitewinrobot-esp32c3-supermini"] = pcb(18, 24.6, "#17191b")
+    x = d.w / 2
+    d.add(usb(x, -4, 26, 21), chip(x - 9, 34, 18, 18, "C3"), button(x - 10, 64), button(x + 10, 64),
+          antenna(x - 14, d.h - 16, 28))  # fmt: skip
+    pads(d, "5 6 7 8 9 10 RX:20 TX:21", 5, 15, "l")
+    pads(d, "5V GND 3V3 4 3 2 1 0", d.w - 5, 15, "r")
+
+    d = k["arduino-nano-esp32"] = pcb(43.3, 18, "#14323a")
+    y = d.h / 2
+    d.add(rect(-4, y - 13, 22, 26, "#aeb4b9", 2.4), rect(-2.8, y - 11.8, 19.6, 23.6, "#d5d8da", 1.8),
+          button(34, y), metal(98, y - 12, 44, 24, vent=False), label(120, y + 2, "NORA-W106", 4.8, "#4b5055"),
+          label(65, y - 1, "ARDUINO", 5.2, "#fff", weight=700), label(65, y + 6, "NANO ESP32", 4.2),
+          rect(142, y - 11, 12, 22, "#15171a"))  # fmt: skip
+    pads(d, "D12:47 D11:38 D10:21 D9:18 D8:17 D7:10 D6:9 D5:8 D4:7 D3:6 D2:5 GND RST RX0:44 TX1:43",
+         14, 5, "t")  # fmt: skip
+    pads(d, "D13:48 3V3 B0:46 A0:1 A1:2 A2:3 A3:4 A4:11 A5:12 A6:13 A7:14 VBUS B1:0 GND VIN",
+         14, d.h - 5, "b")  # fmt: skip
+    inner(d, "", "45", 89, y - 2)
+
+    for name, text, one, two, light in (
+        ("esp32-s3-box", "ESP32-S3-BOX", ("9 43 44 14 GND 3V3", "10 11 13 12 GND 3V3"),
+         ("38 39 40 41 GND 3V3", "42 21 19 20 GND 3V3"), "45"),
+        ("esp32-s3-box-3", "ESP32-S3-BOX-3", ("10 14 11 43 GND 3V3", "13 9 12 44 GND 3V3"),
+         ("21 19 38 41 GND 3V3", "42 20 39 40 GND 3V3"), "47"),
+    ):  # fmt: skip
+        d = k[name] = Drawing(240, 246)
+        d.add(rect(0, 0, 240, 246, "#e9ebed", 16), rect(0.5, 0.5, 239, 245, "none", 15.5, "stroke='#b9bec3'"),
+              screen(14, 14, 212, 152, "2,4 pouces, 320 x 240"),
+              label(120, 178, text, 6.4, "#5d646b", weight=700))  # fmt: skip
+        inner(d, "ÉCRAN", f"4 5 6 7 48 {light}", 42, 187, "#4b5157")
+        inner(d, "TACTILE", "3 8 18", 160, 187, "#4b5157")
+        for x, (top, bottom) in ((20, one), (134, two)):
+            d.add(rect(x - 8, 214, 5 * P + 16, 22, "#1b1d1f", 2))
+            pads(d, top, x, 220, "b", ink="#4b5157", gap=7.5)
+            for i, n in enumerate(bottom.split()):
+                px = x + i * P
+                d.add(disc(px, 230, 3.1, "#d3ac5a"), disc(px, 230, 1.5, "#1b1d1f"))
+                d.add(label(px, 242, n, 3.8, "#4b5157"))
+                d.pin(n, RAILS.get(n) or f"GPIO{n}", px, 230)
+
+    d = k["m5stack-core-s3"] = Drawing(262, 250)
+    d.add(rect(0, 0, 204, 204, "#3a3f45", 12), rect(3, 3, 198, 198, "#23272b", 10),
+          screen(10, 14, 184, 142, "2 pouces, 320 x 240"), label(102, 168, "M5Stack CoreS3", 6.4, "#c9ced3", weight=700),
+          rect(214, 0, 48, 204, "#1b1d1f", 4), label(238, 10, "M-BUS", 5.4, "#c9ced3", weight=700),
+          rect(8, 208, 44, 38, "#d24b45", 3), rect(66, 208, 44, 38, "#2c2f33", 3), rect(124, 208, 44, 38, "#3b6fc9", 3))  # fmt: skip
+    pads(d, "GND 37 35 36 44 12 6 13", 220, 26, "l", 20)
+    pads(d, "10 3V3 5 43 11 7 0 14 5V", 256, 26, "r", 20)
+    inner(d, "ÉCRAN", "3", 62, 184, "#c9ced3")
+    inner(d, "MICROSD", "4", 130, 184, "#c9ced3")
+    for x, port, names in (
+        (16, "A", "1 2 5V GND"),
+        (74, "B", "8 9 5V GND"),
+        (132, "C", "18 17 5V GND"),
+    ):
+        d.add(label(x + 14.4, 216, f"PORT {port}", 5, weight=700))
+        pads(d, names, x, 241, "b")
+
+    d = k["deneyap-kart-v2"] = pcb(25.4, 63.5, "#a8262b")
+    x = d.w / 2
+    d.add(antenna(x - 24, 1, 48), metal(x - 21, 17, 42, 58, vent=False), label(x, 46, "ESP32-S3", 5, "#4b5055"),
+          label(x, 90, "DENEYAP", 6.2, "#fff", weight=700), label(x, 98, "KART v2", 5), chip(x - 7, 112, 14, 14),
+          rect(x - 3.5, 140, 7, 7, "#f1efe6", 1), button(x - 14, 176, "RST"), button(x + 14, 176, "GP0"),
+          usb(x, d.h - 16, 24, 18))  # fmt: skip
+    pads(
+        d,
+        "EN A0:4 A1:5 A2:6 A3:7 A4:15 A5:16 A6:17 A7:18 D15:8 D14:9 D13:10 D12:11 BAT 5V GND",
+        5,
+        40,
+        "l",
+    )
+    pads(d, "GND D0:1 D1:2 TX:43 RX:44 D4:42 D5:41 D6:40 D7:39 D8:38 D9:48 SDA:47 SCL:21 3V3 3V3 GND",
+         d.w - 5, 40, "r")  # fmt: skip
+    inner(d, "LED", "46", x + 4, 158)
+    return k
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
@@ -758,6 +1060,8 @@ def main() -> None:
     (OUT / "mq135.svg").write_bytes((OUT / "mq2.svg").read_bytes())
     for name, spec in BOARDS.items():
         board(*spec).write(name, art)
+    for name, drawing in kits().items():
+        drawing.write(name, art)
     lines = ",\n".join(
         f" {json.dumps(k)}: {json.dumps(art[k], ensure_ascii=False)}" for k in sorted(art)
     )

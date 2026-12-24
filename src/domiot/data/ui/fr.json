@@ -364,6 +364,108 @@
    "text": "Sons d'une carte SD, UART",
    "group": "son",
    "words": "musique audio mp3 dfplayer"
+  },
+  "slide_switch": {
+   "name": "Interrupteur à glissière",
+   "text": "Reste où on le pousse",
+   "group": "contacts",
+   "words": "bouton levier marche arrêt"
+  },
+  "dip_switch": {
+   "name": "Interrupteurs DIP",
+   "text": "Un bloc de 8",
+   "group": "contacts",
+   "words": "réglage adresse configuration commutateur"
+  },
+  "rotary_encoder": {
+   "name": "Encodeur rotatif",
+   "text": "KY-040, avec bouton",
+   "group": "contacts",
+   "words": "molette volume menu bouton rotary"
+  },
+  "potentiometer": {
+   "name": "Potentiomètre",
+   "text": "Rotatif, 10 kΩ",
+   "group": "contacts",
+   "words": "bouton réglage volume variateur"
+  },
+  "slide_potentiometer": {
+   "name": "Potentiomètre à glissière",
+   "text": "Comme sur une table de mixage",
+   "group": "contacts",
+   "words": "curseur fader réglage"
+  },
+  "joystick": {
+   "name": "Joystick",
+   "text": "Deux axes et un bouton",
+   "group": "contacts",
+   "words": "manette jeu ky-023 drone"
+  },
+  "led_bar": {
+   "name": "Barre de 10 LED",
+   "text": "Un niveau en un coup d'œil",
+   "group": "lumiere",
+   "words": "bargraph niveau vumètre"
+  },
+  "relay_dpdt": {
+   "name": "Relais double",
+   "text": "DPDT, deux circuits",
+   "group": "moteurs",
+   "words": "ks2e inverseur sens moteur"
+  },
+  "photoresistor": {
+   "name": "Photorésistance",
+   "text": "Module LDR GL5528",
+   "group": "meteo",
+   "words": "lumière luminosité ldr jour nuit"
+  },
+  "ntc_thermistor": {
+   "name": "Thermistance",
+   "text": "NTC 10 kΩ",
+   "group": "air",
+   "words": "température analogique sonde"
+  },
+  "bmp180": {
+   "name": "Température et pression",
+   "text": "BMP180",
+   "group": "air",
+   "words": "baromètre altitude bmp085 bosch"
+  },
+  "mpu6050": {
+   "name": "Accéléromètre et gyroscope",
+   "text": "MPU6050",
+   "group": "contacts",
+   "words": "inclinaison mouvement équilibre drone imu"
+  },
+  "ds1307": {
+   "name": "Horloge à pile",
+   "text": "DS1307",
+   "group": "energie",
+   "words": "heure date rtc calendrier"
+  },
+  "touch_ft6206": {
+   "name": "Dalle tactile",
+   "text": "FT6206, sur l'écran TFT",
+   "group": "ecrans",
+   "words": "toucher doigt ili9341 capacitif"
+  },
+  "nokia5110": {
+   "name": "Écran Nokia 5110",
+   "text": "84 × 48, noir sur gris",
+   "group": "ecrans",
+   "words": "afficheur pcd8544 lcd"
+  },
+  "max7219": {
+   "name": "Matrice de LED",
+   "text": "MAX7219, 8 × 8 par module",
+   "group": "ecrans",
+   "words": "afficheur texte défilant"
+  },
+  "sh1107": {
+   "name": "Écran OLED carré",
+   "text": "SH1107, 128 × 128",
+   "group": "ecrans",
+   "words": "afficheur"
   }
  },
  "params": {
@@ -393,7 +495,7 @@
   ],
   "resistor": [
    "Résistance",
-   "La résistance en série avec la LED."
+   "Celle en série avec la LED, ou celle du pont pour un capteur."
   ],
   "active": [
    "Actif à l'état",
@@ -574,6 +676,30 @@
   "sounds": [
    "Sons",
    "Un par ligne : nom: fichier.wav."
+  ],
+  "r10": [
+   "Résistance à 10 lx",
+   "Celle de la cellule : 10 à 20 kohm pour une GL5528."
+  ],
+  "gamma": [
+   "Gamma",
+   "La pente de la cellule : 0,7 pour une GL5528."
+  ],
+  "r25": [
+   "Résistance à 25 °C",
+   "Souvent 10 kohm."
+  ],
+  "beta": [
+   "Coefficient B",
+   "En kelvins ; 3950 le plus souvent."
+  ],
+  "position": [
+   "Position au départ",
+   "De 0 à 100 %."
+  ],
+  "modules": [
+   "Nombre de matrices",
+   "En chaîne, de gauche à droite."
   ]
  },
  "values": {
@@ -780,6 +906,66 @@
   "overcast": [
    "Couvert",
    "couvert"
+  ],
+  "on": [
+   "Mettre sur marche",
+   "sur marche"
+  ],
+  "off": [
+   "Mettre sur arrêt",
+   "sur arrêt"
+  ],
+  "turn_right": [
+   "Tourner à droite",
+   "tourné à droite"
+  ],
+  "turn_left": [
+   "Tourner à gauche",
+   "tourné à gauche"
+  ],
+  "set": [
+   "Régler",
+   "réglé sur"
+  ],
+  "left": [
+   "Gauche",
+   "à gauche"
+  ],
+  "right": [
+   "Droite",
+   "à droite"
+  ],
+  "up": [
+   "Haut",
+   "en haut"
+  ],
+  "down": [
+   "Bas",
+   "en bas"
+  ],
+  "center": [
+   "Centre",
+   "au centre"
+  ],
+  "tilt_left": [
+   "Pencher à gauche",
+   "penché à gauche"
+  ],
+  "tilt_right": [
+   "Pencher à droite",
+   "penché à droite"
+  ],
+  "tilt_forward": [
+   "Pencher en avant",
+   "penché en avant"
+  ],
+  "tilt_back": [
+   "Pencher en arrière",
+   "penché en arrière"
+  ],
+  "upside_down": [
+   "Retourner",
+   "à l'envers"
   ]
  },
  "world": {
@@ -920,6 +1106,36 @@
    "",
    "W",
    1
+  ],
+  "position": [
+   "",
+   "%",
+   1
+  ],
+  "x": [
+   "x ",
+   "%",
+   1
+  ],
+  "y": [
+   "y ",
+   "%",
+   1
+  ],
+  "accel_x": [
+   "x ",
+   "g",
+   1
+  ],
+  "accel_y": [
+   "y ",
+   "g",
+   1
+  ],
+  "accel_z": [
+   "z ",
+   "g",
+   1
   ]
  },
  "notes": {
@@ -929,6 +1145,21 @@
   "must be high to enter download mode": "doit être à l'état haut pour le téléversement",
   "low at reset enters download mode": "à l'état bas au démarrage, la carte passe en téléversement",
   "drives the addressable RGB LED of the board": "commande la LED RVB de la carte",
+  "drives the board's RGB LED, on when low": "commande la LED RVB de la carte (allumée à l'état bas)",
+  "drives the board's LED": "commande la LED de la carte",
+  "drives the board's LED, on when low": "commande la LED de la carte (allumée à l'état bas)",
+  "drives the board's white flash LED": "commande la LED blanche de la carte (le flash)",
+  "drives the board's five addressable LEDs (WS2812)": "commande les cinq LED adressables de la carte (WS2812)",
+  "drives the backlight of the board's screen": "commande l'éclairage de l'écran de la carte",
+  "powers the board's LEDs and microSD slot": "alimente les LED et la carte microSD",
+  "is wired to the board's screen": "est reliée à l'écran de la carte",
+  "is wired to the board's touch panel": "est reliée à l'écran tactile de la carte",
+  "is wired to the board's microSD slot": "est reliée au lecteur microSD de la carte",
+  "is wired to the board's PSRAM": "est reliée à la mémoire PSRAM de la carte",
+  "is wired to the board's own I2C parts": "est reliée aux composants I2C de la carte",
+  "is wired to the board's audio parts": "est reliée au son de la carte",
+  "is wired to the board's light sensor": "est reliée au capteur de lumière de la carte",
+  "is wired to the board's speaker output": "est reliée à la sortie haut-parleur de la carte",
   "is wired to the BOOT button": "est reliée au bouton BOOT",
   "VDD_SPI, it powers the flash": "alimente la mémoire flash",
   "UART0 RX, the serial console": "RX du port série (le journal)",

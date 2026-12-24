@@ -1,0 +1,30 @@
+# M5Stack CoreS3 (docs.m5stack.com/en/core/CoreS3). Quad PSRAM: GPIO35 to 37 are free for the
+# screen and the M-Bus. The screen's reset and backlight go through an I2C expander.
+format: 1
+id: m5stack-core-s3
+name: M5Stack CoreS3
+base: esp32-s3-devkitc-1
+rails: [3v3, 5v, gnd]
+pins:
+  GPIO0: {board: "is wired to the board's audio parts"}
+  GPIO1: {}
+  GPIO2: {}
+  GPIO3: {board: "is wired to the board's screen"}
+  GPIO4: {board: "is wired to the board's microSD slot"}
+  GPIO5: {}
+  GPIO6: {}
+  GPIO7: {}
+  GPIO8: {}
+  GPIO9: {}
+  GPIO10: {}
+  GPIO11: {board: "is wired to the board's own I2C parts"}
+  GPIO12: {board: "is wired to the board's own I2C parts"}
+  GPIO13: {board: "is wired to the board's audio parts"}
+  GPIO14: {board: "is wired to the board's audio parts"}
+  GPIO17: {}
+  GPIO18: {}
+  GPIO35: {board: "is wired to the board's screen", reserved: null}
+  GPIO36: {board: "is wired to the board's screen", reserved: null}
+  GPIO37: {board: "is wired to the board's screen", reserved: null}
+  GPIO43: {}
+  GPIO44: {}

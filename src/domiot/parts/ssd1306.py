@@ -21,6 +21,7 @@ ARGS = {
 
 class Model(I2cPart):
     ADDRESSES = (0x3C, 0x3D)
+    ARGS = ARGS
 
     def __init__(self, part: dict, env: Any):
         super().__init__(part, env)
@@ -64,12 +65,12 @@ class Model(I2cPart):
     def _command(self, byte: int) -> None:
         if self.pending:
             self.pending.append(byte)
-            if len(self.pending) <= ARGS[self.pending[0]]:
+            if len(self.pending) <= self.ARGS[self.pending[0]]:
                 return
             self._play(self.pending)
             self.pending = []
             return
-        if byte in ARGS:
+        if byte in self.ARGS:
             self.pending = [byte]
             return
         self._play([byte])

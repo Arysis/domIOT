@@ -1,0 +1,33 @@
+# The "Cheap Yellow Display": 2.8 inch ILI9341 screen, resistive touch, microSD, light sensor.
+# Pins: arduino-esp32's variant jczn_2432s028r. Declare the screen as a tft part on its pins.
+format: 1
+id: esp32-2432s028r
+name: ESP32-2432S028R (Cheap Yellow Display)
+base: esp32-devkitc-v4
+rails: [3v3, 5v, gnd]
+pins:
+  GPIO1: {}
+  GPIO2: {board: "is wired to the board's screen"}
+  GPIO3: {}
+  GPIO4: {board: "drives the board's RGB LED, on when low"}
+  GPIO5: {board: "is wired to the board's microSD slot"}
+  GPIO12: {board: "is wired to the board's screen"}
+  GPIO13: {board: "is wired to the board's screen"}
+  GPIO14: {board: "is wired to the board's screen"}
+  GPIO15: {board: "is wired to the board's screen"}
+  GPIO16: {board: "drives the board's RGB LED, on when low"}
+  GPIO17: {board: "drives the board's RGB LED, on when low"}
+  GPIO18: {board: "is wired to the board's microSD slot"}
+  GPIO19: {board: "is wired to the board's microSD slot"}
+  GPIO21: {board: "drives the backlight of the board's screen"}
+  GPIO22: {}
+  GPIO23: {board: "is wired to the board's microSD slot"}
+  GPIO25: {board: "is wired to the board's touch panel"}
+  GPIO26: {board: "is wired to the board's speaker output"}
+  GPIO27: {}
+  GPIO32: {board: "is wired to the board's touch panel"}
+  GPIO33: {board: "is wired to the board's touch panel"}
+  GPIO34: {board: "is wired to the board's light sensor"}
+  GPIO35: {}
+  GPIO36: {board: "is wired to the board's touch panel"}
+  GPIO39: {board: "is wired to the board's touch panel"}

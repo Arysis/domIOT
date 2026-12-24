@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from . import controls
 from . import scenario as grammar
 
 # Actions on a part watched by a GPIO: True puts the pin in its active state (the
@@ -30,6 +31,7 @@ PIN_ACTIONS: dict[str, dict[str, bool]] = {
     "reed_switch": {"open": True, "close": False},
     "hall_sensor": {"magnet_near": True, "magnet_away": False},
     "push_button": {"press": True, "release": False},
+    "slide_switch": {"on": True, "off": False},
     "pir": {"motion": True, "still": False},
     "vibration_sensor": {"shake": True, "still": False},
     "touch_sensor": {"touch": True, "release": False},
@@ -44,6 +46,7 @@ _UNDO = {
     "open": "close",
     "magnet_near": "magnet_away",
     "press": "release",
+    "on": "off",
     "motion": "still",
     "shake": "still",
     "touch": "release",
@@ -187,7 +190,7 @@ def expand(scenario: dict, duration_ns: int) -> list[Action]:
             times = [0]
         length = grammar.parse_duration(event["for"]) if "for" in event else None
         target, action = ref.split(".", 1)
-        undo = _UNDO.get(action)
+        undo = _UNDO.get(action) or controls.undo(action)
         for t in times:
             if undo and length is not None:
                 moments.append((t, ref, rule, None))

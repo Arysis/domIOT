@@ -27,6 +27,7 @@ class PartType:
     model: str | None = None  # its module in domiot.parts (contract v1, ADR 0016)
     addresses: tuple[int, ...] = ()  # I2C addresses the chip can take, the default first
     roles: tuple[str, ...] = ()  # a part on several pins: their names under `pins`
+    adc_roles: tuple[str, ...] = ()  # those of its pins that are ADC inputs
     wire: bool = False  # bit-banged on its pin, played from the virtual clock (M9)
 
 
@@ -57,6 +58,7 @@ def part_types() -> dict[str, PartType]:
             pin=spec.get("pin", "none") if not isinstance(spec.get("pins"), list) else "none",
             bus=spec.get("bus"),
             adc=bool(spec.get("adc", False)),
+            adc_roles=tuple(spec["adc"]) if isinstance(spec.get("adc"), list) else (),
             params=dict(spec.get("params") or {}),
             actions=tuple(spec.get("actions") or ()),
             quantities=dict(spec.get("quantities") or {}),
@@ -82,14 +84,28 @@ def world_quantities() -> dict[str, str]:
     return {name: spec["unit"] for name, spec in data["world"].items() if "unit" in spec}
 
 
+def _on_base(data: dict, base: dict) -> dict:
+    pins = {}
+    for pin, own in data["pins"].items():
+        # The base board's own LED or button is not on this one
+        chip = {k: v for k, v in (base["pins"].get(pin) or {}).items() if k != "board"}
+        pins[pin] = {k: v for k, v in (chip | (own or {})).items() if v is not None}
+    return base | data | {"pins": pins}
+
+
 @cache
 def boards() -> dict[str, Board]:
-    result = {}
+    """The boards by id. A board with a ``base`` lists its own pins only: what the chip
+    does with them, its currents and its ADC units come from the base."""
     folder = resources.files("domiot").joinpath("data", "boards")
-    for entry in sorted(folder.iterdir(), key=lambda e: e.name):
-        if not entry.name.endswith(".yaml"):
-            continue
-        data = yaml12.load(entry.read_text(encoding="utf-8"))
+    files = [e for e in folder.iterdir() if e.name.endswith(".yaml")]
+    texts = [yaml12.load(e.read_text(encoding="utf-8")) for e in files]
+    by_id = {data["id"]: data for data in texts}
+    result = {}
+    for bid in sorted(by_id):
+        data = by_id[bid]
+        if "base" in data:
+            data = _on_base(data, by_id[data["base"]])
         result[data["id"]] = Board(
             id=data["id"],
             name=data["name"],

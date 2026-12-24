@@ -133,3 +133,29 @@ soil_moisture:
   test:
     world: {soil_moisture: 30 %}
     serial: ["terre humide à (2[789]|3[0123]) %"]
+photoresistor:
+  use: >-
+    La façon la plus simple de savoir s'il fait jour ou nuit. Pour des lux précis, le BH1750 est
+    meilleur.
+  wiring: >-
+    La sortie A0 du module va sur une broche analogique, en alimentant le module en 3,3 V. Plus il
+    y a de lumière, plus la tension baisse. Le calcul en lux est approximatif : deux cellules du
+    même modèle diffèrent beaucoup.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const float PONT_$ID = $resistor;  // en ohms, du 3,3 V à la broche
+      const float R10_$ID = $r10;    // en ohms, la cellule à 10 lx
+      const float GAMMA_$ID = $gamma;
+      unsigned long lecture_$id = 0;
+    loop: |
+      if (millis() - lecture_$id >= 2000) {
+        lecture_$id = millis();
+        float mv_$id = analogReadMilliVolts(BROCHE_$ID);
+        float cellule_$id = PONT_$ID * mv_$id / max(1.0f, 3300 - mv_$id);
+        float lux_$id = 10 * pow(R10_$ID / max(1.0f, cellule_$id), 1 / GAMMA_$ID);
+        Serial.printf("$id : environ %.0f lx\n", lux_$id);
+      }
+  test:
+    world: {light: 300 lx}
+    serial: ["essai : environ (2[789]\\d|3[012]\\d) lx"]
