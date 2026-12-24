@@ -67,11 +67,11 @@ def command(image: str, name: str, limits: Limits, runtime: str = "") -> list[st
         "--tmpfs", f"/visitor:{owned},size={limits.disk}",
         # exec: esptool unpacks itself there, and Docker's own default refuses to load it
         "--tmpfs", f"/tmp:{owned},exec,size=256m",
+        "--tmpfs", f"/var/tmp:{owned},size=64m",  # the emulator's copy of the flash
         "--memory", limits.memory, "--memory-swap", limits.memory,
         "--cpus", str(limits.cpus), "--cpu-shares", "512",
         "--pids-limit", str(limits.processes), "--ulimit", "nofile=4096:4096",
         "--ulimit", "core=0",
-        "--env", "TMPDIR=/tmp",  # the emulator would write in /var/tmp
         "--env", f"PLATFORMIO_RUN_JOBS={max(1, round(limits.cpus))}",
         image,
     ]  # fmt: skip

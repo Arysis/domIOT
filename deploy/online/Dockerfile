@@ -27,12 +27,17 @@ RUN if [ "$TOOLS" = yes ]; then \
       python3 -m domiot.libraries /opt/tools/libraries; \
       rm -rf /opt/tools/platformio/.cache; \
     fi
+# At the path the visitors' builds use (visitor.py's home): what is compiled is found again
+# only when its commands are the same, folders included
 RUN if [ "$TOOLS" = yes ]; then \
       set -e; \
+      mkdir -p /visitor/tools; \
+      ln -s /opt/tools/platformio /visitor/tools/platformio; \
+      export PLATFORMIO_CORE_DIR=/visitor/tools/platformio; \
       for chip in c3 s3 esp32; do domiot prepare arduino --chip $chip; done; \
       rm -rf /opt/tools/platformio/.cache; \
     fi
-RUN chmod -R a+rX /opt/tools && useradd --uid 10001 --no-create-home visitor && mkdir /visitor
+RUN chmod -R a+rX /opt/tools && useradd --uid 10001 --no-create-home visitor && mkdir -p /visitor
 ENV HOME=/visitor
 USER 10001:10001
 WORKDIR /visitor
