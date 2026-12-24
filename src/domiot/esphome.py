@@ -22,6 +22,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,6 +39,11 @@ ESPHOME_IMAGE = f"ghcr.io/esphome/esphome:{ESPHOME_VERSION}"
 # ESP-IDF and the toolchains, tens of thousands of files, kept in a Docker volume for
 # all the projects: in the project's folder, a Windows disk takes them very slowly
 CACHE_VOLUME = "domiot-esphome-cache"
+# On Linux what the container writes in the project belongs to root: give it to the project's
+# owner, also after a failed build. (Docker Desktop does it by itself.)
+_OWNED = """\
+trap 'find /config -user 0 -exec chown -h "$(stat -c %u:%g /config)" {} +' EXIT
+"""
 # In the container: compile in that volume too (thousands of small files again), then
 # copy the image where esphome would have put it, in the project's folder
 _IN_DOCKER = """\
@@ -201,7 +207,8 @@ def docker_command(docker: str, config: Config) -> list[str]:
     return [
         docker, "run", "--rm", "--volume", f"{folder}:/config", "--volume", f"{CACHE_VOLUME}:/cache",
         "--env", f"ESPHOME_BUILD_PATH=/cache/domiot-build/{place}", "--env", "PYTHONUNBUFFERED=1",
-        "--entrypoint", "bash", ESPHOME_IMAGE, "-c", _IN_DOCKER, "bash",
+        "--entrypoint", "bash", ESPHOME_IMAGE, "-c",
+        (_OWNED if sys.platform == "linux" else "") + _IN_DOCKER, "bash",
         config.path.name, config.name,
     ]  # fmt: skip
 

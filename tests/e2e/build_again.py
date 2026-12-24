@@ -62,6 +62,8 @@ def main() -> int:
         shared = first.count("Retrieved `")
         print(f"{shared} objects from the other projects")
         assert shared > 50, first[-3000:]
+    owners = {p.stat().st_uid for p in project.rglob("*")}
+    assert owners == {project.stat().st_uid}, f"files of another user in the project: {owners}"
     assert times["nothing changed"] < 5, times
     return 0
 

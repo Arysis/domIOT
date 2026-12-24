@@ -102,11 +102,13 @@ class Record:
         return key is not None and self.data.get(name) == key
 
     def write(self, **values: Any) -> None:
+        """Not written down (a folder of root's, a full disk), the next run builds again."""
         self.data = values
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         partial = self.path.with_name(self.path.name + ".part")
-        partial.write_text(json.dumps(values, indent=1) + "\n", encoding="utf-8")
-        partial.replace(self.path)
+        with contextlib.suppress(OSError):
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            partial.write_text(json.dumps(values, indent=1) + "\n", encoding="utf-8")
+            partial.replace(self.path)
 
 
 def shared_objects(inis: Iterable[Path]) -> Path | None:
