@@ -306,7 +306,7 @@ jobs:
             --qemu emulator/qemu-system-riscv32 --flash fw/flash.bin --out run-e > run-e.txt
           grep -q "link      qmp" run-e.txt
           grep -q "energy    none: the power states come over the bridge" run-e.txt
-          python3 tests/e2e/check_run.py run-e --home-assistant --max-seconds 210
+          python3 tests/e2e/check_run.py run-e --home-assistant --max-seconds 210 || { grep -E "\[domiot\] (wake|sleep|ntp)|MQTT|WiFi|event=" run-e/serial.log; exit 1; }
       # M5: a day of the mailbox played from the web UI in a headless browser: the
       # page as a newcomer sees it, a letter posted by hand at a pause, Play, the checks
       - name: The web UI plays a day in a browser (M5)
