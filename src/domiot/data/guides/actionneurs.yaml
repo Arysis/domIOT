@@ -566,9 +566,8 @@ coreless_motor:
       int gaz_$id = 0;   // de 0 à 100 %
       unsigned long change_$id = 0;
     setup: |
-      analogWriteResolution(8);
-      analogWriteFrequency(20000);  // 20 kHz : on ne l'entend pas siffler
-      analogWrite(BROCHE_$ID, $on == HIGH ? 0 : 255);
+      analogWrite(BROCHE_$ID, $on == HIGH ? 0 : 255);  // arrêté
+      analogWriteFrequency(BROCHE_$ID, 20000);  // 20 kHz : on ne l'entend pas siffler
     loop: |
       if (millis() - change_$id >= 1000) {  // 0, 10, 20… 50 %, puis on recommence
         change_$id = millis();
