@@ -106,6 +106,20 @@ def problems(name: str, out: Path) -> list[str]:
     return found
 
 
+def where_it_crashed(where: Path, panic: str) -> list[str]:
+    """The functions of the code addresses in a crash's registers and stack."""
+    tools = Path.home() / ".platformio/packages"
+    decoder = next(tools.glob("toolchain-riscv32-esp*/bin/riscv32-esp-elf-addr2line"), None)
+    elf = next(where.glob("firmware/.pio/build/*/firmware.elf"), None)
+    addresses = list(dict.fromkeys(re.findall(r"0x4[02][0-9a-f]{6}", panic)))
+    if "register dump" not in panic or decoder is None or elf is None or not addresses:
+        return []
+    done = subprocess.run(
+        [decoder, "-pfiaC", "-e", elf, *addresses], check=False, capture_output=True, text=True
+    )
+    return [done.stdout or done.stderr]
+
+
 def run(where: Path, extra: list[str]) -> tuple[str, list[str], float]:
     name = where.name
     started = time.monotonic()
@@ -134,7 +148,8 @@ def run(where: Path, extra: list[str]) -> tuple[str, list[str], float]:
         if missing:
             log = (out / "serial.log").read_text(encoding="utf-8", errors="replace").splitlines()
             crash = next((i for i, x in enumerate(log) if CRASH.search(x)), len(log) - 15)
-            missing.append("\n".join(log[max(0, crash) : crash + 45]))
+            missing.append("\n".join(log[max(0, crash) : crash + 15]))
+            missing += where_it_crashed(where, "\n".join(log[max(0, crash) : crash + 45]))
         found += missing
     return name, found, time.monotonic() - started
 
