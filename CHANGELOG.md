@@ -28,8 +28,17 @@ project files or the API, and says so here).
   domIOT's data folder, 3 GB at most), so a new project does not compile the Arduino core
   again; ESPHome in Docker compiles in its volume instead of the project's folder, which is
   slow on Windows. `domiot build` always builds.
-- While it builds, the studio says what is going on (tools, libraries, files compiled) and for
-  how long.
+- While it builds, the studio says what is going on (tools, libraries, files compiled), for how
+  long, and how long it usually takes, with a progress bar.
+- The studio builds a project ahead, in the background, when it is opened and after each save:
+  ▶ then starts at once, and the program's mistakes show on their lines before a run. It does
+  so for the projects created or run on this computer, once the tools are installed;
+  `--no-build-ahead` turns it off. `domiot build --if-changed` is what it calls.
+- A run started from the studio, of a project without `services`, uses domIOT's own MQTT broker
+  instead of waiting for Mosquitto in Docker (`--run-args "--broker mosquitto"` to keep it).
+- The studio's page reconnects by itself when the connection is cut, and keeps what was not
+  saved. Its files are compressed, and sent again only when they change. Ctrl+Enter also stops
+  the simulation.
 
 ### Fixed
 

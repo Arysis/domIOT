@@ -2,8 +2,14 @@
 
 import json
 import os
+import queue
 import subprocess
+import sys
+import threading
+import time
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -223,3 +229,86 @@ def test_the_studio_says_whether_the_tools_are_here(tmp_path: Path, pio: FakePio
             server.handle({"cmd": "prepare", "firmware": "cobol"})
     finally:
         server.close()
+
+
+def test_two_builds_of_a_firmware_wait_for_each_other(tmp_path: Path) -> None:
+    lock = tmp_path / "cache" / "lock"
+    order: list[str] = []
+    inside, waits = threading.Event(), threading.Event()
+
+    def second() -> None:
+        inside.wait(5)
+        with buildcache.alone(lock, waits.set):
+            order.append("second")
+
+    thread = threading.Thread(target=second)
+    thread.start()
+    with buildcache.alone(lock, lambda: order.append("waited for nothing")):
+        inside.set()
+        assert waits.wait(5)
+        order.append("first")
+    thread.join(5)
+    assert order == ["first", "second"]
+
+
+@pytest.fixture
+def ahead(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[editor.Ahead]:
+    """The studio's builds ahead, the tools being here and `domiot build` a stand-in."""
+    monkeypatch.setenv("DOMIOT_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(prepare, "ready", lambda: {"arduino": True, "esphome": False})
+    monkeypatch.setattr(editor.Ahead, "DELAY_S", 0.05)
+    real = subprocess.Popen
+
+    def popen(cmd: list[str], **options: Any) -> Any:
+        assert cmd[2:6] == ["-m", "domiot", "build", "--if-changed"]
+        script = "print('src/main.cpp:2:1: error: no'); raise SystemExit(1)"
+        return real([sys.executable, "-c", script], **options)
+
+    monkeypatch.setattr(editor.subprocess, "Popen", popen)
+    sent: queue.Queue[dict[str, Any]] = queue.Queue()
+    out = editor.Ahead(lambda folder, message: sent.put({**message, "of": folder.name}), True)
+    out.sent = sent  # type: ignore[attr-defined]
+    yield out
+    out.stop()
+
+
+def _until_exit(ahead: editor.Ahead) -> dict[str, Any]:
+    while True:
+        message = ahead.sent.get(timeout=20)  # type: ignore[attr-defined]
+        if message["msg"] == "ahead_exit":
+            return message
+
+
+def test_a_project_is_built_ahead_and_its_mistakes_told(tmp_path: Path, ahead) -> None:
+    firmware = _project(tmp_path / "essai")
+    folder = firmware.parent
+    drawn = {"firmware": {"platformio": "firmware"}}
+    ahead.ask(folder, drawn)
+    assert not ahead.timers  # only opened, never run here: its scripts are not started
+    buildcache.remember(folder)
+    ahead.ask(folder, drawn)
+    ahead.ask(folder, drawn)  # saved twice in a row: one build
+    told = _until_exit(ahead)
+    assert told["code"] == 1 and told["of"] == "essai"
+    assert [e["line"] for e in told["errors"]] == [2]
+    time.sleep(0.3)
+    assert ahead.sent.empty()
+
+
+def test_nothing_is_downloaded_or_built_ahead_without_being_asked(tmp_path: Path, ahead) -> None:
+    folder = _project(tmp_path / "essai").parent
+    buildcache.remember(folder)
+    ahead.ask(folder, {"firmware": {"esphome": "essai.yaml"}})  # its tools are not here
+    ahead.ask(folder, {"firmware": None})
+    assert not ahead.timers
+    ahead.ask(folder, {"firmware": {"platformio": "firmware"}})
+    ahead.cancel(folder)  # a run starts: it builds by itself
+    assert not ahead.timers
+    ahead.stop()
+    ahead.ask(folder, {"firmware": {"platformio": "firmware"}})
+    assert not ahead.timers
+
+
+def test_a_studio_run_uses_docker_only_for_a_project_with_services() -> None:
+    assert editor._broker({"parts": []}) == ["--broker", "builtin"]
+    assert editor._broker({"services": {"mqtt": {}}}) == []

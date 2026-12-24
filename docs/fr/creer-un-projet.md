@@ -84,6 +84,11 @@ lance `domiot prepare` (`domiot prepare esphome` pour ESPHome). Ensuite un nouve
 reprend ce que les autres ont compilé, et une simulation relancée sans changement ne
 recompile rien.
 
+L'atelier compile aussi d'avance, en arrière-plan, quand tu ouvres un projet et à chaque
+enregistrement : quand « Programme prêt » s'affiche en bas du code, ▶ démarre tout de suite.
+Il ne le fait que pour les projets que tu as créés ou déjà lancés sur cet ordinateur, car
+compiler exécute les scripts du projet. `domiot studio --no-build-ahead` l'arrête.
+
 Une pompe, une vanne ou une lampe se commande à travers un relais ou un MOSFET : relie le
 relais à la carte, puis tire un fil de la pompe à la sortie du relais (NO : alimentée quand il
 est actif, NC : l'inverse). Dans `domiot.yaml`, cela donne `through: relais.no`. Le bouton

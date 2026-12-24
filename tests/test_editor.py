@@ -1,3 +1,4 @@
+import gzip
 import json
 import re
 from pathlib import Path
@@ -409,5 +410,23 @@ def test_a_file_changed_elsewhere_is_not_saved_over(tmp_path: Path) -> None:
         with pytest.raises(editor.Conflict):
             server.handle({**new, "text": "b"})
         server.handle({**new, "text": "b", "base": version})
+    finally:
+        server.close()
+
+
+def test_the_pages_files_are_compressed_and_sent_once(tmp_path: Path) -> None:
+    server = Server(Project(tmp_path))
+    try:
+        host = {"host": f"127.0.0.1:{server.port}"}
+        plain = server._page("GET", "/edit.js", host)
+        packed = server._page("GET", "/edit.js", {**host, "accept-encoding": "gzip, br"})
+        assert plain is not None and packed is not None
+        assert packed[1]["Content-Encoding"] == "gzip" and "Content-Encoding" not in plain[1]
+        assert gzip.decompress(packed[2]) == plain[2] and len(packed[2]) < len(plain[2]) / 2
+        same = server._page("GET", "/edit.js", {**host, "if-none-match": plain[1]["ETag"]})
+        assert same is not None and same[0] == "304 Not Modified" and same[2] == b""
+        # The page itself has its own number each time
+        page = server._page("GET", "/", {**host, "if-none-match": "*"})
+        assert page is not None and page[0] == "200 OK" and "ETag" not in page[1]
     finally:
         server.close()

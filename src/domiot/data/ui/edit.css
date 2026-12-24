@@ -185,6 +185,13 @@ form.card, section.card { display: flex; flex-direction: column; gap: 14px; padd
 .group button { width: 40px; height: 40px; padding: 0; background: transparent; }
 #run-note { position: absolute; left: 20px; top: 78px; max-width: min(560px, calc(100% - 40px)); padding: 8px 14px; border-radius: 9px;
   background: var(--card); box-shadow: var(--shadow); }
+#run-note.building { padding-bottom: 14px; overflow: hidden; font-variant-numeric: tabular-nums; }
+#run-note.building::after { content: ""; position: absolute; left: 0; bottom: 0; height: 4px; width: 35%; background: var(--go);
+  animation: slide 1.4s ease-in-out infinite; }
+#run-note.building.known::after { width: 100%; animation: none; transform-origin: left; transform: scaleX(var(--done)); transition: transform 1s linear; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+#program { color: var(--mut); font-variant-numeric: tabular-nums; }
+#program.ready { color: var(--ok); } #program.bad { color: var(--bad); }
 #run-note.passed { color: var(--ok); } #run-note.lost { color: var(--bad); }
 #hint { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); padding: 7px 14px; border-radius: 9px; max-width: 90%;
   background: var(--card); color: var(--mut); pointer-events: none; }
@@ -309,6 +316,7 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
   #code { width: 100%; flex: 1; min-height: 0; }
   #workshop:not(.show-code) #code, #workshop.show-code #plan { display: none; }
   #tools { left: 12px; right: 12px; top: 12px; gap: 8px; }
+  #run-note { left: 12px; top: 118px; max-width: calc(100% - 24px); }  /* under the two rows of tools */
   #tools .grow { display: none; }
   #picker { left: 10px; top: 72px; width: calc(100% - 20px); height: calc(100% - 82px); padding: 12px; }
   .picker-body { flex-direction: column; gap: 10px; }
@@ -323,4 +331,7 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
   .home-new { margin-top: 24px; }
   .system-main { height: 90vh; padding: 16px 0; }
 }
-@media (prefers-reduced-motion: reduce) { #add svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  #add svg, #run-note.building.known::after { transition: none; }
+  #run-note.building::after { animation: none; width: 100%; opacity: .5; }
+}

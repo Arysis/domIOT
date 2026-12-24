@@ -248,7 +248,7 @@ def _cmd_studio(args: argparse.Namespace) -> int:
 
     from . import editor, studio
 
-    root = Path(args.dir)
+    root = Path(args.dir).resolve()
     if root.exists() and not root.is_dir():
         print(f"{root} is not a folder", file=sys.stderr)
         return 1
@@ -266,6 +266,7 @@ def _cmd_studio(args: argparse.Namespace) -> int:
         server = editor.Server(
             None, port=args.port, run_args=shlex.split(args.run_args or ""),
             workspace=studio.Workspace(root), public_url=args.public_url, password=password,
+            build_ahead=not args.no_build_ahead,
         )  # fmt: skip
     except editor.EditorError as exc:
         print(f"Cannot start the studio: {exc}", file=sys.stderr)
@@ -288,7 +289,7 @@ def _cmd_edit(args: argparse.Namespace) -> int:
 
     from . import editor
 
-    folder = Path(args.dir)
+    folder = Path(args.dir).resolve()  # the runs are started from inside it
     if folder.exists() and not folder.is_dir():
         print(f"{folder} is not a folder", file=sys.stderr)
         return 1
@@ -298,7 +299,10 @@ def _cmd_edit(args: argparse.Namespace) -> int:
     except editor.EditorError as exc:
         print(f"Cannot open the project: {exc}", file=sys.stderr)
         return 1
-    server = editor.Server(project, port=args.port, run_args=shlex.split(args.run_args or ""))
+    server = editor.Server(
+        project, port=args.port, run_args=shlex.split(args.run_args or ""),
+        build_ahead=not args.no_build_ahead,
+    )  # fmt: skip
     print(
         f"The editor is open at {server.url}\nIt saves to {project.file}. Ctrl+C to stop.",
         flush=True,  # read by scripts through a pipe
@@ -371,9 +375,16 @@ def _cmd_emulator(args: argparse.Namespace) -> int:
     return 0
 
 
+def _say(line: str) -> None:
+    print(line, flush=True)  # in order with the build tool's own lines
+
+
 def _cmd_build(args: argparse.Namespace) -> int:
     from . import emulator
 
+    always = not args.if_changed
+    if not always and sys.platform != "win32":
+        os.nice(5)  # the studio's builds ahead: nobody waits for them
     result = check_project(args.project)
     for issue in result.errors:
         print(issue, file=sys.stderr)
@@ -386,7 +397,7 @@ def _cmd_build(args: argparse.Namespace) -> int:
 
         try:
             config = esphome.read(project / str(source["esphome"]))
-            image = esphome.build(config, True, print, services.docker(), always=True)
+            image = esphome.build(config, True, _say, services.docker(), always=always)
         except esphome.EsphomeError as exc:
             print(f"Cannot build: {exc}", file=sys.stderr)
             return 1
@@ -412,7 +423,7 @@ def _cmd_build(args: argparse.Namespace) -> int:
         else:
             env = args.env or emulator.default_env(firmware)
             image, parts = emulator.build_firmware(
-                firmware, env, True, project / ".domiot" / "build", print, always=True
+                firmware, env, True, project / ".domiot" / "build", _say, always=always
             )
         if args.out:
             out = Path(args.out)
@@ -738,6 +749,12 @@ def build_parser() -> argparse.ArgumentParser:
     studio_cmd.add_argument(
         "--password-file", metavar="FILE", help="a file holding the studio's password"
     )
+    for command in (edit, studio_cmd):
+        command.add_argument(
+            "--no-build-ahead",
+            action="store_true",
+            help="build only when a run starts, not when a project is opened or saved",
+        )
     studio_cmd.set_defaults(func=_cmd_studio)
     example = sub.add_parser(
         "example",
@@ -786,6 +803,11 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("project", nargs="?", default=".", help="project folder (default: .)")
     build.add_argument("--env", help="PlatformIO environment (default: default_envs)")
     build.add_argument("--out", metavar="FILE", help="also copy the image to FILE")
+    build.add_argument(
+        "--if-changed",
+        action="store_true",
+        help="do nothing when the firmware is the one built last, as domiot run does",
+    )
     build.set_defaults(func=_cmd_build)
     runs = sub.add_parser(
         "compare-runs",

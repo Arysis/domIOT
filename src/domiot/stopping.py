@@ -34,10 +34,12 @@ def as_interrupt() -> None:
         signal.signal(s, stop)
 
 
-def child_flags() -> dict[str, Any]:
-    """Popen's arguments for a child that ask() can reach."""
+def child_flags(low: bool = False) -> dict[str, Any]:
+    """Popen's arguments for a child that ask() can reach; low: on Windows, it leaves the
+    computer to the others (elsewhere, the child itself does)."""
     if sys.platform == "win32":
-        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+        lower = subprocess.BELOW_NORMAL_PRIORITY_CLASS if low else 0
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | lower}
     return {}
 
 
