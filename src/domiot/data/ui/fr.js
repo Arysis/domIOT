@@ -36,6 +36,8 @@ const RULES = [
   ["['‘](.+?)['’] was not declared in this scope(?:; did you mean ['‘](.+?)['’]\\?)?", (m) => `« ${m[1]} » n'est pas déclaré ici${m[2] ? ` ; peut-être « ${m[2]} » ?` : ""}`],
   ["(\\S+\\.h\\w*): No such file or directory", "$1 est introuvable : ajoute sa bibliothèque dans platformio.ini, sous lib_deps"],
   // The build
+  ["The emulator is installed but does not start: [^]*apt install ([^\\n(]+)[^]*", "il manque des bibliothèques du système pour l'émulateur : lance « sudo apt install $1 », puis recommence"],
+  ["The emulator is installed but does not start: ([^]+)", "l'émulateur est installé, mais il ne démarre pas : $1"],
   ["Cannot (?:prepare|install): ([^]+)", (m) => `installation impossible : ${fr(m[1])}`],
   ["PlatformIO not found.*", "PlatformIO n'est pas installé : lance « pip install platformio », puis relance l'atelier"],
   ["(?:Cannot start: )?neither the esphome command .*", "il faut Docker (ou la commande esphome) pour compiler un projet ESPHome : installe Docker Desktop, puis relance l'atelier"],

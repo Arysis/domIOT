@@ -74,6 +74,7 @@ jobs:
       - name: The studio installs the tools ahead and says what a build is doing
         timeout-minutes: 10
         run: |
+          sudo apt-get install -y libpixman-1-0 libgcrypt20 libsdl2-2.0-0  # the emulator's
           python3 tests/e2e/studio_build.py --screenshot editor/build.png \
             --home-screenshot editor/tools.png
       - name: Two pages on one project, and a domiot.yaml that cannot be drawn

@@ -77,7 +77,10 @@ def main() -> int:
             # The tools, from the first page. The emulator comes first: a download
             page.click("#ahead-arduino")
             text = "#ahead-text:has-text('{}')"
-            page.wait_for_selector(text.format("téléchargement des outils"), timeout=300_000)
+            started = text.format("téléchargement des outils")
+            page.wait_for_selector(f"{started}, #message-text:not(:empty)", timeout=300_000)
+            said = page.locator("#message-text").text_content()
+            assert not said, said
             shot(page, args.home_screenshot)
             page.reload()  # it goes on without the page
             page.wait_for_selector(text.format("Installation des outils"))

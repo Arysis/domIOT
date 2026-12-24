@@ -2336,7 +2336,7 @@ function pushed(msg) {
     case "prepare_exit":
       showTools(msg.tools);
       if (msg.code !== 0) {
-        const why = msg.tail.split("\n").reverse().find((l) => /^Cannot (prepare|install):/.test(l));
+        const why = (/^(Cannot (prepare|install):|The emulator is installed but)[^]*/m.exec(msg.tail) || [""])[0];
         fail(why ? fr(why) : `L'installation des outils a échoué :\n${msg.tail.split("\n").slice(-6).join("\n")}`);
       }
       return;
