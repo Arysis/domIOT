@@ -1,0 +1,138 @@
+push_button:
+  use: >-
+    Un bouton donne un ordre au montage : allumer, valider, remettre à zéro. Un
+    interrupteur ou un fin de course se lit de la même façon.
+  wiring: >-
+    Une patte sur la broche, l'autre à la masse. La résistance de rappel de la puce suffit :
+    la broche se lit LOW quand on appuie. Le contact rebondit quelques millisecondes, d'où la
+    petite attente dans le programme.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      bool appui_$id = false;
+      unsigned long change_$id = 0;
+    setup: |
+      pinMode(BROCHE_$ID, $mode);
+    loop: |
+      bool lu_$id = digitalRead(BROCHE_$ID) == $on;
+      if (lu_$id != appui_$id && millis() - change_$id > 30) {  // 30 ms : les rebonds
+        appui_$id = lu_$id;
+        change_$id = millis();
+        Serial.println(appui_$id ? "$id : appuyé" : "$id : relâché");
+      }
+  test:
+    events: [{at: 5s, do: essai.press, for: 2s}]
+    serial: ["essai : appuyé", "essai : relâché"]
+reed_switch:
+  use: >-
+    Il dit si une porte, une fenêtre ou une trappe est ouverte. Un aimant est collé sur la
+    partie qui bouge ; le contact, sans usure ni consommation, est sur la partie fixe.
+  wiring: >-
+    Un fil sur la broche, l'autre à la masse. Sur pile, une résistance externe plus grande
+    que celle de la puce (100 kΩ ou plus) économise du courant quand le contact est fermé.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      int ouvert_$id = -1;  // -1 : pas encore lu
+    setup: |
+      pinMode(BROCHE_$ID, $mode);
+    loop: |
+      int lu_$id = digitalRead(BROCHE_$ID) == $on;
+      if (lu_$id != ouvert_$id) {
+        ouvert_$id = lu_$id;
+        Serial.println(ouvert_$id ? "$id : ouvert" : "$id : fermé");
+      }
+  test:
+    events: [{at: 5s, do: essai.open}, {at: 10s, do: essai.close}]
+    serial: ["essai : fermé", "essai : ouvert"]
+hall_sensor:
+  use: >-
+    Il détecte un aimant sans aucun contact mécanique. On l'utilise pour une trappe, un
+    compteur de tours de roue ou la vitesse d'un moteur.
+  wiring: >-
+    Trois pattes : alimentation, masse, signal. L'A3144 demande 4,5 V au moins ; le DRV5032
+    marche en 3,3 V et convient mieux sur pile. La sortie a besoin d'une résistance de rappel
+    vers le 3,3 V.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      bool aimant_$id = false;
+      unsigned long passages_$id = 0;
+    setup: |
+      pinMode(BROCHE_$ID, $mode);
+    loop: |
+      bool lu_$id = digitalRead(BROCHE_$ID) == $on;
+      if (lu_$id != aimant_$id) {
+        aimant_$id = lu_$id;
+        if (aimant_$id) Serial.printf("$id : aimant détecté, passage %lu\n", ++passages_$id);
+      }
+  test:
+    events: [{at: 5s, do: essai.magnet_near, for: 1s}, {at: 10s, do: essai.magnet_near, for: 1s}]
+    serial: ["essai : aimant détecté, passage 2"]
+touch_sensor:
+  use: >-
+    Un bouton sans pièce mobile : on pose le doigt, même à travers une fine plaque de
+    plastique ou de bois. Pratique pour une lampe ou un boîtier fermé.
+  wiring: >-
+    Trois fils : 3,3 V, masse et signal. Le module TTP223 donne HIGH tant que le doigt est posé.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      bool touche_$id = false;
+    setup: |
+      pinMode(BROCHE_$ID, $mode);
+    loop: |
+      bool lu_$id = digitalRead(BROCHE_$ID) == $on;
+      if (lu_$id != touche_$id) {
+        touche_$id = lu_$id;
+        Serial.println(touche_$id ? "$id : touché" : "$id : lâché");
+      }
+  test:
+    events: [{at: 5s, do: essai.touch, for: 2s}]
+    serial: ["essai : touché", "essai : lâché"]
+tilt_switch:
+  use: >-
+    Une petite bille ferme un contact selon la position. Il dit si un objet est penché ou
+    renversé, par exemple une boîte, un couvercle ou un radiateur tombé.
+  wiring: >-
+    Comme un bouton : une patte sur la broche, l'autre à la masse. La bille tremble, donc
+    l'état doit rester stable un moment avant d'être cru.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      bool penche_$id = false;
+      unsigned long stable_$id = 0;
+    setup: |
+      pinMode(BROCHE_$ID, $mode);
+    loop: |
+      bool lu_$id = digitalRead(BROCHE_$ID) == $on;
+      if (lu_$id == penche_$id) {
+        stable_$id = millis();
+      } else if (millis() - stable_$id > 200) {  // le même état depuis 200 ms
+        penche_$id = lu_$id;
+        Serial.println(penche_$id ? "$id : penché" : "$id : droit");
+      }
+  test:
+    events: [{at: 5s, do: essai.tilt, for: 3s}]
+    serial: ["essai : penché", "essai : droit"]
+vibration_sensor:
+  use: >-
+    Il réagit aux chocs et aux vibrations : machine à laver en marche, coup sur une boîte aux
+    lettres, tentative d'ouverture.
+  wiring: >-
+    Trois fils : 3,3 V, masse et signal. La petite vis bleue du module règle la sensibilité.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      unsigned long secousse_$id = 0;
+    setup: |
+      pinMode(BROCHE_$ID, $mode);
+    loop: |
+      // Une secousse donne plusieurs impulsions : un seul message par seconde
+      if (digitalRead(BROCHE_$ID) == $on && millis() - secousse_$id > 1000) {
+        secousse_$id = millis();
+        Serial.println("$id : vibration");
+      }
+  test:
+    events: [{at: 5s, do: essai.shake, for: 1s}]
+    serial: ["essai : vibration"]

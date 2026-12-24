@@ -1,0 +1,92 @@
+led:
+  use: >-
+    La lumière la plus simple : elle montre un état (marche, alerte, porte ouverte) sans rien
+    brancher d'autre.
+  wiring: >-
+    Toujours avec une résistance, de 220 à 330 Ω, sinon la LED ou la broche s'abîme. La patte
+    la plus longue va vers la broche, l'autre à la masse.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      bool allumee_$id = false;
+      unsigned long change_$id = 0;
+    setup: |
+      pinMode(BROCHE_$ID, OUTPUT);
+    loop: |
+      if (millis() - change_$id >= 1000) {  // clignote, une seconde sur deux
+        change_$id = millis();
+        allumee_$id = !allumee_$id;
+        digitalWrite(BROCHE_$ID, allumee_$id ? $on : $off);
+      }
+  test:
+    output: "^on$"
+rgb_led:
+  use: >-
+    Trois LED dans une seule : en dosant le rouge, le vert et le bleu, on fait toutes les
+    couleurs. Un seul voyant peut montrer plusieurs états.
+  wiring: >-
+    Trois broches et une résistance par couleur. La quatrième patte, la plus longue, va à la
+    masse (cathode commune) ou au 3,3 V (anode commune) : le réglage « Commun » doit suivre.
+  bridged: c3
+  code:
+    - when: {common: anode}
+      globals: |
+        const int ROUGE_$ID = $pin_red, VERT_$ID = $pin_green, BLEU_$ID = $pin_blue;
+        int teinte_$id = 0;
+        unsigned long change_$id = 0;
+
+        void couleur_$id(int rouge, int vert, int bleu) {  // de 0 à 255
+          // Anode commune : une couleur s'allume quand sa broche est basse
+          analogWrite(ROUGE_$ID, 255 - rouge);
+          analogWrite(VERT_$ID, 255 - vert);
+          analogWrite(BLEU_$ID, 255 - bleu);
+        }
+      loop: &rgb_loop |
+        if (millis() - change_$id >= 1000) {  // rouge, vert, bleu, chacun une seconde
+          change_$id = millis();
+          teinte_$id = (teinte_$id + 1) % 3;
+          couleur_$id(teinte_$id == 0 ? 255 : 0, teinte_$id == 1 ? 255 : 0, teinte_$id == 2 ? 255 : 0);
+        }
+    - globals: |
+        const int ROUGE_$ID = $pin_red, VERT_$ID = $pin_green, BLEU_$ID = $pin_blue;
+        int teinte_$id = 0;
+        unsigned long change_$id = 0;
+
+        void couleur_$id(int rouge, int vert, int bleu) {  // de 0 à 255
+          analogWrite(ROUGE_$ID, rouge);
+          analogWrite(VERT_$ID, vert);
+          analogWrite(BLEU_$ID, bleu);
+        }
+      loop: *rgb_loop
+  test:
+    output: "^#0000ff$"
+ws2812:
+  use: >-
+    Un ruban ou un anneau où chaque LED a sa propre couleur, commandé par une seule broche.
+    Pour une ambiance, une jauge lumineuse ou une horloge.
+  wiring: >-
+    Alimentation en 5 V, avec sa masse reliée à celle de la carte. Compte jusqu'à 60 mA par LED
+    en blanc : au-delà d'une dizaine, il faut une alimentation à part. Une résistance de 330 Ω
+    sur le fil de données protège la première LED.
+  bridged: c3
+  code:
+    libraries: [adafruit/Adafruit NeoPixel@^1.12.3]
+    includes: [Adafruit_NeoPixel.h]
+    globals: |
+      Adafruit_NeoPixel $id($count, $pin, NEO_GRB + NEO_KHZ800);
+      int position_$id = 0;
+      unsigned long change_$id = 0;
+    setup: |
+      $id.begin();
+      $id.setBrightness(60);  // sur 255 : ménage les yeux et l'alimentation
+      $id.show();
+    loop: |
+      if (millis() - change_$id >= 200) {  // un point bleu qui avance
+        change_$id = millis();
+        $id.clear();
+        $id.setPixelColor(position_$id, $id.Color(0, 80, 255));
+        $id.show();
+        position_$id = (position_$id + 1) % $id.numPixels();
+      }
+  test:
+    output: "1 of 8 lit"

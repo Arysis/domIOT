@@ -38,7 +38,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
-from . import api, catalogue, stopping, studio, wokwi, wsock, yaml12
+from . import api, catalogue, guides, stopping, studio, units, wokwi, wsock, yaml12
 from .project import PROJECT_FILE, check_project
 
 LAYOUT_FILE = "editor.json"
@@ -180,7 +180,12 @@ def catalogue_data() -> dict[str, Any]:
     """What the page needs to draw and fill in parts and boards."""
     types = {}
     for name, t in catalogue.part_types().items():
+        guide = guides.guides().get(name) or {}
         types[name] = {
+            "guide": {
+                **{k: guide.get(k) for k in ("use", "wiring", "bridged")},
+                "code": "code" in guide,
+            },
             "description": t.description,
             "pin": t.pin,
             "bus": t.bus,
@@ -778,6 +783,21 @@ class Server:
             "header": loaded["header"],
         }
 
+    def _example(self, message: dict[str, Any], project: dict[str, Any]) -> dict[str, Any]:
+        """The program and platformio.ini as the page has them, with a part's example;
+        nothing is written, the page shows them as typed."""
+        parts = project.get("parts") or []
+        part = next((p for p in parts if p.get("id") == message.get("part")), None)
+        if part is None or part.get("type") not in catalogue.part_types():
+            raise EditorError(f"no part {message.get('part')!r} to insert the code of")
+        names = json.loads((UI_FOLDER / "fr.json").read_text(encoding="utf-8"))["parts"]
+        texts = [str(message.get(k) or "") for k in ("sketch", "ini")]
+        try:
+            sketch, ini = guides.insert(part, project, texts[0], texts[1], names)
+        except (guides.GuideError, units.UnitError) as exc:
+            raise EditorError(str(exc)) from exc
+        return {"sketch": sketch, "ini": ini}
+
     def _hosts(self) -> set[str]:
         hosts = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
         return hosts | {self.public[0]} if self.public else hosts
@@ -945,6 +965,8 @@ class Server:
                     "issues": current.check(project, header),
                     "text": to_yaml(project, header),
                 }
+            if cmd == "insert_example":
+                return self._example(message, project)
             if cmd == "save":
                 current.drawable()
                 layout = message.get("layout")
@@ -967,7 +989,7 @@ class Server:
                     self.runner = self._new_runner(current.folder)
                 return self.runner.start(str(scenario) if scenario else None)
         raise EditorError(
-            f"unknown command {cmd!r} (hello, check, save, run_start, run_cmd, run_stop, "
+            f"unknown command {cmd!r} (hello, check, insert_example, save, run_start, run_cmd, run_stop, "
             "import_wokwi, projects, new_project, open, files, read_file, write_file, "
             "delete_file, new_scenario)"
         )

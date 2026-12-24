@@ -16,6 +16,10 @@ Trois façons de démarrer :
 Les fichiers de ce guide sont vérifiés par les tests du dépôt (`tests/test_docs.py`) :
 ils passent `domiot check --strict`.
 
+Dans l'atelier (`domiot studio`), clique sur un composant du plan : domIOT explique à quoi il
+sert et comment le brancher. Pour 37 composants, « Insérer le code » ajoute à `main.cpp` un
+exemple qui marche, avec tes broches, et sa bibliothèque dans `platformio.ini`. Ctrl+Z l'enlève.
+
 ## Ce que domIOT sait émuler
 
 | Carte (`board:`) | Puce | Réseau | Sommeil profond | Firmware testé |

@@ -113,6 +113,36 @@ def main() -> int:
             assert text.endswith("void test() {\n  digitalWrite(broche, HIGH);\n}"), text[-80:]
             page.keyboard.press("Escape")
 
+            # A part explains itself, and its example goes in the program with its library
+            plain = page.evaluate("code.text()")
+            page.evaluate(
+                "project.parts.push({id: 'cave', type: 'dht22', pin: 'GPIO4'}); changed();"
+                "selected = {kind: 'part', id: 'cave'}; showForm()"
+            )
+            guide = page.locator("#form .guide").inner_text()
+            assert "température et d'humidité" in guide and "10 kΩ" in guide, guide
+            page.locator("#insert-code").scroll_into_view_if_needed()
+            shot("guide")
+            page.click("#insert-code")
+            page.wait_for_selector("#run-note:has-text('Code de cave ajouté')")
+            text = page.evaluate("code.text()")
+            assert "#include <DHT.h>" in text and "DHT cave(4, DHT22);" in text, text
+            shot("inserted")
+            page.click('[data-tab="firmware/platformio.ini"]')
+            page.wait_for_selector("#file-name:text-is('firmware/platformio.ini')")
+            assert "adafruit/DHT sensor library" in page.evaluate("code.text()")
+            content.click()
+            page.keyboard.press("Control+z")
+            assert page.evaluate("code.text()").rstrip().endswith("lib_deps =")
+            page.click('[data-tab="firmware/src/main.cpp"]')
+            page.click("#insert-code")
+            page.wait_for_selector("#message-text:has-text('Le programme s')")
+            content.click()
+            page.keyboard.press("Control+z")
+            assert page.evaluate("code.text()") == plain
+            page.evaluate("undo()")
+            text = plain
+
             # Another file and back: the text and its undo history are still there
             page.click('[data-tab="domiot.yaml"]')
             page.wait_for_selector("#file-name:text-is('domiot.yaml')")
