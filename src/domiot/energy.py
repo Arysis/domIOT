@@ -32,7 +32,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import catalogue, units
+from . import adc, catalogue, units
 
 S = 10**9
 HOUR = 3600 * S
@@ -42,16 +42,6 @@ HOUR = 3600 * S
 OCV = [
     (0, 3.00), (5, 3.30), (10, 3.45), (20, 3.55), (30, 3.62), (40, 3.68),
     (50, 3.74), (60, 3.81), (70, 3.89), (80, 3.97), (90, 4.07), (100, 4.20),
-]  # fmt: skip
-
-# What the firmware reads for a raw ADC1 reading (12 bits, 12 dB attenuation), in mV
-# at the pin: analogReadMilliVolts on the emulated chip, the same with Arduino 2, 3 and
-# 4 (ESP-IDF's calibration with the emulated eFuse), measured by
-# tests/e2e/adc_transfer.py in CI on 2026-12-10. domiot sends the raw value that gives
-# back the pin's voltage. Piecewise linear between the measured points.
-ADC_TRANSFER = [
-    (0, 0.0), (512, 355.0), (1024, 705.0), (1536, 1055.0), (2048, 1400.0),
-    (2560, 1740.0), (3072, 2080.0), (3584, 2410.0), (4095, 2725.0),
 ]  # fmt: skip
 
 # The weather actions of a scenario, as a factor on the irradiance of the data
@@ -83,16 +73,6 @@ def _interp(table: Sequence[tuple[float, float]], x: float) -> float:
         return table[-1][1]
     (x0, y0), (x1, y1) = table[i - 1], table[i]
     return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
-
-
-def raw_to_mv(raw: int) -> float:
-    return _interp(ADC_TRANSFER, raw)
-
-
-def mv_to_raw(mv: float) -> int:
-    """The raw reading that makes the firmware read mv at the pin (0 to 4095)."""
-    inverse = [(y, float(x)) for x, y in ADC_TRANSFER]
-    return max(0, min(4095, round(_interp(inverse, mv))))
 
 
 def _value(part: dict, name: str, unit: str) -> float | None:
@@ -188,6 +168,7 @@ class Model:
     weather: Weather | None
     start: datetime | None
     battery_id: str
+    chip: str  # its analog inputs differ (domiot.adc)
     t_ns: int = 0
     cpu: str = "run"
     radio: str = "off"
@@ -319,10 +300,10 @@ class Model:
         self.sky_changes = sorted(self.sky_changes + changes)
 
     def adc_inputs(self) -> list[tuple[int, int]]:
-        """(ADC1 channel, raw) of each divider now: the C3's ADC1 channel n is GPIOn."""
+        """(GPIO, raw) of each divider now."""
         v = self.ocv()
         return [
-            (gpio, mv_to_raw(v * bottom / (top + bottom) * 1000))
+            (gpio, adc.mv_to_raw(v * bottom / (top + bottom) * 1000, self.chip, gpio))
             for _, gpio, top, bottom in self.dividers
         ]
 
@@ -442,6 +423,7 @@ def build(
         weather=weather,
         start=start,
         battery_id=str(cell["id"]),
+        chip=adc.chip_name(project),
     )
 
 

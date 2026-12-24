@@ -95,7 +95,6 @@ rain_sensor:
   wiring: >-
     La sortie A0 du module va sur une broche analogique, en alimentant le module en 3,3 V. La
     plaque s'oxyde vite si elle reste alimentée : mieux vaut ne l'allumer que pour la lecture.
-  bridged: c3
   code:
     globals: |
       const int BROCHE_$ID = $pin;
@@ -118,7 +117,6 @@ soil_moisture:
     Trois fils : 3,3 V, masse et la sortie sur une broche analogique. Chaque capteur est un peu
     différent : note sa tension dans l'air puis dans un verre d'eau, et corrige les deux valeurs
     du programme.
-  bridged: c3
   code:
     globals: |
       const int BROCHE_$ID = $pin;

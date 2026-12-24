@@ -30,6 +30,10 @@ an hour awake): WS2812 (`esp32_rmt_led_strip`, the RMT), LED dimmed by the LEDC
 LCD 16 x 2 (`lcd_pcf8574`). The RGB LED, the servo and the buzzer have models and
 tests, but no example firmware in CI yet.
 
+The parts' C++ examples (Arduino 3, espressif32 8.0.0; job `guides`) run on the ESP32-C3,
+the ESP32-S3 and the classic ESP32: I2C, SPI, one wire, ADC, LEDC and RMT. Analog readings
+follow each chip's calibration (`src/domiot/adc.py`).
+
 The classic ESP32 (ADR 0018), with Arduino 3 (espressif32 8.0.0, board `esp32dev`)
 in `examples/minitel` (job `minitel`, half an hour awake, then the same from the web
 page's keyboard): UART2 at 1200 baud 7E1 to a Minitel, Wi-Fi and MQTT to Home

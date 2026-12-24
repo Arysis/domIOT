@@ -45,9 +45,10 @@ def test_every_part_is_explained() -> None:
         assert ("code" in guide) == ("test" in guide), name
 
 
+@pytest.mark.parametrize("chip", ["c3", "s3", "esp32"])
 @pytest.mark.parametrize("name", WITH_CODE)
-def test_each_example_makes_a_project_the_check_takes(tmp_path: Path, name: str) -> None:
-    where = _tool().write(tmp_path, name)
+def test_each_example_makes_a_project_the_check_takes(tmp_path: Path, name: str, chip: str) -> None:
+    where = _tool().write(tmp_path, name, chip)
     result = check_project(str(where))
     assert not [i for i in result.issues if i.severity == "error"]
     sketch = (where / "firmware/src/main.cpp").read_text(encoding="utf-8")

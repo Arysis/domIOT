@@ -11,7 +11,6 @@ Version 2.0 (see `examples/LICENSE`), not domIOT's AGPL-3.0.
 bh1750:
   use: What it is for, in two sentences.
   wiring: What to know to wire it.
-  bridged: c3          # the emulator reads it on the ESP32-C3 only (left out: every chip)
   code:                # left out: no example yet, or a part no program drives
     libraries: [claws/BH1750@^1.3.0]   # for lib_deps
     includes: [Wire.h, BH1750.h]
@@ -26,8 +25,7 @@ bh1750:
     output: "on"       # and in what the emulated part shows
 ```
 
-`code` can be a list: the first item whose `when` matches the part's settings is used
-(it can have its own `bridged`).
+`code` can be a list: the first item whose `when` matches the part's settings is used.
 
 In the code, `$id` and `$ID` are the part's name, `$pin` its GPIO, `$pin_red` the one of a
 role, `$address`, `$count`… its settings (`${min_pulse*1e6}`: in microseconds), `$sda`,

@@ -27,7 +27,6 @@ rgb_led:
   wiring: >-
     Trois broches et une résistance par couleur. La quatrième patte, la plus longue, va à la
     masse (cathode commune) ou au 3,3 V (anode commune) : le réglage « Commun » doit suivre.
-  bridged: c3
   code:
     - when: {common: anode}
       globals: |
@@ -68,7 +67,6 @@ ws2812:
     Alimentation en 5 V, avec sa masse reliée à celle de la carte. Compte jusqu'à 60 mA par LED
     en blanc : au-delà d'une dizaine, il faut une alimentation à part. Une résistance de 330 Ω
     sur le fil de données protège la première LED.
-  bridged: c3
   code:
     libraries: [adafruit/Adafruit NeoPixel@^1.12.3]
     includes: [Adafruit_NeoPixel.h]

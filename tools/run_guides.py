@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Every C++ example of the guides (src/domiot/data/guides/), as a person would try it:
-a new C++ project on the ESP32-C3, the part added, its example inserted by the studio's
+a new C++ project on a chip, the part added, its example inserted by the studio's
 own code, built by PlatformIO and run in the emulator, then what the program prints and
 what the emulated part shows are compared with the guide's test.
 
-    python3 tools/run_guides.py OUT [--only TYPE ...] [--shard 1/3] [--write-only]
+    python3 tools/run_guides.py OUT [--chip c3|s3|esp32] [--only TYPE ...] [--shard 1/3] [--write-only]
         [-- arguments of domiot run, like --qemu PATH]
 
 --write-only stops after writing and checking the projects (no PlatformIO, no emulator)."""
@@ -29,11 +29,18 @@ NAMES = Path(guides.__file__).parent / "data" / "ui" / "fr.json"
 CRASH = re.compile(
     r"Guru Meditation|abort\(\)|assert failed|panic|Stack smashing|E \(\d+\) (?!esp_core)"
 )
-FREE = ["GPIO4", "GPIO5", "GPIO1", "GPIO0"]
-BUSES = {
-    "i2c": {"type": "i2c", "sda": "GPIO6", "scl": "GPIO7"},
-    "spi": {"type": "spi", "sclk": "GPIO6", "mosi": "GPIO7", "miso": "GPIO0"},
+# By chip: the pins left by the new project's button and LED, one of ADC1 first, and by bus
+FREE = {
+    "c3": ["GPIO4", "GPIO5", "GPIO1", "GPIO0"],
+    "s3": ["GPIO6", "GPIO7", "GPIO15", "GPIO16"],
+    "esp32": ["GPIO32", "GPIO33", "GPIO25", "GPIO26"],
 }
+BUSES = {
+    "c3": {"i2c": ("GPIO6", "GPIO7"), "spi": ("GPIO6", "GPIO7", "GPIO0")},
+    "s3": {"i2c": ("GPIO8", "GPIO9"), "spi": ("GPIO12", "GPIO11", "GPIO13")},
+    "esp32": {"i2c": ("GPIO21", "GPIO22"), "spi": ("GPIO14", "GPIO13", "GPIO27")},
+}
+ROLES = {"i2c": ("sda", "scl"), "spi": ("sclk", "mosi", "miso")}
 BATTERY: dict[str, Any] = {
     "parts": [
         {"id": "batterie", "type": "li_ion_18650", "capacity": "3000 mAh"},
@@ -47,15 +54,15 @@ BATTERY: dict[str, Any] = {
 }
 
 
-def write(folder: Path, name: str) -> Path:
+def write(folder: Path, name: str, chip: str) -> Path:
     """The project of a type's example."""
     test = guides.guides()[name]["test"]
     spec = catalogue.part_types()[name]
     where = folder / name
-    newproject.create(where, "c3", name.replace("_", "-"), "arduino")
+    newproject.create(where, chip, name.replace("_", "-"), "arduino")
     project = yaml12.load((where / "domiot.yaml").read_text(encoding="utf-8"))
     part: dict[str, Any] = {"id": "essai", "type": name}
-    free = iter(FREE)
+    free = iter(FREE[chip])
     if spec.pin != "none":
         part["pin"] = next(free)
     if spec.roles:
@@ -64,7 +71,12 @@ def write(folder: Path, name: str) -> Path:
             part["pins"]["ena"] = next(free)
     if spec.bus:
         part["bus"] = f"{spec.bus}0"
-        project["buses"] = {part["bus"]: BUSES[spec.bus]}
+        project["buses"] = {
+            part["bus"]: {
+                "type": spec.bus,
+                **dict(zip(ROLES[spec.bus], BUSES[chip][spec.bus], strict=True)),
+            }
+        }
     if "pull" in spec.params:
         part["pull"] = "up"
     part.update(test.get("part") or {})
@@ -109,8 +121,9 @@ def problems(name: str, out: Path) -> list[str]:
 def where_it_crashed(where: Path, panic: str) -> list[str]:
     """The functions of the code addresses in a crash's registers and stack."""
     tools = Path.home() / ".platformio/packages"
-    decoder = next(tools.glob("toolchain-riscv32-esp*/bin/riscv32-esp-elf-addr2line"), None)
     elf = next(where.glob("firmware/.pio/build/*/firmware.elf"), None)
+    cpu = "xtensa" if "Backtrace:" in panic else "riscv32"
+    decoder = next(tools.glob(f"toolchain-{cpu}*/bin/{cpu}*-elf-addr2line"), None)
     addresses = list(dict.fromkeys(re.findall(r"0x4[02][0-9a-f]{6}", panic)))
     if "register dump" not in panic or decoder is None or elf is None or not addresses:
         return []
@@ -157,6 +170,7 @@ def run(where: Path, extra: list[str]) -> tuple[str, list[str], float]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build and run every C++ example.")
     parser.add_argument("out", type=Path)
+    parser.add_argument("--chip", choices=list(FREE), default="c3")
     parser.add_argument("--only", nargs="*", help="these part types only")
     parser.add_argument("--shard", default="1/1", help="2/3: the second third of them")
     parser.add_argument("--write-only", action="store_true")
@@ -165,7 +179,7 @@ def main() -> int:
     shard, shards = map(int, args.shard.split("/"))
     names = [n for n, g in sorted(guides.guides().items()) if "code" in g]
     names = args.only or names[shard - 1 :: shards]
-    places = [write(args.out, name) for name in names]
+    places = [write(args.out, name, args.chip) for name in names]
     for where in places:
         subprocess.run([sys.executable, "-m", "domiot", "check", str(where)], check=True)
     if args.write_only:
@@ -185,7 +199,9 @@ def main() -> int:
     with ThreadPoolExecutor(2) as pool:
         for result in pool.map(lambda p: run(p, args.run_args), places[1:]):
             bad += tell(result)
-    print(f"{len(places) - bad} of {len(places)} examples do what their guide says")
+    print(
+        f"{len(places) - bad} of {len(places)} examples do what their guide says on the {args.chip}"
+    )
     return 1 if bad else 0
 
 

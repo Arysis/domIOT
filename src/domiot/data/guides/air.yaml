@@ -5,7 +5,6 @@ dht22:
   wiring: >-
     Un seul fil de données, avec une résistance de 10 kΩ entre ce fil et le 3,3 V (déjà posée
     sur les petits modules). Il ne donne qu'une mesure toutes les 2 secondes.
-  bridged: c3
   code:
     libraries: ["adafruit/DHT sensor library@^1.4.6"]
     includes: [DHT.h]
@@ -32,7 +31,6 @@ dht11:
   wiring: >-
     Un seul fil de données, avec une résistance de 10 kΩ entre ce fil et le 3,3 V (déjà posée
     sur les petits modules). Une mesure par seconde au plus.
-  bridged: c3
   code:
     libraries: ["adafruit/DHT sensor library@^1.4.6"]
     includes: [DHT.h]
@@ -59,7 +57,6 @@ ds18b20:
   wiring: >-
     Un fil de données, avec une résistance de 4,7 kΩ entre ce fil et le 3,3 V. Plusieurs sondes
     peuvent partager la même broche : chacune a son numéro.
-  bridged: c3
   code:
     libraries: [paulstoffregen/OneWire@^2.3.8, milesburton/DallasTemperature@^3.11.0]
     includes: [OneWire.h, DallasTemperature.h]
@@ -188,7 +185,6 @@ mq2:
     Il se chauffe en 5 V et consomme environ 150 mA : pas sur pile. Sa sortie monte jusqu'à 5 V,
     donc il faut un pont diviseur (10 kΩ et 20 kΩ) avant la broche analogique. Laisse-le chauffer
     quelques minutes.
-  bridged: c3
   code:
     globals: |
       const int BROCHE_$ID = $pin;
@@ -211,7 +207,6 @@ mq135:
     Il se chauffe en 5 V et consomme environ 150 mA : pas sur pile. Sa sortie monte jusqu'à 5 V,
     donc il faut un pont diviseur (10 kΩ et 20 kΩ) avant la broche analogique. Laisse-le chauffer
     longtemps avant de t'y fier.
-  bridged: c3
   code:
     globals: |
       const int BROCHE_$ID = $pin;

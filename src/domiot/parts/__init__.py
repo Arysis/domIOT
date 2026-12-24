@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .. import units
+from ..adc import mv_to_raw
 from ..world import World
 
 
@@ -33,6 +34,7 @@ class Env:
     world: World
     # The energy model's battery voltage and current at the last pause, or None
     electric: Callable[[], tuple[float, float]] | None = None
+    chip: str = "esp32c3"  # its analog inputs differ (domiot.adc)
 
 
 class I2cPart:
@@ -117,9 +119,7 @@ class AnalogPart:
         raise NotImplementedError
 
     def device(self, t_ns: int) -> dict[str, Any]:
-        from ..energy import mv_to_raw
-
-        return {"raw": mv_to_raw(max(0.0, self.volts(t_ns)) * 1000)}
+        return {"raw": mv_to_raw(max(0.0, self.volts(t_ns)) * 1000, self.env.chip, self.gpio)}
 
     def readings(self, t_ns: int) -> dict[str, float]:
         return {"voltage": round(self.volts(t_ns), 4)}

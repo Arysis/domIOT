@@ -59,7 +59,6 @@ servo:
     Trois fils : 5 V, masse et signal. Il tire beaucoup de courant en bougeant : avec plusieurs
     servos, ou si la carte redémarre toute seule, donne-leur leur propre alimentation 5 V, masses
     reliées.
-  bridged: c3
   code:
     libraries: [madhephaestus/ESP32Servo@^3.0.6]
     includes: [ESP32Servo.h]
@@ -160,7 +159,6 @@ dc_motor:
   wiring: >-
     Jamais directement sur la carte : le pilote L298N fait l'intermédiaire, avec l'alimentation
     du moteur et la masse reliée à celle de la carte. Le L298N perd environ 2 V : prévois-les.
-  bridged: c3
   code:
     globals: |
       const int AVANT_$ID = $pin_in1, ARRIERE_$ID = $pin_in2;

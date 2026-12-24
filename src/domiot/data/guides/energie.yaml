@@ -6,7 +6,6 @@ voltage_divider:
     La résistance du haut va de la batterie à la broche, celle du bas de la broche à la masse.
     Avec deux fois 220 kΩ, une batterie de 4,2 V se lit 2,1 V. Un condensateur de 100 nF sur la
     broche stabilise la lecture.
-  bridged: c3
   code:
     globals: |
       const int BROCHE_$ID = $pin;
@@ -22,7 +21,7 @@ voltage_divider:
   test:
     part: {r_top: 220 kohm, r_bottom: 220 kohm, capacitor: 100 nF}
     battery: true
-    serial: ["essai : [34]\\.\\d\\d V"]
+    serial: ["essai : 4\\.(1[5-9]|2[0-5]) V"]
 ina219:
   use: >-
     Il mesure une tension et un courant : consommation d'un montage, charge d'une batterie,

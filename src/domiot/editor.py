@@ -183,7 +183,7 @@ def catalogue_data() -> dict[str, Any]:
         guide = guides.guides().get(name) or {}
         types[name] = {
             "guide": {
-                **{k: guide.get(k) for k in ("use", "wiring", "bridged")},
+                **{k: guide.get(k) for k in ("use", "wiring")},
                 "code": "code" in guide,
             },
             "description": t.description,

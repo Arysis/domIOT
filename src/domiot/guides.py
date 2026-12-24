@@ -57,7 +57,7 @@ def example(part: dict[str, Any]) -> dict[str, Any] | None:
     for variant in code if isinstance(code, list) else [code] if code else []:
         when = variant.get("when") or {}
         if all(part.get(k, params[k].get("default")) == v for k, v in when.items()):
-            return {"bridged": guide.get("bridged"), **variant}
+            return dict(variant)
     return None
 
 
