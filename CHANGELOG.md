@@ -41,8 +41,8 @@ project files or the API, and says so here).
   Nokia 5110, MAX7219, RC522).
 - The parts work on the three chips: the sensors (I2C, SPI, one wire, analog), the screens,
   the LED strips, the motors, the buzzer and the remotes that reached the program on the
-  ESP32-C3 only now do on the ESP32-S3 and the classic ESP32 too. The emulator is newer:
-  run `domiot emulator install`. An analog part gives the program its voltage with each
+  ESP32-C3 only now do on the ESP32-S3 and the classic ESP32 too (emulator v9.2.2-domiot.15:
+  run `domiot emulator install` again). An analog part gives the program its voltage with each
   chip's own calibration. CI runs the C++ examples on each chip.
 - What each part is for and how to wire it, in the studio's settings of the part.
   Most have a C++ example: "Insérer le code" puts it in `main.cpp` with the pins,
