@@ -81,7 +81,7 @@ class Page:
             f"ws://127.0.0.1:{port}/editor",
             {"Host": HOST, "Origin": f"https://{HOST}", "X-Forwarded-For": address},
         )
-        self.conn.sock.settimeout(300)
+        self.conn.sock.settimeout(120)
         self.ids = 0
 
     def ask(self, cmd: str, **more: object) -> dict:
@@ -121,6 +121,7 @@ def build(page: Page) -> None:
           f"{made_now} files compiled, {kept} taken from the image")  # fmt: skip
     print(*[line for line in lines if "SUCCESS" in line], sep="\n")
     assert kept > 50, "the Arduino core of the image was not used"
+    assert page.ask("run_cmd", run={"id": 1, "cmd": "resume"})["ok"]  # as the page does
     serial = ""
     while "°C" not in serial:
         said = page.until("run", "run_exit")
