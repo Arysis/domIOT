@@ -23,6 +23,8 @@ examples instead.
 French): the code is on the left, the plan on the right. The + button has the parts, by
 category; click one, then wire its pins to the board's and fill in its settings. The
 supply wires (3V3, 5V, GND) are drawn by themselves; `domiot check` runs as you draw.
+A pump or a lamp can also go to the output of a relay or a MOSFET (`through: relais.no`), and
+"Montage" has a breadboard: drop the parts on it, and wire from hole to hole.
 Ctrl+S saves the code, `domiot.yaml` and `editor.json` (where the parts are on the plan);
 when the wiring changed, only the comments at the top of `domiot.yaml` are kept. The ▶
 button saves and plays a scenario: the parts show their state on the plan, sliders set

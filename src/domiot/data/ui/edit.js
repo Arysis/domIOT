@@ -30,7 +30,7 @@ let runIds = 0;
 const runWaiting = new Map();
 let stateTimer = null;
 
-function freshLayout() { return { v: LAYOUT, nodes: {}, view: null, world: {} }; }
+function freshLayout() { return { v: LAYOUT, nodes: {}, jumpers: [], view: null, world: {} }; }
 
 function make(tag, props = {}, ...children) {
   const e = document.createElement(tag);
@@ -159,6 +159,8 @@ function loadProject(msg) {
   fillBoards();
   fillScenarios(msg.scenarios || []);
   $("name").value = project.name || "";
+  placeAll();
+  throughBoard = netWires();
   remember();
   dirty = !msg.exists;
   savedProject = msg.exists ? JSON.stringify([project, header]) : "";
@@ -576,7 +578,7 @@ function codeKeys(e) {
 let past = [];             // what Ctrl+Z goes back to
 let current = "";          // the drawing as it is now, for the next step of `past`
 
-const snapshot = () => JSON.stringify({ project, header, nodes: layout.nodes });
+const snapshot = () => JSON.stringify({ project, header, nodes: layout.nodes, jumpers: layout.jumpers });
 
 function remember() {
   if (current && project) { past.push(current); if (past.length > 100) past.shift(); }
@@ -605,6 +607,8 @@ function undo() {
   const back = JSON.parse(past.pop());
   ({ project, header } = back);
   layout.nodes = back.nodes;
+  layout.jumpers = back.jumpers;
+  throughBoard = netWires();
   current = snapshot();
   $("undo").disabled = !past.length;
   if (selected && selected.kind === "part" && !partById(selected.id)) selected = null;
@@ -631,7 +635,7 @@ const type = (part) => cat.parts[part.type] || null;
 const board = () => cat.boards[project.board] || null;
 const partById = (id) => project.parts.find((p) => p.id === id);
 const buses = () => (project.buses && typeof project.buses === "object" ? project.buses : {});
-const named = (typeName) => cat.fr.parts[typeName] || { name: typeName, text: "Composant à toi", group: "", words: "" };
+const named = (typeName) => cat.fr.parts[typeName] || TOOLS[typeName] || { name: typeName, text: "Composant à toi", group: "", words: "" };
 const isPower = (t) => !!t && Object.keys(t.ports).length > 0 && !t.bus;
 
 function freshId(base) {
@@ -642,6 +646,7 @@ function freshId(base) {
 }
 
 function addPart(typeName, at = null) {
+  if (typeName in TOOLS) { addBreadboard(at); return; }
   if (locked()) return;
   fail("");
   const t = cat.parts[typeName];
@@ -659,7 +664,9 @@ function addPart(typeName, at = null) {
   project.parts.push(part);
   if (at) {
     const art = shape(part.type, 0);
-    layout.nodes[`part:${part.id}`] = { x: snap(at.x - art.w / 2), y: snap(at.y - art.h / 2) };
+    const [x, y] = plug(part, at.x - art.w / 2, at.y - art.h / 2);
+    layout.nodes[`part:${part.id}`] = { x, y };
+    syncNets();
   }
   selected = { kind: "part", id: part.id };
   closePicker();
@@ -680,8 +687,11 @@ function renamePart(part, id) {
       if (name === old) link[end] = port ? `${id}.${port}` : id;
     }
   }
+  for (const other of project.parts) mapFeeds(other, (ref) => (ref.split(".")[0] === old ? ref.replace(old, id) : ref));
+  layout.jumpers = layout.jumpers.map((j) => j.map((k) => (k.startsWith(`part:${old}:`) ? k.replace(old, id) : k)));
   layout.nodes[`part:${id}`] = layout.nodes[`part:${old}`];
   delete layout.nodes[`part:${old}`];
+  throughBoard = netWires();
   selected = { kind: "part", id };
   return true;
 }
@@ -695,6 +705,19 @@ function removePart(id) {
     if (!project.power.length) delete project.power;
   }
   delete layout.nodes[`part:${id}`];
+  for (const other of project.parts) mapFeeds(other, (ref) => (ref.split(".")[0] === id ? null : ref));
+  layout.jumpers = layout.jumpers.filter((j) => !j.some((k) => k.startsWith(`part:${id}:`)));
+  syncNets();
+}
+
+// The switches that feed a load (`through`), each changed by fn; null takes it away
+function mapFeeds(part, fn) {
+  if (typeof part.through === "string") part.through = fn(part.through);
+  else if (part.through) {
+    part.through = Object.fromEntries(Object.entries(part.through).map(([r, ref]) => [r, fn(ref)]).filter(([, ref]) => ref));
+    if (!Object.keys(part.through).length) part.through = null;
+  }
+  if (part.through === null) delete part.through;
 }
 
 function dropEmptyBus(id) {
@@ -706,6 +729,7 @@ function dropEmptyBus(id) {
 function removeSelected() {
   if (!selected || selected.kind === "board" || locked()) return;
   if (selected.kind === "part") removePart(selected.id);
+  else if (selected.kind === "breadboard") removeBreadboard(selected.id);
   else unwire(selected.wire);
   selected = null;
   showForm();
@@ -716,13 +740,16 @@ function turnSelected() {
   if (!selected || selected.kind !== "part" || locked()) return;
   const n = layout.nodes[`part:${selected.id}`];
   n.r = ((n.r || 0) + 1) % 4;
+  [n.x, n.y] = plug(partById(selected.id), n.x, n.y);
+  syncNets();
   changed();
 }
 
 // --- Wires: what the YAML says, as lines between connectors ----------------------------
 
 // Connector keys: board:GPIO5, rail:3v3 (rail:3v3#2 for the next pin of that rail),
-// part:<id>:pin, part:<id>:role:<r>, part:<id>:bus:<role>, part:<id>:port:<p>.
+// part:<id>:pin, part:<id>:role:<r>, part:<id>:bus:<role>, part:<id>:port:<p>,
+// part:<id>:out:<o> (what a relay feeds), and the breadboard's holes (breadboard.js).
 
 function defaultPort(t, want) {
   const fits = Object.entries(t.ports).filter(([, d]) => d === want || d === "both").map(([p]) => p);
@@ -750,6 +777,11 @@ function wires() {
         list.push({ kind: "gpio", a: `part:${part.id}:role:${role}`, b: `board:${pin}`, part: part.id, role });
       }
     }
+    for (const [role, ref] of feedsOf(part)) {
+      const [name, out] = String(ref).split(".");
+      const outputs = (partById(name) && type(partById(name)) || {}).outputs || [];
+      list.push({ kind: "gpio", a: `part:${part.id}:${role === "pin" ? "pin" : `role:${role}`}`, b: `part:${name}:out:${out || outputs[0]}`, part: part.id, role, through: true });
+    }
     const bus = buses()[part.bus];
     for (const role of bus ? busRoles(bus.type) : []) {
       if (typeof bus[role] === "string") list.push({ kind: "bus", a: `part:${part.id}:bus:${role}`, b: `board:${bus[role]}`, part: part.id, role });
@@ -763,15 +795,37 @@ function wires() {
   return list;
 }
 
+// What feeds a load behind a switch: [["pin", "relais.no"]]
+function feedsOf(part) {
+  if (typeof part.through === "string") return [["pin", part.through]];
+  return part.through && typeof part.through === "object" ? Object.entries(part.through) : [];
+}
+
+function unfeed(part, role) {
+  if (typeof part.through === "string") delete part.through;
+  if (!part.through) return;
+  delete part.through[role];
+  if (!Object.keys(part.through).length) delete part.through;
+}
+
+// A pin that a relay or a MOSFET can feed
+function feedable(c) {
+  const t = c.kind === "gpio" && partById(c.owner) && type(partById(c.owner));
+  return !!t && t.load && (!c.role || t.roles.includes(c.role));
+}
+
 function busRoles(kind) {
   return kind === "i2c" ? ["sda", "scl"] : kind === "spi" ? ["mosi", "sclk", "miso"] : [];
 }
 
 function unwire(w) {
+  if (w.jumper !== undefined) { layout.jumpers.splice(w.jumper, 1); syncNets(); return; }
   const part = partById(w.part);
   if (w.power !== undefined) {
     project.power.splice(w.power, 1);
     if (!project.power.length) delete project.power;
+  } else if (w.through) {
+    unfeed(part, w.role);
   } else if (w.kind === "bus") {
     // Alone on its bus, the part loses this wire; with others, it leaves the bus
     const bus = part.bus;
@@ -810,10 +864,25 @@ function wireBus(part, role, pin) {
 
 function wireUp(from, to) {
   let [a, b] = [from, to];
+  if (a.kind === "hole" || b.kind === "hole") return addJumper(a, b);
+  if (a.kind === "out") [a, b] = [b, a];  // the switch second
+  if (b.kind === "out") {
+    if (!feedable(a)) { fail("Un relais alimente une pompe, une vanne, un moteur ou une lampe, pas ce composant."); return false; }
+    const part = partById(a.owner);
+    const ref = type(partById(b.owner)).outputs.length > 1 ? `${b.owner}.${b.role}` : b.owner;
+    if (a.role) {
+      part.through = { ...part.through, [a.role]: ref };
+      if (part.pins) delete part.pins[a.role];
+      if (part.pins && !Object.keys(part.pins).length) delete part.pins;
+    } else { part.through = ref; delete part.pin; }
+    selected = { kind: "part", id: part.id };
+    return true;
+  }
   const onBoard = (c) => c.kind === "board" || c.kind === "rail";
   if (onBoard(a) && !onBoard(b)) [a, b] = [b, a];  // the board second
   if (b.kind === "board" && (a.kind === "gpio" || a.kind === "partbus")) {
     const part = partById(a.owner);
+    unfeed(part, a.role);
     if (a.kind === "partbus") wireBus(part, a.role, b.pin);
     else if (a.role) { part.pins = part.pins || {}; part.pins[a.role] = b.pin; } else part.pin = b.pin;
     selected = { kind: "part", id: part.id };
@@ -844,7 +913,8 @@ function wireUp(from, to) {
 function label(c) {
   if (c.kind === "board") return c.pin;
   if (c.kind === "rail") return c.rail.toUpperCase();
-  const what = { gpio: c.role, partbus: c.role, power: c.port }[c.kind];
+  if (c.kind === "hole") return `breadboard, trou ${c.key.split(":")[2]}`;
+  const what = { gpio: c.role, out: c.role, partbus: c.role, power: c.port }[c.kind];
   return what ? `${c.owner} (${String(what).toUpperCase()})` : c.owner;
 }
 
@@ -900,6 +970,7 @@ function placeAll() {
     const n = layout.nodes[`part:${p.id}`];
     return { x: n.x, y: n.y, ...size(p) };
   });
+  for (const key of breadboards()) placed.push({ ...layout.nodes[key], ...sizeOf(key) });
   function size(p) { const s = shape(p.type, (layout.nodes[`part:${p.id}`] || {}).r || 0); return { w: s.w, h: s.h }; }
   const free = (x, y, w, h) => !placed.some((o) => x < o.x + o.w + 18 && o.x < x + w + 18 && y < o.y + o.h + 44 && o.y < y + h + 44);
   const todo = project.parts.filter((p) => !layout.nodes[`part:${p.id}`]).map((p) => {
@@ -961,6 +1032,7 @@ function draw() {
   const bad = issueOwners();
   const layers = Object.fromEntries(["nodes", "wires", "pins", "tags"].map((id) => [id, document.createDocumentFragment()]));
   const supplies = [];
+  for (const key of breadboards()) drawBreadboard(layers, key);
   drawBoard(layers);
   for (const part of project.parts) drawPart(layers, part, bad.has(part.id), supplies);
   drawWires(layers, supplies);
@@ -1017,6 +1089,14 @@ function drawBoard(layers) {
   }
 }
 
+const SUPPLIES = new Set(["3v3", "5v", "gnd", "rest"]);
+
+// The other end of a DIP switch's or a LED bar's row that is not in use
+function unusedRow(part, pin) {
+  const row = { dip_switch: "sw", led_bar: "led" }[part.type];
+  return pin.to === "rest" && row && !(part.pins || {})[row + String(pin.label).replace(/\D/g, "")];
+}
+
 // Which supply the other leg of a contact or a LED goes to
 function restOf(part, t) {
   const value = (key) => part[key] ?? (t.params[key] || {}).default;
@@ -1044,12 +1124,10 @@ function drawPart(layers, part, bad, supplies) {
   el("rect", { class: "frame", x: -4, y: -4, width: s.w + 8, height: s.h + 8, rx: 5 }, g);
   grab(g, key, s, { kind: "part", id: part.id });
   for (const pin of pinKeys(part)) {
-    if (!pin.to) continue;
+    if (!pin.to || unusedRow(part, pin)) continue;
     const at = { x: p.x + pin.x, y: p.y + pin.y, side: pin.side, node: key, box: { x: p.x, y: p.y, w: s.w, h: s.h } };
     const [what, name] = pin.to.split(":");
-    if (["3v3", "5v", "gnd", "rest"].includes(what)) {
-      const row = { dip_switch: "sw", led_bar: "led" }[part.type];  // only the rows in use
-      if (what === "rest" && row && !(part.pins || {})[row + String(pin.label).replace(/\D/g, "")]) continue;
+    if (SUPPLIES.has(what)) {
       if (t && !isPower(t)) supplies.push({ ...at, net: what === "rest" ? restOf(part, t) : what });
       continue;
     }
@@ -1057,6 +1135,7 @@ function drawPart(layers, part, bad, supplies) {
     if (what === "pin") Object.assign(conn, { kind: "gpio" });
     if (what === "role") Object.assign(conn, { kind: "gpio", role: name });
     if (what === "bus") Object.assign(conn, { kind: "partbus", role: name });
+    if (what === "out") Object.assign(conn, { kind: "out", role: name });
     if (what === "port") Object.assign(conn, { kind: "power", port: name, dir: t ? t.ports[name] : "both" });
     addConn(layers.pins, conn, `${part.id} : ${pin.label || what}`);
   }
@@ -1240,7 +1319,7 @@ function screenPicture(id, frame) {
 }
 
 function drawTag(layer, part, p, s, key) {
-  const where = typeof part.pin === "string" ? part.pin : "";
+  const where = typeof part.pin === "string" ? part.pin : typeof part.through === "string" ? `par ${part.through}` : "";
   const now = liveText(part.id);
   const w1 = textWidth(part.id, true) + (where ? textWidth(where, false) + 4 : 0);
   const w = Math.max(w1, now ? textWidth(now, true) : 0) + 12;
@@ -1269,17 +1348,39 @@ function drawWires(layers, supplies) {
   const s = shape(project.board, 0);
   const box = { l: b.x, r: b.x + s.w, t: b.y, b: b.y + s.h };
   const used = new Set();
+  const found = nets();
+  const colourOf = (gpio) => COLOURS[(3 * gpio + Math.floor(gpio / 7)) % COLOURS.length];
+  const inBoard = netWires(found);
+  layout.jumpers.forEach(([a, b], i) => {
+    let [from, to] = [a, b].map((k) => (HOLE.test(k) ? holeConn(k) : conns.get(k)));
+    if (!from || !to) return;  // another board
+    if (from.node === "board") [from, to] = [to, from];
+    const net = found.of(a);
+    const colour = net.gpios.length ? colourOf(+net.gpios[0].slice(10)) : net.rails.includes("gnd") ? "var(--wire-gnd)" : net.rails.length || net.outs.length ? "var(--wire-hot)" : COLOURS[i % COLOURS.length];
+    used.add(a); used.add(b);
+    list.push({ w: { kind: "jumper", a, b, jumper: i }, from, to, colour });
+  });
   for (const w of wires()) {
+    if (inBoard.get(w.a) === w.b) { used.add(w.a); used.add(w.b); continue; }  // in the holes
     const from = conns.get(w.a);
     const to = conns.get(w.b);
     if (!from || !to) continue;  // a pin the board doesn't have: the problems list says so
     used.add(w.a); used.add(w.b);
     const gpio = to.kind === "board" ? +to.pin.slice(4) : null;
-    list.push({ w, from, to, colour: gpio === null ? "var(--wire-hot)" : COLOURS[(3 * gpio + Math.floor(gpio / 7)) % COLOURS.length] });
+    list.push({ w, from, to, colour: gpio === null ? "var(--wire-hot)" : colourOf(gpio) });
   }
   if (layout.supply !== false) {
     const taken = new Map();
+    const holes = new Set([...layout.jumpers.flat(), ...found.plugged.values()]);
     for (const from of supplies) {
+      const hole = holeAt(from, 2);
+      if (hole) {
+        // In the breadboard: nothing to add when its column has the supply, else a short
+        // wire from one of the lines
+        if (found.of(hole).rails.includes(from.net)) continue;
+        const to = supplyHole({ y: from.y, hole, bb: hole.split(":").slice(0, 2).join(":") }, from.net, found, holes);
+        if (to) { list.push({ w: { kind: "supply" }, from: { ...from, kind: "hole" }, to, colour: from.net === "gnd" ? "var(--wire-gnd)" : "var(--wire-hot)" }); continue; }
+      }
       let best = null;
       const left = from.x < (box.l + box.r) / 2;
       for (const c of conns.values()) {
@@ -1293,8 +1394,8 @@ function drawWires(layers, supplies) {
     }
   }
   routes(list, box);
-  for (const { w, colour, points, joined } of [...list].sort((x, y) => (y.w.kind === "supply") - (x.w.kind === "supply"))) {
-    const d = rounded(points);
+  for (const { w, colour, points, joined, from, to } of [...list].sort((x, y) => (y.w.kind === "supply") - (x.w.kind === "supply"))) {
+    const d = from.kind === "hole" && to.kind === "hole" ? hanging(from, to) : rounded(points);
     const on = selected && selected.kind === "wire" && sameWire(selected.wire, w);
     const high = live && w.kind === "gpio" && w.part && levelOf(w.part) === 1 ? " high" : "";
     if (!joined) el("path", { d, class: "wire under" }, layers.wires);
@@ -1302,6 +1403,8 @@ function drawWires(layers, supplies) {
     if (w.kind === "supply") continue;
     const hit = el("path", { d, class: "wire-hit" }, layers.wires);
     hit.addEventListener("pointerdown", (e) => {
+      const under = holeAt(svgPoint(e), 2.5);  // a wire passes over the holes of its column
+      if (under) { startWire(e, holeConn(under)); return; }
       e.stopPropagation();
       selected = { kind: "wire", wire: w };
       $("canvas").focus();
@@ -1309,7 +1412,7 @@ function drawWires(layers, supplies) {
       draw();
     });
   }
-  for (const conn of conns.values()) conn.g.classList.toggle("free", !used.has(conn.key) && conn.kind !== "board" && conn.kind !== "rail");
+  for (const conn of conns.values()) conn.g.classList.toggle("free", !used.has(conn.key) && !["board", "rail", "out"].includes(conn.kind));
 }
 
 function sameWire(x, y) { return x.a === y.a && x.b === y.b && x.power === y.power; }
@@ -1459,9 +1562,17 @@ function applyView() {
   $("canvas").setAttribute("viewBox", `${v.x} ${v.y} ${Math.max(1, r.width / v.zoom)} ${Math.max(1, r.height / v.zoom)}`);
 }
 
+// The size of what is at layout.nodes[key], or null when it is no longer in the project
+function sizeOf(key) {
+  if (key === "board") return shape(project.board, 0);
+  if (isBreadboard(key)) return { w: 308, h: 184 };
+  const part = partById(key.slice(5));
+  return part ? shape(part.type, (layout.nodes[key] || {}).r || 0) : null;
+}
+
 function bounds() {
-  const all = Object.entries(layout.nodes).filter(([k]) => k === "board" || partById(k.slice(5))).map(([k, n]) => {
-    const s = shape(k === "board" ? project.board : partById(k.slice(5)).type, n.r || 0);
+  const all = Object.entries(layout.nodes).filter(([k]) => sizeOf(k)).map(([k, n]) => {
+    const s = sizeOf(k);
     return [n.x - 30, n.y - 30, n.x + s.w + 30, n.y + s.h + 30];
   });
   return [0, 1, 2, 3].map((i) => all.map((b) => b[i]).reduce(i < 2 ? (a, b) => Math.min(a, b) : (a, b) => Math.max(a, b)));
@@ -1520,17 +1631,21 @@ function startMove(e, key, select) {
   const p = layout.nodes[key];
   const from = svgPoint(e);
   const at = { x: p.x, y: p.y };
+  const carried = select.kind === "breadboard" ? pluggedIn(key) : [];
   let moved = false;
   draw();
   follow(e, (ev) => {
     const now = svgPoint(ev);
-    const [x, y] = [snap(at.x + now.x - from.x), snap(at.y + now.y - from.y)];
+    const to = [at.x + now.x - from.x, at.y + now.y - from.y];
+    const [x, y] = part ? plug(part, ...to) : to.map(snap);
     if (x === p.x && y === p.y) return;
+    for (const n of carried) { n.x += x - p.x; n.y += y - p.y; }
     p.x = x; p.y = y;
     moved = true;
     draw();
   }, () => {
-    if (moved) { remember(); dirty = true; showState(); }
+    if (moved && breadboards().length && select.kind !== "board") { fail(""); syncNets(); changed(); showForm(); }
+    else if (moved) { remember(); dirty = true; showState(); }
   });
 }
 
@@ -1541,23 +1656,26 @@ function startWire(e, conn) {
   closePicker();
   fail("");
   const path = $("drag-wire");
-  let target = null;
+  let target = null, hole = null;
   $("canvas").classList.add("wiring");
   for (const c of conns.values()) c.g.classList.toggle("can", fits(conn, c));
   follow(e, (ev) => {
     const at = svgPoint(ev);
-    path.setAttribute("d", `M${conn.x} ${conn.y}L${at.x} ${at.y}`);
     const near = document.elementFromPoint(ev.clientX, ev.clientY);
     const g = near && near.closest("[data-conn]");
+    // Under a part too, when it is exactly there
+    hole = !g && near && conn.kind !== "power" ? holeAt(at, near.closest(".breadboard, .wire-hit") ? 7 : 3) : null;
+    const end = hole ? holePlace(hole) : at;
+    path.setAttribute("d", `M${conn.x} ${conn.y}L${end.x} ${end.y}`);
     if (target) target.classList.remove("target");
     target = g && g.dataset.conn !== conn.key ? g : null;
     if (target) target.classList.add("target");
   }, () => {
     path.setAttribute("d", "");
     $("canvas").classList.remove("wiring");
-    if (!target) return;
-    target.classList.remove("target");
-    const other = conns.get(target.dataset.conn);
+    if (!target && !hole) return;
+    if (target) target.classList.remove("target");
+    const other = hole ? holeConn(hole) : conns.get(target.dataset.conn);
     if (other && wireUp(conn, other)) { changed(); showForm(); }
   });
 }
@@ -1566,7 +1684,9 @@ function startWire(e, conn) {
 function fits(a, b) {
   const signal = (c) => c.kind === "gpio" || c.kind === "partbus";
   if (a.owner && a.owner === b.owner) return false;
-  if (signal(a)) return b.kind === "board";
+  if (a.kind === "hole") return b.kind !== "power";
+  if (a.kind === "out") return feedable(b);
+  if (signal(a)) return b.kind === "board" || (b.kind === "out" && feedable(a));
   if (a.kind === "board") return signal(b);
   return a.kind === "rail" ? b.kind === "power" : b.kind === "power" || b.kind === "rail";
 }
@@ -1643,7 +1763,7 @@ function closePicker() {
 }
 
 function fillGroups() {
-  const names = Object.keys(cat.parts);
+  const names = [...Object.keys(cat.parts), ...Object.keys(TOOLS)];
   $("filter").placeholder = `Chercher parmi ${names.length} composants : écran, relais, mouvement…`;
   $("groups").replaceChildren(...Object.entries(cat.fr.groups).map(([id, title]) => {
     const n = names.filter((t) => named(t).group === id).length;
@@ -1655,17 +1775,17 @@ function fillGroups() {
 
 function fillPicker() {
   const words = plainText($("filter").value.trim()).split(/\s+/).filter(Boolean);
-  const list = Object.keys(cat.fr.parts).filter((name) => cat.parts[name]).filter((name) => {
+  const list = [...Object.keys(cat.fr.parts).filter((name) => cat.parts[name]), ...Object.keys(TOOLS)].filter((name) => {
     const n = named(name);
     if (!words.length) return n.group === groupShown;
-    const all = plainText(`${name} ${n.name} ${n.text} ${n.words} ${cat.fr.groups[n.group]} ${cat.parts[name].description}`);
+    const all = plainText(`${name} ${n.name} ${n.text} ${n.words} ${cat.fr.groups[n.group]} ${(cat.parts[name] || {}).description || ""}`);
     return words.every((w) => all.includes(w));
   });
   for (const b of $("groups").children) b.classList.toggle("on", !words.length && b.dataset.group === groupShown);
   const cards = list.map((name) => {
     const n = named(name);
     const image = make("img", { src: name === "led" ? "/art/led-red.svg" : `/art/${name}.svg`, alt: "" });
-    const b = make("button", { type: "button", class: "type", draggable: true, title: cat.parts[name].bus ? `Sur un bus ${cat.parts[name].bus.toUpperCase()}` : "", data: { type: name } },
+    const b = make("button", { type: "button", class: "type", draggable: true, title: (cat.parts[name] || {}).bus ? `Sur un bus ${cat.parts[name].bus.toUpperCase()}` : "", data: { type: name } },
       image, make("strong", {}, n.name), make("small", {}, n.text));
     b.addEventListener("click", () => addPart(name));
     b.addEventListener("dragstart", (e) => {
@@ -1766,6 +1886,13 @@ function showForm() {
   $("remove").hidden = !selected || selected.kind === "board" || runActive;
   if (!selected) return;
   if (selected.kind === "board") return boardForm(form);
+  if (selected.kind === "breadboard") {
+    $("form-title").textContent = TOOLS.breadboard.name;
+    $("form-kind").textContent = TOOLS.breadboard.text;
+    form.append(make("p", { class: "wide" }, "Pose un composant dessus : ses pattes entrent dans les trous. Tire un fil d'un trou à un autre trou ou à une broche de la carte."),
+      make("p", { class: "wide muted" }, "Les cinq trous d'une demi-colonne sont reliés entre eux. Les lignes + et − le sont sur toute la longueur ; elles partent du 3V3 et du GND de la carte."));
+    return;
+  }
   if (selected.kind === "wire") {
     $("form-title").textContent = "Fil";
     $("form-kind").textContent = "";
@@ -1798,7 +1925,7 @@ function showForm() {
     });
   }
   if (part.bus in buses()) busFields(form, part.bus);
-  const known = new Set(["id", "type", "pin", "pins", "bus", ...(t ? Object.keys(t.params) : [])]);
+  const known = new Set(["id", "type", "pin", "pins", "through", "bus", ...(t ? Object.keys(t.params) : [])]);
   const others = Object.keys(part).filter((k) => !known.has(k));
   if (others.length) form.append(make("p", { class: "muted wide" }, `Gardé tel quel dans domiot.yaml : ${others.join(", ")}.`));
   if (t) guideOf(form, part, t.guide);
@@ -2482,7 +2609,7 @@ function setup() {
   canvas.addEventListener("drop", (e) => {
     e.preventDefault();
     const name = e.dataTransfer.getData("text/x-domiot-part");
-    if (name && cat && cat.parts[name]) addPart(name, svgPoint(e));
+    if (name && cat && (cat.parts[name] || name in TOOLS)) addPart(name, svgPoint(e));
   });
   new ResizeObserver(resized).observe($("sheet"));
   window.addEventListener("keydown", keys);

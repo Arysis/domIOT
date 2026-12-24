@@ -26,6 +26,13 @@ project files or the API, and says so here).
 
 ### Added
 
+- Wires between parts (ADR 0023): the board drives a relay, a relay board, a MOSFET or a solid
+  state relay, and that switch feeds a pump, a valve, a motor or a lamp (`through: relais.no`).
+  In the studio, pull the wire from the pump to the relay's NO or NC; the pump's C++ example
+  then drives the relay's pin.
+- A breadboard on the studio's plan, in the + button's "Montage": the legs of a part dropped on
+  it go in the holes, and wires go from hole to hole, to the board or to a part. What the holes
+  join becomes the pins of `domiot.yaml`; a short circuit is said at once.
 - 24 parts that act, and what they do: water and peristaltic pumps, heater, Peltier module,
   fan, humidifier, 12 V LED strip, MOSFET module, solid state relay, board of 1 to 8 relays,
   latching and motorised valves, electric strike, magnetic lock, roller shutter motor with its

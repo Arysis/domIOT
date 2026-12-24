@@ -19,6 +19,7 @@ bh1750:
     loop: |            # at the end of loop(); never delay(): several parts share it
   test:                # how CI runs it (tools/run_guides.py)
     part: {}           # the part's settings
+    via: {type: relay} # the switch in front of it (outputs: {up: k1} for a board of relays)
     with: [{id: sol, type: soil_moisture}]   # other parts, on one pin each, with their example
     world: {light: 300 lx}
     events: [{at: 5s, do: essai.press, for: 1s}]

@@ -232,6 +232,10 @@ class OutputPart:
         """GPIO -> the level the part puts on it at t."""
         return {}
 
+    def feeds(self) -> dict[str, float]:
+        """A switch: what each of its outputs gives its load, in % (ADR 0023)."""
+        return {}
+
     def current(self) -> float:
         return 0.0
 

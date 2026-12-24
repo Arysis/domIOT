@@ -50,6 +50,7 @@ PAGES = {
     "/edit.css": ("edit.css", "text/css; charset=utf-8"),
     "/code.js": ("code.js", "text/javascript; charset=utf-8"),
     "/codemirror.js": ("codemirror.js", "text/javascript; charset=utf-8"),
+    "/breadboard.js": ("breadboard.js", "text/javascript; charset=utf-8"),
     "/fr.js": ("fr.js", "text/javascript; charset=utf-8"),
 }
 # The parts' and boards' drawings (tools/part_art.py)
@@ -63,7 +64,7 @@ _PLAIN = re.compile(r"^[A-Za-z0-9_.+-][A-Za-z0-9_ .:/+%-]*$")  # and read back t
 _SPECIAL = {"true", "false", "null", "yes", "no", "on", "off", "~", ""}
 
 
-PART_FIRST = ("id", "type", "bus", "pin", "pins")
+PART_FIRST = ("id", "type", "bus", "pin", "pins", "through")
 
 
 class EditorError(Exception):
@@ -196,6 +197,8 @@ def catalogue_data() -> dict[str, Any]:
             "quantities": list(t.quantities),
             "ports": dict(t.ports),
             "roles": list(t.roles),
+            "outputs": list(t.outputs),
+            "load": t.load,
             "addresses": list(t.addresses),
         }
     boards = {}

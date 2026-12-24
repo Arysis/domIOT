@@ -311,6 +311,7 @@ class _ProjectChecker:
         self.board = self._board()
         buses = self._buses()
         parts = self._parts(buses)
+        self._feeds(parts)
         self._power(parts)
         self._services()
         self._firmware()
@@ -600,6 +601,51 @@ class _ProjectChecker:
                 path,
                 f"{pin} is on ADC{unit}: {board.adc_units[unit]}. Other ADC pins: {others}",
             )
+
+    def _feeds(self, parts: dict[str, catalogue.PartType | None]) -> None:
+        """The loads: on a GPIO, or behind a switch of the project (ADR 0023)."""
+        for index, part in enumerate(_list(self.data.get("parts"))):
+            part_type = parts.get(str(part.get("id"))) if isinstance(part, dict) else None
+            if part_type is None or not part_type.load:
+                continue
+            where = ["parts", index]
+            if self.file.broken(where + ["through"]):
+                continue
+            feeds = catalogue.feeds(part)
+            pins = part.get("pins")
+            wired = {"pin": part.get("pin")} if part_type.pin != "none" else pins or {}
+            for role in [r for r in part_type.roles or ("pin",) if not r.endswith("?")]:
+                on_pin = isinstance(wired, dict) and bool(wired.get(role))
+                if on_pin and role in feeds:
+                    self.file.error(where + ["through"], f"{role!r} has a GPIO and a switch: "
+                                    "keep one of them")  # fmt: skip
+                elif not on_pin and role not in feeds:
+                    self.file.error(where, f"nothing drives its {role!r}: give it a GPIO, or "
+                                    "through: a relay or a MOSFET")  # fmt: skip
+            for role, (name, output) in feeds.items():
+                path = where + ["through"] + ([role] if part_type.roles else [])
+                if name not in parts:
+                    self.file.error(path, f"unknown part {name!r}")
+                    continue
+                switch = parts[name]
+                if switch is None or not switch.outputs:
+                    kind = switch.name if switch else "custom part"
+                    self.file.error(path, f"{name!r} ({kind}) is not a switch: use a relay, a "
+                                    "MOSFET or a solid state relay")  # fmt: skip
+                elif output and output not in switch.outputs:
+                    self.file.error(path, f"a {switch.name} has no output {output!r}, it has: "
+                                    f"{', '.join(switch.outputs)}")  # fmt: skip
+                else:
+                    self._relay_wired(path, name, output)
+
+    def _relay_wired(self, path: list, name: str, output: str) -> None:
+        """A relay board's relay needs its own pin."""
+        for part in _list(self.data.get("parts")):
+            if isinstance(part, dict) and part.get("id") == name and output.startswith("k"):
+                pins = part.get("pins")
+                role = f"in{output[1:]}"
+                if isinstance(pins, dict) and role not in pins:
+                    self.file.error(path, f"{name}.{output}: nothing drives {role!r} of {name!r}")
 
     def _power(self, parts: dict) -> None:
         linked = set()

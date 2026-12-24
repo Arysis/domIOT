@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from domiot import catalogue
+from domiot import catalogue, guides
 from domiot.outputs import OutputError, Outputs
 from domiot.parts import Env, model
+from domiot.project import check_project
 from domiot.world import World
 
 S = 1_000_000_000
@@ -189,3 +191,110 @@ def test_a_continuous_servo_and_two_motors() -> None:
     robot.pwm(0, "ain1", 60, 1000)
     robot.pwm(0, "bin2", 100, 1000)
     assert robot.text() == "A forward 60 %, B reverse 100 %"
+
+
+# --- Behind a switch (ADR 0023) -----------------------------------------------------------
+
+
+def _circuit(*parts: dict, world: World | None = None) -> tuple[Outputs, dict[str, Any]]:
+    outputs = Outputs({"parts": list(parts)}, Env(world or World(None)))
+    return outputs, {p.id: p for p in outputs.parts}
+
+
+def test_a_relay_feeds_its_pump_and_the_soil_gets_wet() -> None:
+    world = World({"soil_moisture": "30 %"})
+    outputs, p = _circuit(
+        {"id": "pompe", "type": "water_pump", "through": "relais", "active": "low"},
+        {"id": "relais", "type": "relay", "pin": "GPIO4", "active": "low"},
+        world=world,
+    )
+    outputs.pin(0, 4, True)
+    assert p["pompe"].text() == "off"
+    assert [x.id for x in outputs.pin(S, 4, False)] == ["relais", "pompe"]
+    assert p["pompe"].text() == "on"
+    assert world.at("soil_moisture", MIN + S) == pytest.approx(50, abs=0.1)
+    assert "pompe (water_pump through relais)" in outputs.text()
+
+
+def test_the_nc_contact_feeds_at_rest() -> None:
+    outputs, p = _circuit(
+        {"id": "relais", "type": "relay", "pin": "GPIO4"},
+        {"id": "lampe", "type": "warning_light", "through": "relais.nc"},
+        {"id": "sirene", "type": "siren", "through": "relais.no"},
+    )
+    assert (p["lampe"].text(), p["sirene"].text()) == ("on", "off")
+    outputs.pin(0, 4, True)
+    assert (p["lampe"].text(), p["sirene"].text()) == ("off", "on")
+
+
+def test_a_mosfet_passes_the_pwm() -> None:
+    outputs, p = _circuit(
+        {"id": "mos", "type": "mosfet", "pin": "GPIO4"},
+        {"id": "vent", "type": "fan", "through": "mos.out"},
+    )
+    outputs.pwm(0, 1 << 4, 40, 1000)
+    assert p["vent"].text() == "40 %"
+    outputs.pin(S, 4, False)
+    assert p["vent"].text() == "off"
+
+
+def test_two_relays_of_a_board_drive_a_shutter() -> None:
+    outputs, p = _circuit(
+        {"id": "carte", "type": "relay_board", "pins": {"in1": "GPIO4", "in2": "GPIO5"}},
+        {"id": "volet", "type": "cover_motor", "travel_time": "10 s",
+         "through": {"up": "carte.k1", "down": "carte.k2"}, "pins": {"top": "GPIO6"}},
+    )  # fmt: skip
+    outputs.pin(0, 4, True)
+    outputs.pin(0, 5, True)
+    outputs.pin(S, 4, False)
+    assert p["volet"].text() == "opening"
+    outputs.tick(12 * S)
+    assert p["volet"].text() == "open" and outputs.inputs(12 * S) == {6: False}
+
+
+PROJECT = """\
+format: 1
+name: essai
+board: esp32-c3-devkitm-1
+firmware: {binary: fw.bin}
+parts:
+  - {id: relais, type: relay, pin: GPIO4}
+  - {id: carte, type: relay_board, pins: {in1: GPIO5}}
+"""
+
+
+@pytest.mark.parametrize(
+    ("line", "message"),
+    [
+        ("{id: p, type: water_pump, through: relais.nc}", None),
+        ("{id: p, type: water_pump, pin: GPIO6}", None),
+        ("{id: v, type: cover_motor, through: {up: carte.k1}, pins: {down: GPIO6}}", None),
+        ("{id: p, type: water_pump}", "nothing drives its 'pin'"),
+        ("{id: p, type: water_pump, pin: GPIO6, through: relais}", "keep one of them"),
+        ("{id: p, type: water_pump, through: relai}", "unknown part 'relai'"),
+        ("{id: p, type: water_pump, through: p}", "is not a switch"),
+        ("{id: p, type: water_pump, through: relais.k1}", "has no output 'k1', it has: no, nc"),
+        ("{id: p, type: water_pump, through: carte.k2}", "nothing drives 'in2' of 'carte'"),
+        ("{id: v, type: cover_motor, through: {up: carte.k1}}", "nothing drives its 'down'"),
+        ("{id: d, type: dht22, through: relais}", "unknown key 'through'"),
+    ],
+)
+def test_the_check_of_a_load(tmp_path: Path, line: str, message: str | None) -> None:
+    (tmp_path / "fw.bin").write_bytes(b"x")
+    (tmp_path / "domiot.yaml").write_text(PROJECT + f"  - {line}\n", encoding="utf-8")
+    errors = [i.message for i in check_project(tmp_path).issues if i.severity == "error"]
+    if message is None:
+        assert errors == []
+    else:
+        assert any(message in e for e in errors), errors
+
+
+def test_the_example_of_a_load_drives_its_switch() -> None:
+    pump = {"id": "pompe", "type": "water_pump", "through": "relais.nc"}
+    relay = {"id": "relais", "type": "relay", "pin": "GPIO4"}
+    values = guides.values(pump, {"parts": [relay, pump]})
+    assert (values["pin"], values["on"]) == ("4", "LOW")  # nc: fed while the relay is off
+    board = {"id": "carte", "type": "relay_board", "pins": {"in1": "GPIO5", "in2": "GPIO6"}}
+    cover = {"id": "v", "type": "cover_motor", "through": {"up": "carte.k1", "down": "carte.k2"}}
+    values = guides.values(cover, {"parts": [board, cover]})
+    assert (values["pin_up"], values["pin_down"], values["on"]) == ("5", "6", "LOW")

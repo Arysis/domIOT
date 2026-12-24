@@ -9,7 +9,8 @@
   "moteurs": "Moteurs",
   "son": "Son",
   "radio": "Radio et badges",
-  "energie": "Alimentation"
+  "energie": "Alimentation",
+  "montage": "Montage"
  },
  "parts": {
   "led": {

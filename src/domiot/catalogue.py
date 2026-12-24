@@ -28,6 +28,8 @@ class PartType:
     addresses: tuple[int, ...] = ()  # I2C addresses the chip can take, the default first
     roles: tuple[str, ...] = ()  # a part on several pins: their names under `pins`
     adc_roles: tuple[str, ...] = ()  # those of its pins that are ADC inputs
+    outputs: tuple[str, ...] = ()  # a switch: what it feeds, its default first (ADR 0023)
+    load: bool = False  # a switch can feed it, instead of a GPIO
     wire: bool = False  # bit-banged on its pin, played from the virtual clock (M9)
 
 
@@ -66,6 +68,8 @@ def part_types() -> dict[str, PartType]:
             model=spec.get("model"),
             addresses=tuple(spec.get("addresses") or ()),
             roles=tuple(spec.get("pins") or ()),
+            outputs=tuple(spec.get("outputs") or ()),
+            load=bool(spec.get("load", False)),
             wire=bool(spec.get("wire", False)),
         )
     return types
@@ -125,6 +129,26 @@ def gpio_number(pin: str) -> int | None:
 
 
 _PIN_SCHEMA = {"type": "string", "pattern": "^GPIO[0-9]{1,2}$"}
+_FEED_SCHEMA = {
+    "type": "string",
+    "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+    "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3.",
+}
+
+
+def feeds(part: dict) -> dict[str, tuple[str, str]]:
+    """What feeds a part through a switch: its role ("pin" for a part with one) -> the
+    switch's id and its output ("" for the default one)."""
+    through = part.get("through")
+    if isinstance(through, str):
+        through = {"pin": through}
+    if not isinstance(through, dict):
+        return {}
+    found = {}
+    for role, text in through.items():
+        name, _, output = str(text).partition(".")
+        found[str(role)] = (name, output)
+    return found
 
 
 def part_schema(part_type: PartType) -> dict:
@@ -136,18 +160,32 @@ def part_schema(part_type: PartType) -> dict:
     required = ["id", "type"]
     if part_type.pin != "none":
         properties["pin"] = dict(_PIN_SCHEMA)
-        if part_type.pin == "required":
+        if part_type.pin == "required" and not part_type.load:  # else domiot check says it
             required.append("pin")
     if part_type.roles:
         # A role ending in ? may be left out
         properties["pins"] = {
             "type": "object",
             "description": "One GPIO per role.",
-            "required": [r for r in part_type.roles if not r.endswith("?")],
+            "required": []
+            if part_type.load
+            else [r for r in part_type.roles if not r.endswith("?")],
             "properties": {r.rstrip("?"): dict(_PIN_SCHEMA) for r in part_type.roles},
             "additionalProperties": False,
         }
-        required.append("pins")
+        if not part_type.load:
+            required.append("pins")
+    if part_type.load:
+        properties["through"] = dict(_FEED_SCHEMA)
+        if part_type.roles:
+            properties["through"] = {
+                "type": "object",
+                "description": "The switch that feeds a role, instead of its GPIO.",
+                "properties": {
+                    r: dict(_FEED_SCHEMA) for r in part_type.roles if not r.endswith("?")
+                },
+                "additionalProperties": False,
+            }
     if part_type.bus:
         properties["bus"] = {"type": "string", "description": f"Name of the {part_type.bus} bus."}
         required.append("bus")

@@ -77,6 +77,9 @@ class Model(OutputPart):
     def pwm(self, t_ns: int, role: str, duty: float, freq: float) -> None:
         self._drive(t_ns, 100.0 - duty if self.active_low else duty)
 
+    def feeds(self) -> dict[str, float]:
+        return {"out": self.duty}  # a MOSFET, a solid state relay
+
     def state(self) -> dict[str, Any]:
         state: dict[str, Any] = {"level": round(self.duty, 1)}
         if self.per_minute:

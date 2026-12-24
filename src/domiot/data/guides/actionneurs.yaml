@@ -4,7 +4,8 @@ water_pump:
     plus humide quand elle tourne : un capteur d'humidité du sol du même projet le voit.
   wiring: >-
     Jamais directement sur une broche : la pompe a son alimentation, et la carte commande un
-    MOSFET ou un relais, avec une diode de roue libre. Une pompe immergée ne doit pas tourner à
+    MOSFET ou un relais, avec une diode de roue libre : sur le plan, tire un fil de la pompe à
+    la sortie du relais (NO). Une pompe immergée ne doit pas tourner à
     sec. Le réglage « Effet » dit de combien la terre s'humidifie en une minute.
   code:
     globals: |
@@ -22,7 +23,8 @@ water_pump:
         digitalWrite(BROCHE_$ID, marche_$id ? $on : $off);
         Serial.println(marche_$id ? "$id : arrose" : "$id : arrêtée");
       }
-  test:  # with a soil sensor: 30 %, then 10 s of the pump at 120 % a minute
+  test:  # behind a relay, with a soil sensor: 30 %, then 10 s of the pump at 120 % a minute
+    via: {type: relay}
     part: {effect: 120 %}
     with: [{id: sol, type: soil_moisture}]
     world: {soil_moisture: 30 %}
@@ -146,6 +148,7 @@ fan:
         Serial.printf("$id : %d %%\n", VITESSES_$ID[etape_$id]);
       }
   test:
+    via: {type: mosfet}
     serial: ["essai : 40 %", "essai : 100 %"]
     output: "^70 %$"
 humidifier:
@@ -445,6 +448,7 @@ cover_motor:
       }
   test:
     part: {travel_time: 6 s}
+    via: {type: relay_board, outputs: {up: k1, down: k2}}
     serial: ["essai : monte", "essai : arrivé en haut", "essai : descend", "essai : arrivé en bas"]
     output: "^open$"
 linear_actuator:

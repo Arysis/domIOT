@@ -3,7 +3,8 @@ relay:
     Un interrupteur commandé par la carte : il allume un appareil qu'elle ne peut pas alimenter,
     comme une lampe, une pompe ou un chauffage.
   wiring: >-
-    Le module prend du 5 V. Beaucoup de modules se déclenchent à l'état bas : le réglage
+    Le module prend du 5 V. Relie la pompe ou la lampe à sa sortie NO (allumée quand le relais
+    est actif) ou NC (l'inverse). Beaucoup de modules se déclenchent à l'état bas : le réglage
     « Actif » doit suivre. Le secteur (230 V) est dangereux : coupe le courant avant de toucher,
     et préfère un module fermé et homologué.
   code: &relay_code

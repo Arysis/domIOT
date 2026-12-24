@@ -23,6 +23,9 @@ class Model(OutputPart):
             self.clicks += 1
         self.on = on
 
+    def feeds(self) -> dict[str, float]:
+        return {"no": 100.0 if self.on else 0.0, "nc": 0.0 if self.on else 100.0}
+
     def current(self) -> float:
         return self.coil if self.on else 0.0
 
