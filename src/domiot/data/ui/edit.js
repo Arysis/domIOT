@@ -1004,7 +1004,9 @@ function drawBoard(layers) {
   const seen = {};
   for (const pin of s.pins) {
     if (s.art.plain || !pin.to) continue;
-    const at = { x: p.x + pin.x, y: p.y + pin.y, side: pin.side, node: "board" };
+    // A wire goes round the board to a pin of its top or bottom edge (edge)
+    const upright = pin.side === "t" || pin.side === "b";
+    const at = { x: p.x + pin.x, y: p.y + pin.y, side: upright ? (pin.x < s.w / 2 ? "l" : "r") : pin.side, edge: upright ? pin.side : "", node: "board" };
     if (/^GPIO/.test(pin.to)) {
       const note = pinNote((b && b.pins[pin.to]) || {});
       addConn(layers.pins, { key: `board:${pin.to}`, kind: "board", pin: pin.to, ...at }, note ? `${pin.to} : ${note}` : pin.to);
@@ -1023,13 +1025,16 @@ function restOf(part, t) {
   return value("active") === "low" ? "3v3" : "gnd";
 }
 
+// The parts a click on their drawing acts on, during a run
+const HANDS = new Set(["push_button", "slide_switch", "dip_switch", "rotary_encoder", "joystick", "potentiometer", "slide_potentiometer", "touch_ft6206"]);
+
 function drawPart(layers, part, bad, supplies) {
   const t = type(part);
   const key = `part:${part.id}`;
   const p = layout.nodes[key];
   const s = shape(part.type, p.r || 0);
   const on = selected && selected.kind === "part" && selected.id === part.id;
-  const g = el("g", { class: `node${on ? " selected" : ""}${bad ? " issue" : ""}${part.type === "push_button" ? " press" : ""}`, transform: `translate(${p.x},${p.y})` }, layers.nodes);
+  const g = el("g", { class: `node${on ? " selected" : ""}${bad ? " issue" : ""}${HANDS.has(part.type) ? " press" : ""}`, transform: `translate(${p.x},${p.y})` }, layers.nodes);
   g.dataset.node = key;
   const inside = el("g", { transform: s.move }, g);
   if (s.art.plain) {
@@ -1043,6 +1048,8 @@ function drawPart(layers, part, bad, supplies) {
     const at = { x: p.x + pin.x, y: p.y + pin.y, side: pin.side, node: key, box: { x: p.x, y: p.y, w: s.w, h: s.h } };
     const [what, name] = pin.to.split(":");
     if (["3v3", "5v", "gnd", "rest"].includes(what)) {
+      const row = { dip_switch: "sw", led_bar: "led" }[part.type];  // only the rows in use
+      if (what === "rest" && row && !(part.pins || {})[row + String(pin.label).replace(/\D/g, "")]) continue;
       if (t && !isPower(t)) supplies.push({ ...at, net: what === "rest" ? restOf(part, t) : what });
       continue;
     }
@@ -1059,7 +1066,9 @@ function drawPart(layers, part, bad, supplies) {
 const LIGHTS = { red: "#ff3b30", yellow: "#ffd23b", orange: "#ff9a2e", green: "#39e07a", blue: "#4aa3ff", white: "#ffffff" };
 const STRIP = { x: 25, y: 16.5, step: 20 };  // the LEDs of the drawn strip
 // The screens' places on their drawings: x, y, width, height
-const SCREENS = { ssd1306: [11.4, 26, 128, 64], lcd1602: [47, 47.4, 212.4, 43.5], tft: [6.1, 25.7, 163.6, 234], epaper: [12, 11, 94, 94], minitel: [27, 21, 116, 78] };
+const SCREENS = { ssd1306: [11.4, 26, 128, 64], lcd1602: [47, 47.4, 212.4, 43.5], tft: [6.1, 25.7, 163.6, 234], epaper: [12, 11, 94, 94], minitel: [27, 21, 116, 78],
+  sh1107: [8, 16, 96, 96], nokia5110: [13, 24, 92, 54], max7219: [4, 4, 88, 88] };
+const MEET = new Set(["tft", "max7219"]);  // screens that keep their proportions
 
 // A light's glow: one gradient for each colour
 function halo(colour) {
@@ -1094,13 +1103,101 @@ function drawLook(g, part, art) {
       el("circle", { cx: STRIP.x + i * STRIP.step, cy: STRIP.y, r: 3.2, fill: c, class: "halo" }, g);
     });
   }
+  if (part.type === "led_bar" && out) {
+    (out.bar || []).forEach((v, i) => {
+      if (v > .05) el("rect", { x: 9.6, y: 1.6 + i * 9.6, width: 19, height: 6.6, fill: "#5dff6e", opacity: .3 + .7 * v / 100, class: "halo" }, g);
+    });
+  }
+  drawPosition(g, part);
   const frame = live && live.displays && live.displays[part.id];
   const place = SCREENS[part.type];
   if (frame && place) {
     const [x, y, width, height] = place;
     const href = screenPicture(part.id, frame);
-    if (href) el("image", { x, y, width, height, href, preserveAspectRatio: part.type === "tft" ? "xMidYMid meet" : "none" }, g);
+    if (href) el("image", { x, y, width, height, href, preserveAspectRatio: MEET.has(part.type) ? "xMidYMid meet" : "none" }, g);
   }
+}
+
+// Where a hand left a part: a knob's mark, a switch's lever, a finger
+function drawPosition(g, part) {
+  const now = (live && (live.parts || []).find((x) => x.id === part.id)) || {};
+  if (part.type === "potentiometer") {
+    const turn = knobAt(part) * 2.7 - 135;
+    el("rect", { x: 36.9, y: 8, width: 1.8, height: 12, rx: .6, fill: "#2a2c2f", transform: `rotate(${turn} 37.6 30.6)` }, g);
+  }
+  if (part.type === "slide_potentiometer") {
+    const x = 47.2 + 1.134 * knobAt(part);
+    el("rect", { x: x - 22.7, y: 18.9, width: 45.4, height: 71.8, rx: 1.5, fill: "#26282a" }, g);
+    el("rect", { x: x - 9, y: 18.9, width: 18, height: 71.8, fill: "#4d5053" }, g);
+    el("rect", { x: x - 1.1, y: 18.9, width: 2.2, height: 71.8, fill: "#efefef" }, g);
+  }
+  if (part.type === "slide_switch" && now.state === "on") el("circle", { cx: 16, cy: 14, r: 2.6, fill: "#39e07a", class: "halo" }, g);
+  for (const n of now.closed || []) el("rect", { x: 5.3 + (n - 1) * 9.6, y: 20, width: 5.8, height: 6, fill: "#ffd23b", class: "halo" }, g);
+  const joy = part.type === "joystick" && live && live.sensors && live.sensors[part.id];
+  if (joy) el("circle", { cx: 51.4 + (50 - joy.x) * .5, cy: 50 + (50 - joy.y) * .5, r: 13, fill: "#8b9096", stroke: "#4a4f55" }, g);
+  const finger = part.type === "touch_ft6206" && /^touch_(\d+)_(\d+)$/.exec(now.state || "");
+  if (finger) el("circle", { cx: 5 + finger[1] / 1.5, cy: 5 + finger[2] / 1.5, r: 7, fill: "#ffd23b", opacity: .8, class: "halo" }, g);
+}
+
+const isKnob = (part) => part.type === "potentiometer" || part.type === "slide_potentiometer";
+
+function knobAt(part) {
+  const now = live && live.sensors && live.sensors[part.id];
+  return now ? now.position : Math.min(100, Math.max(0, parseFloat(part.position ?? "50") || 0));
+}
+
+// What a press on a part's drawing does during a run. at: its place on the drawing
+function handOn(part, at) {
+  const now = (live && (live.parts || []).find((x) => x.id === part.id)) || {};
+  const pins = part.pins || {};
+  const held = (down, up) => { trigger(`${part.id}.${down}`); return { up: () => trigger(`${part.id}.${up}`) }; };
+  if (part.type === "push_button") return held("press", "release");
+  if (part.type === "slide_switch") trigger(`${part.id}.${now.state === "on" ? "off" : "on"}`);
+  if (part.type === "dip_switch") {
+    const n = Math.min(8, Math.max(1, Math.round((at.x - 8.1) / 9.6) + 1));
+    if (pins[`sw${n}`]) flip(part, n);
+  }
+  if (part.type === "rotary_encoder") {
+    if (at.x > 10 && at.x < 62) {
+      if (pins.sw && Math.hypot(at.x - 37, at.y - 29) < 10) return held("press", "release");
+      trigger(`${part.id}.turn_${at.x > 37 ? "right" : "left"}`);
+    }
+  }
+  if (part.type === "joystick") {
+    const [x, y] = [at.x - 51.4, at.y - 50];
+    if (Math.hypot(x, y) < 14) return pins.sw ? held("press", "release") : null;
+    return held(Math.abs(x) > Math.abs(y) ? (x < 0 ? "left" : "right") : y < 0 ? "up" : "down", "center");
+  }
+  if (part.type === "touch_ft6206" && at.y < 220) {
+    const [x, y] = [Math.round((at.x - 5) * 1.5), Math.round((at.y - 5) * 1.5)];
+    return held(`touch_${Math.min(239, Math.max(0, x))}_${Math.min(319, Math.max(0, y))}`, "release");
+  }
+  if (isKnob(part)) {
+    const turn = (p) => setKnob(part.id, part.type === "potentiometer"
+      ? (Math.atan2(p.x - 37.6, 30.6 - p.y) * 180 / Math.PI + 135) / 2.7 : (p.x - 47.2) / 1.134);
+    turn(at);
+    return { move: turn };
+  }
+  return null;
+}
+
+function flip(part, n) {
+  const now = (live && (live.parts || []).find((x) => x.id === part.id)) || {};
+  trigger(`${part.id}.${(now.closed || []).includes(n) ? "off" : "on"}_${n}`);
+}
+
+// A knob being turned sends its last place, one message at a time
+const turning = new Map();
+function setKnob(id, percent) {
+  const value = Math.round(Math.min(100, Math.max(0, percent)));
+  const busy = turning.has(id);
+  turning.set(id, value);
+  if (busy || isStarting()) { if (!busy) turning.delete(id); return; }
+  const send = () => {
+    const v = turning.get(id);
+    quietly("trigger", { action: `${id}.set_${v}` }).then(() => { if (turning.get(id) !== v) send(); else { turning.delete(id); refresh(); } });
+  };
+  send();
 }
 
 // What a screen shows, as a picture; drawn again only when it changed
@@ -1130,7 +1227,7 @@ function screenPicture(id, frame) {
     ctx.fillStyle = frame.ink ? "#f7f6f1" : "#0a0c0e";
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.fillStyle = frame.ink ? "#1a1a1a" : "#8fdcff";
-    const stride = frame.width / 8;
+    const stride = Math.ceil(frame.width / 8);
     for (let y = 0; y < frame.height; y++) {
       for (let x = 0; x < frame.width; x++) {
         if ((parseInt(frame.bits.substr((y * stride + (x >> 3)) * 2, 2), 16) >> (7 - (x & 7))) & 1) ctx.fillRect(x, y, 1, 1);
@@ -1221,7 +1318,7 @@ function routes(list, box) {
   const middle = (box.l + box.r) / 2;
   const lanes = { l: [], r: [] };  // the vertical runs beside the board
   const mine = new Map();          // a part's wires leaving from the same side
-  let under = 0;
+  let under = 0, over = 0;
   const trunks = new Map();        // a supply on the board's other side: one wire for all
   for (const r of list) {
     r.toBoard = r.to.node === "board";
@@ -1231,6 +1328,7 @@ function routes(list, box) {
     r.near = cx < middle ? "l" : "r";
     // Below the board, either side does
     if (from.box.y > box.b && from.box.x < box.r + 60 && from.box.x + from.box.w > box.l - 60) r.near = to.side;
+    r.side = to.edge ? r.near : to.side;
     r.lane = r.near === "l" ? box.l - 60 : box.r + 60;
     const key = `${from.node} ${from.side} ${from.x < r.lane}`;
     if (!mine.has(key)) mine.set(key, []);
@@ -1254,14 +1352,20 @@ function routes(list, box) {
         r.exit = [[x, y], [out, y], [out, b.y + b.h + step]];
       }
       r.level = r.exit[r.exit.length - 1][1];
-      if (r.near === r.to.side) lanes[r.near].push({ r, at: "lane", y1: r.level, y2: r.to.y });
+      // Where it leaves the lane: at the pin's height, or along the board's edge
+      const edge = () => (r.to.edge === "t" ? box.t - 12 - 7 * over++ : r.to.edge ? box.b + 14 + 7 * under++ : r.to.y);
+      if (r.near === r.side) {
+        r.entry = edge();
+        lanes[r.near].push({ r, at: "lane", y1: r.level, y2: r.entry });
+      }
       else {
         const same = r.w.kind === "supply" ? `${r.near} ${r.from.net}` : r;
         const trunk = trunks.get(same);
         if (trunk) { trunk.also.push(r); trunk.run.y1 = Math.min(trunk.run.y1, r.level); return; }
         r.bottom = box.b + 14 + 7 * under++;
         r.also = [];
-        lanes[r.to.side].push({ r, at: "lane", y1: r.bottom, y2: r.to.y });
+        r.entry = r.to.y;
+        lanes[r.side].push({ r, at: "lane", y1: r.bottom, y2: r.entry });
         const run = { r, at: "lane2", y1: r.level, y2: r.bottom, last: true };
         lanes[r.near].push(run);
         trunks.set(same, { also: r.also, run });
@@ -1280,12 +1384,13 @@ function routes(list, box) {
       run.r[run.at] = side === "l" ? box.l - 14 - 7 * k : box.r + 14 + 7 * k;
     }
   }
-  for (const r of list) for (const o of r.also || []) Object.assign(o, { joined: true, lane: r.lane, lane2: r.lane2, bottom: r.bottom, to: r.to });
+  for (const r of list) for (const o of r.also || []) Object.assign(o, { joined: true, lane: r.lane, lane2: r.lane2, bottom: r.bottom, entry: r.entry, side: r.side, to: r.to });
   let nth = 0;
   for (const r of list) {
     if (r.toBoard) {
-      const way = r.near === r.to.side ? [[r.lane, r.level], [r.lane, r.to.y]]
-        : [[r.lane2, r.level], [r.lane2, r.bottom], [r.lane, r.bottom], [r.lane, r.to.y]];
+      const way = r.near === r.side ? [[r.lane, r.level], [r.lane, r.entry]]
+        : [[r.lane2, r.level], [r.lane2, r.bottom], [r.lane, r.bottom], [r.lane, r.entry]];
+      if (r.to.edge) way.push([r.to.x, r.entry]);
       r.points = [...r.exit, ...way, [r.to.x, r.to.y]];
     } else r.points = between(r.from, r.to, 10 + 6 * (nth++ % 5));
   }
@@ -1405,10 +1510,11 @@ function startMove(e, key, select) {
   if (runActive) {
     draw();
     // A press on the drawn button is a press on the button
-    if (part && part.type === "push_button") {
-      trigger(`${part.id}.press`);
-      follow(e, () => {}, () => trigger(`${part.id}.release`));
-    }
+    if (!part) return;
+    const place = $("canvas").querySelector(`[data-node="${key}"] > g`).getScreenCTM().inverse();
+    const onDrawing = (ev) => new DOMPoint(ev.clientX, ev.clientY).matrixTransform(place);
+    const hand = handOn(part, onDrawing(e));
+    if (hand) follow(e, (ev) => { if (hand.move) hand.move(onDrawing(ev)); }, () => { if (hand.up) hand.up(); });
     return;
   }
   const p = layout.nodes[key];
@@ -1577,9 +1683,12 @@ function fillPicker() {
 }
 
 function fillBoards() {
-  const known = Object.entries(cat.boards);
-  if (!cat.boards[project.board]) known.unshift([project.board, { name: project.board, emulated: false }]);
-  $("board").replaceChildren(...known.map(([id, b]) => make("option", { value: id }, `${b.name}${b.emulated ? "" : " (pas encore simulée)"}`)));
+  const option = ([id, b]) => make("option", { value: id }, `${b.name}${b.emulated ? "" : " (pas encore simulée)"}`);
+  const known = Object.entries(cat.boards).sort((x, y) => x[1].name.localeCompare(y[1].name));
+  const groups = Object.entries({ esp32: "ESP32", esp32s3: "ESP32-S3", esp32c3: "ESP32-C3", esp32c6: "ESP32-C6" })
+    .map(([chip, name]) => make("optgroup", { label: name }, ...known.filter(([, b]) => b.chip === chip).map(option)));
+  if (!cat.boards[project.board]) groups.unshift(option([project.board, { name: project.board, emulated: false }]));
+  $("board").replaceChildren(...groups);
   $("board").value = project.board;
 }
 
@@ -2056,7 +2165,8 @@ function spoken(text) {
   const words = cat.fr.texts;
   if (text in words) return words[text];
   return String(text)
-    .replace(/^(\d+) of (\d+) lit, /, "$1 sur $2 allumées, ").replace(/ and others$/, " et autres")
+    .replace(/^(\d+) of (\d+) lit, /, "$1 sur $2 allumées, ").replace(/^(\d+) of (\d+) lit$/, "$1 sur $2 allumées")
+    .replace(/^no finger$/, "aucun doigt").replace(/ and others$/, " et autres")
     .replace(/^(forward|backward|reverse)\b/, (w) => words[w] || w).replace(/^card /, "badge ").replace(/^no card$/, "pas de badge")
     .replace(/^playing track (\d+), volume (\d+)/, "joue le titre $1, volume $2").replace(/^played (\S+) s/, "a joué $1 s")
     .replace(/^fix /, "position ").replace(/ deg$/, "°").replace(/ turns$/, " tours").replace(/^blank$/, "écran vide");
@@ -2109,6 +2219,7 @@ function showLive(state) {
   $("run-time").textContent = clock(state.time);
   draw();
   syncSliders();
+  syncKnobs();
   const now = $("form").querySelector(".now");
   if (now && selected && selected.kind === "part") now.textContent = liveText(selected.id) || "–";
 }
@@ -2124,19 +2235,51 @@ function levelOf(id) {
 // A part's actions, with the names domiot.yaml gives them (a badge, a code, a sound)
 function actionsOf(part) {
   const t = type(part);
+  if (isKnob(part) || part.type === "touch_ft6206") return [];  // a slider; a click on the panel
+  const wired = part.pins || {};
+  if (part.type === "dip_switch") return Array.from({ length: 8 }, (_, i) => [`flip_${i + 1}`, String(i + 1)]).filter((_, i) => wired[`sw${i + 1}`]);
   const names = { rc522: "cards", ir_receiver: "codes", rf_receiver: "codes", microphone: "sounds" }[part.type];
   return (t ? t.actions : []).flatMap((a) => {
+    if (["press", "release"].includes(a) && "sw" in namedRoles(t) && !wired.sw) return [];
     const text = (cat.fr.actions[a] || [a])[0];
     if (!["present", "receive", "say"].includes(a)) return [[a, text]];
     return Object.keys(part[names] || {}).map((n) => [`${a}_${n}`, `${text} : ${n}`]);
   });
 }
 
+const namedRoles = (t) => Object.fromEntries(t.roles.map((r) => [r.replace("?", ""), true]));
+
+// A potentiometer's slider, during a run
+function knobSlider(part) {
+  const input = make("input", { type: "range", min: 0, max: 100, step: 1, value: knobAt(part), data: { knob: part.id } });
+  input.setAttribute("aria-label", part.id);
+  input.disabled = isStarting();
+  input.style.setProperty("--at", `${input.value}%`);
+  const text = make("b", {}, `${nicely(+input.value, 0)} %`);
+  input.addEventListener("input", () => { setKnob(part.id, +input.value); showKnob(input, +input.value); });
+  return make("div", { class: "slider" }, make("div", { class: "bar" }, make("span", { class: "muted" }, "Position"), make("span", { class: "grow" }), text), input);
+}
+
+function showKnob(input, value) {
+  input.style.setProperty("--at", `${value}%`);
+  input.previousSibling.lastChild.textContent = `${nicely(value, 0)} %`;
+}
+
+function syncKnobs() {
+  for (const input of document.querySelectorAll("input[data-knob]")) {
+    const part = partById(input.dataset.knob);
+    input.disabled = isStarting();
+    if (!part || turning.has(part.id) || input.matches(":active")) continue;
+    input.value = knobAt(part);
+    showKnob(input, +input.value);
+  }
+}
+
 function actionButtons(part) {
   return actionsOf(part).map(([a, text]) => {
     const b = make("button", { type: "button", class: text.length < 3 ? "small" : "", data: { action: `${part.id}.${a}` } }, text);
     b.disabled = isStarting();
-    b.addEventListener("click", () => trigger(`${part.id}.${a}`));
+    b.addEventListener("click", () => { if (a.startsWith("flip_")) flip(part, +a.slice(5)); else trigger(`${part.id}.${a}`); });
     return b;
   });
 }
@@ -2145,7 +2288,8 @@ function liveText(id) {
   if (!live) return "";
   const bits = [];
   const p = (live.parts || []).find((x) => x.id === id);
-  if (p && p.state) bits.push(did(p.state));
+  if (p && p.closed) bits.push(p.closed.length ? `marche : ${p.closed.join(", ")}` : "tous sur arrêt");
+  else if (p && p.state && !/^(set|touch)_\d/.test(p.state)) bits.push(did(p.state));
   const out = live.outputs && live.outputs[id];
   if (out && out.shows) bits.push(spoken(out.shows));
   const sensor = live.sensors && live.sensors[id];
@@ -2166,6 +2310,7 @@ function liveForm(form, part, t) {
   if (t) addSliders(form, worldOf([part]));
   const line = make("div", { class: "fact wide" }, make("span", {}, "En ce moment"), make("span", { class: "now" }, liveText(part.id) || "–"));
   form.append(line);
+  if (isKnob(part)) form.append(knobSlider(part));
   const acts = actionButtons(part);
   if (acts.length) form.append(make("div", { class: "bar wide actions-row" }, ...acts));
 }
@@ -2254,7 +2399,7 @@ function fillAct() {
   sliders = sliders.filter((s) => s.box !== $("sliders"));
   $("sliders").replaceChildren();
   addSliders($("sliders"), worldOf(project.parts));
-  $("actions").replaceChildren(...project.parts.filter((p) => actionsOf(p).length).map((p) => make("div", { class: "of" }, make("span", {}, p.id), ...actionButtons(p))));
+  $("actions").replaceChildren(...project.parts.filter((p) => actionsOf(p).length || isKnob(p) && runActive).map((p) => make("div", { class: "of" }, make("span", {}, p.id), ...(isKnob(p) ? [knobSlider(p)] : actionButtons(p)))));
   if (!$("sliders").children.length && !$("actions").children.length) $("actions").append(make("p", { class: "muted" }, "Ce montage n'a pas de capteur à régler."));
 }
 

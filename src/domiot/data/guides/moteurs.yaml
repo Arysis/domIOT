@@ -6,7 +6,7 @@ relay:
     Le module prend du 5 V. Beaucoup de modules se déclenchent à l'état bas : le réglage
     « Actif » doit suivre. Le secteur (230 V) est dangereux : coupe le courant avant de toucher,
     et préfère un module fermé et homologué.
-  code:
+  code: &relay_code
     globals: |
       const int BROCHE_$ID = $pin;
       bool marche_$id = false;
@@ -182,3 +182,15 @@ dc_motor:
       }
   test:
     output: "^reverse (55|60) %$"
+relay_dpdt:
+  use: >-
+    Un relais qui bascule deux circuits en même temps. On s'en sert pour couper deux fils à la
+    fois, ou pour inverser le sens d'un moteur.
+  wiring: >-
+    Une broche ne donne pas assez de courant pour sa bobine : elle passe par un transistor, avec
+    une diode de roue libre en travers de la bobine, alimentée en 5 V. Ce petit modèle est fait
+    pour la basse tension, pas pour le secteur.
+  code: *relay_code
+  test:
+    serial: ["essai : en marche", "essai : arrêté"]
+    output: "^on$"

@@ -27,7 +27,7 @@ import yaml
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 
-from . import catalogue, units, yaml12
+from . import catalogue, controls, units, yaml12
 from . import scenario as grammar
 from .schema_gen import project_schema
 from .timeline import Clock, zone_of
@@ -250,6 +250,8 @@ class _Project:
     # The scenario actions of parts that make them up (a microphone's say_<sound>,
     # an RC522's present_<card>, a remote receiver's receive_<code>)
     actions: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # The parts moved by hand (domiot.controls): some of their actions carry a value
+    moved: dict[str, dict] = field(default_factory=dict)
 
 
 def _pin_list(numbers: list[int]) -> str:
@@ -313,7 +315,7 @@ class _ProjectChecker:
         self._services()
         self._firmware()
         self._wifi()
-        actions = {}
+        actions, moved = {}, {}
         for part in _list(self.data.get("parts")):
             if isinstance(part, dict) and part.get("type") == "microphone":
                 sounds = part.get("sounds")
@@ -327,7 +329,10 @@ class _ProjectChecker:
                 cards = part.get("cards")
                 names = cards if isinstance(cards, dict) else {}
                 actions[str(part.get("id"))] = (*(f"present_{k}" for k in names), "remove")
-        return _Project(parts, actions)
+            if isinstance(part, dict) and part.get("type") in controls.TYPES:
+                actions[str(part.get("id"))] = tuple(controls.actions(part))
+                moved[str(part.get("id"))] = part
+        return _Project(parts, actions, moved)
 
     def _board(self) -> catalogue.Board | None:
         boards = catalogue.boards()
@@ -440,8 +445,10 @@ class _ProjectChecker:
                 if isinstance(pin, str) and not self.file.broken(where + ["pins", role]):
                     # An I2S bus's clocks go to its microphone and its speaker alike
                     i2s = type_name in ("microphone", "speaker") and role in ("ws", "sck")
-                    self._use_pin(where + ["pins", role], pin, f"part {pid!r} ({role})",
-                                  f"I2S {role}" if i2s else None)  # fmt: skip
+                    info = self._use_pin(where + ["pins", role], pin, f"part {pid!r} ({role})",
+                                         f"I2S {role}" if i2s else None)  # fmt: skip
+                    if info is not None and part_type and role in part_type.adc_roles:
+                        self._adc_pin(where + ["pins", role], pin, part_type, info)
             if part_type and part_type.bus and not self.file.broken(where + ["bus"]):
                 bus = buses.get(str(part.get("bus")))
                 if bus is None:
@@ -575,19 +582,24 @@ class _ProjectChecker:
                 f"{_pins_where(board, wake=True)}",
             )
         if adc and part_type is not None:
-            unit = info.get("adc")
-            if not unit:
-                self.file.error(
-                    path,
-                    f"{part_type.name} needs an analog input and {pin} has none; ADC pins: "
-                    f"{_pins_where(board, adc=True)}",
-                )
-            elif unit in board.adc_units:
-                others = _pins_where_adc(board, unit)
-                self.file.warn(
-                    path,
-                    f"{pin} is on ADC{unit}: {board.adc_units[unit]}. Other ADC pins: {others}",
-                )
+            self._adc_pin(path, pin, part_type, info)
+
+    def _adc_pin(self, path: list, pin: str, part_type: catalogue.PartType, info: dict) -> None:
+        board = self.board
+        assert board is not None
+        unit = info.get("adc")
+        if not unit:
+            self.file.error(
+                path,
+                f"{part_type.name} needs an analog input and {pin} has none; ADC pins: "
+                f"{_pins_where(board, adc=True)}",
+            )
+        elif unit in board.adc_units:
+            others = _pins_where_adc(board, unit)
+            self.file.warn(
+                path,
+                f"{pin} is on ADC{unit}: {board.adc_units[unit]}. Other ADC pins: {others}",
+            )
 
     def _power(self, parts: dict) -> None:
         linked = set()
@@ -868,6 +880,9 @@ class _ScenarioChecker:
             allowed, what = part_type.actions, f"a {part_type.name}"
             if self.project is not None and target in self.project.actions:
                 allowed = self.project.actions[target]
+                part = self.project.moved.get(target)
+                if part is not None and controls.fits(part, action):
+                    return
         if action not in allowed:
             if allowed:
                 self.file.error(

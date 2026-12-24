@@ -37,6 +37,7 @@ const RULES = [
   ["(\\S+\\.h\\w*): No such file or directory", "$1 est introuvable : ajoute sa bibliothèque dans platformio.ini, sous lib_deps"],
   // The build
   ["Cannot start: PlatformIO not found.*", "PlatformIO n'est pas installé : lance « pip install platformio », puis relance l'atelier"],
+  ["Cannot start: this DomIOT-qemu plays the sensors.*", "L'émulateur installé est trop ancien pour cette carte : lance « domiot emulator install », puis relance l'atelier"],
   ["Cannot start: the firmware build failed.*", "La compilation a échoué : le détail est dans l'onglet Compilation"],
   // project.py: domiot.yaml
   ["file not found", "fichier introuvable"],

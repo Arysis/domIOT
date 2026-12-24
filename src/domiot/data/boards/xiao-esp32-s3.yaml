@@ -1,0 +1,19 @@
+# Pins: arduino-esp32's variant XIAO_ESP32S3.
+format: 1
+id: xiao-esp32-s3
+name: Seeed Studio XIAO ESP32S3
+base: esp32-s3-devkitc-1
+rails: [3v3, 5v, gnd]
+pins:
+  GPIO1: {}
+  GPIO2: {}
+  GPIO3: {}
+  GPIO4: {}
+  GPIO5: {}
+  GPIO6: {}
+  GPIO7: {}
+  GPIO8: {}
+  GPIO9: {}
+  GPIO21: {board: "drives the board's LED, on when low"}
+  GPIO43: {}
+  GPIO44: {}

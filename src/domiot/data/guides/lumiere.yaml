@@ -88,3 +88,37 @@ ws2812:
       }
   test:
     output: "1 of 8 lit"
+led_bar:
+  use: >-
+    Dix LED côte à côte pour montrer un niveau d'un coup d'œil : charge d'une batterie, volume,
+    remplissage d'une cuve.
+  wiring: >-
+    Chaque LED a sa broche et sa résistance ; toutes les autres pattes vont à la masse. Relie
+    seulement celles dont tu as besoin. Avec dix LED, un registre 74HC595 économise des broches.
+  code:
+    globals: |
+      // Les broches des LED 1 à 10 ; -1 : pas reliée
+      const int BROCHES_$ID[10] = {${pin_led1|-1}, ${pin_led2|-1}, ${pin_led3|-1}, ${pin_led4|-1}, ${pin_led5|-1}, ${pin_led6|-1}, ${pin_led7|-1}, ${pin_led8|-1}, ${pin_led9|-1}, ${pin_led10|-1}};
+      int niveau_$id = 0;
+      unsigned long change_$id = 0;
+
+      void montre_$id(int niveau) {  // de 0 à 10 LED allumées
+        for (int i = 0; i < 10; i++) {
+          if (BROCHES_$ID[i] >= 0) digitalWrite(BROCHES_$ID[i], i < niveau ? $on : $off);
+        }
+      }
+    setup: |
+      for (int broche : BROCHES_$ID) {
+        if (broche >= 0) pinMode(broche, OUTPUT);
+      }
+      montre_$id(0);
+    loop: |
+      if (millis() - change_$id >= 1000) {  // une LED de plus chaque seconde
+        change_$id = millis();
+        niveau_$id = (niveau_$id + 1) % 11;
+        montre_$id(niveau_$id);
+        Serial.printf("$id : niveau %d\n", niveau_$id);
+      }
+  test:
+    serial: ["essai : niveau 3"]
+    output: "^3 of 3 lit$"

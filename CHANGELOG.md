@@ -26,13 +26,26 @@ project files or the API, and says so here).
 
 ### Added
 
+- 17 parts: slide switch, 8-way DIP switch, rotary encoder (KY-040), rotary and slide
+  potentiometers, joystick, bar of ten LEDs, two-pole relay, photoresistor, NTC thermistor,
+  BMP180, MPU-6050, DS1307 clock, FT6206 touch panel, and the Nokia 5110, MAX7219 and SH1107
+  screens. Each has its drawing, its explanation and a C++ example that CI runs on the three
+  chips. In the studio a click turns, slides or tilts them. New scenario actions: `set_40`
+  for a potentiometer, `turn_right`, `on_3` (a DIP switch), `tilt_left`, `touch_120_160`.
+- 14 boards: ESP32 DevKit V1, ESP32-CAM, ESP32-2432S028R (the "Cheap Yellow Display"),
+  LOLIN32 Lite, MCH2022 Badge, ESP32-C3-DevKit-RUST-1, XIAO ESP32C3 and ESP32S3, ESP32-C3
+  SuperMini, Arduino Nano ESP32, ESP32-S3-BOX and BOX-3, M5Stack CoreS3 and Deneyap Kart v2,
+  with their own pins and drawing. A pin that the board uses (its screen, its LED) says so.
+  What such a board carries is simulated once you add it as a part on those pins.
+- `domiot import-wokwi` knows these parts and boards, and the SPI bus (ILI9341, ST7789,
+  Nokia 5110, MAX7219, RC522).
 - The parts work on the three chips: the sensors (I2C, SPI, one wire, analog), the screens,
   the LED strips, the motors, the buzzer and the remotes that reached the program on the
   ESP32-C3 only now do on the ESP32-S3 and the classic ESP32 too. The emulator is newer:
   run `domiot emulator install`. An analog part gives the program its voltage with each
-  chip's own calibration. CI runs the 37 C++ examples on each chip.
-- What each of the 59 parts is for and how to wire it, in the studio's settings of the part.
-  37 of them have a C++ example: "Insérer le code" puts it in `main.cpp` with the pins,
+  chip's own calibration. CI runs the C++ examples on each chip.
+- What each part is for and how to wire it, in the studio's settings of the part.
+  Most have a C++ example: "Insérer le code" puts it in `main.cpp` with the pins,
   address and settings of the drawing, and its libraries in `platformio.ini`. CI builds and
   runs every one of them in the emulator (`tools/run_guides.py`). They are under Apache-2.0,
   like the files of a new project.
@@ -67,6 +80,8 @@ project files or the API, and says so here).
 
 ### Fixed
 
+- A Wokwi diagram for the ESP32-S3-DevKitC-1 was refused, and a diagram that lists a part
+  like `board-ssd1306` before its board too.
 - A RGB LED driven by `analogWrite(pin, 255)` shows 255, not 256.
 - Arduino's `tone()` and `ledcReadFreq()` no longer crash the emulated ESP32-C3
   (emulator v9.2.2-domiot.14: run `domiot emulator install` again).

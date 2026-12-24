@@ -1,0 +1,20 @@
+# The ESP32-C3 SuperMini, sold under many names.
+format: 1
+id: aitewinrobot-esp32c3-supermini
+name: ESP32-C3 SuperMini
+base: esp32-c3-devkitm-1
+rails: [3v3, 5v, gnd]
+pins:
+  GPIO0: {}
+  GPIO1: {}
+  GPIO2: {}
+  GPIO3: {}
+  GPIO4: {}
+  GPIO5: {}
+  GPIO6: {}
+  GPIO7: {}
+  GPIO8: {board: "drives the board's LED, on when low"}
+  GPIO9: {board: "is wired to the BOOT button"}
+  GPIO10: {}
+  GPIO20: {}
+  GPIO21: {}

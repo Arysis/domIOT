@@ -37,6 +37,12 @@ What the emulator runs:
 | `esp32-devkitc-v4` | classic ESP32 | open Wi-Fi | yes | Arduino |
 | `esp32-s3-devkitc-1` | ESP32-S3 | emulated Ethernet (OPENETH) | no | ESPHome |
 
+Fourteen more boards carry one of these three chips and behave the same, with their own
+pins: `esp32-devkit-v1`, `esp32-cam`, `esp32-2432s028r`, `wemos-lolin32-lite`,
+`mch2022-badge`, `esp32-c3-rust-1`, `xiao-esp32-c3`, `aitewinrobot-esp32c3-supermini`,
+`xiao-esp32-s3`, `arduino-nano-esp32`, `esp32-s3-box`, `esp32-s3-box-3`, `m5stack-core-s3`
+and `deneyap-kart-v2`. Add their built-in screens and sensors as parts.
+
 The firmware is never changed: it only has to reach the run's closed network, where the
 broker, NTP and Home Assistant are at 192.168.4.2 (open Wi-Fi `Espressif`, log on UART0 at
 115200 baud, ESPHome's `api: outgoing_connection` to 192.168.4.2). The files that

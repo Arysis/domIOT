@@ -1,0 +1,24 @@
+# The badge of the MCH2022 camp. Pins: badgeteam/esp32-component-mch2022-bsp. Its RP2040, its
+# FPGA and its sensors are not simulated; its buttons are on the RP2040.
+format: 1
+id: mch2022-badge
+name: MCH2022 Badge
+base: esp32-devkitc-v4
+rails: [3v3, 5v, gnd]
+pins:
+  GPIO1: {}
+  GPIO2: {board: "is wired to the board's microSD slot"}
+  GPIO3: {}
+  GPIO5: {board: "drives the board's five addressable LEDs (WS2812)"}
+  GPIO14: {board: "is wired to the board's microSD slot"}
+  GPIO15: {board: "is wired to the board's microSD slot"}
+  GPIO18: {board: "is wired to the board's screen"}
+  GPIO19: {board: "powers the board's LEDs and microSD slot"}
+  GPIO21: {board: "is wired to the board's own I2C parts"}
+  GPIO22: {board: "is wired to the board's own I2C parts"}
+  GPIO23: {board: "is wired to the board's screen"}
+  GPIO25: {board: "is wired to the board's screen"}
+  GPIO26: {board: "is wired to the board's screen"}
+  GPIO32: {board: "is wired to the board's screen"}
+  GPIO33: {board: "is wired to the board's screen"}
+  GPIO35: {board: "is wired to the board's screen"}

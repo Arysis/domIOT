@@ -23,7 +23,7 @@
     },
     "board": {
       "type": "string",
-      "description": "Board identifier: esp32-c3-devkitm-1, esp32-c6-devkitc-1, esp32-devkitc-v4, esp32-s3-devkitc-1."
+      "description": "Board identifier: aitewinrobot-esp32c3-supermini, arduino-nano-esp32, deneyap-kart-v2, esp32-2432s028r, esp32-c3-devkitm-1, esp32-c3-rust-1, esp32-c6-devkitc-1, esp32-cam, esp32-devkit-v1, esp32-devkitc-v4, esp32-s3-box, esp32-s3-box-3, esp32-s3-devkitc-1, m5stack-core-s3, mch2022-badge, wemos-lolin32-lite, xiao-esp32-c3, xiao-esp32-s3."
     },
     "firmware": {
       "type": "object",
@@ -329,6 +329,102 @@
             "type": "object",
             "properties": {
               "type": {
+                "const": "slide_switch"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_slide_switch"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "dip_switch"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_dip_switch"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "rotary_encoder"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_rotary_encoder"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "potentiometer"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_potentiometer"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "slide_potentiometer"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_slide_potentiometer"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "joystick"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_joystick"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
                 "const": "led"
               }
             },
@@ -338,6 +434,22 @@
           },
           "then": {
             "$ref": "#/$defs/part_led"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "led_bar"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_led_bar"
           }
         },
         {
@@ -505,6 +617,22 @@
             "type": "object",
             "properties": {
               "type": {
+                "const": "relay_dpdt"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_relay_dpdt"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
                 "const": "solenoid_valve"
               }
             },
@@ -658,6 +786,38 @@
           },
           "then": {
             "$ref": "#/$defs/part_voltage_divider"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "photoresistor"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_photoresistor"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "ntc_thermistor"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_ntc_thermistor"
           }
         },
         {
@@ -905,6 +1065,22 @@
             "type": "object",
             "properties": {
               "type": {
+                "const": "bmp180"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_bmp180"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
                 "const": "aht20"
               }
             },
@@ -962,6 +1138,38 @@
           },
           "then": {
             "$ref": "#/$defs/part_scd40"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "mpu6050"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_mpu6050"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "ds1307"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_ds1307"
           }
         },
         {
@@ -1058,6 +1266,54 @@
           },
           "then": {
             "$ref": "#/$defs/part_tft"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "touch_ft6206"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_touch_ft6206"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "nokia5110"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_nokia5110"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "max7219"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_max7219"
           }
         },
         {
@@ -1219,6 +1475,22 @@
           "then": {
             "$ref": "#/$defs/part_ssd1306"
           }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "sh1107"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_sh1107"
+          }
         }
       ]
     },
@@ -1357,6 +1629,257 @@
       },
       "additionalProperties": false
     },
+    "part_slide_switch": {
+      "type": "object",
+      "description": "Slide or toggle switch between the pin and its supply; it stays where it is put.",
+      "required": [
+        "id",
+        "type",
+        "pin",
+        "pull"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "slide_switch"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "pull": {
+          "enum": [
+            "up",
+            "down"
+          ],
+          "description": "Resistor that holds the pin while the switch is off."
+        },
+        "pull_resistor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm)."
+        },
+        "wake": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_dip_switch": {
+      "type": "object",
+      "description": "Block of 8 DIP switches, each on its pin; on_<n> and off_<n> move the switch n.",
+      "required": [
+        "id",
+        "type",
+        "pins",
+        "pull"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "dip_switch"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [],
+          "properties": {
+            "sw1": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "sw2": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "sw3": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "sw4": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "sw5": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "sw6": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "sw7": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "sw8": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "pull": {
+          "enum": [
+            "up",
+            "down"
+          ],
+          "description": "Resistor that holds the pins while their switch is off."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_rotary_encoder": {
+      "type": "object",
+      "description": "KY-040 rotary encoder with its push button and pull-ups; an action turns it by one detent.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "rotary_encoder"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "clk",
+            "dt"
+          ],
+          "properties": {
+            "clk": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "dt": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "sw": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_potentiometer": {
+      "type": "object",
+      "description": "Rotary potentiometer between 3V3 and ground, on an analog pin; set_<0 to 100> turns it.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "potentiometer"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "position": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "%",
+          "description": "Where it is at the start. In % or the same unit with another prefix, like '100 %' (at least 0 %, at most 100 %).",
+          "default": "50 %"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_slide_potentiometer": {
+      "type": "object",
+      "description": "Slide potentiometer (fader) between 3V3 and ground, on an analog pin; set_<0 to 100> moves it.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "slide_potentiometer"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "position": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "%",
+          "description": "Where it is at the start. In % or the same unit with another prefix, like '100 %' (at least 0 %, at most 100 %).",
+          "default": "50 %"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_joystick": {
+      "type": "object",
+      "description": "Two-axis analog joystick with its button (KY-023); left and up give the high voltages.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "joystick"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "x",
+            "y"
+          ],
+          "properties": {
+            "x": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "y": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "sw": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "part_led": {
       "type": "object",
       "description": "LED with its series resistor, on a GPIO or a PWM channel.",
@@ -1402,6 +1925,88 @@
           ],
           "default": "high",
           "description": "low: the LED goes from 3V3 to the pin."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_led_bar": {
+      "type": "object",
+      "description": "Bar of ten LEDs, each on its pin with its resistor.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "led_bar"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [],
+          "properties": {
+            "led1": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "led2": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "led3": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "led4": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "led5": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "led6": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "led7": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "led8": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "led9": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "led10": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "resistor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "Each LED's series resistor. In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm).",
+          "default": "330 ohm"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high",
+          "description": "low: the LEDs go from 3V3 to the pins."
         }
       },
       "additionalProperties": false
@@ -1781,6 +2386,43 @@
       },
       "additionalProperties": false
     },
+    "part_relay_dpdt": {
+      "type": "object",
+      "description": "Two-pole relay (DPDT, KS2E-M-DC5), driven through a transistor; it switches two circuits at once.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "relay_dpdt"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        },
+        "coil_current": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "A",
+          "description": "In A or the same unit with another prefix, like '1 A' (at least 0 A).",
+          "default": "30 mA"
+        }
+      },
+      "additionalProperties": false
+    },
     "part_solenoid_valve": {
       "type": "object",
       "description": "Solenoid valve on its own supply, switched through a MOSFET or a relay; open while its pin is active.",
@@ -2123,6 +2765,94 @@
           "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
           "x-unit": "nF",
           "description": "Capacitor from the ADC pin to ground; needed above about 200 kohm in total. In nF or the same unit with another prefix, like '100 nF' (at least 0 nF)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_photoresistor": {
+      "type": "object",
+      "description": "Photoresistor module (GL5528 and a 10 kohm resistor to 3V3), analog output; the voltage falls as the light grows.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "photoresistor"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "r10": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "Resistance of the cell at 10 lx. In ohm or the same unit with another prefix, like '100 ohm' (at least 100 ohm).",
+          "default": "20 kohm"
+        },
+        "gamma": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 2,
+          "default": 0.7,
+          "description": "Slope of the resistance against the light, on a logarithmic scale."
+        },
+        "resistor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "From 3V3 to the pin. In ohm or the same unit with another prefix, like '100 ohm' (at least 100 ohm).",
+          "default": "10 kohm"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_ntc_thermistor": {
+      "type": "object",
+      "description": "NTC thermistor to ground and its resistor to 3V3, analog output; the voltage falls as it gets hotter.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "ntc_thermistor"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "r25": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "Resistance at 25 degC. In ohm or the same unit with another prefix, like '100 ohm' (at least 100 ohm).",
+          "default": "10 kohm"
+        },
+        "beta": {
+          "type": "number",
+          "minimum": 1000,
+          "maximum": 10000,
+          "default": 3950,
+          "description": "The B coefficient, in kelvins."
+        },
+        "resistor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "From 3V3 to the pin. In ohm or the same unit with another prefix, like '100 ohm' (at least 100 ohm).",
+          "default": "10 kohm"
         }
       },
       "additionalProperties": false
@@ -2566,6 +3296,35 @@
       },
       "additionalProperties": false
     },
+    "part_bmp180": {
+      "type": "object",
+      "description": "BMP180 temperature and pressure sensor (Bosch).",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "bmp180"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 119
+        }
+      },
+      "additionalProperties": false
+    },
     "part_aht20": {
       "type": "object",
       "description": "AHT20 temperature and humidity sensor (Aosong).",
@@ -2680,6 +3439,65 @@
           "minimum": 0,
           "maximum": 127,
           "default": 98
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_mpu6050": {
+      "type": "object",
+      "description": "MPU-6050 accelerometer and gyroscope (InvenSense), tilted, turned over or shaken by the scenario.",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "mpu6050"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 104,
+          "description": "0x68 with AD0 to ground, 0x69 to 3V3."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_ds1307": {
+      "type": "object",
+      "description": "DS1307 real-time clock (Maxim) with its coin cell; it starts at the scenario's date and time.",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "ds1307"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 104
         }
       },
       "additionalProperties": false
@@ -2948,6 +3766,131 @@
           "minimum": 8,
           "maximum": 480,
           "default": 240
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_touch_ft6206": {
+      "type": "object",
+      "description": "FT6206 capacitive touch panel, laid on a 240 x 320 TFT screen; touch_<x>_<y> puts a finger there, in pixels, the screen upright.",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "touch_ft6206"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 56
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_nokia5110": {
+      "type": "object",
+      "description": "Nokia 5110 screen (Philips PCD8544), 84 x 48, on SPI.",
+      "required": [
+        "id",
+        "type",
+        "pins",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "nokia5110"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "cs",
+            "dc"
+          ],
+          "properties": {
+            "cs": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "dc": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "reset": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "backlight": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the spi bus."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_max7219": {
+      "type": "object",
+      "description": "8 x 8 LED matrices driven by MAX7219 chips in a chain, on SPI.",
+      "required": [
+        "id",
+        "type",
+        "pins",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "max7219"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "cs"
+          ],
+          "properties": {
+            "cs": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the spi bus."
+        },
+        "modules": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "default": 1,
+          "description": "Matrices in the chain."
         }
       },
       "additionalProperties": false
@@ -3475,6 +4418,35 @@
             32
           ],
           "default": 64
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_sh1107": {
+      "type": "object",
+      "description": "SH1107 OLED display, 128 x 128, on I2C.",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "sh1107"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 60
         }
       },
       "additionalProperties": false

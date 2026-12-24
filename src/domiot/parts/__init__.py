@@ -118,8 +118,10 @@ class AnalogPart:
     def volts(self, t_ns: int) -> float:
         raise NotImplementedError
 
-    def device(self, t_ns: int) -> dict[str, Any]:
-        return {"raw": mv_to_raw(max(0.0, self.volts(t_ns)) * 1000, self.env.chip, self.gpio)}
+    def device(self, t_ns: int) -> dict[int, int]:
+        """The raw reading of each ADC pin the part drives (one, but for a joystick)."""
+        raw = mv_to_raw(max(0.0, self.volts(t_ns)) * 1000, self.env.chip, self.gpio)
+        return {self.gpio: raw}
 
     def readings(self, t_ns: int) -> dict[str, float]:
         return {"voltage": round(self.volts(t_ns), 4)}

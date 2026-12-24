@@ -220,3 +220,52 @@ mq135:
   test:
     world: {co2: 1000 ppm}
     serial: ["essai : [12]\\d\\d\\d mV"]
+ntc_thermistor:
+  use: >-
+    Une résistance qui change avec la température, bon marché et très courante : chauffe-eau,
+    imprimante 3D, batterie.
+  wiring: >-
+    La sortie va sur une broche analogique, en alimentant le module en 3,3 V. Plus il fait chaud,
+    plus la tension baisse. Le coefficient B et la valeur à 25 °C sont écrits sur la fiche de la
+    thermistance.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const float PONT_$ID = $resistor;  // en ohms, du 3,3 V à la broche
+      const float R25_$ID = $r25;   // en ohms, à 25 °C
+      const float B_$ID = $beta;
+      unsigned long lecture_$id = 0;
+    loop: |
+      if (millis() - lecture_$id >= 2000) {
+        lecture_$id = millis();
+        float mv_$id = analogReadMilliVolts(BROCHE_$ID);
+        float ohms_$id = PONT_$ID * mv_$id / max(1.0f, 3300 - mv_$id);
+        float kelvins_$id = 1 / (1 / 298.15f + log(max(1.0f, ohms_$id) / R25_$ID) / B_$ID);
+        Serial.printf("$id : %.1f °C\n", kelvins_$id - 273.15f);
+      }
+  test:
+    world: {temperature: 30 degC}
+    serial: ["essai : (29\\.[5-9]|30\\.[0-5]) °C"]
+bmp180:
+  use: >-
+    Il mesure la pression de l'air, et avec elle l'altitude ou la tendance du temps. Le BME280 l'a
+    remplacé et mesure aussi l'humidité.
+  wiring: >-
+    Quatre fils : 3,3 V, masse, SDA et SCL. Son adresse est 0x77 et ne se change pas.
+  code:
+    libraries: [adafruit/Adafruit BMP085 Library@^1.2.4]
+    includes: [Wire.h, Adafruit_BMP085.h]
+    globals: |
+      Adafruit_BMP085 $id;
+      unsigned long lecture_$id = 0;
+    setup: |
+      $begin_bus
+      if (!$id.begin(BMP085_ULTRAHIGHRES, &$wire)) Serial.println("$id : BMP180 introuvable");
+    loop: |
+      if (millis() - lecture_$id >= 2000) {
+        lecture_$id = millis();
+        Serial.printf("$id : %.1f °C, %.1f hPa\n", $id.readTemperature(), $id.readPressure() / 100.0);
+      }
+  test:
+    world: {temperature: 21.5 degC, pressure: 1005 hPa}
+    serial: ["essai : 21\\.5 °C, 100[45]\\.\\d hPa"]

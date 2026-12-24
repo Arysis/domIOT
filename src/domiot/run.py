@@ -27,6 +27,7 @@ what the emulator last did.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import json
 import queue
 import subprocess
@@ -42,6 +43,7 @@ from . import api as control
 from . import broker as mqtt
 from . import (
     catalogue,
+    controls,
     emulator,
     energy,
     esphome,
@@ -128,6 +130,9 @@ class PinAction:
     card: tuple[str, str] | None = None
     # Pulses for a remote receiver (M17): its GPIO and the line's pulses (ns, + high)
     pulses: tuple[int, list[int]] | None = None
+    # A part a hand moves (domiot.controls): its id and its new position
+    place: tuple[str, Any] | None = None
+    more: bool = False  # the rest of an action already told: an encoder's next edges
 
 
 class RunError(Exception):
@@ -177,12 +182,22 @@ def plan(project: dict, actions: list[Action]) -> tuple[list[PinAction], list[Ac
             if keys is not None:
                 on_pins.append(PinAction(action, -1, False, int(part.get("uart", 2)), keys))
                 continue
+        if part is not None and part.get("type") in controls.TYPES:
+            position = controls.position(part, action.action)
+            if position is not None:
+                on_pins.append(PinAction(action, -1, False, place=(str(part["id"]), position)))
+            for dt, gpio, level in controls.moves(part, action.action):
+                step = dataclasses.replace(action, t_ns=action.t_ns + dt)
+                on_pins.append(PinAction(step, gpio, level, more=dt > 0))
+            if controls.fits(part, action.action):
+                continue
         levels = PIN_ACTIONS.get(part["type"], {}) if part else {}
         if part is None or action.action not in levels or "pin" not in part:
             later.append(action)
             continue
         level = levels[action.action] == active_high(part)
         on_pins.append(PinAction(action, _gpio(part["pin"]), level))
+    on_pins.sort(key=lambda p: p.action.t_ns)
     return on_pins, later
 
 
@@ -242,6 +257,7 @@ def rest_levels(project: dict) -> dict[int, bool]:
     for part in project.get("parts") or []:
         if part.get("type") in PIN_ACTIONS and "pin" in part:
             levels[_gpio(part["pin"])] = not active_high(part)
+        levels.update(controls.rest(part))
     return levels
 
 
@@ -723,6 +739,8 @@ class _Player:
         self.hold: int | None = None  # run_until: pause there
         self.speed: float | None = None  # simulated seconds per real second; None: at once
         self.pace = (0, time.monotonic())  # (virtual ns, real s) the speed counts from
+        self.placed: dict[str, str] = {}  # part moved by hand -> its last action
+        self.busy: dict[str, int] = {}  # encoder -> when its last edge from the API is due
         self.injected: list[PinAction] = []  # the API's actions, for the next stop
         self.kicked = False  # a pin moved at this stop: the chip may wake at once
         self.chip = "awake"
@@ -1084,6 +1102,17 @@ class _Player:
             if self.view:
                 self.view.scenario(now, p.action.ref)
             return
+        if p.place is not None:
+            part_id, position = p.place
+            self.placed[part_id] = p.action.action
+            if self.sensors is not None:
+                self.sensors.place(part_id, position)
+                self.sensors.feed(self.machine, now)
+            self.applied.append((now, p.action.ref))
+            self.log.event(now, "scenario", p.action.ref, action=p.action.ref)
+            if self.view:
+                self.view.scenario(now, p.action.ref)
+            return
         if p.uart >= 0:
             self.machine.uart_in(p.uart, p.data)
             text = f"{p.action.ref} (UART{p.uart} {p.data.hex(' ')})"
@@ -1097,6 +1126,8 @@ class _Player:
         self.levels[p.pin] = p.level
         if self.energy is not None:
             self.energy.pin(now, p.pin, p.level)
+        if p.more:
+            return
         text = f"{p.action.ref} (GPIO{p.pin} {'high' if p.level else 'low'})"
         self.applied.append((now, p.action.ref))
         self.log.event(now, "scenario", text, action=p.action.ref, pin=p.pin, level=int(p.level))
@@ -1216,7 +1247,7 @@ class _Player:
         if self.api is not None:
             target = min(target, self.check_in(now))
         if self.sensors is not None and (self.kicked or self.chip == "awake"):
-            target = min(target, now + sensors.SLICE_NS)  # the tables follow the world
+            target = min(target, now + self.sensors.slice_ns)  # the tables follow the world
         ha = self.services.ha if self.services is not None else None
         if self.esphome and ha is not None and (self.kicked or self.chip == "awake"):
             target = min(target, now + HA_SLICE_NS)
@@ -1431,13 +1462,26 @@ class _Player:
 
     # --- The control API (M4) --------------------------------------------------------
 
+    def play_injected(self, now: int) -> None:
+        """The API's actions. An encoder's edges keep their pace, one detent after the
+        other however fast the client asks for them."""
+        for p in self.injected:
+            target = p.action.target
+            busy = self.busy.get(target, -1)
+            if not p.more and busy < now:
+                self.play_pin(now, p)
+                continue
+            self.busy[target] = max(busy, now) + controls.STEP_NS
+            action = dataclasses.replace(p.action, t_ns=self.busy[target])
+            self.pending.append(dataclasses.replace(p, action=action))
+            self.pending.sort(key=lambda q: q.action)
+        self.injected.clear()
+
     def between(self, now: int) -> None:
         """At a stop: the API's actions, its pauses and its speed."""
         if self.api is None:
             return
-        for p in self.injected:
-            self.play_pin(now, p)
-        self.injected.clear()
+        self.play_injected(now)
         if self.stop_asked:
             raise StoppedByApi
         if self.hold is not None and now >= self.hold:
@@ -1462,9 +1506,7 @@ class _Player:
                 continue
             if kind in ("api", "api-open"):
                 self.take(kind, value)
-                for p in self.injected:  # at once: the machine is stopped
-                    self.play_pin(now, p)
-                self.injected.clear()
+                self.play_injected(now)  # at once: the machine is stopped
                 if self.stop_asked:
                     raise StoppedByApi
             elif kind == "mqtt":
@@ -1509,6 +1551,15 @@ class _Player:
         """The parts on a pin the run drives, their actions and their state now."""
         parts = []
         for part in self.plan.project.get("parts") or []:
+            if part.get("type") in controls.TYPES:
+                parts.append({
+                    "id": part["id"], "type": part["type"], "pin": None,
+                    "actions": controls.actions(part), "level": None,
+                    "state": self.placed.get(str(part["id"])),
+                    **({"closed": controls.closed(part, self.levels)}
+                       if part["type"] == "dip_switch" else {}),
+                })  # fmt: skip
+                continue
             names = list(PIN_ACTIONS.get(str(part.get("type")), {}))
             if not names or "pin" not in part:
                 continue
@@ -1542,6 +1593,7 @@ class _Player:
             "next_actions": [
                 {"t_ns": p.action.t_ns, "time": label(p.action.t_ns), "action": p.action.ref}
                 for p in scenario
+                if not p.more
             ],
             "played": len(self.applied),
             "counts": dict(self.log.counts),
@@ -1632,7 +1684,7 @@ class _Player:
                 raise control.ApiError(
                     f"{ref!r} is not an action of a part on a pin (for example reed_trappe.open)"
                 )
-            self.injected.append(on_pins[0])
+            self.injected.extend(on_pins)
             return {"action": ref}
         if cmd == "set":
             # A quantity of the world by hand (the studio's sliders); null: the scenario's

@@ -136,3 +136,202 @@ vibration_sensor:
   test:
     events: [{at: 5s, do: essai.shake, for: 1s}]
     serial: ["essai : vibration"]
+slide_switch:
+  use: >-
+    Un interrupteur qui reste où on le pousse : marche ou arrêt, mode été ou hiver. On lit sa
+    position au lieu d'attendre un appui.
+  wiring: >-
+    La patte du milieu sur la broche, une patte de côté à la masse. La résistance de rappel de
+    la puce suffit : la broche se lit LOW sur marche.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      int marche_$id = -1;  // pas encore lu
+      unsigned long change_$id = 0;
+    setup: |
+      pinMode(BROCHE_$ID, $mode);
+    loop: |
+      int lu_$id = digitalRead(BROCHE_$ID) == $on;
+      if (lu_$id != marche_$id && millis() - change_$id > 30) {  // 30 ms : les rebonds
+        marche_$id = lu_$id;
+        change_$id = millis();
+        Serial.println(marche_$id ? "$id : sur marche" : "$id : sur arrêt");
+      }
+  test:
+    events: [{at: 5s, do: essai.on, for: 5s}]
+    serial: ["essai : sur arrêt", "essai : sur marche"]
+dip_switch:
+  use: >-
+    Huit petits interrupteurs pour régler un montage une fois pour toutes : un numéro d'appareil,
+    une adresse, des options.
+  wiring: >-
+    Chaque interrupteur relie sa broche à la masse. Relie seulement ceux dont tu as besoin : les
+    résistances de rappel de la puce suffisent.
+  code:
+    globals: |
+      // Les broches des interrupteurs 1 à 8 ; -1 : pas relié
+      const int BROCHES_$ID[8] = {${pin_sw1|-1}, ${pin_sw2|-1}, ${pin_sw3|-1}, ${pin_sw4|-1}, ${pin_sw5|-1}, ${pin_sw6|-1}, ${pin_sw7|-1}, ${pin_sw8|-1}};
+      int valeur_$id = -1;
+    setup: |
+      for (int broche : BROCHES_$ID) {
+        if (broche >= 0) pinMode(broche, $mode);
+      }
+    loop: |
+      int lu_$id = 0;
+      for (int i = 0; i < 8; i++) {  // l'interrupteur 1 vaut 1, le 2 vaut 2, le 3 vaut 4...
+        if (BROCHES_$ID[i] >= 0 && digitalRead(BROCHES_$ID[i]) == $on) lu_$id |= 1 << i;
+      }
+      if (lu_$id != valeur_$id) {
+        valeur_$id = lu_$id;
+        Serial.printf("$id : valeur %d\n", valeur_$id);
+      }
+  test:
+    events: [{at: 5s, do: essai.on_1}, {at: 8s, do: essai.on_3, for: 5s}]
+    serial: ["essai : valeur 0", "essai : valeur 1", "essai : valeur 5"]
+rotary_encoder:
+  use: >-
+    Une molette sans butée, avec un bouton quand on appuie dessus : volume, choix dans un menu,
+    réglage d'une consigne.
+  wiring: >-
+    CLK, DT et SW vont chacun sur une broche ; le module porte ses résistances de rappel et
+    s'alimente en 3,3 V. Si le sens est inversé, échange CLK et DT.
+  code:
+    globals: |
+      const int CLK_$ID = $pin_clk, DT_$ID = $pin_dt;
+      const int BOUTON_$ID = ${pin_sw|-1};  // -1 : pas relié
+      volatile int position_$id = 0;
+      int affiche_$id = 0;
+      int bouton_$id = HIGH;
+      unsigned long appui_$id = 0;
+
+      // Un cran est très court : la puce s'interrompt à chaque fois que CLK descend
+      void IRAM_ATTR tourne_$id() {
+        position_$id = position_$id + (digitalRead(DT_$ID) == HIGH ? 1 : -1);  // DT dit le sens
+      }
+    setup: |
+      pinMode(CLK_$ID, INPUT_PULLUP);
+      pinMode(DT_$ID, INPUT_PULLUP);
+      if (BOUTON_$ID >= 0) pinMode(BOUTON_$ID, INPUT_PULLUP);
+      attachInterrupt(digitalPinToInterrupt(CLK_$ID), tourne_$id, FALLING);
+    loop: |
+      if (position_$id != affiche_$id) {
+        affiche_$id = position_$id;
+        Serial.printf("$id : position %d\n", affiche_$id);
+      }
+      if (BOUTON_$ID >= 0 && digitalRead(BOUTON_$ID) != bouton_$id && millis() - appui_$id > 30) {
+        appui_$id = millis();
+        bouton_$id = !bouton_$id;
+        Serial.println(bouton_$id == LOW ? "$id : appuyé" : "$id : relâché");
+      }
+  test:
+    events:
+      - {at: 5s, do: essai.turn_right}
+      - {at: 6s, do: essai.turn_right}
+      - {at: 7s, do: essai.turn_left}
+      - {at: 8s, do: essai.press, for: 1s}
+    serial: ["position 1\\b", "position 2\\b[\\s\\S]*position 1\\b", "essai : appuyé", "essai : relâché"]
+potentiometer:
+  use: >-
+    Un bouton que l'on tourne pour régler une valeur : luminosité, vitesse, température voulue.
+  wiring: &pot_wiring >-
+    Une patte de côté au 3,3 V, l'autre à la masse, celle du milieu sur une broche analogique.
+    Jamais sur le 5 V. Tout en haut de sa course, la puce ne mesure plus la tension jusqu'au
+    bout : le programme prend donc 100 % un peu avant.
+  code: &pot_code
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const int MAX_$ID = 2450;  // en mV : au-dessus, la lecture n'est plus sûre
+      int reglage_$id = -100;
+      unsigned long lecture_$id = 0;
+    loop: |
+      if (millis() - lecture_$id >= 100) {
+        lecture_$id = millis();
+        int mv_$id = analogReadMilliVolts(BROCHE_$ID);
+        int lu_$id = constrain(map(mv_$id, 0, MAX_$ID, 0, 100), 0, 100);
+        if (abs(lu_$id - reglage_$id) >= 2) {  // la mesure tremble toujours un peu
+          reglage_$id = lu_$id;
+          Serial.printf("$id : réglé sur %d %%\n", reglage_$id);
+        }
+      }
+  test: &pot_test
+    events: [{at: 5s, do: essai.set_25}, {at: 10s, do: essai.set_100}, {at: 15s, do: essai.set_0}]
+    serial: ["essai : réglé sur 3[2345] %", "essai : réglé sur (99|100) %", "essai : réglé sur [0-6] %"]
+slide_potentiometer:
+  use: >-
+    Un curseur que l'on fait glisser, comme sur une table de mixage. On voit le réglage d'un
+    coup d'œil.
+  wiring: *pot_wiring
+  code: *pot_code
+  test: *pot_test
+joystick:
+  use: >-
+    Une petite manette à deux axes, avec un bouton quand on appuie dessus : diriger un robot, une
+    caméra, un jeu, ou piloter un drone.
+  wiring: >-
+    Deux broches analogiques pour VRx et VRy, une broche ordinaire pour SW. Alimente le module en
+    3,3 V, pas en 5 V. Ici, la gauche et le haut donnent la tension la plus forte ; sur ton module,
+    ce peut être l'inverse.
+  code:
+    globals: |
+      const int X_$ID = $pin_x, Y_$ID = $pin_y;
+      const int BOUTON_$ID = ${pin_sw|-1};  // -1 : pas relié
+      const char* etat_$id = "";
+      unsigned long lecture_$id = 0;
+      bool appui_$id = false;
+    setup: |
+      if (BOUTON_$ID >= 0) pinMode(BOUTON_$ID, INPUT_PULLUP);
+    loop: |
+      if (millis() - lecture_$id >= 50) {
+        lecture_$id = millis();
+        int x_$id = analogReadMilliVolts(X_$ID), y_$id = analogReadMilliVolts(Y_$ID);
+        const char* lu_$id = "au centre";  // environ 1650 mV sur les deux axes
+        if (x_$id > 2300) lu_$id = "à gauche";
+        else if (x_$id < 1000) lu_$id = "à droite";
+        else if (y_$id > 2300) lu_$id = "en haut";
+        else if (y_$id < 1000) lu_$id = "en bas";
+        if (lu_$id != etat_$id) {
+          etat_$id = lu_$id;
+          Serial.printf("$id : %s\n", etat_$id);
+        }
+        if (BOUTON_$ID >= 0 && (digitalRead(BOUTON_$ID) == LOW) != appui_$id) {
+          appui_$id = !appui_$id;
+          Serial.println(appui_$id ? "$id : appuyé" : "$id : relâché");
+        }
+      }
+  test:
+    events:
+      - {at: 5s, do: essai.left, for: 2s}
+      - {at: 9s, do: essai.up, for: 2s}
+      - {at: 13s, do: essai.down, for: 2s}
+      - {at: 17s, do: essai.right, for: 2s}
+      - {at: 21s, do: essai.press, for: 1s}
+    serial: ["au centre", "à gauche", "en haut", "en bas", "à droite", "essai : appuyé", "essai : relâché"]
+mpu6050:
+  use: >-
+    Il sent dans quel sens il penche et comment il tourne : c'est lui qui garde un drone à plat.
+    Il sert aussi à détecter un choc, une porte qui bouge ou un objet retourné.
+  wiring: >-
+    Quatre fils : 3,3 V, masse, SDA et SCL. Son adresse est 0x68, ou 0x69 si AD0 est au 3,3 V ;
+    l'horloge DS1307 a aussi l'adresse 0x68. À plat, l'axe z lit 1 g : c'est la pesanteur.
+  code:
+    libraries: [adafruit/Adafruit MPU6050@^2.2.6, adafruit/Adafruit Unified Sensor@^1.1.14]
+    includes: [Wire.h, Adafruit_MPU6050.h, Adafruit_Sensor.h]
+    globals: |
+      Adafruit_MPU6050 $id;
+      unsigned long lecture_$id = 0;
+    setup: |
+      $begin_bus
+      if (!$id.begin($address, &$wire)) Serial.println("$id : MPU6050 introuvable");
+      $id.setAccelerometerRange(MPU6050_RANGE_4_G);
+    loop: |
+      if (millis() - lecture_$id >= 1000) {
+        lecture_$id = millis();
+        sensors_event_t acceleration_$id, rotation_$id, temperature_$id;
+        $id.getEvent(&acceleration_$id, &rotation_$id, &temperature_$id);
+        const float G = 9.80665;  // la bibliothèque donne des m/s²
+        Serial.printf("$id : x %.2f, y %.2f, z %.2f g\n", acceleration_$id.acceleration.x / G,
+                      acceleration_$id.acceleration.y / G, acceleration_$id.acceleration.z / G);
+      }
+  test:
+    events: [{at: 10s, do: essai.tilt_left, for: 10s}]
+    serial: ["x 0\\.00, y 0\\.00, z 1\\.00 g", "x 0\\.50, y 0\\.00, z 0\\.87 g"]

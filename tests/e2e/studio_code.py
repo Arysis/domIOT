@@ -2,7 +2,7 @@
 """The studio's code editor, from a person's side: a new C++ project opens on its
 main.cpp, Arduino's functions are proposed, a mistake is shown on its line after the
 build, then the corrected program runs without a scenario and the serial monitor shows
-what it prints. PlatformIO and the emulator are stand-ins (this file and
+what it prints. Last, every board is drawn with its wires. PlatformIO and the emulator are stand-ins (this file and
 tests/fake_qemu.py). Needs `pip install playwright` and its Chromium (or --chrome PATH).
 
     python3 tests/e2e/studio_code.py [--screenshot FILE] [--chrome PATH]
@@ -191,6 +191,23 @@ def main() -> int:
             page.wait_for_selector("#run-note:has-text('Relance')")
             page.click("#run-stop")
             page.wait_for_selector("#run:not([hidden])")
+
+            # Every board is drawn with a wire to each of its pins, whatever its edge
+            lost = page.evaluate("""() => {
+              const lost = [];
+              for (const [id, b] of Object.entries(cat.boards)) {
+                const pins = Object.keys(b.pins).filter((p) => !b.pins[p].reserved);
+                project.board = id;
+                project.buses = {};
+                project.parts = pins.map((pin, i) => ({ id: `led${i}`, type: "led", pin }));
+                layout.nodes = {};
+                draw();
+                const wires = document.querySelectorAll("#wires .wire-hit").length;
+                if (wires !== pins.length) lost.push(`${id}: ${wires} of ${pins.length}`);
+              }
+              return lost;
+            }""")
+            assert lost == [], lost
             browser.close()
         saved = (root / "lampe" / "firmware" / "src" / "main.cpp").read_text(encoding="utf-8")
         assert saved.startswith("// v2\n") and "delay(20);" in saved, saved

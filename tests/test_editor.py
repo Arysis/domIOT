@@ -203,7 +203,7 @@ def test_every_part_and_board_has_its_drawing_and_its_pins() -> None:
     for name, b in data["boards"].items():
         assert f"/art/{name}.svg" in editor.ART, name
         got = {to for _label, to, _x, _y in data["art"][name]["pins"]}
-        assert {"3v3", "5v", "gnd"} <= got
+        assert set(b["rails"]) <= got, name
         lost = {pin for pin in b["pins"] if "reserved" not in b["pins"][pin]} - got
         assert not lost, f"{name}: {lost}"
 

@@ -190,6 +190,7 @@ def catalogue_data() -> dict[str, Any]:
             "pin": t.pin,
             "bus": t.bus,
             "adc": t.adc,
+            "adc_roles": list(t.adc_roles),
             "params": _plain(t.params),
             "actions": list(t.actions),
             "quantities": list(t.quantities),

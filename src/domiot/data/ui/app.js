@@ -257,7 +257,7 @@ function drawScreen(id, frame) {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = frame.ink ? "#1a1a1a" : "#7fd4ff";
   const bits = frame.bits || "";
-  const stride = frame.width / 8;
+  const stride = Math.ceil(frame.width / 8);
   for (let y = 0; y < frame.height; y++) {
     for (let x = 0; x < frame.width; x++) {
       const byte = parseInt(bits.substr((y * stride + (x >> 3)) * 2, 2), 16);
@@ -401,11 +401,11 @@ function showParts(parts) {
       <span class="meta"></span><span class="buttons"></span>`;
     row.querySelector(".name").textContent = p.id;
     row.querySelector(".state").textContent = stateWord(p.state) || "?";
-    row.querySelector(".meta").textContent = `${p.type.replace("_", " ")} on GPIO${p.pin}`;
+    row.querySelector(".meta").textContent = `${p.type.replaceAll("_", " ")}${p.pin === null ? "" : ` on GPIO${p.pin}`}`;
     for (const name of p.actions) {
       const b = document.createElement("button");
-      b.textContent = name.replace("_", " ");
-      b.disabled = ended || !socket || p.state === name;
+      b.textContent = name.replaceAll("_", " ");
+      b.disabled = ended || !socket || p.pin !== null && p.state === name;
       b.onclick = () => {
         mine.push(`${p.id}.${name}`);
         act("trigger", { action: `${p.id}.${name}` }).then(poll);
@@ -447,7 +447,7 @@ function chart(state) {
 
 // --- Events ------------------------------------------------------------------------------
 
-const pinNames = () => Object.fromEntries((run?.parts || []).map((p) => [p.pin, p.id]));
+const pinNames = () => Object.fromEntries((run?.parts || []).filter((p) => p.pin !== null).map((p) => [p.pin, p.id]));
 
 function pins(mask) {
   const names = pinNames();

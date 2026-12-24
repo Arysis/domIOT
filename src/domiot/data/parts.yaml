@@ -11,7 +11,7 @@
 #   model: <module>                    its model, domiot/parts/<module>.py (contract v1,
 #                                      ADR 0016); addresses: the ones the chip can take,
 #                                      the first is its default
-#   adc: true                          the pin must be an ADC input
+#   adc: true                          the pin must be an ADC input (or the roles that must)
 #   params: JSON Schema of each parameter (an extra "required: true" flag).
 #           A physical value has a `unit` instead of a type: it is written as text
 #           with its unit (`capacity: 3000 mAh`, ADR 0006), and `minimum`, `maximum`
@@ -54,6 +54,50 @@ parts:
       bounce: {unit: ms, minimum: 0, default: 5 ms, description: "Contact bounce duration."}
     actions: [press, release]
     quantities: {state: null}
+  slide_switch:
+    description: Slide or toggle switch between the pin and its supply; it stays where it is put.
+    pin: required
+    params:
+      pull: {enum: [up, down], required: true, description: "Resistor that holds the pin while the switch is off."}
+      pull_resistor: {unit: ohm, minimum: 1000}
+      wake: {type: boolean}
+    actions: [on, off]
+    quantities: {state: null}
+  dip_switch:
+    description: Block of 8 DIP switches, each on its pin; on_<n> and off_<n> move the switch n.
+    pins: ["sw1?", "sw2?", "sw3?", "sw4?", "sw5?", "sw6?", "sw7?", "sw8?"]
+    params:
+      pull: {enum: [up, down], required: true, description: "Resistor that holds the pins while their switch is off."}
+    actions: ["on", "off"]
+  rotary_encoder:
+    description: KY-040 rotary encoder with its push button and pull-ups; an action turns it by one detent.
+    pins: [clk, dt, "sw?"]
+    actions: [turn_right, turn_left, press, release]
+  potentiometer:
+    description: Rotary potentiometer between 3V3 and ground, on an analog pin; set_<0 to 100> turns it.
+    pin: required
+    adc: true
+    model: potentiometer
+    params:
+      position: {unit: "%", minimum: 0, maximum: 100, default: 50 %, description: "Where it is at the start."}
+    actions: [set]
+    quantities: {position: "%", voltage: V}
+  slide_potentiometer:
+    description: Slide potentiometer (fader) between 3V3 and ground, on an analog pin; set_<0 to 100> moves it.
+    pin: required
+    adc: true
+    model: potentiometer
+    params:
+      position: {unit: "%", minimum: 0, maximum: 100, default: 50 %, description: "Where it is at the start."}
+    actions: [set]
+    quantities: {position: "%", voltage: V}
+  joystick:
+    description: Two-axis analog joystick with its button (KY-023); left and up give the high voltages.
+    pins: [x, y, "sw?"]
+    adc: [x, y]
+    model: joystick
+    actions: [left, right, up, down, center, press, release]
+    quantities: {x: "%", y: "%"}
   led:
     description: LED with its series resistor, on a GPIO or a PWM channel.
     pin: required
@@ -63,6 +107,14 @@ parts:
       resistor: {unit: ohm, minimum: 1, default: 330 ohm}
       active: {enum: [high, low], default: high, description: "low: the LED goes from 3V3 to the pin."}
     quantities: {brightness: "%", current: A}
+  led_bar:
+    description: Bar of ten LEDs, each on its pin with its resistor.
+    pins: ["led1?", "led2?", "led3?", "led4?", "led5?", "led6?", "led7?", "led8?", "led9?", "led10?"]
+    model: led_bar
+    params:
+      resistor: {unit: ohm, minimum: 1, default: 330 ohm, description: "Each LED's series resistor."}
+      active: {enum: [high, low], default: high, description: "low: the LEDs go from 3V3 to the pins."}
+    quantities: {current: A}
   rgb_led:
     description: RGB LED, one pin per colour, common cathode or anode.
     pins: [red, green, blue]
@@ -126,6 +178,14 @@ parts:
     params:
       active: {enum: [high, low], default: high, description: "low for most opto-isolated modules."}
       coil_current: {unit: A, minimum: 0, default: 70 mA}
+    quantities: {state: null, current: A}
+  relay_dpdt:
+    description: Two-pole relay (DPDT, KS2E-M-DC5), driven through a transistor; it switches two circuits at once.
+    pin: required
+    model: relay
+    params:
+      active: {enum: [high, low], default: high}
+      coil_current: {unit: A, minimum: 0, default: 30 mA}
     quantities: {state: null, current: A}
   solenoid_valve:
     description: Solenoid valve on its own supply, switched through a MOSFET or a relay; open while its pin is active.
@@ -208,6 +268,26 @@ parts:
       r_bottom: {unit: ohm, minimum: 1, required: true, description: "Resistor from the ADC pin to ground."}
       capacitor: {unit: nF, minimum: 0, description: "Capacitor from the ADC pin to ground; needed above about 200 kohm in total."}
     quantities: {voltage: V, current: uA}
+  photoresistor:
+    description: Photoresistor module (GL5528 and a 10 kohm resistor to 3V3), analog output; the voltage falls as the light grows.
+    pin: required
+    adc: true
+    model: photoresistor
+    params:
+      r10: {unit: ohm, minimum: 100, default: 20 kohm, description: "Resistance of the cell at 10 lx."}
+      gamma: {type: number, minimum: 0.1, maximum: 2, default: 0.7, description: "Slope of the resistance against the light, on a logarithmic scale."}
+      resistor: {unit: ohm, minimum: 100, default: 10 kohm, description: "From 3V3 to the pin."}
+    quantities: {light: lx, voltage: V}
+  ntc_thermistor:
+    description: NTC thermistor to ground and its resistor to 3V3, analog output; the voltage falls as it gets hotter.
+    pin: required
+    adc: true
+    model: ntc_thermistor
+    params:
+      r25: {unit: ohm, minimum: 100, default: 10 kohm, description: "Resistance at 25 degC."}
+      beta: {type: number, minimum: 1000, maximum: 10000, default: 3950, description: "The B coefficient, in kelvins."}
+      resistor: {unit: ohm, minimum: 100, default: 10 kohm, description: "From 3V3 to the pin."}
+    quantities: {temperature: degC, voltage: V}
   soil_moisture:
     description: Capacitive soil moisture sensor (v1.2), analog output; follows the world's soil_moisture.
     pin: required
@@ -326,6 +406,15 @@ parts:
     params:
       address: {type: integer, minimum: 0, maximum: 127, default: 0x76, description: "0x76 with SDO to ground, 0x77 to 3V3."}
     quantities: {temperature: degC, humidity: "%", pressure: Pa}
+  bmp180:
+    description: BMP180 temperature and pressure sensor (Bosch).
+    pin: none
+    bus: i2c
+    model: bmp180
+    addresses: [0x77]
+    params:
+      address: {type: integer, minimum: 0, maximum: 127, default: 0x77}
+    quantities: {temperature: degC, pressure: Pa}
   aht20:
     description: AHT20 temperature and humidity sensor (Aosong).
     pin: none
@@ -362,6 +451,24 @@ parts:
     params:
       address: {type: integer, minimum: 0, maximum: 127, default: 0x62}
     quantities: {co2: ppm, temperature: degC, humidity: "%"}
+  mpu6050:
+    description: MPU-6050 accelerometer and gyroscope (InvenSense), tilted, turned over or shaken by the scenario.
+    pin: none
+    bus: i2c
+    model: mpu6050
+    addresses: [0x68, 0x69]
+    params:
+      address: {type: integer, minimum: 0, maximum: 127, default: 0x68, description: "0x68 with AD0 to ground, 0x69 to 3V3."}
+    actions: [level, tilt_left, tilt_right, tilt_forward, tilt_back, upside_down, shake, still]
+    quantities: {accel_x: null, accel_y: null, accel_z: null}
+  ds1307:
+    description: DS1307 real-time clock (Maxim) with its coin cell; it starts at the scenario's date and time.
+    pin: none
+    bus: i2c
+    model: ds1307
+    addresses: [0x68]
+    params:
+      address: {type: integer, minimum: 0, maximum: 127, default: 0x68}
   ina219:
     description: INA219 current and voltage monitor (Texas Instruments), on the battery by default.
     pin: none
@@ -414,6 +521,27 @@ parts:
       controller: {enum: [ili9341, ili9342, st7789], default: ili9341, description: "The controller; they take the same commands for what domIOT shows."}
       width: {type: integer, minimum: 8, maximum: 480, default: 320, description: "Pixels across, as the firmware draws (after its rotation)."}
       height: {type: integer, minimum: 8, maximum: 480, default: 240}
+  touch_ft6206:
+    description: FT6206 capacitive touch panel, laid on a 240 x 320 TFT screen; touch_<x>_<y> puts a finger there, in pixels, the screen upright.
+    pin: none
+    bus: i2c
+    model: touch_ft6206
+    addresses: [0x38]
+    params:
+      address: {type: integer, minimum: 0, maximum: 127, default: 0x38}
+    actions: [touch, release]
+  nokia5110:
+    description: Nokia 5110 screen (Philips PCD8544), 84 x 48, on SPI.
+    bus: spi
+    pins: [cs, dc, "reset?", "backlight?"]
+    model: nokia5110
+  max7219:
+    description: 8 x 8 LED matrices driven by MAX7219 chips in a chain, on SPI.
+    bus: spi
+    pins: [cs]
+    model: max7219
+    params:
+      modules: {type: integer, minimum: 1, maximum: 16, default: 1, description: "Matrices in the chain."}
   rc522:
     description: RC522 RFID reader (MFRC522, 13.56 MHz) on SPI, and the MIFARE cards and tags held to it.
     bus: spi
@@ -498,6 +626,14 @@ parts:
     params:
       address: {type: integer, minimum: 0, maximum: 127, default: 0x3c}
       height: {enum: [64, 32], default: 64}
+  sh1107:
+    description: SH1107 OLED display, 128 x 128, on I2C.
+    pin: none
+    bus: i2c
+    model: sh1107
+    addresses: [0x3c, 0x3d]
+    params:
+      address: {type: integer, minimum: 0, maximum: 127, default: 0x3c}
 world:
   temperature:
     unit: degC
