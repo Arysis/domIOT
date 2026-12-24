@@ -26,6 +26,9 @@ from domiot import catalogue, guides, newproject, yaml12
 from domiot.editor import to_yaml
 
 NAMES = Path(guides.__file__).parent / "data" / "ui" / "fr.json"
+CRASH = re.compile(
+    r"Guru Meditation|abort\(\)|assert failed|panic|Stack smashing|E \(\d+\) (?!esp_core)"
+)
 FREE = ["GPIO4", "GPIO5", "GPIO1", "GPIO0"]
 BUSES = {
     "i2c": {"type": "i2c", "sda": "GPIO6", "scl": "GPIO7"},
@@ -129,8 +132,9 @@ def run(where: Path, extra: list[str]) -> tuple[str, list[str], float]:
     if (out / "serial.log").exists():
         missing = problems(name, out)
         if missing:
-            tail = (out / "serial.log").read_text(encoding="utf-8", errors="replace")
-            missing.append("\n".join(tail.splitlines()[-15:]))
+            log = (out / "serial.log").read_text(encoding="utf-8", errors="replace").splitlines()
+            crash = next((i for i, x in enumerate(log) if CRASH.search(x)), len(log) - 15)
+            missing.append("\n".join(log[max(0, crash) : crash + 45]))
         found += missing
     return name, found, time.monotonic() - started
 

@@ -229,3 +229,15 @@ def test_digital_modules_are_driven_by_the_scenario(part, action, level, rest) -
     [on_pin], later = plan(project, [Action(5, 0, "s", action, -1)])
     assert (on_pin.pin, on_pin.level, later) == (5, level, [])
     assert rest_levels(project) == {5: rest}
+
+
+def test_analog_write_255_is_fully_on() -> None:
+    """The core sets the duty to 256 of 255 then: a colour stays a byte."""
+    part = {
+        "id": "lampe",
+        "type": "rgb_led",
+        "pins": {"red": "GPIO4", "green": "GPIO5", "blue": "GPIO1"},
+    }
+    parts = Outputs({"parts": [part]}, ENV)
+    parts.pwm(0, 1 << 4, 256 / 255 * 100, 1000)
+    assert parts.states()["lampe"]["rgb"] == "#ff0000"

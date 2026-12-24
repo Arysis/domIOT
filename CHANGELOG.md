@@ -62,6 +62,7 @@ project files or the API, and says so here).
 
 ### Fixed
 
+- A RGB LED driven by `analogWrite(pin, 255)` shows 255, not 256.
 - `pip install -e .` in a clone where an example was built with ESPHome failed on Windows
   (`WinError 1920`): it copied the example's build. The wheel no longer takes what git
   ignores, nor a `secrets.yaml`.

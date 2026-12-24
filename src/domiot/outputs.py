@@ -88,6 +88,8 @@ class Outputs:
         return self._changed(hit)
 
     def pwm(self, t_ns: int, mask: int, duty: float, freq: float) -> list[OutputPart]:
+        # Fully on, Arduino's analogWrite(pin, 255) sets one step past the timer's maximum
+        duty = min(duty, 100.0)
         hit = []
         for gpio in _gpios(mask):
             for p, role in self.by_gpio.get(gpio, ()):
