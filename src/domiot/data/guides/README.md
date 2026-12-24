@@ -2,7 +2,8 @@
 
 One entry per part type, in files by category. `src/domiot/guides.py` reads them; the
 studio shows them in the settings of a part, and its "Insérer le code" button puts the
-example in the project's `main.cpp`. They are in French, like the studio.
+example in the project's `main.cpp`. They are in French; the English of `use` and `wiring` is in
+`src/domiot/data/ui/en.json`, and a test checks that no part is left out.
 
 These examples end up in people's own projects: this folder is under the Apache License,
 Version 2.0 (see `examples/LICENSE`), not domIOT's AGPL-3.0.
