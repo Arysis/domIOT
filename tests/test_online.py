@@ -298,7 +298,8 @@ def test_the_image_tools_stay_as_they_are(tmp_path: Path) -> None:
     assert (own / "emulators/v1/qemu").read_text() == (core / "packages/gcc").read_text() == "here"
     (own / "known-projects.json").write_text("[]")
     (own / "platformio-objects/0A/new").write_text("compiled")
-    assert not (own / "platformio-objects/config").is_symlink()
+    (own / "platformio-objects/0A/x").write_text("built again")
+    assert (tools / "domiot/platformio-objects/0A/x").read_text() == "here"
     assert not (core / "packages.lock").exists()
     assert sorted(p.name for p in tools.rglob("*") if p.is_file()) == [
         "config",

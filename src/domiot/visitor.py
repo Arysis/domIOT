@@ -15,6 +15,7 @@ import contextlib
 import json
 import os
 import queue
+import shutil
 import sys
 import threading
 from pathlib import Path
@@ -74,16 +75,11 @@ def home(tools: Path, folder: Path) -> dict[str, str]:
             tool = path.is_dir() and path.name not in ("platformio-objects", ".cache")
             if tool or path.name == "prepared.json":
                 (dest / path.name).symlink_to(path)
-    # What is already compiled: a link for each object, in folders where new ones can go
+    # What is already compiled, copied: a build writes over what it takes from there, and a
+    # link would lead it to the image
     compiled = tools / "domiot" / "platformio-objects"
-    for base, _, names in os.walk(compiled):
-        into = ours / "platformio-objects" / Path(base).relative_to(compiled)
-        into.mkdir(parents=True, exist_ok=True)
-        for name in names:
-            if name == "config":
-                (into / name).write_bytes((Path(base) / name).read_bytes())
-            else:
-                (into / name).symlink_to(Path(base) / name)
+    if compiled.is_dir():
+        shutil.copytree(compiled, ours / "platformio-objects", copy_function=shutil.copyfile)
     return {
         "DOMIOT_HOME": str(ours),
         "DOMIOT_LIBRARIES": str(tools / "libraries"),

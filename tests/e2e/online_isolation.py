@@ -168,6 +168,10 @@ def main() -> int:
         assert attacker.ask("new_project", name="piege", firmware="arduino")["ok"]
         names = {v.address: v.name for v in server.visitors.values()}
         name = names["203.0.113.1"]
+        print(
+            "Its files at the start:",
+            inside(name, "import subprocess as s; s.run(['du', '-sh', '/visitor'])"),
+        )
         for what, program in (("walls", WALLS.replace("PORT", str(server.port))),
                               ("disk", DISK), ("processes", PROCESSES), ("memory", MEMORY)):  # fmt: skip
             said = inside(name, program)
