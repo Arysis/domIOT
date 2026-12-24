@@ -383,7 +383,7 @@ class _ProjectChecker:
             self.file.warn(path, f"on {board.name}, {pin} {info['board']}")
         return info
 
-    def _buses(self) -> dict[str, dict]:
+    def _buses(self) -> dict[str, Any]:
         buses = self.data.get("buses")
         if not isinstance(buses, dict):
             return {}
@@ -401,7 +401,7 @@ class _ProjectChecker:
                     )
         return buses
 
-    def _parts(self, buses: dict[str, dict]) -> dict[str, catalogue.PartType | None]:
+    def _parts(self, buses: dict[str, Any]) -> dict[str, catalogue.PartType | None]:
         types = catalogue.part_types()
         world = catalogue.world_actions()
         parts: dict[str, catalogue.PartType | None] = {}
@@ -459,6 +459,8 @@ class _ProjectChecker:
                         f"unknown bus {part.get('bus')!r}: declare it under buses "
                         f"(declared: {declared})",
                     )
+                elif not isinstance(bus, dict):
+                    pass  # already said, at the bus
                 elif bus.get("type") != part_type.bus:
                     self.file.error(
                         where + ["bus"], f"{part_type.name} needs an {part_type.bus} bus"

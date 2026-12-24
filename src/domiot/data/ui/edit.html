@@ -40,7 +40,7 @@
     <a class="source" href="https://github.com/Arysis/domIOT" target="_blank" rel="noopener" title="domIOT est un logiciel libre (AGPL-3.0) : son code source">Code source</a>
     <button id="save" class="light" disabled title="Ctrl+S" hidden>Enregistrer</button>
   </header>
-  <div id="message" role="alert" hidden><span id="message-text"></span><button id="message-close" aria-label="Fermer"><svg><use href="#i-close"/></svg></button></div>
+  <div id="message" role="alert" hidden><span id="message-text"></span><span id="message-choices"></span><button id="message-close" aria-label="Fermer"><svg><use href="#i-close"/></svg></button></div>
 
   <section id="login" class="login" hidden>
     <form id="login-form" class="card">
@@ -55,6 +55,12 @@
       <h1>Mes projets</h1>
       <p id="root" class="muted"></p>
       <ul id="projects" class="projects"></ul>
+      <section id="ahead" class="card" aria-label="Outils de compilation" hidden>
+        <h2>Préparer cet ordinateur</h2>
+        <p id="ahead-text" class="muted"></p>
+        <button id="ahead-arduino" type="button">Installer les outils C++</button>
+        <button id="ahead-esphome" type="button">Installer les outils ESPHome</button>
+      </section>
     </div>
     <div class="home-new">
       <form id="new-form" class="card">

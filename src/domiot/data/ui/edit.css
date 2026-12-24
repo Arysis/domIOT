@@ -57,6 +57,8 @@ input::placeholder { color: var(--mut); opacity: 1; }
 .muted { color: var(--mut); }
 .bad-text { color: var(--bad); white-space: pre-wrap; }
 .card { background: var(--card); border-radius: 12px; }
+.card[hidden] { display: none; }
+#ahead { max-width: 420px; margin-top: 28px; }
 .bar { display: flex; align-items: center; gap: 8px; }
 
 /* The top bar */
@@ -82,13 +84,16 @@ header .source:hover { color: var(--bar-ink); }
 #message { flex: none; display: flex; align-items: flex-start; gap: 12px; padding: 8px 10px 8px 16px;
   background: #7c1d1a; color: #fff; }
 #message span { flex: 1; padding: 6px 0; white-space: pre-wrap; max-height: 30vh; overflow: auto; }
-#message button { background: transparent; width: 34px; padding: 0; }
+#message #message-choices { flex: none; display: flex; gap: 8px; padding: 0; }
+#message #message-choices:empty { display: none; }
+#message-choices button { background: #fff; color: #7c1d1a; width: auto; padding: 0 12px; }
+#message > button { background: transparent; width: 34px; padding: 0; }
 
 /* Login, projects, systems */
 .login { flex: 1; display: grid; place-items: center; background: var(--plan); }
 form label { display: flex; flex-direction: column; gap: 5px; }
 form label > span { color: var(--mut); font-size: 13px; }
-form.card { display: flex; flex-direction: column; gap: 14px; padding: 22px; }
+form.card, section.card { display: flex; flex-direction: column; gap: 14px; padding: 22px; }
 .login form { width: min(340px, 92vw); }
 .home { flex: 1; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 40px; align-items: start;
   padding: 36px max(24px, calc(50vw - 540px)); background: var(--plan); }

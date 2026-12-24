@@ -71,6 +71,15 @@ jobs:
       - name: Wires between parts and the breadboard, with the mouse
         timeout-minutes: 10
         run: python3 tests/e2e/studio_wires.py --screenshot editor/wires.png
+      - name: The studio installs the tools ahead and says what a build is doing
+        timeout-minutes: 10
+        run: |
+          sudo apt-get install -y libpixman-1-0 libgcrypt20 libsdl2-2.0-0  # the emulator's
+          python3 tests/e2e/studio_build.py --screenshot editor/build.png \
+            --home-screenshot editor/tools.png
+      - name: Two pages on one project, and a domiot.yaml that cannot be drawn
+        timeout-minutes: 10
+        run: python3 tests/e2e/studio_two_pages.py --screenshot editor/two-pages.png
       - name: The code editor's library is what tools/codemirror builds
         run: |
           npm ci --prefix tools/codemirror && npm run build --prefix tools/codemirror
@@ -634,6 +643,36 @@ jobs:
         run: |
           grep -q "veilleuse: motion, LED on" "$LOG/serial.log"
           grep -q "Checks of the scenario:" "$LOG/domiot-run.txt"
+  # The speed of the builds: the tools ahead, what the projects share, nothing twice.
+  # On Linux, ESPHome too, in its Docker image as on a PC without the esphome command
+  builds:
+    name: Building again (${{ matrix.os }}, ${{ matrix.kind }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, kind: arduino}
+          - {os: windows-2025, kind: arduino}
+          - {os: ubuntu-24.04, kind: esphome}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Prerequisites
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*; sudo apt-get update
+            sudo apt-get install -y libpixman-1-0 libgcrypt20 libsdl2-2.0-0
+          fi
+          pip install platformio==6.2.0 -e .
+      - timeout-minutes: 40
+        run: python tests/e2e/build_again.py ${{ matrix.kind }} ${{ runner.temp }}/projets
+
   # The studio's new C++ project, with the real compiler and the real emulator: a press
   # on the button lights the LED on each chip, and a mistake is found on its line
   new-cpp:

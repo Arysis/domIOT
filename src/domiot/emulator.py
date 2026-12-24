@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any
 
-from . import adc, emulator_release
+from . import adc, buildcache, emulator_release
 
 QEMU_SOURCE = "https://github.com/Arysis/DomIOT-qemu (branch domiot/main)"
 
@@ -297,7 +297,9 @@ def find_pio() -> str | None:
     return None
 
 
-def pio_metadata(pio: str, firmware: Path, env: str) -> dict[str, Any]:
+def pio_metadata(
+    pio: str, firmware: Path, env: str, environ: dict[str, str] | None = None
+) -> dict[str, Any]:
     """``pio project metadata`` of one environment (needs a build first)."""
     done = subprocess.run(
         [pio, "project", "metadata", "-e", env, "--json-output"],
@@ -305,7 +307,7 @@ def pio_metadata(pio: str, firmware: Path, env: str) -> dict[str, Any]:
         capture_output=True,
         encoding="utf-8",
         errors="replace",
-        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        env={**(environ or os.environ), "PYTHONIOENCODING": "utf-8"},
         check=False,
     )
     if done.returncode == 0:
@@ -320,17 +322,88 @@ def pio_metadata(pio: str, firmware: Path, env: str) -> dict[str, Any]:
     raise SetupError(f"pio project metadata -e {env} gave no flash layout:\n{detail}")
 
 
+class _Pio:
+    """PlatformIO on one environment of a firmware, and what its last build was made of."""
+
+    def __init__(self, pio: str, firmware: Path, env: str, cache: Path):
+        self.pio, self.firmware, self.env = pio, firmware, env
+        self.record = buildcache.Record(cache / env / "build.json")
+        self.tools = [buildcache.tool(pio), buildcache.environment("PLATFORMIO_"), env]
+        self.settings = buildcache.fingerprint(firmware, *self.tools, settings=True)
+        self.shared = self._shared()
+        self.environ = {**os.environ, "PYTHONUNBUFFERED": "1"}
+        if self.shared is not None:
+            self.environ["PLATFORMIO_BUILD_CACHE_DIR"] = str(self.shared)
+
+    def sources(self) -> str | None:
+        return buildcache.fingerprint(self.firmware, *self.tools)
+
+    def _checksum(self) -> str | None:
+        """PlatformIO's own summary of the settings of the build in .pio."""
+        try:
+            return (self.firmware / ".pio" / "build" / "project.checksum").read_text("utf-8")
+        except (OSError, ValueError):
+            return None
+
+    def _shared(self) -> Path | None:
+        """The objects shared by the projects. PlatformIO starts a build over when this
+        setting changes: a build made without it (by VS Code, say) goes on without it."""
+        now, last = self._checksum(), self.record.data
+        ours = now == last.get("checksum") and last.get("shared")
+        anew = "settings" in last and last["settings"] != self.settings
+        if now is not None and not ours and not anew:
+            return None
+        return buildcache.shared_objects(self.firmware.glob("*.ini"))
+
+    def run(self) -> None:
+        cmd = [self.pio, "run", "-e", self.env]
+        if subprocess.run(cmd, cwd=self.firmware, env=self.environ, check=False).returncode:
+            raise SetupError(f"the firmware build failed (pio run -e {self.env})")
+        if self.shared is not None:
+            buildcache.prune(self.shared)
+
+    def last_parts(self) -> list[tuple[int, Path]]:
+        """The images of the last build, as they were written down."""
+        try:
+            return [(int(offset), Path(path)) for offset, path in self.record.data["parts"]]
+        except (KeyError, TypeError, ValueError):
+            return []
+
+    def parts(self) -> list[tuple[int, Path]]:
+        """Where the images go: PlatformIO takes a second or two to say it, and says the
+        same while the settings do not change."""
+        parts = self.last_parts()
+        same = self.record.matches("settings", self.settings) and parts
+        if same and all(path.is_file() for _, path in parts):
+            return parts
+        return flash_parts(pio_metadata(self.pio, self.firmware, self.env, self.environ))
+
+    def done(self, sources: str | None, parts: list[tuple[int, Path]]) -> None:
+        self.record.write(
+            sources=sources,
+            settings=self.settings,
+            parts=[[offset, str(path)] for offset, path in parts],
+            checksum=self._checksum(),
+            shared=self.shared is not None,
+        )
+
+
 def build_firmware(
-    firmware: Path, env: str, build: bool, cache: Path, say: Callable[[str], None]
+    firmware: Path,
+    env: str,
+    build: bool,
+    cache: Path,
+    say: Callable[[str], None],
+    always: bool = False,
 ) -> tuple[Path, list[tuple[int, Path]]]:
     """Build with PlatformIO and merge the images into one 4 MB flash image.
 
-    The image is kept in the cache (cache/<env>/flash.bin) and rebuilt from the
-    PlatformIO build each time; without PlatformIO the last image is used.
+    The image is kept in the cache (cache/<env>/flash.bin). When nothing changed since it
+    was built, it is used as it is, unless always; without PlatformIO the last one is.
     """
     image = cache / env / "flash.bin"
-    pio = find_pio()
-    if pio is None:
+    found = find_pio()
+    if found is None:
         if image.is_file():
             say(f"PlatformIO not found: using the last flash image, {image}")
             return image, []
@@ -338,17 +411,24 @@ def build_firmware(
             "PlatformIO not found: install it (pip install platformio) so that domiot "
             "can build the firmware, or give a ready flash image with --flash"
         )
+    pio = _Pio(found, firmware, env, cache)
+    sources = pio.sources() if build else None
     if build:
+        same = not always and pio.record.matches("sources", sources)
+        if same and image.is_file() and image.stat().st_size == FLASH_SIZE:
+            say("The firmware has not changed since its last build: using it")
+            return image, pio.last_parts()
         say(f"Building the firmware: pio run -e {env} (in {firmware})")
-        if subprocess.run([pio, "run", "-e", env], cwd=firmware, check=False).returncode:
-            raise SetupError(f"the firmware build failed (pio run -e {env})")
-    parts = flash_parts(pio_metadata(pio, firmware, env))
+        pio.run()
+    parts = pio.parts()
     if not parts[-1][1].is_file():
         raise SetupError(
             f"no firmware in {parts[-1][1].parent}: build it (domiot build), "
             "or give a ready flash image with --flash"
         )
     merge_flash(parts, image)
+    # A file saved while it was built: the next run builds again
+    pio.done(sources if build and pio.sources() == sources else None, parts)
     return image, parts
 
 

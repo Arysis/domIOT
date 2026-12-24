@@ -310,22 +310,56 @@ def _cmd_edit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _install_emulators(force: bool = False) -> int:
+    from . import emulator_release as release
+
+    # The ESP32-C3's emulator, then the classic ESP32's when this domiot pins one
+    targets = ["riscv32"] + [t for t in release.TARGETS if t != "riscv32" and release.assets(t)]
+    for target in targets:
+        try:
+            installed = release.install(force=force, target=target)
+        except release.InstallError as exc:
+            print(f"Cannot install: {exc}", file=sys.stderr)
+            return 1
+        if sys.platform.startswith("linux") and (problem := release.start_problem(installed)):
+            print(f"The emulator is installed but does not start: {problem}", file=sys.stderr)
+            return 1
+    return 0
+
+
+def _firmware_kind(text: str) -> str:
+    if text not in ("arduino", "esphome"):
+        raise argparse.ArgumentTypeError(f"{text!r} is not arduino or esphome")
+    return text
+
+
+def _cmd_prepare(args: argparse.Namespace) -> int:
+    from . import newproject, prepare, stopping
+
+    stopping.as_interrupt()  # the studio stops it with its page's server
+    kinds = list(dict.fromkeys(args.firmware)) or ["arduino"]
+    for kind in kinds:
+        if args.chip not in newproject.FIRMWARES[kind]:
+            has = ", ".join(newproject.FIRMWARES[kind])
+            print(f"Cannot prepare: {kind} is for {has}", file=sys.stderr)
+            return 1
+    if _install_emulators():
+        return 1
+    for kind in kinds:
+        try:
+            prepare.prepare(kind, args.chip, lambda line: print(line, flush=True))
+        except prepare.PrepareError as exc:
+            print(f"Cannot prepare: {exc}", file=sys.stderr)
+            return 1
+    print(f"Ready: the first {' or '.join(kinds)} project will not wait for its tools.")
+    return 0
+
+
 def _cmd_emulator(args: argparse.Namespace) -> int:
     from . import emulator_release as release
 
     if args.action == "install":
-        # The ESP32-C3's emulator, then the classic ESP32's when this domiot pins one
-        targets = ["riscv32"] + [t for t in release.TARGETS if t != "riscv32" and release.assets(t)]
-        for target in targets:
-            try:
-                installed = release.install(force=args.force, target=target)
-            except release.InstallError as exc:
-                print(f"Cannot install: {exc}", file=sys.stderr)
-                return 1
-            if sys.platform.startswith("linux") and (problem := release.start_problem(installed)):
-                print(f"The emulator is installed but does not start: {problem}", file=sys.stderr)
-                return 1
-        return 0
+        return _install_emulators(args.force)
     binary = release.installed_binary()
     if binary is None:
         if tag := release.pinned_tag():
@@ -352,7 +386,7 @@ def _cmd_build(args: argparse.Namespace) -> int:
 
         try:
             config = esphome.read(project / str(source["esphome"]))
-            image = esphome.build(config, True, print, services.docker())
+            image = esphome.build(config, True, print, services.docker(), always=True)
         except esphome.EsphomeError as exc:
             print(f"Cannot build: {exc}", file=sys.stderr)
             return 1
@@ -378,7 +412,7 @@ def _cmd_build(args: argparse.Namespace) -> int:
         else:
             env = args.env or emulator.default_env(firmware)
             image, parts = emulator.build_firmware(
-                firmware, env, True, project / ".domiot" / "build", print
+                firmware, env, True, project / ".domiot" / "build", print, always=True
             )
         if args.out:
             out = Path(args.out)
@@ -655,8 +689,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="draw a project with the mouse in the browser; it writes domiot.yaml",
         description="Opens the editor in your browser: drag parts onto the board, wire "
         "them, set them up; domiot check runs as you draw. Saving writes domiot.yaml and "
-        "editor.json (where the parts are on the sheet). Comments at the top of "
-        "domiot.yaml are kept, the others are not.",
+        "editor.json (where the parts are on the sheet). Only the lines of domiot.yaml "
+        "that changed are written: its comments stay.",
     )
     edit.add_argument("dir", nargs="?", default=".", help="the project folder (default: here)")
     edit.add_argument(
@@ -724,6 +758,23 @@ def build_parser() -> argparse.ArgumentParser:
     install.add_argument("--force", action="store_true", help="install it again")
     actions.add_parser("path", help="print the path of the installed emulator")
     emulator.set_defaults(func=_cmd_emulator)
+    prepare = sub.add_parser(
+        "prepare",
+        help="download the emulator and the build tools now, before the first project",
+        description="The first build of a computer downloads its compiler and libraries, "
+        "about 4 GB. This does it ahead, by building a new project once, and keeps the "
+        "Arduino core compiled for the next projects. The studio's first page has the same "
+        "in a button.",
+    )
+    prepare.add_argument(
+        "firmware",
+        nargs="*",
+        type=_firmware_kind,
+        metavar="FIRMWARE",
+        help="arduino (the default) or esphome, or both",
+    )
+    prepare.add_argument("--chip", choices=("c3", "s3", "esp32"), default="c3")
+    prepare.set_defaults(func=_cmd_prepare)
     build = sub.add_parser(
         "build",
         help="build the firmware (PlatformIO, ESPHome or ESP-IDF) into one flash image",

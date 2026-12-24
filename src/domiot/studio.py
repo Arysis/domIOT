@@ -11,6 +11,7 @@ the editor's security (ADR 0012): 127.0.0.1, a token, the Host and Origin checke
 
 from __future__ import annotations
 
+import hashlib
 import re
 from pathlib import Path
 from typing import Any
@@ -253,6 +254,14 @@ def _inside(path: Path, root: Path) -> bool:
     return True
 
 
+def version(path: Path) -> str | None:
+    """A file's content as a short text, to see that someone else changed it."""
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    except OSError:
+        return None
+
+
 def _editable(rel: Path) -> bool:
     if any(p in SKIP_DIRS or p.startswith(".") and p != ".gitignore" for p in rel.parts[:-1]):
         return False
@@ -299,6 +308,10 @@ class Files:
         if path.stat().st_size > MAX_BYTES:
             raise StudioError(f"{rel} is too big for the page ({MAX_BYTES // 1024} KB at most)")
         return path.read_text(encoding="utf-8", errors="replace")
+
+    def version(self, rel: str) -> str | None:
+        """What tells one content of a file from another; None when there is no file."""
+        return version(self._path(rel))
 
     def write(self, rel: str, text: str) -> None:
         if len(text.encode("utf-8")) > MAX_BYTES:

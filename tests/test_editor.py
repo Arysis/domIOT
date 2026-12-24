@@ -5,7 +5,9 @@ from pathlib import Path
 import pytest
 
 from domiot import editor, world, wsock, yaml12
-from domiot.editor import Project, Server, to_yaml
+from domiot.editor import Project, Server
+from domiot.project import check_project
+from domiot.yamltext import header_of, patch, plain, to_yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = sorted(p.parent for p in (ROOT / "examples").glob("*/domiot.yaml"))
@@ -271,3 +273,141 @@ def test_a_problem_has_its_line_in_the_file_with_its_comments(tmp_path: Path) ->
     loaded = project.load()
     (issue,) = [i for i in project.check(loaded["project"], loaded["header"]) if i["where"]]
     assert text.splitlines()[issue["line"] - 1] == "    pin: GPIO99"
+
+
+HAND = """\
+# My house
+# (kept)
+
+format: 1   # the file's version
+name: maison
+board: esp32-c3-devkitm-1
+
+# The buses
+buses:
+  i2c0: {type: i2c, sda: GPIO4, scl: GPIO5}  # short wires
+parts:
+  # The front door
+  - id: porte
+    type: reed_switch
+    pin: GPIO3  # red wire
+
+  # The living room
+  - id: lampe
+    type: led
+    # moved in March
+    pin: GPIO10
+# the end
+"""
+
+
+def _hand(tmp_path: Path) -> tuple[Project, dict]:
+    (tmp_path / "domiot.yaml").write_text(HAND, encoding="utf-8")
+    project = Project(tmp_path)
+    return project, project.load()
+
+
+def test_saving_the_plan_keeps_the_comments(tmp_path: Path) -> None:
+    project, loaded = _hand(tmp_path)
+    plan = loaded["project"]
+    plan["parts"][1]["pin"] = "GPIO6"
+    plan["parts"][0]["id"] = "entree"
+    plan["parts"].append({"type": "button", "id": "bouton", "pin": "GPIO9"})
+    plan["buses"]["i2c0"]["scl"] = "GPIO7"
+    project.save(plan, {}, loaded["header"])
+    text = (tmp_path / "domiot.yaml").read_text(encoding="utf-8")
+    wanted = (
+        HAND.replace("GPIO10", "GPIO6").replace("id: porte", "id: entree")
+        .replace("scl: GPIO5", "scl: GPIO7")
+        .replace("# the end", "\n  - id: bouton\n    type: button\n    pin: GPIO9\n# the end")
+    )  # fmt: skip
+    assert text == wanted
+
+
+def test_a_part_taken_off_the_plan_takes_its_own_comment_only(tmp_path: Path) -> None:
+    project, loaded = _hand(tmp_path)
+    del loaded["project"]["parts"][0]
+    text = project.text(loaded["project"], loaded["header"])
+    assert "front door" not in text and "red wire" not in text
+    for kept in ("# My house", "# The buses", "# short wires", "# The living room", "# the end"):
+        assert kept in text
+    del loaded["project"]["parts"][0]
+    text = project.text(loaded["project"], loaded["header"])
+    assert yaml12.load(text)["parts"] == [] and "# The buses" in text
+
+
+def test_yaml_that_cannot_be_changed_in_place_is_written_whole() -> None:
+    text = "format: 1\nparts:\n  - {id: a, pins: &p {k1: GPIO1}}\n  - {id: b, pins: *p}\n"
+    plan = plain(yaml12.load(text))
+    plan["parts"][0]["pins"]["k1"] = "GPIO2"
+    assert yaml12.load(patch(text, plan)) == plan
+
+
+@pytest.mark.parametrize("folder", EXAMPLES, ids=[p.name for p in EXAMPLES])
+def test_any_change_of_the_plan_is_read_back(folder: Path) -> None:
+    text = (folder / "domiot.yaml").read_text(encoding="utf-8")
+    start = plain(yaml12.load(text))
+    for index, part in enumerate(start["parts"]):
+        for change in ("remove", "rename", "add", *(k for k in part if k != "id")):
+            plan = json.loads(json.dumps(start))
+            if change == "remove":
+                del plan["parts"][index]
+            elif change == "rename":
+                plan["parts"][index]["id"] = "autre"
+            elif change == "add":
+                plan["parts"].insert(index, {"id": "neuf", "type": "led", "pin": "GPIO2"})
+            else:
+                del plan["parts"][index][change]
+            changed = patch(text, plan, header_of(text))
+            assert yaml12.load(changed) == plan
+            assert changed.startswith(header_of(text))
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("parts: [1, 2]", "line 2: parts.1: expected keys and values"),
+        ("parts: {a: 1}", "line 2: parts: expected a list"),
+        ("buses: {b: 3.5}", "line 2: buses.b: expected keys and values"),
+        ("power: 3", "line 2: power: expected a list"),
+    ],
+)
+def test_a_plan_of_the_wrong_shape_opens_as_text_and_is_not_erased(
+    tmp_path: Path, text: str, said: str
+) -> None:
+    text = f"format: 1\n{text}\n"
+    (tmp_path / "domiot.yaml").write_text(text, encoding="utf-8")
+    server = Server(Project(tmp_path))
+    try:
+        hello = server.handle({"cmd": "hello"})
+        assert said in hello["broken"]
+        with pytest.raises(editor.EditorError, match="fix domiot.yaml in Code first"):
+            server.handle({"cmd": "save", "project": hello["project"], "layout": {}})
+    finally:
+        server.close()
+    assert (tmp_path / "domiot.yaml").read_text(encoding="utf-8") == text
+    assert not check_project(tmp_path).ok
+
+
+def test_a_file_changed_elsewhere_is_not_saved_over(tmp_path: Path) -> None:
+    project, _ = _hand(tmp_path)
+    server = Server(project)
+    try:
+        hello = server.handle({"cmd": "hello"})
+        plan, base = hello["project"], hello["version"]
+        plan["name"] = "ici"
+        save = {"cmd": "save", "project": plan, "layout": {}, "header": hello["header"]}
+        (tmp_path / "domiot.yaml").write_text(HAND + "# there\n", encoding="utf-8")
+        with pytest.raises(editor.Conflict):
+            server.handle({**save, "base": base})
+        assert "# there" in (tmp_path / "domiot.yaml").read_text(encoding="utf-8")
+        version = server.handle(save)["version"]  # the page chose its own
+        assert server.handle({**save, "base": version})["version"] == version
+
+        new = {"cmd": "write_file", "path": "notes.md", "base": None}
+        version = server.handle({**new, "text": "a"})["version"]
+        with pytest.raises(editor.Conflict):
+            server.handle({**new, "text": "b"})
+        server.handle({**new, "text": "b", "base": version})
+    finally:
+        server.close()

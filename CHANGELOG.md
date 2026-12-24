@@ -21,11 +21,30 @@ project files or the API, and says so here).
   bottom. ▶ plays at once, in real time unless told otherwise. Parts placed with the
   older editor are placed again (their places were for plain boxes). The command line and
   the run page (`domiot run --ui`) stay in English.
-- Saving the plan no longer rewrites a `domiot.yaml` whose content did not change: it
-  keeps all its comments.
+- Saving the plan writes only the lines of `domiot.yaml` that changed: its comments, blank
+  lines and order stay.
+- Building is quicker. A run whose firmware did not change starts without asking the build
+  tool; the PlatformIO projects share the objects they compile (`platformio-objects` in
+  domIOT's data folder, 3 GB at most), so a new project does not compile the Arduino core
+  again; ESPHome in Docker compiles in its volume instead of the project's folder, which is
+  slow on Windows. `domiot build` always builds.
+- While it builds, the studio says what is going on (tools, libraries, files compiled) and for
+  how long.
+
+### Fixed
+
+- A `domiot.yaml` whose parts, buses or power are not lists or mappings opens as text with the
+  line to correct. The studio failed on it or, for `parts: {...}`, showed an empty plan without
+  an error, and saving erased the file. `domiot check` no longer fails on a bus that is not a
+  mapping.
+- Two pages on one project, or a text editor beside the studio: saving over a version that the
+  page has not read asks which one to keep, instead of erasing the other.
 
 ### Added
 
+- `domiot prepare [arduino] [esphome]`, and a button on the studio's first page: the emulator
+  and the build tools (about 4 GB) are downloaded before the first project, not during its
+  first run.
 - Wires between parts (ADR 0023): the board drives a relay, a relay board, a MOSFET or a solid
   state relay, and that switch feeds a pump, a valve, a motor or a lamp (`through: relais.no`).
   In the studio, pull the wire from the pump to the relay's NO or NC; the pump's C++ example

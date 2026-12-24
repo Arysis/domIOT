@@ -75,7 +75,8 @@ $ domiot run boite-aux-lettres
 <!-- /quick-start -->
 
 The first run builds the example's firmware with PlatformIO, which downloads the ESP32
-toolchain once (a few hundred MB). Then the week of the mailbox plays in a few minutes:
+tools once (about 4 GB); `domiot prepare` does it ahead, and so does a button on the
+studio's first page. The projects share what they compile, in domIOT's data folder. Then the week of the mailbox plays in a few minutes:
 one line per wake-up of the chip, the MQTT messages, the battery, and the scenario's
 checks at the end. `domiot run boite-aux-lettres --ui` plays it in your browser instead,
 where you can post letters yourself.
