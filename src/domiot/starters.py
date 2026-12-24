@@ -1,0 +1,77 @@
+"""What a new C++ project of the studio starts with: the button and the LED of
+`domiot new`, or that and one more part, wired on free pins with its guide's example in
+the program. tools/run_guides.py builds and runs the same examples, on the same pins."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+from . import catalogue, guides, newproject, yaml12
+from .yamltext import header_of, patch
+
+# By chip: the pins left by the new project's button and LED, those of ADC1 first, and by bus
+FREE = {
+    "c3": ["GPIO4", "GPIO1", "GPIO5", "GPIO0"],
+    "s3": ["GPIO6", "GPIO7", "GPIO15", "GPIO16"],
+    "esp32": ["GPIO32", "GPIO33", "GPIO25", "GPIO26"],
+}
+BUSES = {
+    "c3": {"i2c": ("GPIO6", "GPIO7"), "spi": ("GPIO6", "GPIO7", "GPIO0")},
+    "s3": {"i2c": ("GPIO8", "GPIO9"), "spi": ("GPIO12", "GPIO11", "GPIO13")},
+    "esp32": {"i2c": ("GPIO21", "GPIO22"), "spi": ("GPIO14", "GPIO13", "GPIO27")},
+}
+ROLES = {"i2c": ("sda", "scl"), "spi": ("sclk", "mosi", "miso")}
+NAMES = Path(__file__).parent / "data" / "ui" / "fr.json"
+
+# The part added: its name in the project, its type
+STARTERS: dict[str, tuple[str, str] | None] = {
+    "led": None,
+    "thermometer": ("thermometre", "dht22"),
+    "light": ("lumiere", "photoresistor"),
+    "motion": ("mouvement", "pir"),
+    "screen": ("ecran", "ssd1306"),
+    "servo": ("servo", "servo"),
+}
+
+
+def wire(
+    pid: str, kind: str, chip: str, project: dict[str, Any], free: Iterator[str]
+) -> dict[str, Any]:
+    """A part of this type on the next free pins, or on its bus, which project gets."""
+    spec = catalogue.part_types()[kind]
+    part: dict[str, Any] = {"id": pid, "type": kind}
+    if spec.pin != "none":
+        part["pin"] = next(free)
+    if spec.roles:
+        part["pins"] = {role: next(free) for role in spec.roles if not role.endswith("?")}
+    if spec.bus:
+        part["bus"] = f"{spec.bus}0"
+        pins = dict(zip(ROLES[spec.bus], BUSES[chip][spec.bus], strict=True))
+        project["buses"] = {part["bus"]: {"type": spec.bus, **pins}}
+    if "pull" in spec.params:
+        part["pull"] = "up"
+    return part
+
+
+def create(dest: Path, chip: str, name: str, starter: str) -> None:
+    """A new C++ project, with this starter's part and its example."""
+    if starter not in STARTERS:
+        raise newproject.NewProjectError(f"no starter {starter!r} ({', '.join(STARTERS)})")
+    newproject.create(dest, chip=chip, name=name, firmware="arduino")
+    added = STARTERS[starter]
+    if added is None:
+        return
+    file = dest / "domiot.yaml"
+    text = file.read_text(encoding="utf-8")
+    project = yaml12.load(text)
+    part = wire(*added, chip, project, iter(FREE[chip]))
+    project["parts"].append(part)
+    file.write_text(patch(text, project, header_of(text)), encoding="utf-8", newline="\n")
+    sketch, ini = dest / "firmware/src/main.cpp", dest / "firmware/platformio.ini"
+    names = json.loads(NAMES.read_text(encoding="utf-8"))["parts"]
+    texts = (sketch.read_text(encoding="utf-8"), ini.read_text(encoding="utf-8"))
+    for path, new in zip((sketch, ini), guides.insert(part, project, *texts, names), strict=True):
+        path.write_text(new, encoding="utf-8", newline="\n")

@@ -43,6 +43,15 @@ function make(tag, props = {}, ...children) {
   return e;
 }
 
+// One of edit.html's icons
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
 // --- Connection ------------------------------------------------------------------------
 
 let lost = 0;              // tries since the connection was cut
@@ -184,7 +193,7 @@ function start(msg) {
   studio = !!msg.studio;
   fillGroups();
   fillPicker();
-  if (studio) { projectsList = msg.projects || []; $("root").textContent = msg.root || ""; showTools(msg.tools); }
+  if (studio) { projectsList = msg.projects || []; trash = msg.trash || []; $("root").textContent = msg.root || ""; showTools(msg.tools); }
   if (!msg.project) { show("home"); return; }
   loadProject(msg);
 }
@@ -258,28 +267,152 @@ function leaving() {
 
 function goHome() {
   if (!leaving()) return;
-  call("projects").then((r) => { projectsList = r.projects; showTools(r.tools); sessionStorage.removeItem("domiot-studio-open"); show("home"); }, (e) => fail(e.message));
+  call("projects").then((r) => { homeNote(""); listed(r); sessionStorage.removeItem("domiot-studio-open"); show("home"); }, (e) => fail(e.message));
 }
 
-function entry(title, small, open, cls = "") {
-  const b = make("button", { type: "button" }, make("strong", {}, title), make("small", {}, small));
+function entry(title, small, open, cls = "", image = "") {
+  const b = make("button", { type: "button" }, ...(image ? [make("img", { src: image, alt: "" })] : []),
+    make("span", {}, make("strong", {}, title), make("small", {}, small)));
   b.addEventListener("click", open);
   return make("li", { class: cls }, b);
 }
 
+const agoWords = new Intl.RelativeTimeFormat("fr", { numeric: "auto" });
+function ago(seconds) {
+  const s = Date.now() / 1000 - seconds;
+  if (s < 60) return "à l'instant";
+  for (const [unit, size, next] of [["minute", 60, 3600], ["hour", 3600, 86400], ["day", 86400, 7 * 86400]]) {
+    if (s < next) return agoWords.format(-Math.floor(s / size), unit);
+  }
+  return `le ${new Date(seconds * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`;
+}
+
+let trash = [];            // [{key, name, deleted}]
+
+// The list as the server gives it after each change
+function listed(r) {
+  projectsList = r.projects;
+  trash = r.trash || [];
+  if (r.tools) showTools(r.tools);
+  fillProjects();
+}
+
 function fillProjects() {
   const list = $("projects");
+  const some = projectsList.length > 0;
+  $("welcome").hidden = some;
+  $("projects-head").hidden = !some;
+  $("projects-search").hidden = projectsList.length < 9;
+  if ($("projects-search").hidden) $("projects-filter").value = "";
+  const words = plainText($("projects-filter").value).split(/\s+/).filter(Boolean);
+  const shown = projectsList.filter((p) => words.every((w) => plainText(p.name).includes(w)));
   list.replaceChildren();
-  if (!projectsList.length) list.append(make("li", { class: "empty" }, "Aucun projet pour l'instant : crées-en un."));
-  for (const p of projectsList) {
+  if (some && !shown.length) list.append(make("li", { class: "empty" }, "Aucun projet ne correspond."));
+  for (const p of shown) {
+    const when = p.changed ? ` · ${ago(p.changed)}` : "";
     if (p.kind === "system") {
-      list.append(entry(p.name, `Système de ${p.devices.length} appareils : ${p.devices.join(", ")}`, () => openSystem(p.name), "system"));
+      const row = entry(p.name, `Système de ${p.devices.length} appareils : ${p.devices.join(", ")}${when}`, () => openSystem(p.name), "system");
+      list.append(row);
+      projectMenu(row, p.name);
       continue;
     }
     const b = cat.boards[p.board];
     const parts = p.parts === 0 ? "aucun composant" : p.parts === 1 ? "1 composant" : `${p.parts} composants`;
-    list.append(entry(p.name, `${b ? b.name : p.board || "sans carte"} · ${parts}`, () => openProject(p.name), p.system ? "device" : ""));
+    const kind = { platformio: "C++", esphome: "ESPHome", idf: "ESP-IDF" }[p.firmware];
+    const row = entry(p.name, `${[b ? b.name : p.board || "sans carte", kind, parts].filter(Boolean).join(" · ")}${when}`,
+      () => openProject(p.name), p.system ? "device" : "", cat.art[p.board] ? `/art/${p.board}.svg` : "");
+    list.append(row);
+    if (!p.system) projectMenu(row, p.name);
   }
+  $("trash").hidden = !trash.length;
+  $("trash-count").textContent = trash.length;
+  delete $("trash-empty").dataset.armed;
+  $("trash-empty").textContent = "Vider la corbeille";
+  $("trash-list").replaceChildren(...trash.map((t) => {
+    const b = make("button", { type: "button" }, "Restaurer");
+    b.addEventListener("click", () => restore(t.key));
+    return make("li", {}, make("span", {}, t.name, make("small", { class: "muted" }, ` · supprimé ${ago(t.deleted)}`)), b);
+  }));
+}
+
+function closeMenus() {
+  for (const m of document.querySelectorAll(".projects .menu")) m.remove();
+  for (const b of document.querySelectorAll(".projects .more")) b.setAttribute("aria-expanded", "false");
+}
+
+function projectMenu(row, name) {
+  const more = make("button", { type: "button", class: "more", title: "Renommer, dupliquer, supprimer" });
+  more.setAttribute("aria-label", `Actions sur ${name}`);
+  more.setAttribute("aria-expanded", "false");
+  more.append(icon("dots"));
+  more.addEventListener("click", () => {
+    const open = more.getAttribute("aria-expanded") === "true";
+    closeMenus();
+    if (open) return;
+    const item = (text, act) => {
+      const b = make("button", { type: "button" }, text);
+      b.addEventListener("click", () => { closeMenus(); fail(""); homeNote(""); act(); });
+      return b;
+    };
+    more.setAttribute("aria-expanded", "true");
+    row.append(make("div", { class: "menu" },
+      item("Renommer", () => renameForm(row, name)),
+      item("Dupliquer", () => call("duplicate_project", { name }).then((r) => { listed(r); homeNote(`« ${name} » est copié dans « ${r.made} ».`); }, (e) => fail(e.message))),
+      item("Supprimer", () => call("delete_project", { name }).then((r) => {
+        listed(r);
+        homeNote(`« ${name} » est dans la corbeille.`, "Annuler", () => restore(r.key));
+      }, (e) => fail(e.message)))));
+    row.querySelector(".menu button").focus();
+  });
+  row.append(more);
+}
+
+function renameForm(row, name) {
+  const input = make("input", { value: name, spellcheck: false, maxLength: 60 });
+  input.setAttribute("aria-label", "Nouveau nom");
+  const cancel = make("button", { type: "button" }, "Annuler");
+  const form = make("form", { class: "rename" }, input, make("button", { type: "submit", class: "primary" }, "Renommer"), cancel);
+  cancel.addEventListener("click", fillProjects);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const to = slug(input.value);
+    if (!to || to === name) { fillProjects(); return; }
+    fail("");
+    call("rename_project", { name, new: to }).then(listed, (err) => fail(err.message));
+  });
+  row.replaceChildren(form);
+  input.focus();
+  input.select();
+}
+
+const restore = (key) => call("restore_project", { key }).then((r) => { fail(""); homeNote(""); listed(r); }, (e) => fail(e.message));
+
+// Two clicks, no dialog: the button asks once
+function emptyTrash() {
+  const b = $("trash-empty");
+  if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "Tout supprimer pour de bon ? Clique encore"; return; }
+  homeNote("");
+  call("empty_trash", { keys: trash.map((t) => t.key) }).then(listed, (e) => fail(e.message));
+}
+
+function homeNote(text, action, act) {
+  const n = $("home-note");
+  n.hidden = !text;
+  n.replaceChildren(text);
+  if (!action) return;
+  const b = make("button", { type: "button" }, action);
+  b.addEventListener("click", act);
+  n.append(b);
+}
+
+// "Ma Lampe d'été" -> ma-lampe-d-ete: a folder's and a device's name
+const slug = (text) => plainText(text).replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 32).replace(/-+$/, "");
+
+function freeName(base) {
+  const taken = new Set(projectsList.map((p) => p.name));
+  let name = base;
+  for (let n = 2; taken.has(name); n++) name = `${base}-${n}`;
+  return name;
 }
 
 function openProject(name) {
@@ -290,9 +423,10 @@ function openProject(name) {
 function createProject(e) {
   e.preventDefault();
   fail("");
-  const name = $("new-name").value.trim();
-  call("new_project", { name, chip: $("new-chip").value, firmware: $("new-firmware").value }).then((r) => {
+  const name = slug($("new-name").value) || freeName("mon-projet");
+  call("new_project", { name, chip: $("new-chip").value, firmware: $("new-firmware").value, starter: $("new-starter").value }).then((r) => {
     $("new-name").value = "";
+    $("new-starter").value = "led";
     projectsList = r.projects || projectsList;
     loadProject(r);
   }, (err) => fail(err.message));
@@ -2814,6 +2948,7 @@ function keys(e) {
     if (view === "workshop") save(); else if (view === "system") saveSystem();
     return;
   }
+  if (e.key === "Escape" && view === "home") { closeMenus(); return; }
   if (view !== "workshop") return;
   if (ctrl && e.key === "Enter") { e.preventDefault(); if (runActive) stopRun(); else startRun(); return; }
   if (at.closest(".cm-editor")) return;  // Escape and the rest are the editor's
@@ -2862,6 +2997,10 @@ function setup() {
   on("system-stop", "click", () => call("stop_system").catch((e) => fail(e.message)));
   on("system-text", "input", () => setSystemDirty(true));
   on("system-text", "keydown", codeKeys);
+  on("projects-filter", "input", fillProjects);
+  on("trash-empty", "click", emptyTrash);
+  on("new-firmware", "change", () => { $("new-starter-label").hidden = $("new-firmware").value !== "arduino"; });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".more, .menu")) closeMenus(); });
   on("file-delete", "click", deleteFile);
   on("new-file", "submit", newFile);
   on("new-scenario", "submit", newScenario);

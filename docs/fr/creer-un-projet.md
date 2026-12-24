@@ -78,6 +78,10 @@ des composants). Quand le montage change, seules les lignes concernées de `domi
 changent : tes commentaires restent. Si le fichier a été modifié ailleurs entre-temps (une
 autre page, VS Code), l'atelier demande quelle version garder.
 
+La page « Mes projets » les range du plus récent au plus ancien. Le bouton « … » d'un projet le
+renomme, le duplique ou le supprime. Un projet supprimé va dans la corbeille (le dossier
+`.trash`, à côté de tes projets) : il en revient avec « Restaurer », tant que tu ne la vides pas.
+
 La première compilation d'un ordinateur télécharge environ 4 Go d'outils. Pour ne pas
 l'attendre au premier ▶, clique sur « Installer les outils C++ » dans la page des projets, ou
 lance `domiot prepare` (`domiot prepare esphome` pour ESPHome). Ensuite un nouveau projet

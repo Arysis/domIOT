@@ -51,6 +51,11 @@ project files or the API, and says so here).
 
 ### Added
 
+- The studio's first page: three steps for a first project, the last saved projects first with
+  their board, and a menu to rename, copy or delete one. A deleted project goes to a trash
+  (`.trash` in the studio's folder), from where it comes back. A new project is named as you
+  type it, and can start with a thermometer, a light or motion sensor, a screen or a servo,
+  its example already in the program.
 - `domiot prepare [arduino] [esphome]`, and a button on the studio's first page: the emulator
   and the build tools (about 4 GB) are downloaded before the first project, not during its
   first run.
