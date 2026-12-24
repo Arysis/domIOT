@@ -68,6 +68,9 @@ jobs:
       - name: The studio's first page makes, renames, copies and deletes projects
         timeout-minutes: 10
         run: python3 tests/e2e/studio_home.py --screenshot editor/home.png
+      - name: The studio in English, and back in French
+        timeout-minutes: 10
+        run: python3 tests/e2e/studio_english.py --screenshot editor/english.png
       - name: The studio's code editor, a C++ program written, corrected and run
         timeout-minutes: 10
         run: python3 tests/e2e/studio_code.py --screenshot editor/code.png

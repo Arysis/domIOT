@@ -51,6 +51,9 @@ project files or the API, and says so here).
 
 ### Added
 
+- The studio in English: a button goes from one language to the other, and a browser that is not
+  in French starts in English. The parts' explanations are translated; the C++ examples and the
+  new project's program keep their French comments.
 - The studio's first page: three steps for a first project, the last saved projects first with
   their board, and a menu to rename, copy or delete one. A deleted project goes to a trash
   (`.trash` in the studio's folder), from where it comes back. A new project is named as you

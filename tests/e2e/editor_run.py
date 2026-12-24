@@ -61,7 +61,9 @@ def main() -> int:
             launch = {"executable_path": args.chrome} if args.chrome else {}
             browser = pw.chromium.launch(**launch)
             # bypass_csp: the page forbids eval, which wait_for_function needs
-            page = browser.new_page(viewport={"width": 1700, "height": 1000}, bypass_csp=True)
+            page = browser.new_page(
+                locale="fr-FR", viewport={"width": 1700, "height": 1000}, bypass_csp=True
+            )
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.set_default_timeout(args.timeout * 1000)
             page.goto(url)

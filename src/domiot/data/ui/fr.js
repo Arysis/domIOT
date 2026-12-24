@@ -145,6 +145,12 @@ const RULES = [
   ["(\\S+) is in use: close the programs.*", "« $1 » est utilisé par un autre programme : ferme-le (éditeur, terminal, explorateur), puis recommence"],
   ["(\\S+) was not copied: ([^]+)", "« $1 » n'a pas pu être copié : $2"],
   ["a device belongs to its system.*", "un appareil fait partie de son système : change-le dans system.yaml"],
+  ["wire (\\S+) to the board first: its pins are in the code", "relie d'abord $1 à la carte : ses broches sont dans le code"],
+  ["the program has no void (\\w+)\\(\\)", "le programme n'a pas de void $1()"],
+  ["a brace is missing at the end of (\\w+)\\(\\)", "il manque une accolade à la fin de $1()"],
+  ["this part has no example yet", "ce composant n'a pas encore d'exemple"],
+  ["the program already deals with (\\S+)", "le programme s'occupe déjà de $1"],
+  ["the library of (\\S+) only knows the first I2C bus", "la bibliothèque de $1 ne connaît que le premier bus I2C"],
   ["(\\S+) is a system: open one of its devices", "$1 est un système : ouvre un de ses appareils"],
   ["open a project first", "ouvre d'abord un projet"],
   ["no project Q", "le projet « $1 » n'existe pas"],
@@ -200,6 +206,7 @@ const RULES = [
 
 function fr(message) {
   const said = String(message).trim();
+  if (LANG !== "fr") return said;
   for (const [pattern, text] of RULES) {
     const hit = pattern.exec(said);
     if (!hit) continue;
@@ -225,5 +232,5 @@ function groupsIn(piece) {
 
 // A board's remark on a pin (boards/*.yaml)
 function note(text) {
-  return (typeof cat === "object" && cat && cat.fr.notes[text]) || text;
+  return (typeof cat === "object" && cat && cat.words.notes[text]) || text;
 }

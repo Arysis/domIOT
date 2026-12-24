@@ -85,10 +85,10 @@ def test_a_part_already_in_the_program_is_refused(tmp_path: Path) -> None:
     sketch = (tmp_path / "p/firmware/src/main.cpp").read_text(encoding="utf-8")
     for part in ({"id": "bouton", "type": "push_button", "pin": "GPIO3", "pull": "up"},
                  {"id": "voyant", "type": "led", "pin": "GPIO10"}):  # fmt: skip
-        with pytest.raises(guides.GuideError, match="déjà"):
+        with pytest.raises(guides.GuideError, match="already"):
             _insert(part, sketch)
     once = _insert({"id": "salon", "type": "dht22", "pin": "GPIO4"}, sketch)
-    with pytest.raises(guides.GuideError, match="déjà"):
+    with pytest.raises(guides.GuideError, match="already"):
         _insert({"id": "salon", "type": "dht22", "pin": "GPIO4"}, *once)
     # DHT22 is the library's constant, not the part named dht22
     _insert({"id": "dht22", "type": "dht22", "pin": "GPIO5"}, *once)
@@ -113,11 +113,11 @@ def test_levels_modes_and_optional_pins_follow_the_drawing() -> None:
 
 
 def test_what_cannot_be_inserted_says_why() -> None:
-    with pytest.raises(guides.GuideError, match="Relie d'abord"):
+    with pytest.raises(guides.GuideError, match="to the board first"):
         _insert({"id": "x", "type": "dht22"})
-    with pytest.raises(guides.GuideError, match="Relie d'abord"):
+    with pytest.raises(guides.GuideError, match="to the board first"):
         _insert({"id": "x", "type": "bme280"})
-    with pytest.raises(guides.GuideError, match="pas encore d'exemple"):
+    with pytest.raises(guides.GuideError, match="no example yet"):
         _insert({"id": "x", "type": "gps", "pins": {"rx": "GPIO4", "tx": "GPIO5"}})
     with pytest.raises(guides.GuideError, match=r"void loop\(\)"):
         _insert({"id": "x", "type": "led", "pin": "GPIO4"}, "void setup() {}\n")

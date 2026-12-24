@@ -67,6 +67,7 @@ PAGES = {
     "/code.js": ("code.js", "text/javascript; charset=utf-8"),
     "/codemirror.js": ("codemirror.js", "text/javascript; charset=utf-8"),
     "/breadboard.js": ("breadboard.js", "text/javascript; charset=utf-8"),
+    "/lang.js": ("lang.js", "text/javascript; charset=utf-8"),
     "/fr.js": ("fr.js", "text/javascript; charset=utf-8"),
 }
 # The parts' and boards' drawings (tools/part_art.py)
@@ -92,11 +93,13 @@ class Conflict(EditorError):
 # --- The editor's side of a project ---------------------------------------------------
 
 
-def catalogue_data() -> dict[str, Any]:
-    """What the page needs to draw and fill in parts and boards."""
+def catalogue_data(lang: str = "fr") -> dict[str, Any]:
+    """What the page needs to draw and fill in parts and boards, with its words."""
+    words = json.loads((UI_FOLDER / f"{lang}.json").read_text(encoding="utf-8"))
+    translated = words.pop("guides", {})  # data/guides/ is in French
     types = {}
     for name, t in catalogue.part_types().items():
-        guide = guides.guides().get(name) or {}
+        guide = {**(guides.guides().get(name) or {}), **translated.get(name, {})}
         types[name] = {
             "guide": {
                 **{k: guide.get(k) for k in ("use", "wiring")},
@@ -126,8 +129,7 @@ def catalogue_data() -> dict[str, Any]:
             "pins": {pin: plain(info) for pin, info in b.pins.items()},
         }
     art = json.loads((UI_FOLDER / "art" / "art.json").read_text(encoding="utf-8"))
-    words = json.loads((UI_FOLDER / "fr.json").read_text(encoding="utf-8"))
-    return {"parts": types, "boards": boards, "art": art, "fr": words}
+    return {"parts": types, "boards": boards, "art": art, "words": words}
 
 
 def _drawn_shape(file: Path, project: dict, data: Any) -> None:
@@ -852,7 +854,7 @@ class Server:
         return self.runner
 
     def _open(
-        self, name: str, conn: wsock.Connection | None, first: bool = False
+        self, name: str, conn: wsock.Connection | None, first: bool = False, lang: str = "fr"
     ) -> dict[str, Any]:
         """The studio: the page opens another project; the other pages keep theirs."""
         assert self.workspace is not None
@@ -862,13 +864,15 @@ class Server:
         with self.pages:
             if conn is None or not conn.closed:
                 self.opened[conn] = Project(folder)
-        return self._hello(conn, first)
+        return self._hello(conn, first, lang)
 
-    def _hello(self, conn: wsock.Connection | None, first: bool = True) -> dict[str, Any]:
+    def _hello(
+        self, conn: wsock.Connection | None, first: bool = True, lang: str = "fr"
+    ) -> dict[str, Any]:
         """first: with the catalogue, which the page then keeps."""
         out: dict[str, Any] = {"studio": self.workspace is not None}
         if first:
-            out["catalogue"] = catalogue_data()
+            out["catalogue"] = catalogue_data(lang)
         if self.workspace is not None:
             out["projects"] = self.workspace.projects()
             out["root"] = str(self.workspace.root.resolve())
@@ -1192,11 +1196,12 @@ class Server:
             return self.import_wokwi(message.get("diagram"), self._current(conn))
         with self.lock:
             if cmd == "hello":
+                lang = "en" if message.get("lang") == "en" else "fr"
                 last = message.get("open")  # what the page showed before it was reloaded
                 if last and self.workspace is not None:
                     with contextlib.suppress(EditorError, studio.StudioError):
-                        return self._open(str(last), conn, first=True)
-                return self._hello(conn)
+                        return self._open(str(last), conn, first=True, lang=lang)
+                return self._hello(conn, lang=lang)
             reply = self._studio(str(cmd), message, conn)
             if reply is not None:
                 return reply

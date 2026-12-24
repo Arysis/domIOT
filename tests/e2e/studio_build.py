@@ -73,7 +73,9 @@ def main() -> int:
         url = server.stdout.readline().split(" at ", 1)[1].strip()
         with sync_playwright() as pw:
             launch = {"executable_path": args.chrome} if args.chrome else {}
-            page = pw.chromium.launch(**launch).new_page(viewport={"width": 1400, "height": 900})
+            page = pw.chromium.launch(**launch).new_page(
+                locale="fr-FR", viewport={"width": 1400, "height": 900}
+            )
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.set_default_timeout(20000)
             page.goto(url)

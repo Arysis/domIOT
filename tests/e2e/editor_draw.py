@@ -86,7 +86,7 @@ def main() -> int:
                 if args.chrome
                 else pw.chromium.launch()
             )
-            page = browser.new_page(viewport={"width": 1700, "height": 1000})
+            page = browser.new_page(locale="fr-FR", viewport={"width": 1700, "height": 1000})
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("console", lambda m: m.type == "error" and errors.append(m.text))
             page.goto(url)
