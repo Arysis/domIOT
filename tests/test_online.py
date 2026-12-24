@@ -195,6 +195,7 @@ def test_the_container_has_no_rights() -> None:
                    "--security-opt no-new-privileges", "--memory 2g --memory-swap 2g",
                    "--pids-limit 512", "--pull never", "--rm"):  # fmt: skip
         assert option in text
+    assert any(a.startswith("/tmp:") and ",exec," in a for a in cmd)  # esptool loads from it
     assert "--volume" not in text and "-v" not in cmd and "--privileged" not in text
 
 

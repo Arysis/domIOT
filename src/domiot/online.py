@@ -65,7 +65,8 @@ def command(image: str, name: str, limits: Limits, runtime: str = "") -> list[st
         "--user", "10001:10001", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--read-only",
         "--tmpfs", f"/visitor:{owned},size={limits.disk}",
-        "--tmpfs", f"/tmp:{owned},size=64m",
+        # exec: esptool unpacks itself there, and Docker's own default refuses to load it
+        "--tmpfs", f"/tmp:{owned},exec,size=256m",
         "--memory", limits.memory, "--memory-swap", limits.memory,
         "--cpus", str(limits.cpus), "--cpu-shares", "512",
         "--pids-limit", str(limits.processes), "--ulimit", "nofile=4096:4096",
