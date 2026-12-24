@@ -7,7 +7,6 @@ buzzer:
     pile, l'actif sonne tout seul, le passif fait juste un clic.
   code:
     - when: {kind: passive}
-      bridged: c3
       globals: |
         const int BROCHE_$ID = $pin;
         const int NOTES_$ID[] = {523, 659, 784};  // do, mi, sol, en hertz

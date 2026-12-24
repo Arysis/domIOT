@@ -26,6 +26,11 @@ project files or the API, and says so here).
 
 ### Added
 
+- The parts work on the three chips: the sensors (I2C, SPI, one wire, analog), the screens,
+  the LED strips, the motors, the buzzer and the remotes that reached the program on the
+  ESP32-C3 only now do on the ESP32-S3 and the classic ESP32 too (emulator v9.2.2-domiot.15:
+  run `domiot emulator install` again). An analog part gives the program its voltage with each
+  chip's own calibration. CI runs the 37 C++ examples on each chip.
 - What each of the 59 parts is for and how to wire it, in the studio's settings of the part.
   37 of them have a C++ example: "Insérer le code" puts it in `main.cpp` with the pins,
   address and settings of the drawing, and its libraries in `platformio.ini`. CI builds and

@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any
 
-from . import emulator_release
+from . import adc, emulator_release
 
 QEMU_SOURCE = "https://github.com/Arysis/DomIOT-qemu (branch domiot/main)"
 
@@ -675,8 +675,10 @@ class Machine:
         output: Path | None = None,
         env: dict[str, str] | None = None,
         link: str = "qmp",
+        chip: Chip = C3,
     ):
         self.cmd = cmd
+        self.chip = chip
         self.link = link
         self.bridge: Bridge | None = None
         self.next_gate: int | None = None
@@ -841,11 +843,23 @@ class Machine:
         for i in range(0, len(samples), step):
             self.bridge.send("i2s_in", port=port, rate=rate, data=samples[i : i + step].hex())
 
-    def set_adc(self, channel: int, raw: int) -> None:
-        """An ADC1 channel's raw reading (0 to 4095): the bridge only."""
+    def _plays_parts(self) -> None:
+        """Before "all_chips", the parts' peripherals reached the bridge on the C3 only."""
+        assert self.bridge is not None
+        if self.chip.name != C3.name and "all_chips" not in self.bridge.hello.get("features", []):
+            raise SetupError(
+                "this DomIOT-qemu plays the sensors, screens and remotes on the ESP32-C3 "
+                "only: take the newer one with domiot emulator install"
+            )
+
+    def set_adc(self, gpio: int, raw: int) -> None:
+        """The raw reading (0 to 4095) of an analog pin: the bridge only."""
         if self.bridge is None:
             raise RuntimeError("the ADC is driven over the bridge (--link bridge)")
-        self.bridge.send("adc_in", channel=channel, raw=raw)
+        self._plays_parts()
+        channel = adc.channel(self.chip.name, gpio)
+        if channel is not None:
+            self.bridge.send("adc_in", channel=channel, raw=raw)
 
     def i2c_dev(self, **fields: Any) -> None:
         """An I2C device's tables (M8): the bridge only, from DomIOT-qemu with "i2c"."""
@@ -856,6 +870,7 @@ class Machine:
                 f"this DomIOT-qemu's bridge has no I2C devices: take a newer build from "
                 f"{QEMU_SOURCE}"
             )
+        self._plays_parts()
         self.bridge.send("i2c_dev", **fields)
 
     def uart_dev(self, **fields: Any) -> None:
@@ -878,6 +893,7 @@ class Machine:
             raise SetupError(
                 f"this DomIOT-qemu's RMT receives nothing: take a newer build from {QEMU_SOURCE}"
             )
+        self._plays_parts()
         self.bridge.send("rmt_in", gpio=gpio, pulses=pulses)
 
     def spi_dev(self, **fields: Any) -> None:
@@ -890,6 +906,7 @@ class Machine:
                 f"this DomIOT-qemu's bridge has no SPI devices: take a newer build from "
                 f"{QEMU_SOURCE}"
             )
+        self._plays_parts()
         self.bridge.send("spi_dev", **fields)
 
     def wire_dev(self, **fields: Any) -> None:
@@ -901,6 +918,7 @@ class Machine:
                 f"this DomIOT-qemu's bridge has no 1-Wire or DHT parts: take a newer build "
                 f"from {QEMU_SOURCE}"
             )
+        self._plays_parts()
         self.bridge.send("wire_dev", **fields)
 
     def resume(self) -> None:

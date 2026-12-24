@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from domiot import energy
+from domiot import adc, energy
 
 S = 10**9
 H = 3600 * S
@@ -75,11 +75,11 @@ def test_a_closed_switch_draws_through_its_pull_down(tmp_path: Path) -> None:
 
 def test_the_divider_reaches_the_firmware_through_the_adc(tmp_path: Path) -> None:
     model = _model(tmp_path)
-    [(channel, raw)] = model.adc_inputs()
-    assert channel == 4
-    assert energy.raw_to_mv(raw) == pytest.approx(3740 / 2, abs=1)
-    assert energy.raw_to_mv(2048) == 1400.0  # measured on the emulated chip
-    assert energy.mv_to_raw(-5) == 0 and energy.mv_to_raw(9999) == 4095
+    [(gpio, raw)] = model.adc_inputs()
+    assert gpio == 4
+    assert adc.raw_to_mv(raw) == pytest.approx(3740 / 2, abs=1)
+    assert adc.raw_to_mv(2048) == 1400.0  # measured on the emulated chip
+    assert adc.mv_to_raw(-5) == 0 and adc.mv_to_raw(9999) == 4095
 
 
 def test_pvgis_hours_and_the_weather(tmp_path: Path) -> None:

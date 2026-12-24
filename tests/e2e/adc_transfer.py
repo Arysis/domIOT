@@ -5,7 +5,7 @@ Boots the mailbox firmware once per raw value, with GPIO4's ADC channel (ADC1
 channel 4) set over the bridge before it starts, and reads the battery voltage it
 prints ("Batterie 3.71 V", twice the pin's millivolts: the 2 x 1 Mohm divider).
 Prints raw -> pin mV as JSON lines, to fit the transfer that domiot's energy model
-uses (src/domiot/energy.py, ADC_TRANSFER), and with --check compares it.
+uses (src/domiot/adc.py), and with --check compares it.
 
 Usage: adc_transfer.py QEMU FLASH [--check] [RAW...]
 """
@@ -18,7 +18,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from domiot import emulator, energy
+from domiot import adc, emulator
 
 RAWS = [0, 512, 1024, 1536, 2048, 2560, 3072, 3584, 4095]
 BATTERY = re.compile(r"^Batterie (-?[0-9.]+) V")
@@ -55,14 +55,14 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("qemu", type=Path)
     parser.add_argument("flash", type=Path)
-    parser.add_argument("--check", action="store_true", help="compare with energy.ADC_TRANSFER")
+    parser.add_argument("--check", action="store_true", help="compare with domiot.adc's curve")
     parser.add_argument("raws", nargs="*", type=int)
     args = parser.parse_args()
     worst = 0.0
     for raw in args.raws or RAWS:
         volts = read(args.qemu, args.flash, raw)
         pin_mv = None if volts is None else volts / 2 * 1000
-        model = energy.raw_to_mv(raw)
+        model = adc.raw_to_mv(raw)
         print(json.dumps({"raw": raw, "pin_mv": pin_mv, "model_mv": round(model, 1)}), flush=True)
         if pin_mv is None:
             print("no battery line before the first sleep", file=sys.stderr)

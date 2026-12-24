@@ -13,7 +13,7 @@ import zlib
 from pathlib import Path
 from typing import Any
 
-from . import catalogue
+from . import adc, catalogue
 from .parts import AnalogPart, Env, I2cPart, SpiPart, WirePart, model
 from .world import World
 
@@ -31,7 +31,7 @@ class Sensors:
         electric = None
         if energy is not None:
             electric = lambda: (energy.voltage(), energy.battery_current())
-        env = Env(world, electric)
+        env = Env(world, electric, adc.chip_name(project))
         types = catalogue.part_types()
         self.parts: list[I2cPart | WirePart | SpiPart | AnalogPart] = []
         for part in project.get("parts") or []:

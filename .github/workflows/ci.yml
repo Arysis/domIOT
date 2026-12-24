@@ -11,7 +11,7 @@ permissions:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: e057e89ebe5d082d4b7050d69968f0804aa20a27
+  QEMU_REF: 05fbd91c1403d80b68dfe91744213f2ec7833673
 
 jobs:
   python:
@@ -306,7 +306,7 @@ jobs:
             --qemu emulator/qemu-system-riscv32 --flash fw/flash.bin --out run-e > run-e.txt
           grep -q "link      qmp" run-e.txt
           grep -q "energy    none: the power states come over the bridge" run-e.txt
-          python3 tests/e2e/check_run.py run-e --home-assistant --max-seconds 210
+          python3 tests/e2e/check_run.py run-e --home-assistant --max-seconds 210 || { grep -E "\[domiot\] (wake|sleep|ntp)|MQTT|WiFi|event=" run-e/serial.log; exit 1; }
       # M5: a day of the mailbox played from the web UI in a headless browser: the
       # page as a newcomer sees it, a letter posted by hand at a pause, Play, the checks
       - name: The web UI plays a day in a browser (M5)
@@ -698,13 +698,14 @@ jobs:
           if-no-files-found: ignore
 
   guides:
-    name: The parts' C++ examples (${{ matrix.shard }})
+    name: The parts' C++ examples (${{ matrix.chip }}, ${{ matrix.shard }})
     needs: [emulator]
     if: ${{ !cancelled() && needs.emulator.result == 'success' }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
+        chip: [c3, s3, esp32]
         shard: ["1/3", "2/3", "3/3"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -714,7 +715,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.platformio
-          key: pio-new-cpp-${{ hashFiles('src/domiot/newproject.py') }}
+          key: pio-new-cpp-${{ matrix.chip }}-${{ hashFiles('src/domiot/newproject.py') }}
       - name: Prerequisites
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*; sudo apt-get update
@@ -728,7 +729,7 @@ jobs:
         timeout-minutes: 45
         run: |
           chmod +x emulator/qemu-system-*
-          python3 tools/run_guides.py guides --shard ${{ matrix.shard }} -- \
+          python3 tools/run_guides.py guides --chip ${{ matrix.chip }} --shard ${{ matrix.shard }} -- \
             --qemu "$PWD/emulator/qemu-system-riscv32"
       - id: name
         if: ${{ !cancelled() }}
@@ -736,7 +737,7 @@ jobs:
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: domiot-run-log-guides-${{ steps.name.outputs.n }}
+          name: domiot-run-log-guides-${{ matrix.chip }}-${{ steps.name.outputs.n }}
           path: |
             guides/*/run/
             guides/*/log.txt

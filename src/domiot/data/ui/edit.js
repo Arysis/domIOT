@@ -1701,9 +1701,6 @@ function guideOf(form, part, guide) {
   const box = make("section", { class: "wide guide" },
     make("h3", {}, "À quoi ça sert"), make("p", {}, guide.use),
     make("h3", {}, "Pour le brancher"), make("p", {}, guide.wiring));
-  const chip = (cat.boards[project.board] || {}).chip;
-  if (guide.bridged && chip && chip !== "esp32c3")
-    box.append(make("p", { class: "muted" }, "Dans le simulateur, le programme ne peut le lire ou le commander que sur une carte ESP32-C3 pour l'instant."));
   if (guide.code && isSketch(firmwareFile()) && libraries()) {
     const b = make("button", { type: "button", id: "insert-code" }, "Insérer le code");
     b.addEventListener("click", () => insertCode(part));

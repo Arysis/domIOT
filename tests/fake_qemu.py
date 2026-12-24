@@ -188,7 +188,7 @@ class Fake:
             os._exit(3)
         self.say(f"[domiot] wake={self.cause}")
         if 4 in self.adc:  # the battery on GPIO4 behind 2 x 1 Mohm, as the chip reads it
-            from domiot.energy import raw_to_mv
+            from domiot.adc import raw_to_mv
 
             self.say(f"Batterie {raw_to_mv(self.adc[4]) * 2 / 1000:.2f} V")
         if ("tcp", 1883) in REDIRECTS:

@@ -670,7 +670,7 @@ def _run(opts: Options, the_plan: _Plan, log: Log) -> int:
         )
         log.listeners.append(player.api.event)
     try:
-        efuse = log.folder / "esp32c3.efuse"
+        efuse = log.folder / f"{chip.name}.efuse"
         if player.chip_spec.efuse:  # the ESP32's eFuse defaults already hold a MAC
             emulator.make_efuse(efuse)
         player.header(qemu, firmware_text)
@@ -827,8 +827,8 @@ class _Player:
         if self.energy is None:
             return
         self.energy.advance(self.now)
-        for channel, raw in self.energy.adc_inputs():
-            self.machine.set_adc(channel, raw)
+        for gpio, raw in self.energy.adc_inputs():
+            self.machine.set_adc(gpio, raw)
 
     def ntp_now(self) -> int | None:
         """NTP's answer, on the NTP thread: the simulated date of the request (the
@@ -1286,7 +1286,13 @@ class _Player:
             wifi_ssid=self.wifi_env.get("DOMIOT_WIFI_SSID"),
         )
         self.machine = emulator.Machine(
-            cmd, self.inbox, listener, log.folder / "qemu.log", env=self.wifi_env, link=opts.link
+            cmd,
+            self.inbox,
+            listener,
+            log.folder / "qemu.log",
+            env=self.wifi_env,
+            link=opts.link,
+            chip=self.chip_spec,
         )
         self.started = time.monotonic()
         try:

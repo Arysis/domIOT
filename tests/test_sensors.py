@@ -461,8 +461,8 @@ def test_analog_parts_set_their_adc_pin() -> None:
     adc, i2c = [], []
 
     class Machine:
-        def set_adc(self, channel: int, raw: int) -> None:
-            adc.append((channel, raw))
+        def set_adc(self, gpio: int, raw: int) -> None:
+            adc.append((gpio, raw))
 
         def i2c_dev(self, **fields: object) -> None:
             i2c.append(fields)
