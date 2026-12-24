@@ -1726,6 +1726,7 @@ async function insertCode(part) {
     if (buffers.get(sketch).text !== before[sketch] || buffers.get(ini).text !== before[ini]) return;  // typed meanwhile
     buffers.get(sketch).text = r.sketch;
     buffers.get(ini).text = r.ini;
+    if (r.ini !== before[ini]) { code.open(ini, before[ini]); code.open(ini, r.ini); }  // Ctrl+Z works there too
     openFile = sketch;
     showFile();
     showState();

@@ -140,7 +140,7 @@ def main() -> int:
             content.click()
             page.keyboard.press("Control+z")
             assert page.evaluate("code.text()") == plain
-            page.evaluate("undo()")
+            page.evaluate("undo(); dirty = false; showState()")
             text = plain
 
             # Another file and back: the text and its undo history are still there

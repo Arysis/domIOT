@@ -213,6 +213,7 @@ form.card { display: flex; flex-direction: column; gap: 14px; padding: 22px; }
 input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--go); margin: 0; }
 .guide { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--field); padding-top: 12px; }
 .guide h3 { font-size: 13px; font-weight: 600; }
+.guide p, .guide h3 { margin: 0; }
 .guide p { font-size: 14px; line-height: 1.5; max-width: 62ch; }
 .guide .bar { margin: 6px 0 0; }
 .fact { display: flex; justify-content: space-between; gap: 12px; }
