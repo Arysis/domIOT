@@ -22,24 +22,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from domiot import catalogue, guides, newproject, yaml12
+from domiot import guides, newproject, yaml12
+from domiot.starters import FREE, wire
 from domiot.yamltext import to_yaml
 
 NAMES = Path(guides.__file__).parent / "data" / "ui" / "fr.json"
 CRASH = re.compile(
     r"Guru Meditation|abort\(\)|assert failed|panic|Stack smashing|E \(\d+\) (?!esp_core)"
 )
-# By chip: the pins left by the new project's button and LED, those of ADC1 first, and by bus
-FREE = {
-    "c3": ["GPIO4", "GPIO1", "GPIO5", "GPIO0"],
-    "s3": ["GPIO6", "GPIO7", "GPIO15", "GPIO16"],
-    "esp32": ["GPIO32", "GPIO33", "GPIO25", "GPIO26"],
-}
-BUSES = {
-    "c3": {"i2c": ("GPIO6", "GPIO7"), "spi": ("GPIO6", "GPIO7", "GPIO0")},
-    "s3": {"i2c": ("GPIO8", "GPIO9"), "spi": ("GPIO12", "GPIO11", "GPIO13")},
-    "esp32": {"i2c": ("GPIO21", "GPIO22"), "spi": ("GPIO14", "GPIO13", "GPIO27")},
-}
 # The optional pins an example needs to show what its guide says
 OPTIONAL = {
     "dc_motor": ["ena"],
@@ -51,7 +41,6 @@ OPTIONAL = {
     "cover_motor": ["top", "bottom"],
     "drv8833": ["bin1", "bin2"],
 }
-ROLES = {"i2c": ("sda", "scl"), "spi": ("sclk", "mosi", "miso")}
 BATTERY: dict[str, Any] = {
     "parts": [
         {"id": "batterie", "type": "li_ion_18650", "capacity": "3000 mAh"},
@@ -82,28 +71,14 @@ def switch(part: dict[str, Any], via: dict[str, Any]) -> dict[str, Any]:
 def write(folder: Path, name: str, chip: str) -> Path:
     """The project of a type's example."""
     test = guides.guides()[name]["test"]
-    spec = catalogue.part_types()[name]
     where = folder / name
     newproject.create(where, chip, name.replace("_", "-"), "arduino")
     project = yaml12.load((where / "domiot.yaml").read_text(encoding="utf-8"))
-    part: dict[str, Any] = {"id": "essai", "type": name}
     free = iter(FREE[chip])
-    if spec.pin != "none":
-        part["pin"] = next(free)
-    if spec.roles:
-        part["pins"] = {role: next(free) for role in spec.roles if not role.endswith("?")}
-        part["pins"].update({role: next(free) for role in OPTIONAL.get(name, ())})
+    part = wire("essai", name, chip, project, free)
+    if name in OPTIONAL:
+        part.setdefault("pins", {}).update({role: next(free) for role in OPTIONAL[name]})
     behind = [switch(part, test["via"])] if test.get("via") else []
-    if spec.bus:
-        part["bus"] = f"{spec.bus}0"
-        project["buses"] = {
-            part["bus"]: {
-                "type": spec.bus,
-                **dict(zip(ROLES[spec.bus], BUSES[chip][spec.bus], strict=True)),
-            }
-        }
-    if "pull" in spec.params:
-        part["pull"] = "up"
     part.update(test.get("part") or {})
     others = [{**other, "pin": next(free)} for other in test.get("with") or []]
     project["parts"] += [*behind, part, *others]

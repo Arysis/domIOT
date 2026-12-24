@@ -98,9 +98,37 @@ form.card, section.card { display: flex; flex-direction: column; gap: 14px; padd
 .home { flex: 1; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 40px; align-items: start;
   padding: 36px max(24px, calc(50vw - 540px)); background: var(--plan); }
 .home-new { display: grid; gap: 20px; }
-#root { overflow-wrap: anywhere; margin: 2px 0 18px; }
-.projects li button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; height: auto;
-  padding: 13px 16px; margin-bottom: 8px; background: var(--card); text-align: left; white-space: normal; border-radius: 10px; }
+.home .bar { margin-bottom: 16px; min-height: 34px; }
+.home .search input { background: var(--card); }
+.welcome { margin-bottom: 28px; }
+.welcome ol { margin: 18px 0 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 14px; }
+.welcome li { counter-increment: step; display: block; position: relative; padding-left: 40px; min-height: 28px; padding-top: 3px; }
+.welcome li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--ink); color: var(--card); display: grid; place-items: center; font-weight: 600; font-size: 13px; }
+.where { font-size: 13px; overflow-wrap: anywhere; margin-top: 22px; }
+.note { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; margin-bottom: 12px; border-radius: 10px;
+  background: var(--ink); color: var(--card); }
+.note button { background: transparent; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.home details { margin-top: 18px; }
+.home details.card { margin: 0; padding: 18px 22px; }
+.home summary { cursor: pointer; font-weight: 600; min-height: 24px; }
+.home details form { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+#trash-list { margin: 10px 0; }
+#trash-list li { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+#trash-list span { flex: 1; overflow-wrap: anywhere; }
+.projects li { position: relative; margin-bottom: 8px; }
+.projects li > button:first-child { display: flex; align-items: center; justify-content: flex-start; gap: 14px; width: 100%; height: auto;
+  min-height: 64px; padding: 10px 56px 10px 14px; background: var(--card); text-align: left; white-space: normal; border-radius: 10px; }
+.projects li > button:first-child > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.projects img { width: 44px; height: 44px; object-fit: contain; flex: none; }
+.projects .more { position: absolute; right: 8px; top: 13px; width: 38px; height: 38px; padding: 0; background: transparent; }
+.projects .more svg { width: 20px; height: 20px; }
+.projects .menu { position: absolute; right: 8px; top: 52px; z-index: 5; display: grid; padding: 6px; border-radius: 10px; background: var(--card);
+  box-shadow: var(--shadow); }
+.projects .menu button { justify-content: flex-start; background: transparent; min-height: 38px; }
+.projects .menu button:hover { background: var(--field); }
+.projects .rename { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px; background: var(--card); border-radius: 10px; }
+.projects .rename input { flex: 1 1 160px; }
 .projects strong { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .projects small { font-size: 13px; color: var(--mut); }
 .projects li.device { padding-left: 28px; }
@@ -306,6 +334,7 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 @media (max-width: 760px) {
   body > header { padding: 0 10px; gap: 6px; }
   #brand, #import, #go-home span { display: none; }
+  header:has(#go-home[hidden]) #brand { display: inline; }
   header #name { flex: 1; width: 0; }
   header > .grow { display: none; }
   #workshop { flex-direction: column; }

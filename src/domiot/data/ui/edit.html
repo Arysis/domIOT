@@ -26,6 +26,7 @@
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
     <symbol id="i-turn" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v4h-4"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle class="full" cx="5.5" cy="12" r="1.2"/><circle class="full" cx="12" cy="12" r="1.2"/><circle class="full" cx="18.5" cy="12" r="1.2"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></symbol>
   </svg>
   <header>
@@ -52,24 +53,47 @@
 
   <section id="home" class="home" hidden>
     <div class="home-list">
-      <h1>Mes projets</h1>
-      <p id="root" class="muted"></p>
+      <div id="welcome" class="welcome" hidden>
+        <h1>Bienvenue dans l'atelier</h1>
+        <p class="muted">Dessine un montage, écris son programme et regarde-le tourner, sans matériel.</p>
+        <ol>
+          <li><strong>Crée un projet.</strong> Il marche déjà : choisis juste avec quoi il démarre.</li>
+          <li><strong>Lance-le avec ▶.</strong> Appuie sur le bouton dessiné, la LED s'allume.</li>
+          <li><strong>Change-le.</strong> Ajoute un composant avec +, et insère son exemple de code.</li>
+        </ol>
+      </div>
+      <div id="projects-head" class="bar"><h1>Mes projets</h1><span class="grow"></span>
+        <label id="projects-search" class="search" hidden><svg><use href="#i-search"/></svg><input id="projects-filter" type="search" aria-label="Chercher un projet" placeholder="Chercher un projet"></label></div>
+      <p id="home-note" class="note" role="status" hidden></p>
       <ul id="projects" class="projects"></ul>
+      <details id="trash" hidden>
+        <summary>Corbeille (<span id="trash-count">0</span>)</summary>
+        <ul id="trash-list"></ul>
+        <button id="trash-empty" type="button">Vider la corbeille</button>
+      </details>
       <section id="ahead" class="card" aria-label="Outils de compilation" hidden>
         <h2>Préparer cet ordinateur</h2>
         <p id="ahead-text" class="muted"></p>
         <button id="ahead-arduino" type="button">Installer les outils C++</button>
         <button id="ahead-esphome" type="button">Installer les outils ESPHome</button>
       </section>
+      <p class="muted where">Dossier des projets : <span id="root"></span></p>
     </div>
     <div class="home-new">
       <form id="new-form" class="card">
         <h2>Nouveau projet</h2>
-        <p class="muted">Il démarre avec un bouton, une LED et un programme qui marche déjà.</p>
-        <label><span>Nom</span><input id="new-name" required placeholder="ma-veilleuse" pattern="[a-z0-9][a-z0-9\-]*" title="Minuscules, chiffres et tirets" spellcheck="false"></label>
+        <label><span>Nom</span><input id="new-name" placeholder="mon-projet" maxlength="60" spellcheck="false" autocomplete="off"></label>
         <label><span>Programme</span><select id="new-firmware">
           <option value="arduino">C++ (Arduino) : main.cpp</option>
           <option value="esphome">ESPHome : YAML, avec Home Assistant</option>
+        </select></label>
+        <label id="new-starter-label"><span>Il démarre avec</span><select id="new-starter">
+          <option value="led">Un bouton et une LED</option>
+          <option value="thermometer">+ un thermomètre (DHT22)</option>
+          <option value="light">+ un capteur de lumière</option>
+          <option value="motion">+ un détecteur de mouvement</option>
+          <option value="screen">+ un écran OLED</option>
+          <option value="servo">+ un servomoteur</option>
         </select></label>
         <label><span>Puce</span><select id="new-chip">
           <option value="c3">ESP32-C3</option>
@@ -78,8 +102,9 @@
         </select></label>
         <button class="primary" type="submit">Créer le projet</button>
       </form>
-      <form id="new-system" class="card">
-        <h2>Nouveau système</h2>
+      <details class="card">
+      <summary>Nouveau système de plusieurs appareils</summary>
+      <form id="new-system">
         <p class="muted">Plusieurs appareils à la même heure, avec un seul Home Assistant pour tous.</p>
         <label><span>Nom</span><input id="system-name" required placeholder="maison" spellcheck="false"></label>
         <label><span>Appareils, séparés par des virgules</span><input id="system-devices" required placeholder="detecteur, eclairage" spellcheck="false"></label>
@@ -89,6 +114,7 @@
         </select></label>
         <button type="submit">Créer le système</button>
       </form>
+      </details>
     </div>
   </section>
 

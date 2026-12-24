@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from domiot import editor, studio, wsock
+from domiot import editor, starters, studio, wsock
 from domiot.editor import EditorError, Project, Server
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,14 +25,17 @@ def server(tmp_path: Path):
     s.close()
 
 
-def test_the_studio_starts_on_the_list_of_projects(server: Server) -> None:
+def test_the_studio_starts_on_the_list_of_projects(server: Server, tmp_path: Path) -> None:
+    for name, at in (("maison", 1000), ("boite-aux-lettres", 2000)):  # the last saved first
+        for file in (tmp_path / name).rglob("*"):
+            os.utime(file, (at, at))
     hello = server.handle({"cmd": "hello"})
     assert hello["studio"] is True and hello["project"] is None
     names = [p["name"] for p in hello["projects"]]
     assert names == ["boite-aux-lettres", "maison", "maison/detecteur", "maison/eclairage"]
     boite = hello["projects"][0]
     assert boite["board"] == "esp32-c3-devkitm-1" and boite["firmware"] == "platformio"
-    assert hello["projects"][1] == {"name": "maison", "kind": "system",
+    assert hello["projects"][1] == {"name": "maison", "changed": 1000, "kind": "system",
                                     "devices": ["detecteur", "eclairage"]}  # fmt: skip
     with pytest.raises(EditorError, match="open a project first"):
         server.handle({"cmd": "files"})
@@ -394,3 +397,85 @@ def test_connections_that_never_log_in_are_limited(tmp_path: Path) -> None:
         assert json.loads(owner.receive())["ok"]
     finally:
         s.close()
+
+
+def test_a_project_is_renamed_with_its_name(server: Server, tmp_path: Path) -> None:
+    server.handle({"cmd": "new_project", "name": "lampe", "firmware": "arduino"})
+    file = tmp_path / "lampe" / "domiot.yaml"
+    file.write_text(file.read_text(encoding="utf-8").replace("name: lampe", "name: lampe  # ici"))
+    (tmp_path / "lampe" / ".domiot").mkdir()
+    reply = server.handle({"cmd": "rename_project", "name": "lampe", "new": "garage"})
+    names = {p["name"] for p in reply["projects"]}
+    assert reply["made"] == "garage" and "garage" in names and "lampe" not in names
+    text = (tmp_path / "garage" / "domiot.yaml").read_text(encoding="utf-8")
+    assert "name: garage  # ici\n" in text
+    assert not (tmp_path / "garage" / ".domiot").exists()  # built for the other folder
+    # This page still had it open: it does not bring the old folder back
+    with pytest.raises(EditorError, match="renamed or deleted"):
+        server.handle({"cmd": "write_file", "path": "a.txt", "text": "x"})
+    assert not (tmp_path / "lampe").exists()
+    server.handle({"cmd": "new_project", "name": "lampe", "firmware": "arduino"})
+    for new in ("garage", "Garage!", "../x", ""):
+        with pytest.raises(studio.StudioError):
+            server.handle({"cmd": "rename_project", "name": "lampe", "new": new})
+
+
+def test_a_copy_is_another_project(server: Server, tmp_path: Path) -> None:
+    server.handle({"cmd": "new_project", "name": "lampe", "firmware": "arduino"})
+    (tmp_path / "lampe" / "firmware" / ".pio").mkdir()
+    assert server.handle({"cmd": "duplicate_project", "name": "lampe"})["made"] == "lampe-2"
+    assert server.handle({"cmd": "duplicate_project", "name": "lampe-2"})["made"] == "lampe-3"
+    text = (tmp_path / "lampe-3" / "domiot.yaml").read_text(encoding="utf-8")
+    assert "name: lampe-3\n" in text
+    assert not (tmp_path / "lampe-2" / "firmware" / ".pio").exists()
+
+
+def test_a_deleted_project_comes_back(server: Server, tmp_path: Path) -> None:
+    server.handle({"cmd": "new_project", "name": "lampe", "firmware": "arduino"})
+    before = (tmp_path / "lampe" / "domiot.yaml").read_bytes()
+    gone = server.handle({"cmd": "delete_project", "name": "lampe"})
+    assert "lampe" not in {p["name"] for p in gone["projects"]}
+    assert [t["name"] for t in gone["trash"]] == ["lampe"]
+    server.handle({"cmd": "new_project", "name": "lampe", "firmware": "arduino"})
+    with pytest.raises(studio.StudioError, match="already a folder"):
+        server.handle({"cmd": "restore_project", "key": gone["key"]})
+    server.handle({"cmd": "rename_project", "name": "lampe", "new": "autre"})
+    server.handle({"cmd": "restore_project", "key": gone["key"]})
+    assert (tmp_path / "lampe" / "domiot.yaml").read_bytes() == before
+
+
+def test_only_what_is_in_the_trash_is_deleted_for_good(server: Server, tmp_path: Path) -> None:
+    for name in ("un", "deux"):
+        server.handle({"cmd": "new_project", "name": name, "firmware": "arduino"})
+    key = server.handle({"cmd": "delete_project", "name": "un"})["key"]
+    left = server.handle({"cmd": "delete_project", "name": "deux"})["key"]
+    after = server.handle({"cmd": "empty_trash", "keys": [key, "../un", "..", ""]})
+    assert [t["key"] for t in after["trash"]] == [left]
+    for bad in ("../un", "", "..", key):
+        with pytest.raises(studio.StudioError):
+            server.handle({"cmd": "restore_project", "key": bad})
+    for bad in ("../un", ".trash", "", "rien"):
+        with pytest.raises(studio.StudioError):
+            server.handle({"cmd": "delete_project", "name": bad})
+
+
+def test_a_systems_device_stays_in_its_system(server: Server) -> None:
+    server.handle({"cmd": "new_system", "name": "ferme", "devices": ["a", "b"]})
+    with pytest.raises(studio.StudioError, match=r"system\.yaml"):
+        server.handle({"cmd": "delete_project", "name": "ferme/a"})
+    made = server.handle({"cmd": "rename_project", "name": "ferme", "new": "chalet"})
+    names = {p["name"] for p in made["projects"]}
+    assert {"chalet", "chalet/a", "chalet/b"} <= names and "ferme" not in names
+
+
+@pytest.mark.parametrize("chip", ["c3", "s3", "esp32"])
+@pytest.mark.parametrize("starter", list(starters.STARTERS))
+def test_every_starter_is_a_project_without_errors(server: Server, chip: str, starter: str) -> None:
+    made = server.handle(
+        {"cmd": "new_project", "name": "essai", "firmware": "arduino", "chip": chip,
+         "starter": starter}
+    )  # fmt: skip
+    added = starters.STARTERS[starter]
+    assert len(made["project"]["parts"]) == (3 if added else 2)
+    issues = server.handle({**made, "cmd": "check"})["issues"]
+    assert [i for i in issues if i["severity"] == "error"] == []

@@ -60,7 +60,7 @@ def main() -> int:
             page.on("console", lambda m: m.type == "error" and errors.append(m.text))
             page.goto(url)
             page.wait_for_selector("#home:not([hidden])")
-            assert "Aucun projet" in page.locator("#projects").inner_text()
+            assert page.is_visible("#welcome") and page.locator("#projects li").count() == 0
 
             # A new project, from the page
             page.fill("#new-name", "veilleuse")
@@ -117,6 +117,7 @@ def main() -> int:
             # A system of two devices, from the page; a device opens as a project
             page.click("#go-home")
             page.wait_for_selector("#home:not([hidden])")
+            page.click("#home details.card summary")
             page.fill("#system-name", "maison")
             page.fill("#system-devices", "detecteur, eclairage")
             page.click("#new-system button[type=submit]")

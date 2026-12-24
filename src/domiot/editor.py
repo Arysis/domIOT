@@ -577,6 +577,17 @@ class Ahead:
             self.timers[folder] = timer
         timer.start()
 
+    def halt(self, folder: Path) -> None:
+        """Nothing builds in this folder any more: it is about to move."""
+        with self.lock:
+            inside = [f for f in (*self.timers, *self.pending) if f.is_relative_to(folder)]
+            here = self.folder is not None and self.folder.is_relative_to(folder)
+            proc = self.proc if here else None
+        for f in inside:
+            self.cancel(f)
+        if proc is not None:
+            stopping.ask(proc, timeout=10)
+
     def cancel(self, folder: Path) -> None:
         with self.lock:
             timer = self.timers.pop(folder, None)
@@ -801,7 +812,13 @@ class Server:
 
     def _current(self, conn: wsock.Connection | None) -> Project | None:
         """The project a page works on."""
-        return self.opened.get(conn) if self.workspace is not None else self.project
+        if self.workspace is None:
+            return self.project
+        project = self.opened.get(conn)
+        if project is not None and not project.folder.is_dir():
+            # Another page did it: saving here would bring half of a project back
+            raise EditorError("this project was renamed or deleted: go back to the list")
+        return project
 
     def _new_runner(self, folder: Path) -> Runner:
         return Runner(folder, self.run_args, functools.partial(self._run_send, folder))
@@ -856,6 +873,7 @@ class Server:
             out["projects"] = self.workspace.projects()
             out["root"] = str(self.workspace.root.resolve())
             out["tools"] = self.preparer.view()
+            out["trash"] = self.workspace.trash()
         project = self._current(conn)
         if project is None:
             return {**out, "project": None}
@@ -868,19 +886,62 @@ class Server:
             loaded["opened"] = project.folder.relative_to(self.workspace.root).as_posix()
         return {**out, **loaded, "files": studio.Files(project.folder).list()}
 
+    def _list(self) -> dict[str, Any]:
+        assert self.workspace is not None
+        return {
+            "projects": self.workspace.projects(),
+            "trash": self.workspace.trash(),
+            "tools": self.preparer.view(),
+        }
+
+    def _change_list(self, cmd: str, message: dict[str, Any]) -> dict[str, Any]:
+        """Rename, copy, delete: "made" is the project it gives, "key" where it went."""
+        assert self.workspace is not None
+        name = str(message.get("name") or "")
+        key = str(message.get("key") or "")
+        out: dict[str, Any] = {}
+        if cmd == "restore_project":
+            out["made"] = self.workspace.restore(key).name
+        elif cmd == "empty_trash":
+            keys = message.get("keys")
+            self.workspace.empty_trash([str(k) for k in keys] if isinstance(keys, list) else [])
+        else:
+            folder = self.workspace.own(name)
+            known = buildcache.known(folder)
+            if cmd == "duplicate_project":
+                made = self.workspace.duplicate(name)
+            else:
+                runs = [r.folder for r in [self.runner] if r.running]
+                if self.system_runner.running:
+                    runs.append(self.workspace.root / self.system_runner.name)
+                if any(f.is_relative_to(folder) for f in runs):
+                    raise EditorError(f"a run of {name} is already going: stop it first")
+                self.ahead.halt(folder)
+                if cmd == "delete_project":
+                    return {"key": self.workspace.delete(name), **self._list()}
+                made = self.workspace.rename(name, str(message.get("new") or ""))
+            if known:
+                buildcache.remember(made)
+            out["made"] = made.name
+        return {**out, **self._list()}
+
     def _studio(
         self, cmd: str, message: dict[str, Any], conn: wsock.Connection | None
     ) -> dict[str, Any] | None:
         """The studio's commands: the list of projects and a project's text files."""
         systems = ("new_system", "open_system", "write_system", "add_device", "run_system")
+        listed = ("rename_project", "duplicate_project", "delete_project", "restore_project",
+                  "empty_trash")  # fmt: skip
         if (
-            cmd in ("projects", "prepare", "new_project", "open", *systems)
+            cmd in ("projects", "prepare", "new_project", "open", *listed, *systems)
             and self.workspace is None
         ):
             raise EditorError("this is domiot edit, on one project: domiot studio lists them")
         if cmd == "projects":
             assert self.workspace is not None
-            return {"projects": self.workspace.projects(), "tools": self.preparer.view()}
+            return self._list()
+        if cmd in listed:
+            return self._change_list(cmd, message)
         if cmd == "prepare":
             return {"tools": self.preparer.start(str(message.get("firmware") or "arduino"))}
         if cmd == "new_project":
@@ -888,7 +949,8 @@ class Server:
             name = str(message.get("name") or "")
             firmware = str(message.get("firmware") or "esphome")
             chip = str(message.get("chip") or "c3")
-            buildcache.remember(self.workspace.create(name, chip, firmware))
+            starter = str(message.get("starter") or "led")
+            buildcache.remember(self.workspace.create(name, chip, firmware, starter))
             return self._open(name, conn)
         if cmd == "open":
             return self._open(str(message.get("name") or ""), conn)
@@ -1183,7 +1245,8 @@ class Server:
                 return self.runner.start(str(scenario) if scenario else None, _broker(project))
         raise EditorError(
             f"unknown command {cmd!r} (hello, check, insert_example, save, run_start, run_cmd, run_stop, "
-            "import_wokwi, projects, prepare, new_project, open, files, read_file, write_file, "
+            "import_wokwi, projects, prepare, new_project, "
+            "rename_project, duplicate_project, delete_project, restore_project, empty_trash, open, files, read_file, write_file, "
             "delete_file, new_scenario)"
         )
 

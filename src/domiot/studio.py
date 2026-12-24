@@ -11,14 +11,17 @@ the editor's security (ADR 0012): 127.0.0.1, a token, the Host and Origin checke
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import re
+import shutil
+import time
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from . import newproject, yaml12
+from . import newproject, starters, yaml12
 from .project import PROJECT_FILE
 
 SYSTEM_FILE = "system.yaml"
@@ -28,10 +31,14 @@ TEXT_SUFFIXES = {
 }  # fmt: skip
 TEXT_NAMES = {"CMakeLists.txt", "Kconfig", "sdkconfig.defaults", ".gitignore"}
 SKIP_DIRS = {".domiot", ".esphome", ".pio", "build", "managed_components", ".git", "__pycache__"}
+# What a build leaves: made again, and tied to the folder it was made in
+BUILT = (".domiot", ".esphome", ".pio", "__pycache__")
+TRASH = ".trash"
 SKIP_FILES = {"editor.json"}  # the drawing's positions: the editor writes it
 MAX_BYTES = 512 * 1024
 MAX_FILES = 400
 _NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}[a-z0-9]$|^[a-z0-9]$")
+_TRASHED = re.compile(r"^(\d{13})-(.+)$")
 _SCENARIO_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,40}$")
 
 SCENARIO = """\
@@ -92,6 +99,15 @@ def _summary(folder: Path) -> dict[str, Any] | None:
     return None
 
 
+def _changed(folder: Path) -> float:
+    """When the project was last saved: the studio writes one of these each time."""
+    times = [0.0]
+    for name in (PROJECT_FILE, SYSTEM_FILE, "editor.json", "firmware/src/main.cpp"):
+        with contextlib.suppress(OSError):
+            times.append((folder / name).stat().st_mtime)
+    return max(times)
+
+
 class Workspace:
     """The studio's folder: one sub-folder per project (or per system of devices)."""
 
@@ -99,17 +115,19 @@ class Workspace:
         self.root = root
 
     def projects(self) -> list[dict[str, Any]]:
-        """Each project: name (its folder, "system/device" for a system's device)."""
+        """Each project, the last saved first: name (its folder, "system/device" for a
+        system's device)."""
         found: list[dict[str, Any]] = []
         if not self.root.is_dir():
             return found
-        for folder in sorted(p for p in self.root.iterdir() if p.is_dir()):
+        folders = sorted(p for p in self.root.iterdir() if p.is_dir())
+        for folder in sorted(folders, key=_changed, reverse=True):
             if folder.name.startswith("."):
                 continue
             info = _summary(folder)
             if info is None:
                 continue
-            found.append({"name": folder.name, **info})
+            found.append({"name": folder.name, "changed": _changed(folder), **info})
             for device in info.get("devices", []):
                 sub = _summary(folder / device)
                 if sub is not None and sub["kind"] == "project":
@@ -126,7 +144,8 @@ class Workspace:
             raise StudioError(f"no project {name!r}")
         return folder
 
-    def create(self, name: str, chip: str = "c3", firmware: str = "esphome") -> Path:
+    def _new(self, name: str) -> Path:
+        """The folder of a name that no project has."""
         if not _NAME.match(str(name)):
             raise StudioError(
                 f"{name!r}: a project's name is lowercase letters, digits and dashes, "
@@ -135,11 +154,111 @@ class Workspace:
         dest = self.root / name
         if dest.exists():
             raise StudioError(f"there is already a folder {name}")
+        return dest
+
+    def own(self, name: str) -> Path:
+        """A project or a system that can be renamed, copied or deleted from the list."""
+        if "/" in str(name):
+            raise StudioError("a device belongs to its system: change it in system.yaml")
+        return self.folder(name)
+
+    def rename(self, name: str, new: str) -> Path:
+        source, dest = self.own(name), self._new(new)
+        _move(source, dest)
+        _renamed(dest, name, new)
+        for built in BUILT:
+            shutil.rmtree(dest / built, ignore_errors=True)
+        return dest
+
+    def duplicate(self, name: str) -> Path:
+        """A copy, named after it: lamp-2, or the next number that is free."""
+        source = self.own(name)
+        base = re.sub(r"-\d+$", "", name)
+        number = 2
+        while (self.root / f"{base[:28].rstrip('-')}-{number}").exists():
+            number += 1
+        dest = self._new(f"{base[:28].rstrip('-')}-{number}")
         try:
-            newproject.create(dest, chip=chip, name=name, firmware=firmware)
+            shutil.copytree(
+                source, dest, symlinks=True, ignore=shutil.ignore_patterns(*BUILT, ".git")
+            )
+        except (OSError, shutil.Error) as exc:
+            shutil.rmtree(dest, ignore_errors=True)
+            raise StudioError(f"{name} was not copied: {exc}") from None
+        _renamed(dest, name, dest.name)
+        return dest
+
+    # The trash: .trash/<time>-<name>, in the studio's folder. Nothing leaves it by itself
+
+    def delete(self, name: str) -> str:
+        """To the trash; returns its key there."""
+        source = self.own(name)
+        key = f"{time.time_ns() // 1_000_000}-{name}"
+        (self.root / TRASH).mkdir(exist_ok=True)
+        _move(source, self.root / TRASH / key)
+        return key
+
+    def trash(self) -> list[dict[str, Any]]:
+        """What is in it, the last deleted first."""
+        found = []
+        with contextlib.suppress(OSError):
+            for path in (self.root / TRASH).iterdir():
+                hit = _TRASHED.match(path.name)
+                if hit and path.is_dir() and not path.is_symlink():
+                    found.append({"key": path.name, "name": hit[2], "deleted": int(hit[1]) / 1000})
+        return sorted(found, key=lambda t: -float(t["deleted"]))
+
+    def restore(self, key: str) -> Path:
+        if not any(t["key"] == key for t in self.trash()):
+            raise StudioError("this project is no longer in the trash")
+        name = key.split("-", 1)[1]
+        dest = self.root / name
+        if dest.exists():
+            raise StudioError(f"there is already a folder {name}")
+        _move(self.root / TRASH / key, dest)
+        return dest
+
+    def empty_trash(self, keys: list[str]) -> None:
+        """For good, what the page showed: not what another page deleted since."""
+        for item in self.trash():
+            if item["key"] in keys:
+                shutil.rmtree(self.root / TRASH / item["key"], ignore_errors=True)
+        if any(item["key"] in keys for item in self.trash()):
+            raise StudioError("some files of the trash could not be deleted: a program uses them")
+
+    def create(
+        self, name: str, chip: str = "c3", firmware: str = "esphome", starter: str = "led"
+    ) -> Path:
+        dest = self._new(name)
+        try:
+            if firmware == "arduino":
+                starters.create(dest, chip, name, starter)
+            else:
+                newproject.create(dest, chip=chip, name=name, firmware=firmware)
         except newproject.NewProjectError as exc:
             raise StudioError(str(exc)) from None
         return dest
+
+
+def _move(source: Path, dest: Path) -> None:
+    try:
+        source.rename(dest)
+    except OSError as exc:  # Windows: a file open in another program holds the folder
+        raise StudioError(
+            f"{source.name} is in use: close the programs that use its files, then try again "
+            f"({exc.strerror or exc})"
+        ) from None
+
+
+def _renamed(folder: Path, old: str, new: str) -> None:
+    """The name: line follows the folder's, when it was the same."""
+    for file in (folder / PROJECT_FILE, folder / SYSTEM_FILE):
+        with contextlib.suppress(OSError, UnicodeDecodeError):
+            text = file.read_bytes().decode("utf-8")
+            line = rf"(?m)^(name:[ \t]*)(['\"]?){re.escape(old)}\2(?=[ \t\r]*(?:#.*)?$)"
+            changed = re.sub(line, rf"\g<1>\g<2>{new}\g<2>", text, count=1)
+            if changed != text:
+                file.write_bytes(changed.encode("utf-8"))
 
 
 class System:
