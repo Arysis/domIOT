@@ -26,8 +26,9 @@ supply wires (3V3, 5V, GND) are drawn by themselves; `domiot check` runs as you 
 A pump or a lamp can also go to the output of a relay or a MOSFET (`through: relais.no`), and
 "Montage" has a breadboard: drop the parts on it, and wire from hole to hole.
 Ctrl+S saves the code, `domiot.yaml` and `editor.json` (where the parts are on the plan);
-when the wiring changed, only the comments at the top of `domiot.yaml` are kept. The ▶
-button saves and plays a scenario: the parts show their state on the plan, sliders set
+when the wiring changed, only the lines of `domiot.yaml` that say it change, so its comments
+stay. If the file was changed elsewhere meanwhile (another page, a text editor), the studio
+asks which version to keep. The ▶ button saves and plays a scenario: the parts show their state on the plan, sliders set
 the temperature, the light and the other quantities, and buttons play the parts'
 actions. "Importer de Wokwi" takes the wiring of a Wokwi `diagram.json`.
 

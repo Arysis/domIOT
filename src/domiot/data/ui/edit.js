@@ -99,6 +99,7 @@ function listen() {
     msg.ok ? w.resolve(msg) : w.reject(Object.assign(new Error(fr(msg.error)), { conflict: msg.conflict }));
   };
   socket.onclose = () => {
+    watchBuild("");
     setState("déconnecté", "failed");
     $("save").disabled = $("run").disabled = true;
     for (const w of waiting.values()) w.reject(new Error("La connexion avec domIOT est coupée : relance domiot studio, puis recharge la page."));
@@ -143,7 +144,7 @@ function start(msg) {
   studio = !!msg.studio;
   fillGroups();
   fillPicker();
-  if (studio) { projectsList = msg.projects || []; $("root").textContent = msg.root || ""; }
+  if (studio) { projectsList = msg.projects || []; $("root").textContent = msg.root || ""; showTools(msg.tools); }
   if (!msg.project) { show("home"); return; }
   loadProject(msg);
 }
@@ -178,6 +179,7 @@ function loadProject(msg) {
   setRunning(!!msg.running);
   if (!runActive) { $("panel").hidden = true; setNote(""); }
   if (msg.running === "live") refresh();
+  if (msg.running === "starting") watchBuild("run", msg.running_for);
   if (broken) fail(fr(broken));
   readFile("domiot.yaml", false).then(() => openTab(broken ? "domiot.yaml" : firmwareFile() || "domiot.yaml"));
   draw();
@@ -214,7 +216,7 @@ function leaving() {
 
 function goHome() {
   if (!leaving()) return;
-  call("projects").then((r) => { projectsList = r.projects; sessionStorage.removeItem("domiot-studio-open"); show("home"); }, (e) => fail(e.message));
+  call("projects").then((r) => { projectsList = r.projects; showTools(r.tools); sessionStorage.removeItem("domiot-studio-open"); show("home"); }, (e) => fail(e.message));
 }
 
 function entry(title, small, open, cls = "") {
@@ -252,6 +254,73 @@ function createProject(e) {
     projectsList = r.projects || projectsList;
     loadProject(r);
   }, (err) => fail(err.message));
+}
+
+// The build tools, installed before the first project instead of during its first run
+function showTools(tools) {
+  const going = tools && tools.going;
+  $("ahead").hidden = !tools || (tools.arduino && tools.esphome && !going);
+  for (const kind of ["arduino", "esphome"]) $(`ahead-${kind}`).hidden = !!going || !tools || tools[kind];
+  if (going) { if (watching !== "tools") watchBuild("tools", going.for); return; }
+  if (watching === "tools") watchBuild("");
+  $("ahead-text").textContent = tools && tools.arduino
+    ? "Les outils C++ sont prêts. Ceux d'ESPHome s'installent à part (plusieurs Go)."
+    : "Le premier programme a besoin d'environ 4 Go d'outils. Installe-les maintenant : tes projets se lanceront ensuite en quelques secondes.";
+}
+
+function installTools(kind) {
+  fail("");
+  call("prepare", { firmware: kind }).then((r) => showTools(r.tools), (e) => fail(e.message));
+}
+
+// --- What a build is doing, and for how long ---------------------------------------------
+
+let watching = "";         // "" | "run" | "tools": who builds
+let buildStage = "";
+let buildFiles = 0;
+let buildStart = 0;
+let buildTimer = null;
+
+// PlatformIO's, ESPHome's, ESP-IDF's and Docker's lines -> what it means here
+const STAGES = [
+  [/^(Tool|Platform) Manager: (Installing|Updating)|Unable to find image|Pulling from|Pulling fs layer|Downloading (?!0%)\S+\.(tar|zip)|Installing ESP-IDF/i, "téléchargement des outils, la première fois seulement"],
+  [/^Library Manager: Installing/, "installation des bibliothèques"],
+  [/^(Compiling|Archiving|Indexing) |^Retrieved `/, "compilation"],
+  [/^Linking |^Building \S+\.(bin|elf)|Generating binary image/, "assemblage du programme"],
+  [/^INFO (Generating|Reading|Compiling)/, "préparation d'ESPHome"],
+];
+
+function watchBuild(who, since = 0) {
+  watching = who;
+  clearInterval(buildTimer);
+  if (!who) return;
+  buildStage = "";
+  buildFiles = 0;
+  buildStart = Date.now() - since * 1000;
+  buildTimer = setInterval(showBuild, 1000);
+  showBuild();
+}
+
+function buildLines(lines) {
+  if (!watching) return;
+  for (const line of lines) {
+    const ninja = /^\[(\d+)\/(\d+)\] /.exec(line);
+    if (ninja) { buildStage = `compilation, ${Math.floor((100 * ninja[1]) / ninja[2])} %`; continue; }
+    const stage = STAGES.find(([pattern]) => pattern.test(line));
+    if (!stage) continue;
+    buildStage = stage[1];
+    if (/^(Compiling|Retrieved) /.test(line)) buildFiles++;
+    if (buildStage === "compilation" && buildFiles) buildStage += `, ${buildFiles} fichier${buildFiles > 1 ? "s" : ""}`;
+  }
+  showBuild();
+}
+
+function showBuild() {
+  const s = Math.max(0, Math.round((Date.now() - buildStart) / 1000));
+  const time = s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+  const what = buildStage ? ` : ${buildStage}` : "";
+  if (watching === "tools") $("ahead-text").textContent = `Installation des outils${what} (${time}). Tu peux créer un projet pendant ce temps.`;
+  else setNote(`La simulation se prépare${what} (${time})`, "building");
 }
 
 // --- Systems in the studio: several devices on one clock ------------------------------
@@ -2144,7 +2213,7 @@ function fillScenarios(names) {
   $("run").disabled = !canRun();
 }
 
-function setNote(text, kind = "") { const n = $("run-note"); n.textContent = text; n.className = kind; n.hidden = !text; }
+function setNote(text, kind = "") { const n = $("run-note"); n.textContent = text; n.className = kind; n.hidden = !text; n.setAttribute("aria-live", kind === "building" ? "off" : "polite"); }
 
 async function startRun() {
   if (!canRun()) return;
@@ -2156,12 +2225,13 @@ async function startRun() {
   try {
     if (!await save()) return;
     if (issues.some((i) => i.severity === "error")) { openPanel("issues"); fail("Corrige d'abord les erreurs de la liste des problèmes."); return; }
-    setNote("La simulation se prépare. La première compilation du programme peut durer plus de dix minutes.");
+    watchBuild("run");
     await call("run_start", { project, header, layout, ...base(YAML), scenario: $("scenario").value });
     setRunning(true);
   } catch (e) {
+    watchBuild("");
     setNote("");
-    fail(e.message);
+    saveFailed(e, startRun);
   } finally {
     starting = false;
     $("run").disabled = !canRun();
@@ -2221,6 +2291,7 @@ function setSpeed() { return quietly("speed", { x: speed === "max" ? null : Numb
 
 // The run is ready: the sensors as they were set, the speed, then it plays
 async function runStarted() {
+  watchBuild("");
   setNote("");
   // A program's own prints first; ESPHome's log is long, the journal says more
   openPanel((project.firmware || {}).esphome ? "events" : "serial");
@@ -2235,6 +2306,7 @@ function stopRun() {
   // At the end of the scenario, resuming ends the run with its checks
   if (ended) { quietly("resume"); return; }
   stopping = true;
+  watchBuild("");
   setNote("La simulation s'arrête…");
   call("run_stop").catch((e) => fail(e.message));
 }
@@ -2253,10 +2325,20 @@ function pushed(msg) {
     case "run_starting":
       if (!project) return;
       if (!runActive) setRunning(true);  // started from another page on this project
-      setNote("La simulation se prépare. La première compilation du programme peut durer plus de dix minutes.");
+      if (watching !== "run") watchBuild("run");
       return;
     case "run_output":
-      if (project) print("build", msg.lines);
+      if (project) { print("build", msg.lines); if (watching === "run") buildLines(msg.lines); }
+      return;
+    case "prepare_line":
+      if (watching === "tools") buildLines([msg.line]);
+      return;
+    case "prepare_exit":
+      showTools(msg.tools);
+      if (msg.code !== 0) {
+        const why = msg.tail.split("\n").reverse().find((l) => /^Cannot (prepare|install):/.test(l));
+        fail(why ? fr(why) : `L'installation des outils a échoué :\n${msg.tail.split("\n").slice(-6).join("\n")}`);
+      }
       return;
     case "run_started":
       if (project) runStarted();
@@ -2264,6 +2346,7 @@ function pushed(msg) {
     case "run_exit": {
       if (!project) return;
       const failed = [...$("events").querySelectorAll(".check.bad")].length;
+      watchBuild("");
       setRunning(false);
       if (msg.errors && msg.errors.length && !stopping) { stopping = false; buildFailed(msg.errors); return; }
       if (stopping) setNote("Simulation arrêtée.");
@@ -2691,6 +2774,8 @@ function setup() {
   on("add", "click", () => ($("picker").hidden ? openPicker() : closePicker()));
   on("filter", "input", fillPicker);
   on("undo", "click", undo);
+  on("ahead-arduino", "click", () => installTools("arduino"));
+  on("ahead-esphome", "click", () => installTools("esphome"));
   on("zoom-in", "click", () => zoomBy(1.25));
   on("zoom-out", "click", () => zoomBy(1 / 1.25));
   on("fit", "click", fit);

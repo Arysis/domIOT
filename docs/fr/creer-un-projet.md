@@ -74,8 +74,15 @@ avec une recherche. Clique sur l'un d'eux pour le poser, puis tire un fil de sa 
 jusqu'à une broche de la carte. L'alimentation (3V3, 5V, GND) se relie toute seule sur le
 dessin. `domiot.yaml` se remplit à mesure, et ses problèmes s'affichent sous le code.
 Ctrl+Z annule. Ctrl+S enregistre tout : le code, `domiot.yaml` et `editor.json` (la place
-des composants). Quand le montage change, seuls les commentaires du haut de `domiot.yaml`
-sont gardés.
+des composants). Quand le montage change, seules les lignes concernées de `domiot.yaml`
+changent : tes commentaires restent. Si le fichier a été modifié ailleurs entre-temps (une
+autre page, VS Code), l'atelier demande quelle version garder.
+
+La première compilation d'un ordinateur télécharge environ 4 Go d'outils. Pour ne pas
+l'attendre au premier ▶, clique sur « Installer les outils C++ » dans la page des projets, ou
+lance `domiot prepare` (`domiot prepare esphome` pour ESPHome). Ensuite un nouveau projet
+reprend ce que les autres ont compilé, et une simulation relancée sans changement ne
+recompile rien.
 
 Une pompe, une vanne ou une lampe se commande à travers un relais ou un MOSFET : relie le
 relais à la carte, puis tire un fil de la pompe à la sortie du relais (NO : alimentée quand il

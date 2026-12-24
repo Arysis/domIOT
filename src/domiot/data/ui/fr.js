@@ -36,6 +36,9 @@ const RULES = [
   ["['‘](.+?)['’] was not declared in this scope(?:; did you mean ['‘](.+?)['’]\\?)?", (m) => `« ${m[1]} » n'est pas déclaré ici${m[2] ? ` ; peut-être « ${m[2]} » ?` : ""}`],
   ["(\\S+\\.h\\w*): No such file or directory", "$1 est introuvable : ajoute sa bibliothèque dans platformio.ini, sous lib_deps"],
   // The build
+  ["Cannot (?:prepare|install): ([^]+)", (m) => `installation impossible : ${fr(m[1])}`],
+  ["PlatformIO not found.*", "PlatformIO n'est pas installé : lance « pip install platformio », puis relance l'atelier"],
+  ["(?:Cannot start: )?neither the esphome command .*", "il faut Docker (ou la commande esphome) pour compiler un projet ESPHome : installe Docker Desktop, puis relance l'atelier"],
   ["Cannot start: PlatformIO not found.*", "PlatformIO n'est pas installé : lance « pip install platformio », puis relance l'atelier"],
   ["Cannot start: this DomIOT-qemu plays the sensors.*", "L'émulateur installé est trop ancien pour cette carte : lance « domiot emulator install », puis relance l'atelier"],
   ["Cannot start: the firmware build failed.*", "La compilation a échoué : le détail est dans l'onglet Compilation"],
@@ -123,6 +126,7 @@ const RULES = [
   ["(?:.*[\\\\/])?(\\S+) is not valid YAML: ([^]+)", "$1 n'est pas un YAML valable : $2"],
   ["(?:.*[\\\\/])?(\\S+), line (\\d+): (\\S+): (.+)", (m) => `${m[1]}, ligne ${m[2]}, ${m[3]} : ${fr(m[4])}`],
   ["(?:.*[\\\\/])?(\\S+) is not a mapping", "$1 doit contenir des lignes « clé: valeur »"],
+  ["the tools are already being installed", "les outils sont déjà en cours d'installation"],
   ["a run is already going: stop it first", "une simulation tourne déjà : arrête-la d'abord"],
   ["a run of (\\S+) is already going: stop it first", "une simulation de $1 tourne déjà : arrête-la d'abord"],
   ["a system's run is already going: stop it first", "la simulation d'un système tourne déjà : arrête-la d'abord"],

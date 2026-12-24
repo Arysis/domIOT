@@ -17,6 +17,7 @@ the project folder, and starts one program: domiot run, on this project.
 
 from __future__ import annotations
 
+import collections
 import contextlib
 import functools
 import hashlib
@@ -38,7 +39,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
-from . import api, catalogue, guides, stopping, studio, units, wokwi, wsock, yaml12
+from . import api, catalogue, guides, prepare, stopping, studio, units, wokwi, wsock, yaml12
 from .project import PROJECT_FILE, check_project
 from .yamltext import header_of, patch, plain, to_yaml
 
@@ -304,6 +305,7 @@ class Runner:
         self.client: api.Client | None = None
         self.out: Path | None = None
         self.sent = 0  # bytes of the build's output the page has
+        self.since = 0.0  # when it started
         self.lock = threading.Lock()
 
     @property
@@ -325,6 +327,7 @@ class Runner:
         self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=self.folder,
                                      **stopping.child_flags())  # fmt: skip
         log.close()
+        self.since = time.monotonic()
         threading.Thread(target=self._follow, daemon=True).start()
         return {"out": str(self.out), "command": shlex.join(cmd[1:])}
 
@@ -472,6 +475,56 @@ class SystemRunner:
             stopping.ask(proc)
 
 
+class Preparer:
+    """`domiot prepare` in a child process: the build tools before the first project. Its
+    output goes to the pages, which show how far it is."""
+
+    TAIL = 30
+
+    def __init__(self, send: Any):
+        self.send = send
+        self.proc: subprocess.Popen[str] | None = None
+        self.kind = ""
+        self.since = 0.0
+
+    @property
+    def running(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None
+
+    def view(self) -> dict[str, Any]:
+        """What the page shows of the tools: here or not, or on their way."""
+        going = {"kind": self.kind, "for": round(time.monotonic() - self.since)}
+        return {**prepare.ready(), "going": going if self.running else None}
+
+    def start(self, kind: str) -> dict[str, Any]:
+        if self.running:
+            raise EditorError("the tools are already being installed")
+        if kind not in prepare.KINDS:
+            raise EditorError(f"no tools for {kind!r}")
+        self.proc = subprocess.Popen(
+            [sys.executable, "-u", "-m", "domiot", "prepare", kind],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            encoding="utf-8", errors="replace", **stopping.child_flags(),
+        )  # fmt: skip
+        self.kind, self.since = kind, time.monotonic()
+        threading.Thread(target=self._follow, args=(self.proc,), daemon=True).start()
+        return self.view()
+
+    def _follow(self, proc: subprocess.Popen[str]) -> None:
+        assert proc.stdout is not None
+        tail: collections.deque[str] = collections.deque(maxlen=self.TAIL)
+        for line in proc.stdout:
+            tail.append(line.rstrip("\n"))
+            self.send({"msg": "prepare_line", "line": tail[-1]})
+        code = proc.wait()
+        self.send({"msg": "prepare_exit", "code": code, "tail": "\n".join(tail),
+                   "tools": self.view()})  # fmt: skip
+
+    def stop(self) -> None:
+        if self.proc is not None:
+            stopping.ask(self.proc)
+
+
 # --- The server -----------------------------------------------------------------------
 
 
@@ -588,6 +641,7 @@ class Server:
         )  # fmt: skip
         self.runner = self._new_runner(project.folder if project else Path("."))
         self.system_runner = SystemRunner(self.broadcast, self.run_args)
+        self.preparer = Preparer(self.broadcast)
         self.port = self.ws.port
         self.url = f"http://127.0.0.1:{self.port}/#token={self.token}"
 
@@ -649,11 +703,13 @@ class Server:
         if self.workspace is not None:
             out["projects"] = self.workspace.projects()
             out["root"] = str(self.workspace.root.resolve())
+            out["tools"] = self.preparer.view()
         project = self._current(conn)
         if project is None:
             return {**out, "project": None}
         loaded = project.load_text()
         loaded["running"] = self._running(project)
+        loaded["running_for"] = round(time.monotonic() - self.runner.since)
         if self.workspace is not None:
             loaded["opened"] = project.folder.relative_to(self.workspace.root).as_posix()
         return {**out, **loaded, "files": studio.Files(project.folder).list()}
@@ -663,11 +719,16 @@ class Server:
     ) -> dict[str, Any] | None:
         """The studio's commands: the list of projects and a project's text files."""
         systems = ("new_system", "open_system", "write_system", "add_device", "run_system")
-        if cmd in ("projects", "new_project", "open", *systems) and self.workspace is None:
+        if (
+            cmd in ("projects", "prepare", "new_project", "open", *systems)
+            and self.workspace is None
+        ):
             raise EditorError("this is domiot edit, on one project: domiot studio lists them")
         if cmd == "projects":
             assert self.workspace is not None
-            return {"projects": self.workspace.projects()}
+            return {"projects": self.workspace.projects(), "tools": self.preparer.view()}
+        if cmd == "prepare":
+            return {"tools": self.preparer.start(str(message.get("firmware") or "arduino"))}
         if cmd == "new_project":
             assert self.workspace is not None
             name = str(message.get("name") or "")
@@ -949,7 +1010,7 @@ class Server:
                 return self.runner.start(str(scenario) if scenario else None)
         raise EditorError(
             f"unknown command {cmd!r} (hello, check, insert_example, save, run_start, run_cmd, run_stop, "
-            "import_wokwi, projects, new_project, open, files, read_file, write_file, "
+            "import_wokwi, projects, prepare, new_project, open, files, read_file, write_file, "
             "delete_file, new_scenario)"
         )
 
@@ -969,6 +1030,7 @@ class Server:
         return {"project": plain(imported.project), "notes": imported.notes}
 
     def close(self) -> None:
+        self.preparer.stop()
         self.system_runner.stop()
         self.runner.stop()
         self.ws.close()

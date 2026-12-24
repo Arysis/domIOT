@@ -17,6 +17,7 @@ network where a sleeping device cannot be reached either.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -28,6 +29,8 @@ from typing import Any
 
 import yaml
 
+from . import buildcache
+
 # The official image, the same ESPHome on every PC (when the esphome command is
 # not installed)
 ESPHOME_VERSION = "2026.11.3"
@@ -35,6 +38,14 @@ ESPHOME_IMAGE = f"ghcr.io/esphome/esphome:{ESPHOME_VERSION}"
 # ESP-IDF and the toolchains, tens of thousands of files, kept in a Docker volume for
 # all the projects: in the project's folder, a Windows disk takes them very slowly
 CACHE_VOLUME = "domiot-esphome-cache"
+# In the container: compile in that volume too (thousands of small files again), then
+# copy the image where esphome would have put it, in the project's folder
+_IN_DOCKER = """\
+/entrypoint.sh compile "/config/$1" || exit
+cd "$ESPHOME_BUILD_PATH/$2" && mkdir -p "/config/.esphome/build/$2/build" || exit
+image=$(ls -t build/firmware.factory.bin ".pioenvs/$2/firmware.factory.bin" 2>/dev/null | head -n 1)
+[ -n "$image" ] && cp "$image" "/config/.esphome/build/$2/build/firmware.factory.bin"
+"""
 # Where Home Assistant listens for devices that dial in (aioesphomeapi's default)
 OUTGOING_PORT = 6054
 
@@ -182,15 +193,38 @@ def find_esphome() -> str | None:
     return shutil.which("esphome")
 
 
+def docker_command(docker: str, config: Config) -> list[str]:
+    """esphome compile in the official image, for a project's configuration."""
+    folder = config.path.parent.resolve()
+    # A build folder per project: two may hold devices of the same name
+    place = hashlib.sha256(str(folder).encode()).hexdigest()[:12]
+    return [
+        docker, "run", "--rm", "--volume", f"{folder}:/config", "--volume", f"{CACHE_VOLUME}:/cache",
+        "--env", f"ESPHOME_BUILD_PATH=/cache/domiot-build/{place}", "--env", "PYTHONUNBUFFERED=1",
+        "--entrypoint", "bash", ESPHOME_IMAGE, "-c", _IN_DOCKER, "bash",
+        config.path.name, config.name,
+    ]  # fmt: skip
+
+
+def _stamp(image: Path) -> list[int] | None:
+    try:
+        stat = image.stat()
+    except OSError:
+        return None
+    return [stat.st_size, stat.st_mtime_ns]
+
+
 def build(
     config: Config,
     build: bool,
     say: Callable[[str], None],
     docker: str | None,
+    always: bool = False,
 ) -> Path:
     """Compile the configuration; the path of firmware.factory.bin.
 
-    Without esphome and Docker, or with build=False, the last build is used."""
+    When nothing changed since the last build, its image is used, unless always. Without
+    esphome and Docker, or with build=False, the last build is used."""
     image = config.factory_bin
     if not build:
         if image.is_file():
@@ -202,11 +236,7 @@ def build(
         command = [exe, "compile", config.path.name]
         how = "esphome compile"
     elif docker is not None:
-        command = [
-            docker, "run", "--rm", "--volume", f"{folder.resolve()}:/config",
-            "--volume", f"{CACHE_VOLUME}:/cache",
-            ESPHOME_IMAGE, "compile", f"/config/{config.path.name}",
-        ]  # fmt: skip
+        command = docker_command(docker, config)
         how = f"esphome compile in Docker ({ESPHOME_IMAGE})"
     else:
         if image.is_file():
@@ -217,14 +247,24 @@ def build(
             "domiot needs one of them to build an ESPHome configuration, or give a "
             "ready flash image with --flash"
         )
+    made_of = [config.path.name, buildcache.environment("ESPHOME_", "PLATFORMIO_")]
+    made_of += buildcache.tool(exe) if exe is not None else [ESPHOME_IMAGE, _IN_DOCKER]
+    sources = buildcache.fingerprint(folder, *made_of)
+    record = buildcache.Record(folder / ".esphome" / "domiot-build.json")
+    same = not always and record.matches("sources", sources)
+    if same and image.is_file() and record.data.get("image") == _stamp(image):
+        say("The firmware has not changed since its last build: using it")
+        return image
     say(f"Building the firmware: {how} {config.path.name} (in {folder})")
-    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
     if subprocess.run(command, cwd=folder, env=env, check=False).returncode:
         raise EsphomeError(f"the ESPHome build failed ({how})")
     image = config.factory_bin
     if not image.is_file():
         where = ", ".join(str(p) for p in config.factory_bins)
         raise EsphomeError(f"esphome compile gave no firmware.factory.bin: looked in {where}")
+    if buildcache.fingerprint(folder, *made_of) == sources:  # nothing saved meanwhile
+        record.write(sources=sources, image=_stamp(image))
     return image
 
 
