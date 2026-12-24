@@ -1692,6 +1692,50 @@ function showForm() {
   const known = new Set(["id", "type", "pin", "pins", "bus", ...(t ? Object.keys(t.params) : [])]);
   const others = Object.keys(part).filter((k) => !known.has(k));
   if (others.length) form.append(make("p", { class: "muted wide" }, `Gardé tel quel dans domiot.yaml : ${others.join(", ")}.`));
+  if (t) guideOf(form, part, t.guide);
+}
+
+// What the part is for, how to wire it, and its example for a C++ program
+function guideOf(form, part, guide) {
+  if (!guide.use) return;
+  const box = make("section", { class: "wide guide" },
+    make("h3", {}, "À quoi ça sert"), make("p", {}, guide.use),
+    make("h3", {}, "Pour le brancher"), make("p", {}, guide.wiring));
+  const chip = (cat.boards[project.board] || {}).chip;
+  if (guide.bridged && chip && chip !== "esp32c3")
+    box.append(make("p", { class: "muted" }, "Dans le simulateur, le programme ne peut le lire ou le commander que sur une carte ESP32-C3 pour l'instant."));
+  if (guide.code && isSketch(firmwareFile()) && libraries()) {
+    const b = make("button", { type: "button", id: "insert-code" }, "Insérer le code");
+    b.addEventListener("click", () => insertCode(part));
+    box.append(make("div", { class: "bar" }, b, make("span", { class: "muted" }, "Un exemple prêt à lancer, dans ton main.cpp.")));
+  }
+  form.append(box);
+}
+
+const isSketch = (path) => /\.(cpp|ino)$/.test(path || "");
+
+// The example goes in the program as if it had been typed: Ctrl+Z takes it back
+async function insertCode(part) {
+  if (locked()) return;
+  const sketch = firmwareFile(), ini = libraries();
+  try {
+    await readFile(ini, false);
+    await readFile(sketch);
+    const before = { [sketch]: buffers.get(sketch).text, [ini]: buffers.get(ini).text };
+    const r = await call("insert_example", { project, part: part.id, sketch: before[sketch], ini: before[ini] });
+    if (buffers.get(sketch).text !== before[sketch] || buffers.get(ini).text !== before[ini]) return;  // typed meanwhile
+    buffers.get(sketch).text = r.sketch;
+    buffers.get(ini).text = r.ini;
+    if (r.ini !== before[ini]) { code.open(ini, before[ini]); code.open(ini, r.ini); }  // Ctrl+Z works there too
+    openFile = sketch;
+    showFile();
+    showState();
+    const at = r.sketch.split("\n").findIndex((line) => line.startsWith(`// ${part.id} : `));
+    code.goTo(at < 0 ? 1 : at + 1);
+    showSide("code");
+    fail("");
+    setNote(r.ini === before[ini] ? `Code de ${part.id} ajouté.` : `Code de ${part.id} ajouté, avec sa bibliothèque dans platformio.ini.`);
+  } catch (e) { fail(fr(e.message)); }
 }
 
 function busFields(form, id) {

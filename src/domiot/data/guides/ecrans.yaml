@@ -1,0 +1,131 @@
+lcd1602:
+  use: >-
+    Deux lignes de seize caractères, toujours lisibles : température, menu, message. Simple
+    quand on n'affiche que du texte.
+  wiring: >-
+    Quatre fils : 5 V, masse, SDA et SCL. Les lignes I2C de l'écran sont alors en 5 V : un
+    convertisseur de niveau protège la carte. Si rien ne s'affiche, tourne la vis au dos, c'est
+    le contraste. Adresse 0x27, ou 0x3F.
+  code:
+    libraries: [marcoschwartz/LiquidCrystal_I2C@^1.1.4]
+    includes: [Wire.h, LiquidCrystal_I2C.h]
+    globals: |
+      LiquidCrystal_I2C $id($address, $columns, $rows);
+      unsigned long affiche_$id = 0;
+    setup: |
+      $begin_bus
+      $id.init();
+      $id.backlight();
+      $id.setCursor(0, 0);  // colonne, ligne
+      $id.print("Bonjour !");
+    loop: |
+      if (millis() - affiche_$id >= 1000) {
+        affiche_$id = millis();
+        $id.setCursor(0, 1);
+        $id.printf("Depuis %lu s", millis() / 1000);
+      }
+  test:
+    output: "Bonjour ! \\| Depuis \\d+ s"
+ssd1306:
+  use: >-
+    Un petit écran net, qui affiche du texte et des dessins sans rétroéclairage. Parfait pour
+    un objet de poche.
+  wiring: >-
+    Quatre fils : 3,3 V, masse, SDA et SCL. Son adresse est 0x3C, plus rarement 0x3D. Une image
+    fixe pendant des mois finit par marquer l'écran.
+  code:
+    libraries: [adafruit/Adafruit SSD1306@^2.5.13, "adafruit/Adafruit GFX Library@^1.11.11"]
+    includes: [Wire.h, Adafruit_GFX.h, Adafruit_SSD1306.h]
+    globals: |
+      Adafruit_SSD1306 $id(128, $height, &$wire, -1);
+      unsigned long affiche_$id = 0;
+    setup: |
+      $begin_bus
+      // false, false : le bus I2C est déjà démarré
+      if (!$id.begin(SSD1306_SWITCHCAPVCC, $address, false, false)) Serial.println("$id : écran sans mémoire");
+      $id.setTextColor(SSD1306_WHITE);
+    loop: |
+      if (millis() - affiche_$id >= 1000) {
+        affiche_$id = millis();
+        $id.clearDisplay();
+        $id.setTextSize(2);
+        $id.setCursor(0, 0);
+        $id.print("Bonjour !");
+        $id.setTextSize(1);
+        $id.setCursor(0, 20);
+        $id.printf("Depuis %lu s", millis() / 1000);
+        $id.display();  // rien ne s'affiche avant cette ligne
+      }
+  test:
+    screen: true
+tft:
+  use: >-
+    Un écran en couleurs pour un tableau de bord, un thermostat ou un petit jeu.
+  wiring: >-
+    Il se branche en SPI : MOSI, SCLK, CS et DC, plus RESET si l'écran en a un. Alimentation et
+    signaux en 3,3 V.
+  code:
+    - when: {controller: st7789}
+      libraries: ["adafruit/Adafruit ST7735 and ST7789 Library@^1.11.0", "adafruit/Adafruit GFX Library@^1.11.11"]
+      includes: [SPI.h, Adafruit_GFX.h, Adafruit_ST7789.h]
+      globals: |
+        Adafruit_ST7789 $id(&SPI, $pin_cs, $pin_dc, ${pin_reset|-1});
+        unsigned long affiche_$id = 0;
+      setup: |
+        pinMode($pin_backlight, OUTPUT);
+        digitalWrite($pin_backlight, HIGH);
+        $begin_bus
+        $id.init($narrow, $wide);
+        $id.setRotation($rotation);
+        $id.fillScreen(ST77XX_BLACK);
+      loop: |
+        if (millis() - affiche_$id >= 1000) {
+          affiche_$id = millis();
+          $id.setCursor(10, 10);
+          $id.setTextSize(3);
+          $id.setTextColor(ST77XX_YELLOW, ST77XX_BLACK);  // le fond efface l'ancien texte
+          $id.printf("Depuis %lu s", millis() / 1000);
+        }
+    - libraries: ["adafruit/Adafruit ILI9341@^1.6.1", "adafruit/Adafruit GFX Library@^1.11.11"]
+      includes: [SPI.h, Adafruit_GFX.h, Adafruit_ILI9341.h]
+      globals: |
+        Adafruit_ILI9341 $id(&SPI, $pin_dc, $pin_cs, ${pin_reset|-1});
+        unsigned long affiche_$id = 0;
+      setup: |
+        pinMode($pin_backlight, OUTPUT);
+        digitalWrite($pin_backlight, HIGH);
+        $begin_bus
+        $id.begin();
+        $id.setRotation($rotation);
+        $id.fillScreen(ILI9341_BLACK);
+      loop: |
+        if (millis() - affiche_$id >= 1000) {
+          affiche_$id = millis();
+          $id.setCursor(10, 10);
+          $id.setTextSize(3);
+          $id.setTextColor(ILI9341_YELLOW, ILI9341_BLACK);  // le fond efface l'ancien texte
+          $id.printf("Depuis %lu s", millis() / 1000);
+        }
+  test:
+    screen: true
+epaper:
+  use: >-
+    Un écran qui garde son image sans courant, comme une liseuse. Idéal sur pile, pour un
+    affichage qui change peu : météo du jour, étiquette, agenda.
+  wiring: >-
+    Il se branche en SPI : MOSI, SCLK, CS et DC, plus BUSY et RESET. Un changement d'image prend
+    une à plusieurs secondes et clignote : c'est normal.
+nextion:
+  use: >-
+    Un écran tactile qui dessine lui-même ses pages : on les prépare sur ordinateur avec le
+    logiciel Nextion Editor, et la carte n'envoie que les valeurs.
+  wiring: >-
+    Une liaison série à deux fils, et du 5 V. Le TX de l'écran va sur le RX de la carte, et
+    l'inverse.
+minitel:
+  use: >-
+    Le terminal français des années 80, avec son écran et son clavier. Sa prise au dos permet
+    de le transformer en écran de domotique.
+  wiring: >-
+    Il parle en 5 V sur sa prise DIN : il faut un adaptateur de niveau vers le 3,3 V de la carte,
+    comme le module iodeo. L'exemple « minitel » de domIOT montre un programme complet.

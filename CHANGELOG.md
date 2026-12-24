@@ -26,6 +26,11 @@ project files or the API, and says so here).
 
 ### Added
 
+- What each of the 59 parts is for and how to wire it, in the studio's settings of the part.
+  37 of them have a C++ example: "Insérer le code" puts it in `main.cpp` with the pins,
+  address and settings of the drawing, and its libraries in `platformio.ini`. CI builds and
+  runs every one of them in the emulator (`tools/run_guides.py`). They are under Apache-2.0,
+  like the files of a new project.
 - Projects in C++: `domiot new --firmware arduino` (ESP32-C3, ESP32-S3 or classic ESP32)
   writes the usual Arduino project, `firmware/src/main.cpp` and `platformio.ini`, with no
   scenario and no Home Assistant. It is what the studio proposes first.
@@ -57,6 +62,9 @@ project files or the API, and says so here).
 
 ### Fixed
 
+- A RGB LED driven by `analogWrite(pin, 255)` shows 255, not 256.
+- Arduino's `tone()` and `ledcReadFreq()` no longer crash the emulated ESP32-C3
+  (emulator v9.2.2-domiot.14: run `domiot emulator install` again).
 - `pip install -e .` in a clone where an example was built with ESPHome failed on Windows
   (`WinError 1920`): it copied the example's build. The wheel no longer takes what git
   ignores, nor a `secrets.yaml`.

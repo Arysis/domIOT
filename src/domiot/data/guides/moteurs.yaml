@@ -1,0 +1,186 @@
+relay:
+  use: >-
+    Un interrupteur commandé par la carte : il allume un appareil qu'elle ne peut pas alimenter,
+    comme une lampe, une pompe ou un chauffage.
+  wiring: >-
+    Le module prend du 5 V. Beaucoup de modules se déclenchent à l'état bas : le réglage
+    « Actif » doit suivre. Le secteur (230 V) est dangereux : coupe le courant avant de toucher,
+    et préfère un module fermé et homologué.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      bool marche_$id = false;
+      unsigned long change_$id = 0;
+    setup: |
+      digitalWrite(BROCHE_$ID, $off);  // éteint avant de devenir une sortie
+      pinMode(BROCHE_$ID, OUTPUT);
+    loop: |
+      if (millis() - change_$id >= 5000) {  // 5 s en marche, 5 s à l'arrêt
+        change_$id = millis();
+        marche_$id = !marche_$id;
+        digitalWrite(BROCHE_$ID, marche_$id ? $on : $off);
+        Serial.println(marche_$id ? "$id : en marche" : "$id : arrêté");
+      }
+  test:
+    serial: ["essai : en marche", "essai : arrêté"]
+    output: "^on$"
+solenoid_valve:
+  use: >-
+    Un robinet électrique : elle laisse passer l'eau tant qu'on l'alimente. C'est la pièce de
+    base d'un arrosage automatique.
+  wiring: >-
+    Elle a sa propre alimentation, souvent 12 V, commandée par un relais ou un MOSFET, avec une
+    diode de roue libre sur la bobine. Beaucoup de modèles demandent une pression d'eau minimale
+    pour s'ouvrir.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const unsigned long DUREE_$ID = 5000;    // ouverte pendant 5 s
+      const unsigned long PERIODE_$ID = 20000;  // toutes les 20 s
+      bool ouverte_$id = false;
+    setup: |
+      digitalWrite(BROCHE_$ID, $off);  // fermée avant de devenir une sortie
+      pinMode(BROCHE_$ID, OUTPUT);
+    loop: |
+      bool ouvrir_$id = millis() % PERIODE_$ID < DUREE_$ID;
+      if (ouvrir_$id != ouverte_$id) {
+        ouverte_$id = ouvrir_$id;
+        digitalWrite(BROCHE_$ID, ouverte_$id ? $on : $off);
+        Serial.println(ouverte_$id ? "$id : ouverte" : "$id : fermée");
+      }
+  test:
+    serial: ["essai : ouverte", "essai : fermée"]
+    output: "^open$"
+servo:
+  use: >-
+    Un petit moteur qui va à un angle précis et y reste : ouvrir une trappe, tourner une
+    aiguille, orienter un capteur.
+  wiring: >-
+    Trois fils : 5 V, masse et signal. Il tire beaucoup de courant en bougeant : avec plusieurs
+    servos, ou si la carte redémarre toute seule, donne-leur leur propre alimentation 5 V, masses
+    reliées.
+  bridged: c3
+  code:
+    libraries: [madhephaestus/ESP32Servo@^3.0.6]
+    includes: [ESP32Servo.h]
+    globals: |
+      Servo $id;
+      int angle_$id = 0;
+      unsigned long change_$id = 0;
+    setup: |
+      $id.setPeriodHertz(50);
+      $id.attach($pin, ${min_pulse*1e6}, ${max_pulse*1e6});  // impulsions à 0 et à 180°, en µs
+    loop: |
+      if (millis() - change_$id >= 2000) {  // 0°, 90°, 180°, puis on recommence
+        change_$id = millis();
+        angle_$id = angle_$id >= 180 ? 0 : angle_$id + 90;
+        $id.write(angle_$id);
+        Serial.printf("$id : %d°\n", angle_$id);
+      }
+  test:
+    serial: ["essai : 90°"]
+    output: "^(89|90|91) deg$"
+stepper_a4988:
+  use: >-
+    Un moteur qui avance pas par pas, précis et puissant : imprimante 3D, rideau, plateau
+    tournant. Le pilote A4988 reçoit une impulsion par pas.
+  wiring: >-
+    Le moteur a sa propre alimentation (8 à 35 V), avec un condensateur de 100 µF à côté du
+    pilote. Règle la limite de courant avant de brancher le moteur, et ne le débranche jamais
+    sous tension.
+  code:
+    globals: |
+      const int PAS_$ID = $pin_step, SENS_$ID = $pin_dir;
+      const int TOUR_$ID = $steps_per_turn;  // pas par tour
+      bool avant_$id = true;
+      unsigned long change_$id = 0;
+
+      void avance_$id(int pas) {  // un nombre négatif tourne dans l'autre sens
+        digitalWrite(SENS_$ID, pas > 0 ? HIGH : LOW);
+        for (int i = 0; i < abs(pas); i++) {
+          digitalWrite(PAS_$ID, HIGH);
+          delayMicroseconds(1000);
+          digitalWrite(PAS_$ID, LOW);
+          delayMicroseconds(1000);
+        }
+      }
+    setup: |
+      pinMode(PAS_$ID, OUTPUT);
+      pinMode(SENS_$ID, OUTPUT);
+      pinMode($pin_enable, OUTPUT);
+      digitalWrite($pin_enable, LOW);  // LOW : le pilote est actif
+    loop: |
+      if (millis() - change_$id >= 3000) {  // un tour dans un sens, puis dans l'autre
+        avance_$id(avant_$id ? TOUR_$ID : -TOUR_$ID);
+        avant_$id = !avant_$id;
+        change_$id = millis();
+        Serial.println("$id : un tour");
+      }
+  test:
+    serial: ["essai : un tour"]
+    output: "^1.0 turns$"
+stepper_uln2003:
+  use: >-
+    Un petit moteur pas à pas, lent et bon marché, vendu avec son pilote : store miniature,
+    distributeur de croquettes, aiguille d'horloge.
+  wiring: >-
+    Quatre broches vers IN1 à IN4, et du 5 V pour le moteur (environ 200 mA). Il chauffe s'il
+    reste alimenté sans bouger : le programme coupe ses bobines à l'arrêt.
+  code:
+    globals: |
+      const int BOBINES_$ID[4] = {$pin_in1, $pin_in2, $pin_in3, $pin_in4};
+      const int TOUR_$ID = $steps_per_turn;  // demi-pas par tour
+      const byte PHASES_$ID[8] = {0b1000, 0b1100, 0b0100, 0b0110, 0b0010, 0b0011, 0b0001, 0b1001};
+      int phase_$id = 0;
+      unsigned long change_$id = 0;
+
+      void avance_$id(int demiPas) {  // un nombre négatif tourne dans l'autre sens
+        for (int i = 0; i < abs(demiPas); i++) {
+          phase_$id = (phase_$id + (demiPas > 0 ? 1 : 7)) % 8;
+          for (int b = 0; b < 4; b++) digitalWrite(BOBINES_$ID[b], bitRead(PHASES_$ID[phase_$id], 3 - b));
+          delay(1);
+        }
+        for (int b = 0; b < 4; b++) digitalWrite(BOBINES_$ID[b], LOW);  // à l'arrêt : rien ne chauffe
+      }
+    setup: |
+      for (int b = 0; b < 4; b++) pinMode(BOBINES_$ID[b], OUTPUT);
+    loop: |
+      if (millis() - change_$id >= 3000) {  // un quart de tour toutes les 3 s
+        avance_$id(TOUR_$ID / 4);
+        change_$id = millis();
+        Serial.println("$id : un quart de tour");
+      }
+  test:
+    serial: ["essai : un quart de tour"]
+    output: "^0.[2-9] turns$"
+dc_motor:
+  use: >-
+    Un moteur qui tourne en continu, dans les deux sens et à vitesse réglable : roue de robot,
+    ventilateur, petite pompe.
+  wiring: >-
+    Jamais directement sur la carte : le pilote L298N fait l'intermédiaire, avec l'alimentation
+    du moteur et la masse reliée à celle de la carte. Le L298N perd environ 2 V : prévois-les.
+  bridged: c3
+  code:
+    globals: |
+      const int AVANT_$ID = $pin_in1, ARRIERE_$ID = $pin_in2;
+      int etape_$id = 0;
+      unsigned long change_$id = 0;
+
+      void vitesse_$id(int pourcent) {  // de -100 à 100 ; 0 : arrêt
+        digitalWrite(AVANT_$ID, pourcent > 0 ? HIGH : LOW);
+        digitalWrite(ARRIERE_$ID, pourcent < 0 ? HIGH : LOW);
+        analogWrite($pin_ena, abs(pourcent) * 255 / 100);
+      }
+    setup: |
+      pinMode(AVANT_$ID, OUTPUT);
+      pinMode(ARRIERE_$ID, OUTPUT);
+    loop: |
+      if (millis() - change_$id >= 2000) {  // avant, arrêt, arrière, arrêt
+        change_$id = millis();
+        const int VITESSES[4] = {60, 0, -60, 0};
+        vitesse_$id(VITESSES[etape_$id]);
+        etape_$id = (etape_$id + 1) % 4;
+      }
+  test:
+    output: "^reverse (55|60) %$"

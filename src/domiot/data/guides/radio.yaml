@@ -1,0 +1,62 @@
+rc522:
+  use: >-
+    Il lit le numéro d'un badge ou d'une carte sans contact posés dessus : ouvrir une porte,
+    pointer, lancer une musique. Ce numéro se copie facilement : ne protège rien de précieux
+    avec lui seul.
+  wiring: >-
+    Il se branche en SPI : MOSI, MISO, SCK et SDA (c'est le nom de CS sur le module), plus RST.
+    En 3,3 V seulement : le 5 V le détruit.
+  code:
+    libraries: [miguelbalboa/MFRC522@^1.4.11]
+    includes: [SPI.h, MFRC522.h]
+    globals: |
+      MFRC522 $id($pin_cs, ${pin_reset|MFRC522::UNUSED_PIN});
+    setup: |
+      $begin_bus
+      $id.PCD_Init();
+    loop: |
+      if ($id.PICC_IsNewCardPresent() && $id.PICC_ReadCardSerial()) {
+        Serial.print("$id : badge");
+        for (byte i = 0; i < $id.uid.size; i++) Serial.printf(" %02X", $id.uid.uidByte[i]);
+        Serial.println();
+        $id.PICC_HaltA();  // le même badge n'est lu qu'une fois tant qu'il reste posé
+      }
+  test:
+    part: {cards: {maison: DE-AD-BE-EF}}
+    events: [{at: 5s, do: essai.present_maison}, {at: 10s, do: essai.remove}]
+    serial: ["essai : badge DE AD BE EF"]
+gps:
+  use: >-
+    Il donne la position, l'altitude, la vitesse et l'heure exacte, partout dans le monde et sans
+    abonnement. Pour un traceur ou un journal de randonnée.
+  wiring: >-
+    Une liaison série : le TX du module va sur le RX de la carte. Il lui faut voir le ciel, et
+    plusieurs minutes pour sa première position. En intérieur, il ne trouve souvent rien.
+ir_transmitter:
+  use: >-
+    Il imite une télécommande : allumer la télé, régler la climatisation, changer la couleur
+    d'un ruban de LED.
+  wiring: >-
+    La LED infrarouge a besoin d'un transistor pour porter à plusieurs mètres. Elle doit viser
+    l'appareil : l'infrarouge ne traverse pas les murs.
+ir_receiver:
+  use: >-
+    Il reçoit les ordres d'une télécommande : on peut réutiliser une vieille télécommande pour
+    commander son montage, ou apprendre les codes d'un appareil.
+  wiring: >-
+    Trois pattes : signal, masse et 3,3 V. L'ordre change selon le modèle : vérifie-le avant de
+    brancher.
+rf_transmitter:
+  use: >-
+    Il commande des prises, des volets ou des sonnettes en 433 MHz, à travers les murs. Il
+    n'y a pas d'accusé de réception : on ne sait jamais si l'ordre est arrivé.
+  wiring: >-
+    Trois fils, et une antenne : un simple fil de 17 cm change tout. En 5 V, il porte plus loin
+    qu'en 3,3 V.
+rf_receiver:
+  use: >-
+    Il écoute les télécommandes et les capteurs en 433 MHz : interrupteurs sans fil, sonnettes,
+    détecteurs de porte.
+  wiring: >-
+    Trois fils, et une antenne de 17 cm. Prends un module RXB6 ou SRX882 : ceux qui sont vendus
+    avec l'émetteur bon marché entendent très mal.

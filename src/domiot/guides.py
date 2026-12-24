@@ -1,0 +1,307 @@
+"""What each part is for, and its C++ example (data/guides/, in French like the studio).
+
+``insert`` puts a part's example in a project's own program: its includes at the top, its
+variables before setup(), its lines at the end of setup() and loop(), with the pins, the
+address and the settings of the drawing, and its libraries in platformio.ini. The studio's
+button and CI (tools/run_guides.py) go through it, so what a person inserts is what was
+compiled and run."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+from functools import cache
+from importlib import resources
+from typing import Any
+
+from . import catalogue, units, yaml12
+from .run import active_high
+
+SKETCH = re.compile(r"\.(cpp|ino)$")
+_FIELD = re.compile(r"\$\{(\w+)(?:\*([\d.e]+))?(?:\|([^}]*))?\}|\$(\w+)")
+_BEGIN_BUS = "$begin_bus"
+# Part names that already mean something in C++ or Arduino: the variable gets a _
+_TAKEN = frozenset(re.findall(r"\w+", """
+    auto bool break byte case char class const continue default delay delete do double else
+    enum extern false float for goto if init inline int long loop map max min new operator
+    private protected public random register return setup short signed static struct switch
+    template this throw tone true try typedef union unsigned using virtual void while word
+    yield abs round time y0 y1 yn j0 j1 jn index
+"""))  # fmt: skip
+_ROLES = {"i2c": ("sda", "scl"), "spi": ("sclk", "miso", "mosi")}
+
+
+class GuideError(ValueError):
+    """The example cannot go in this program; the text is for the person."""
+
+
+class _Unwired(Exception):
+    """A line about an optional pin that is not wired."""
+
+
+@cache
+def guides() -> dict[str, dict[str, Any]]:
+    folder = resources.files("domiot").joinpath("data", "guides")
+    found: dict[str, dict[str, Any]] = {}
+    for file in sorted(folder.iterdir(), key=lambda f: f.name):
+        if file.name.endswith(".yaml"):
+            found.update(yaml12.load(file.read_text(encoding="utf-8")))
+    return found
+
+
+def example(part: dict[str, Any]) -> dict[str, Any] | None:
+    """The example for this part's settings, or None when it has none."""
+    guide = guides().get(str(part.get("type"))) or {}
+    code = guide.get("code")
+    params = catalogue.part_types()[str(part["type"])].params if code else {}
+    for variant in code if isinstance(code, list) else [code] if code else []:
+        when = variant.get("when") or {}
+        if all(part.get(k, params[k].get("default")) == v for k, v in when.items()):
+            return {"bridged": guide.get("bridged"), **variant}
+    return None
+
+
+# --- The part's own values ----------------------------------------------------------------
+
+
+def _gpio(pin: Any) -> str:
+    return str(pin).removeprefix("GPIO")
+
+
+def _number(value: float) -> str:
+    return str(round(value)) if abs(value - round(value)) < 1e-6 else f"{value:.6f}".rstrip("0")
+
+
+def _bus(part: dict[str, Any], project: dict[str, Any]) -> tuple[str, dict[str, Any], int]:
+    """(kind, the bus, its rank among the project's buses of that kind)"""
+    kind = str(catalogue.part_types()[part["type"]].bus)
+    buses = project.get("buses") or {}
+    same = [name for name, b in buses.items() if isinstance(b, dict) and b.get("type") == kind]
+    if part.get("bus") not in same:
+        raise GuideError(f"Relie d'abord {part['id']} à la carte : ses broches sont dans le code.")
+    return kind, buses[part["bus"]], same.index(part["bus"])
+
+
+def values(part: dict[str, Any], project: dict[str, Any]) -> dict[str, Any]:
+    """What the example's $fields stand for; None for an optional pin that is not wired."""
+    spec = catalogue.part_types()[part["type"]]
+    name = part["id"] + ("_" if part["id"] in _TAKEN else "")
+    out: dict[str, Any] = {"id": name, "ID": part["id"].upper()}
+    for name, param in spec.params.items():
+        value = part.get(name, param.get("default"))
+        if value is None:
+            continue
+        if "unit" in param:
+            quantity = units.parse(str(value))
+            value = float(quantity.to(units.split_unit(param["unit"])[1]))
+        elif name == "address" and isinstance(value, int):
+            value = f"0x{value:02X}"
+        out[name] = value
+    wanted = {"pin": part.get("pin")} if spec.pin != "none" else {}
+    pins = part.get("pins") or {}
+    for role in spec.roles:
+        name = role.removesuffix("?")
+        wanted[f"pin_{name}"] = pins.get(name)
+        if role.endswith("?") and not pins.get(name):
+            out[f"pin_{name}"] = None
+            del wanted[f"pin_{name}"]
+    if not all(wanted.values()):
+        raise GuideError(f"Relie d'abord {part['id']} à la carte : ses broches sont dans le code.")
+    out.update({name: _gpio(pin) for name, pin in wanted.items()})
+    if spec.bus:
+        kind, bus, rank = _bus(part, project)
+        out.update({role: _gpio(bus[role]) if bus.get(role) else "-1" for role in _ROLES[kind]})
+        out["wire"] = "Wire" if rank == 0 else f"Wire{rank}"
+    if "width" in out and "height" in out:  # a screen: 1 when it is wider than tall
+        out["rotation"] = 1 if out["width"] > out["height"] else 0
+        out["narrow"], out["wide"] = sorted((out["width"], out["height"]))
+    high = active_high(part)
+    out["on"], out["off"] = ("HIGH", "LOW") if high else ("LOW", "HIGH")
+    pull = None if part.get("pull_resistor") else part.get("pull")
+    out["mode"] = {"up": "INPUT_PULLUP", "down": "INPUT_PULLDOWN"}.get(str(pull), "INPUT")
+    return out
+
+
+def _begin_bus(part: dict[str, Any], v: dict[str, Any]) -> str:
+    if catalogue.part_types()[part["type"]].bus == "i2c":
+        return f"{v['wire']}.begin({v['sda']}, {v['scl']});  // SDA, SCL"
+    return f"SPI.begin({v['sclk']}, {v['miso']}, {v['mosi']});  // SCK, MISO, MOSI"
+
+
+def _fill(text: str, v: dict[str, Any]) -> list[str]:
+    def field(m: re.Match[str]) -> str:
+        name, factor, default = m[1] or m[4], m[2], m[3]
+        value = v[name]
+        if value is None:
+            if default is None:
+                raise _Unwired
+            return default
+        if isinstance(value, float) or factor:
+            return _number(float(value) * float(factor or 1))
+        return str(value)
+
+    lines = []
+    for line in text.splitlines():
+        try:
+            lines.append(_FIELD.sub(field, line))
+        except _Unwired:
+            continue
+    return lines
+
+
+# --- The program ----------------------------------------------------------------------------
+
+
+def _code_only(text: str) -> str:
+    """The text with its comments and strings blanked, every character in its place."""
+    pattern = r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\''
+    return re.sub(pattern, lambda m: re.sub(r"[^\n]", " ", m[0]), text, flags=re.DOTALL)
+
+
+def _body(bare: str, name: str) -> tuple[int, int]:
+    """Where void <name>() starts, and where the brace that closes it is."""
+    start = re.search(rf"^[ \t]*void\s+{name}\s*\(\s*(void)?\s*\)\s*\{{", bare, re.MULTILINE)
+    if start is None:
+        raise GuideError(f"Je ne trouve pas void {name}() dans le programme.")
+    depth = 1
+    for i in range(start.end(), len(bare)):
+        depth += {"{": 1, "}": -1}.get(bare[i], 0)
+        if not depth:
+            return start.start(), i
+    raise GuideError(f"Il manque une accolade à la fin de {name}().")
+
+
+def _append(text: str, name: str, lines: list[str], title: str) -> str:
+    """The lines at the end of a function, indented as its body is."""
+    if not lines:
+        return text
+    start, close = _body(_code_only(text), name)
+    head = text[:close].rstrip(" \t")
+    first = next((x for x in text[start:close].splitlines()[1:] if x.strip()), "")
+    indent = re.match(r"\s*", first)[0] if first else "  "  # type: ignore[index]
+    block = [f"// {title}", *lines]
+    added = "".join(f"{indent}{line}\n" if line else "\n" for line in block)
+    gap = "" if head.endswith("\n") else "\n"
+    blank = "\n" if first else ""
+    return f"{head}{gap}{blank}{added}{text[close:]}"
+
+
+def _before_setup(text: str, lines: list[str], title: str) -> str:
+    if not lines:
+        return text
+    bare = _code_only(text)
+    at = min(_body(bare, "setup")[0], _body(bare, "loop")[0])
+    before = text[:at].splitlines(keepends=True)
+    keep = len(before)  # the comment of setup() stays on it
+    while keep and before[keep - 1].lstrip().startswith("//"):
+        keep -= 1
+    head, own = "".join(before[:keep]), "".join(before[keep:])
+    if not head.strip():  # the file's own header is no comment of setup()
+        head, own = "".join(before), ""
+    gap = "" if not head or head.endswith("\n\n") else "\n"
+    return f"{head}{gap}// {title}\n" + "\n".join(lines) + f"\n\n{own}{text[at:]}"
+
+
+def _include(text: str, headers: list[str]) -> str:
+    bare = re.sub(r"//[^\n]*", "", text)
+    have = set(re.findall(r'^[ \t]*#[ \t]*include[ \t]*[<"]([^>"]+)[>"]', bare, re.MULTILINE))
+    missing = "".join(f"#include <{h}>\n" for h in headers if h not in have)
+    if not missing:
+        return text
+    last = None
+    for last in re.finditer(r"^[ \t]*#[ \t]*include\b[^\n]*(\n|$)", text, re.MULTILINE):
+        pass
+    if last is not None:
+        gap = "" if last[0].endswith("\n") else "\n"
+        return text[: last.end()] + gap + missing + text[last.end() :]
+    header = re.match(r"(//[^\n]*\n)*", text)
+    at = header.end() if header else 0
+    return f"{text[:at]}{missing}\n{text[at:].lstrip(chr(10))}"
+
+
+def inserted(part_id: str, text: str) -> bool:
+    """Whether the program already deals with the part: by the title of an inserted
+    example, or a constant named after it (BOUTON, BROCHE_BOUTON)."""
+    if re.search(rf"^[ \t]*// {re.escape(part_id)} : ", text, re.MULTILINE):
+        return True
+    name = rf"(?:[A-Z]+_)?{re.escape(part_id.upper())}"
+    constant = rf"\bconst\s[^;(]*\b{name}\s*(?:\[\w*\]\s*)?=|^[ \t]*#[ \t]*define[ \t]+{name}\b"
+    return bool(re.search(constant, _code_only(text), re.MULTILINE))
+
+
+def _title(part: dict[str, Any], names: dict[str, Any]) -> str:
+    return f"{part['id']} : {names.get(part['type'], {}).get('name', part['type'])}"
+
+
+def _library(line: str) -> str:
+    """'adafruit/DHT sensor library@^1.4.6' -> 'dht sensor library'"""
+    return line.split("@")[0].split("/")[-1].strip().lower()
+
+
+def add_libraries(ini: str, libraries: list[str]) -> str:
+    """platformio.ini with these in lib_deps, unless they are already there."""
+    lines = ini.splitlines()
+
+    def entries(at: int) -> Iterator[tuple[int, str]]:
+        for i in range(at + 1, len(lines)):
+            if lines[i].strip() and not lines[i][0].isspace():
+                return
+            if lines[i].strip() and lines[i].strip()[0] not in ";#":
+                yield i, lines[i].strip()
+
+    at = next((i for i, x in enumerate(lines) if re.match(r"lib_deps\s*=", x)), None)
+    if at is None:
+        env = next((i for i, x in enumerate(lines) if re.match(r"\[env\b", x)), None)
+        if env is None:
+            raise GuideError("platformio.ini n'a pas de section [env:…].")
+        end = next((i for i in range(env + 1, len(lines)) if lines[i].startswith("[")), len(lines))
+        while not lines[end - 1].strip():
+            end -= 1
+        lines.insert(end, "lib_deps =")
+        at = end
+    own = lines[at].split("=", 1)[1].split(" ;")[0].strip()
+    if own:  # lib_deps = a, b: one a line, to add to it
+        items = [x.strip() for x in own.split(", ") if x.strip()]
+        lines[at : at + 1] = ["lib_deps =", *(f"  {x}" for x in items)]
+    listed = list(entries(at))
+    have = {_library(x) for _, x in listed}
+    missing = [x for x in libraries if _library(x) not in have]
+    if not missing:
+        return ini
+    after = listed[-1][0] if listed else at
+    lines[after + 1 : after + 1] = [f"  {x}" for x in missing]
+    return "\n".join(lines) + "\n"
+
+
+def insert(
+    part: dict[str, Any], project: dict[str, Any], sketch: str, ini: str, names: dict[str, Any]
+) -> tuple[str, str]:
+    """(the program, platformio.ini) with the part's example. names: the studio's French
+    names of the types."""
+    code = example(part)
+    if code is None:
+        raise GuideError("Ce composant n'a pas encore d'exemple.")
+    if inserted(str(part["id"]), sketch):
+        raise GuideError(f"Le programme s'occupe déjà de {part['id']}.")
+    v = values(part, project)
+    everything = "".join(str(code.get(k) or "") for k in ("globals", "setup", "loop"))
+    if v.get("wire", "Wire") != "Wire" and "$wire" not in everything:
+        raise GuideError(f"La bibliothèque de {part['id']} ne connaît que le premier bus I2C.")
+    crlf = "\r\n" in sketch
+    text = sketch.replace("\r\n", "\n")
+    title = _title(part, names)
+    setup = str(code.get("setup") or "")
+    bus = catalogue.part_types()[part["type"]].bus
+    if _BEGIN_BUS in setup:
+        port = v["wire"] if bus == "i2c" else "SPI"
+        started = re.search(rf"\b{port}\s*\.\s*begin\s*\(", _code_only(text))
+        setup = setup.replace(f"{_BEGIN_BUS}\n", "" if started else _begin_bus(part, v) + "\n")
+    setup_lines = _fill(setup, v)
+    if not re.search(r"\bSerial\s*\.\s*begin\s*\(", _code_only(text)) and "Serial." in everything:
+        setup_lines.insert(0, "Serial.begin(115200);")
+    text = _append(text, "loop", _fill(str(code.get("loop") or ""), v), title)
+    text = _append(text, "setup", setup_lines, title)
+    text = _before_setup(text, _fill(str(code.get("globals") or ""), v), title)
+    text = _include(text, list(code.get("includes") or []))
+    libraries = list(code.get("libraries") or [])
+    return text.replace("\n", "\r\n") if crlf else text, add_libraries(ini, libraries)

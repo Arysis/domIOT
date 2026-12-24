@@ -104,8 +104,9 @@ The page (in French) lists the projects of the folder and creates new ones, in C
 ([CodeMirror](https://codemirror.net)) that proposes Arduino's functions and shows the
 compiler's errors on their lines, and its plan on the right: the board and the parts as
 they look, a + button with all the parts by category, and ▶ to run the program in the
-emulator, with a serial monitor and sliders for what the sensors measure. A scenario is
-optional. Like the editor, it listens on
+emulator, with a serial monitor and sliders for what the sensors measure. Each part says what it is
+for and how to wire it, and 37 of them have a C++ example that goes in the program in one
+click ([data/guides](src/domiot/data/guides/)). A scenario is optional. Like the editor, it listens on
 127.0.0.1 only, with a token in its link, and reaches only the projects' text files.
 On a server, behind HTTPS and with a password: [docs/en/vps.md](docs/en/vps.md)
 (`deploy/` has a Docker Compose with Caddy).

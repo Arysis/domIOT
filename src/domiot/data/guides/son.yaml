@@ -1,0 +1,57 @@
+buzzer:
+  use: >-
+    Il fait bip : alarme, minuterie, confirmation d'un appui. L'actif a un seul son ; le passif
+    joue des notes.
+  wiring: >-
+    Le + sur la broche, l'autre patte à la masse. Pour savoir lequel tu as : branché sur une
+    pile, l'actif sonne tout seul, le passif fait juste un clic.
+  code:
+    - when: {kind: passive}
+      bridged: c3
+      globals: |
+        const int BROCHE_$ID = $pin;
+        const int NOTES_$ID[] = {523, 659, 784};  // do, mi, sol, en hertz
+        int note_$id = 0;
+        unsigned long change_$id = 0;
+      loop: |
+        if (millis() - change_$id >= 1000) {  // une note par seconde
+          change_$id = millis();
+          tone(BROCHE_$ID, NOTES_$ID[note_$id], 300);
+          note_$id = (note_$id + 1) % 3;
+        }
+    - globals: |
+        const int BROCHE_$ID = $pin;
+        bool bip_$id = false;
+        unsigned long change_$id = 0;
+      setup: |
+        pinMode(BROCHE_$ID, OUTPUT);
+      loop: |
+        if (millis() - change_$id >= (bip_$id ? 100UL : 2000UL)) {  // un bip court toutes les 2 s
+          change_$id = millis();
+          bip_$id = !bip_$id;
+          digitalWrite(BROCHE_$ID, bip_$id ? HIGH : LOW);
+        }
+  test:
+    part: {kind: passive}
+    output: "^(523|524|522) Hz$"
+speaker:
+  use: >-
+    Il joue de vrais sons : voix, musique, sonnerie. L'amplificateur MAX98357A reçoit le son
+    en numérique et le petit haut-parleur se branche dessus.
+  wiring: >-
+    Trois broches (WS, SCK, DIN), plus le 5 V et la masse. Dans le simulateur, il marche sur
+    l'ESP32-S3, et ce qu'il joue est gardé dans un fichier son.
+microphone:
+  use: >-
+    Il capte vraiment le son, pour une commande vocale ou une mesure de bruit. À ne pas
+    confondre avec le détecteur de bruit, qui ne dit que « il y a du bruit ».
+  wiring: >-
+    Trois broches (WS, SCK, SD), plus le 3,3 V et la masse. Dans le simulateur, il marche sur
+    l'ESP32-S3 et entend les fichiers son du scénario.
+dfplayer:
+  use: >-
+    Il lit les MP3 d'une carte microSD sur un petit haut-parleur : boîte à musique, sonnette
+    personnalisée, jouet qui parle.
+  wiring: >-
+    Une liaison série à deux fils, et du 5 V. Une résistance de 1 kΩ sur son fil RX enlève le
+    grésillement. Les fichiers se nomment 0001.mp3, 0002.mp3, et ainsi de suite.

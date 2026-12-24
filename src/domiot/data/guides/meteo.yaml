@@ -1,0 +1,137 @@
+pir:
+  use: >-
+    Il voit bouger une personne ou un animal, grâce à la chaleur du corps. C'est le capteur
+    des lampes automatiques et des alarmes.
+  wiring: >-
+    Il s'alimente en 5 V et son signal est en 3,3 V. Après la mise sous tension, il lui faut
+    jusqu'à une minute pour se stabiliser. Ses deux vis règlent la portée et la durée du signal.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      bool mouvement_$id = false;
+    setup: |
+      pinMode(BROCHE_$ID, $mode);
+    loop: |
+      bool lu_$id = digitalRead(BROCHE_$ID) == $on;
+      if (lu_$id != mouvement_$id) {
+        mouvement_$id = lu_$id;
+        Serial.println(mouvement_$id ? "$id : mouvement" : "$id : plus personne");
+      }
+  test:
+    events: [{at: 5s, do: essai.motion, for: 3s}]
+    serial: ["essai : mouvement", "essai : plus personne"]
+flame_sensor:
+  use: >-
+    Il voit la lumière infrarouge d'une flamme proche, par exemple celle d'une bougie. C'est
+    un module d'expérience : il ne remplace jamais un vrai détecteur de fumée.
+  wiring: >-
+    Trois fils : 3,3 V, masse et la sortie D0. La plupart des modules donnent LOW quand ils
+    voient une flamme. Le soleil peut les tromper ; la vis règle le seuil.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      bool flamme_$id = false;
+    setup: |
+      pinMode(BROCHE_$ID, $mode);
+    loop: |
+      bool lu_$id = digitalRead(BROCHE_$ID) == $on;
+      if (lu_$id != flamme_$id) {
+        flamme_$id = lu_$id;
+        Serial.println(flamme_$id ? "$id : flamme !" : "$id : plus de flamme");
+      }
+  test:
+    events: [{at: 5s, do: essai.flame, for: 3s}]
+    serial: ["essai : flamme !", "essai : plus de flamme"]
+sound_sensor:
+  use: >-
+    Il signale un bruit fort : claquement de mains, porte qui claque. Il ne mesure pas le
+    volume en décibels et n'enregistre pas le son.
+  wiring: >-
+    Trois fils : 3,3 V, masse et la sortie D0. La vis du module règle le niveau de bruit qui
+    le déclenche.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      unsigned long bruit_$id = 0;
+    setup: |
+      pinMode(BROCHE_$ID, $mode);
+    loop: |
+      // Un bruit donne plusieurs impulsions : un seul message par demi-seconde
+      if (digitalRead(BROCHE_$ID) == $on && millis() - bruit_$id > 500) {
+        bruit_$id = millis();
+        Serial.println("$id : bruit");
+      }
+  test:
+    events: [{at: 5s, do: essai.noise, for: 1s}]
+    serial: ["essai : bruit"]
+bh1750:
+  use: >-
+    Il mesure la lumière en lux : environ 100 dans une pièce le soir, 10 000 dehors à l'ombre.
+    Il sert à allumer une lampe à la tombée de la nuit ou à suivre l'éclairage d'une plante.
+  wiring: >-
+    Quatre fils : 3,3 V, masse, SDA et SCL. Son adresse est 0x23, ou 0x5C si la broche ADDR
+    est reliée au 3,3 V.
+  code:
+    libraries: [claws/BH1750@^1.3.0]
+    includes: [Wire.h, BH1750.h]
+    globals: |
+      BH1750 $id($address);
+      unsigned long lecture_$id = 0;
+    setup: |
+      $begin_bus
+      if (!$id.begin(BH1750::CONTINUOUS_HIGH_RES_MODE, $address, &$wire)) Serial.println("$id : BH1750 introuvable");
+    loop: |
+      if (millis() - lecture_$id >= 2000) {
+        lecture_$id = millis();
+        Serial.printf("$id : %.0f lx\n", $id.readLightLevel());
+      }
+  test:
+    world: {light: 300 lx}
+    serial: ["essai : (299|300|301) lx"]
+rain_sensor:
+  use: >-
+    La plaque dit s'il pleut : les gouttes relient ses pistes entre elles. De quoi fermer un
+    volet ou rentrer le linge, mais pas mesurer des millimètres de pluie.
+  wiring: >-
+    La sortie A0 du module va sur une broche analogique, en alimentant le module en 3,3 V. La
+    plaque s'oxyde vite si elle reste alimentée : mieux vaut ne l'allumer que pour la lecture.
+  bridged: c3
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const int SEUIL_$ID = 2000;  // en mV : plus bas, la plaque est mouillée
+      unsigned long lecture_$id = 0;
+    loop: |
+      if (millis() - lecture_$id >= 2000) {
+        lecture_$id = millis();
+        int mv_$id = analogReadMilliVolts(BROCHE_$ID);
+        Serial.printf("$id : %d mV, %s\n", mv_$id, mv_$id < SEUIL_$ID ? "il pleut" : "sec");
+      }
+  test:
+    world: {rain: {points: {0s: 0 %, 20s: 0 %, 21s: 90 %, 60s: 90 %}}}
+    serial: ["mV, sec", "mV, il pleut"]
+soil_moisture:
+  use: >-
+    Il dit si la terre d'un pot ou d'un potager est sèche, pour savoir quand arroser. Le modèle
+    capacitif ne rouille pas, au contraire des sondes à deux pointes métalliques.
+  wiring: >-
+    Trois fils : 3,3 V, masse et la sortie sur une broche analogique. Chaque capteur est un peu
+    différent : note sa tension dans l'air puis dans un verre d'eau, et corrige les deux valeurs
+    du programme.
+  bridged: c3
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const int SEC_$ID = ${dry*1000};      // mV, capteur dans l'air
+      const int MOUILLE_$ID = ${wet*1000};  // mV, capteur dans l'eau
+      unsigned long lecture_$id = 0;
+    loop: |
+      if (millis() - lecture_$id >= 2000) {
+        lecture_$id = millis();
+        int mv_$id = analogReadMilliVolts(BROCHE_$ID);
+        int humidite_$id = constrain(map(mv_$id, SEC_$ID, MOUILLE_$ID, 0, 100), 0, 100);
+        Serial.printf("$id : terre humide à %d %%\n", humidite_$id);
+      }
+  test:
+    world: {soil_moisture: 30 %}
+    serial: ["terre humide à (2[789]|3[0123]) %"]

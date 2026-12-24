@@ -1,0 +1,227 @@
+dht22:
+  use: >-
+    Le capteur de température et d'humidité le plus répandu, pour une pièce, une cave ou une
+    serre. Il est précis à environ 0,5 °C et 2 à 5 % d'humidité.
+  wiring: >-
+    Un seul fil de données, avec une résistance de 10 kΩ entre ce fil et le 3,3 V (déjà posée
+    sur les petits modules). Il ne donne qu'une mesure toutes les 2 secondes.
+  bridged: c3
+  code:
+    libraries: ["adafruit/DHT sensor library@^1.4.6"]
+    includes: [DHT.h]
+    globals: |
+      DHT $id($pin, DHT22);
+      unsigned long lecture_$id = 0;
+    setup: |
+      $id.begin();
+    loop: |
+      if (millis() - lecture_$id >= 3000) {
+        lecture_$id = millis();
+        float temp_$id = $id.readTemperature();
+        float hum_$id = $id.readHumidity();
+        if (isnan(temp_$id) || isnan(hum_$id)) Serial.println("$id : pas de réponse");
+        else Serial.printf("$id : %.1f °C, %.0f %%\n", temp_$id, hum_$id);
+      }
+  test:
+    world: {temperature: 23.5 °C, humidity: 61 %}
+    serial: ["essai : 23.5 °C, 61 %"]
+dht11:
+  use: >-
+    Le petit frère du DHT22, moins cher et moins précis (environ 2 °C et 5 % d'humidité). Il
+    suffit pour apprendre ou pour surveiller une pièce, pas pour une serre.
+  wiring: >-
+    Un seul fil de données, avec une résistance de 10 kΩ entre ce fil et le 3,3 V (déjà posée
+    sur les petits modules). Une mesure par seconde au plus.
+  bridged: c3
+  code:
+    libraries: ["adafruit/DHT sensor library@^1.4.6"]
+    includes: [DHT.h]
+    globals: |
+      DHT $id($pin, DHT11);
+      unsigned long lecture_$id = 0;
+    setup: |
+      $id.begin();
+    loop: |
+      if (millis() - lecture_$id >= 3000) {
+        lecture_$id = millis();
+        float temp_$id = $id.readTemperature();
+        float hum_$id = $id.readHumidity();
+        if (isnan(temp_$id) || isnan(hum_$id)) Serial.println("$id : pas de réponse");
+        else Serial.printf("$id : %.0f °C, %.0f %%\n", temp_$id, hum_$id);
+      }
+  test:
+    world: {temperature: 23 °C, humidity: 61 %}
+    serial: ["essai : 23 °C, 61 %"]
+ds18b20:
+  use: >-
+    Un thermomètre précis à 0,5 °C, qui existe en sonde étanche : eau d'un bassin, congélateur,
+    ballon d'eau chaude, extérieur.
+  wiring: >-
+    Un fil de données, avec une résistance de 4,7 kΩ entre ce fil et le 3,3 V. Plusieurs sondes
+    peuvent partager la même broche : chacune a son numéro.
+  bridged: c3
+  code:
+    libraries: [paulstoffregen/OneWire@^2.3.8, milesburton/DallasTemperature@^3.11.0]
+    includes: [OneWire.h, DallasTemperature.h]
+    globals: |
+      OneWire fil_$id($pin);
+      DallasTemperature $id(&fil_$id);
+      unsigned long lecture_$id = 0;
+    setup: |
+      $id.begin();
+    loop: |
+      if (millis() - lecture_$id >= 3000) {
+        lecture_$id = millis();
+        $id.requestTemperatures();  // la mesure prend jusqu'à 0,75 s
+        float temp_$id = $id.getTempCByIndex(0);
+        if (temp_$id == DEVICE_DISCONNECTED_C) Serial.println("$id : pas de réponse");
+        else Serial.printf("$id : %.1f °C\n", temp_$id);
+      }
+  test:
+    world: {temperature: 23.5 °C}
+    serial: ["essai : 23.5 °C"]
+bme280:
+  use: >-
+    Température, humidité et pression de l'air dans un seul petit module : c'est le cœur d'une
+    station météo. La pression sert aussi à estimer une altitude.
+  wiring: >-
+    Quatre fils : 3,3 V, masse, SDA et SCL. Son adresse est 0x76, ou 0x77 si SDO est relié au
+    3,3 V. Attention au BMP280, qui lui ressemble mais ne mesure pas l'humidité.
+  code:
+    libraries: ["adafruit/Adafruit BME280 Library@^2.2.4"]
+    includes: [Wire.h, Adafruit_BME280.h]
+    globals: |
+      Adafruit_BME280 $id;
+      unsigned long lecture_$id = 0;
+    setup: |
+      $begin_bus
+      if (!$id.begin($address, &$wire)) Serial.println("$id : BME280 introuvable");
+    loop: |
+      if (millis() - lecture_$id >= 2000) {
+        lecture_$id = millis();
+        Serial.printf("$id : %.1f °C, %.0f %%, %.0f hPa\n", $id.readTemperature(),
+                      $id.readHumidity(), $id.readPressure() / 100);
+      }
+  test:
+    world: {temperature: 23.5 °C, humidity: 61 %, pressure: 990 hPa}
+    serial: ["essai : 23.5 °C, 61 %, 990 hPa"]
+aht20:
+  use: >-
+    Température et humidité, pour une pièce ou un boîtier. Il est petit, peu cher et plus
+    fiable qu'un DHT11.
+  wiring: >-
+    Quatre fils : 3,3 V, masse, SDA et SCL. Son adresse, 0x38, ne se change pas : un seul par bus.
+  code:
+    libraries: [adafruit/Adafruit AHTX0@^2.0.5]
+    includes: [Wire.h, Adafruit_AHTX0.h]
+    globals: |
+      Adafruit_AHTX0 $id;
+      unsigned long lecture_$id = 0;
+    setup: |
+      $begin_bus
+      if (!$id.begin(&$wire, 0, $address)) Serial.println("$id : AHT20 introuvable");
+    loop: |
+      if (millis() - lecture_$id >= 2000) {
+        lecture_$id = millis();
+        sensors_event_t hum_$id, temp_$id;
+        $id.getEvent(&hum_$id, &temp_$id);
+        Serial.printf("$id : %.1f °C, %.0f %%\n", temp_$id.temperature, hum_$id.relative_humidity);
+      }
+  test:
+    world: {temperature: 23.5 °C, humidity: 61 %}
+    serial: ["essai : 23.5 °C, 61 %"]
+sht31:
+  use: >-
+    Température et humidité avec une bonne précision (environ 0,2 °C et 2 %). C'est le bon
+    choix pour une cave, une serre ou un réglage de chauffage.
+  wiring: >-
+    Quatre fils : 3,3 V, masse, SDA et SCL. Son adresse est 0x44, ou 0x45 si ADDR est relié au
+    3,3 V.
+  code:
+    libraries: ["adafruit/Adafruit SHT31 Library@^2.2.2"]
+    includes: [Wire.h, Adafruit_SHT31.h]
+    globals: |
+      Adafruit_SHT31 $id(&$wire);
+      unsigned long lecture_$id = 0;
+    setup: |
+      $begin_bus
+      if (!$id.begin($address)) Serial.println("$id : SHT31 introuvable");
+    loop: |
+      if (millis() - lecture_$id >= 2000) {
+        lecture_$id = millis();
+        Serial.printf("$id : %.1f °C, %.0f %%\n", $id.readTemperature(), $id.readHumidity());
+      }
+  test:
+    world: {temperature: 23.5 °C, humidity: 61 %}
+    serial: ["essai : 23.5 °C, 61 %"]
+scd40:
+  use: >-
+    Il mesure vraiment le CO₂ de l'air, et dit quand aérer : environ 420 ppm dehors, trop
+    au-dessus de 1000 dans une chambre ou un bureau. Il donne aussi température et humidité.
+  wiring: >-
+    Quatre fils : 3,3 V, masse, SDA et SCL. Il donne une mesure toutes les 5 secondes et tire
+    des pointes de courant : prévois une alimentation solide.
+  code:
+    libraries: ["sparkfun/SparkFun SCD4x Arduino Library@^1.1.2"]
+    includes: [Wire.h, SparkFun_SCD4x_Arduino_Library.h]
+    globals: |
+      SCD4x $id;
+      unsigned long lecture_$id = 0;
+    setup: |
+      $begin_bus
+      if (!$id.begin($wire)) Serial.println("$id : SCD40 introuvable");
+    loop: |
+      if (millis() - lecture_$id >= 5000) {
+        lecture_$id = millis();
+        if ($id.readMeasurement())
+          Serial.printf("$id : %u ppm de CO2, %.1f °C, %.0f %%\n", (unsigned)$id.getCO2(),
+                        $id.getTemperature(), $id.getHumidity());
+      }
+  test:
+    world: {co2: 850 ppm, temperature: 23.5 °C, humidity: 61 %}
+    serial: ["essai : 850 ppm de CO2, 23.5 °C, 61 %"]
+mq2:
+  use: >-
+    Il réagit à la fumée et aux gaz comme le butane ou le propane. C'est un capteur
+    d'expérience : pour la sécurité de la maison, garde un vrai détecteur aux normes.
+  wiring: >-
+    Il se chauffe en 5 V et consomme environ 150 mA : pas sur pile. Sa sortie monte jusqu'à 5 V,
+    donc il faut un pont diviseur (10 kΩ et 20 kΩ) avant la broche analogique. Laisse-le chauffer
+    quelques minutes.
+  bridged: c3
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const int SEUIL_$ID = 1000;  // mV, à régler : lis d'abord la valeur en air propre
+      unsigned long lecture_$id = 0;
+    loop: |
+      if (millis() - lecture_$id >= 2000) {
+        lecture_$id = millis();
+        int mv_$id = analogReadMilliVolts(BROCHE_$ID);
+        Serial.printf("$id : %d mV, %s\n", mv_$id, mv_$id > SEUIL_$ID ? "gaz !" : "air propre");
+      }
+  test:
+    world: {gas: {points: {0s: 0 ppm, 20s: 0 ppm, 21s: 5000 ppm, 60s: 5000 ppm}}}
+    serial: ["mV, air propre", "mV, gaz !"]
+mq135:
+  use: >-
+    Il donne une idée de la qualité de l'air (fumées, solvants, air confiné). Il ne mesure pas
+    vraiment le CO₂ : pour cela, prends un SCD40.
+  wiring: >-
+    Il se chauffe en 5 V et consomme environ 150 mA : pas sur pile. Sa sortie monte jusqu'à 5 V,
+    donc il faut un pont diviseur (10 kΩ et 20 kΩ) avant la broche analogique. Laisse-le chauffer
+    longtemps avant de t'y fier.
+  bridged: c3
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      unsigned long lecture_$id = 0;
+    loop: |
+      if (millis() - lecture_$id >= 2000) {
+        lecture_$id = millis();
+        // Plus la tension monte, plus l'air est chargé : compare avec l'air du dehors
+        Serial.printf("$id : %d mV\n", (int)analogReadMilliVolts(BROCHE_$ID));
+      }
+  test:
+    world: {co2: 1000 ppm}
+    serial: ["essai : [12]\\d\\d\\d mV"]

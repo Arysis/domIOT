@@ -1,0 +1,127 @@
+voltage_divider:
+  use: >-
+    Deux résistances qui abaissent une tension trop haute pour la carte. On s'en sert surtout
+    pour savoir combien il reste dans une batterie.
+  wiring: >-
+    La résistance du haut va de la batterie à la broche, celle du bas de la broche à la masse.
+    Avec deux fois 220 kΩ, une batterie de 4,2 V se lit 2,1 V. Un condensateur de 100 nF sur la
+    broche stabilise la lecture.
+  bridged: c3
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const float RAPPORT_$ID = ($r_top + $r_bottom) / (float)$r_bottom;  // les deux résistances
+      unsigned long lecture_$id = 0;
+    loop: |
+      if (millis() - lecture_$id >= 2000) {
+        lecture_$id = millis();
+        float mv_$id = 0;
+        for (int i = 0; i < 8; i++) mv_$id += analogReadMilliVolts(BROCHE_$ID) / 8.0;  // une moyenne
+        Serial.printf("$id : %.2f V\n", mv_$id * RAPPORT_$ID / 1000);
+      }
+  test:
+    part: {r_top: 220 kohm, r_bottom: 220 kohm, capacitor: 100 nF}
+    battery: true
+    serial: ["essai : [34]\\.\\d\\d V"]
+ina219:
+  use: >-
+    Il mesure une tension et un courant : consommation d'un montage, charge d'une batterie,
+    production d'un panneau solaire.
+  wiring: >-
+    Le courant à mesurer passe à travers lui, entre VIN+ et VIN-. Le reste se branche en I2C :
+    3,3 V, masse, SDA et SCL. Avec sa résistance d'origine, il mesure jusqu'à 3,2 A.
+  code:
+    libraries: [adafruit/Adafruit INA219@^1.2.3]
+    includes: [Wire.h, Adafruit_INA219.h]
+    globals: |
+      Adafruit_INA219 $id($address);
+      unsigned long lecture_$id = 0;
+    setup: |
+      $begin_bus
+      if (!$id.begin(&$wire)) Serial.println("$id : INA219 introuvable");
+    loop: |
+      if (millis() - lecture_$id >= 2000) {
+        lecture_$id = millis();
+        Serial.printf("$id : %.2f V, %.0f mA\n", $id.getBusVoltage_V(), $id.getCurrent_mA());
+      }
+  test:
+    part: {measures: fixed, voltage: 5 V, current: 100 mA}
+    serial: ["essai : 5.00 V, (99|100|101) mA"]
+max17048:
+  use: >-
+    Une jauge de batterie : elle donne directement le pourcentage restant, plus juste qu'un
+    simple calcul à partir de la tension.
+  wiring: >-
+    Elle se branche sur la batterie, et en I2C à la carte. Le simulateur calcule la batterie,
+    mais ne répond pas encore au programme sur ce bus.
+pzem004t:
+  use: >-
+    Un compteur électrique : tension, courant, puissance et énergie d'un appareil ou de toute
+    la maison, sur le secteur.
+  wiring: >-
+    Une liaison série à deux fils vers la carte. Son autre côté est relié au 230 V, qui peut
+    tuer : coupe au disjoncteur, enferme-le dans un boîtier, et fais-toi aider si tu as un doute.
+li_ion_18650:
+  use: >-
+    La batterie rechargeable des objets sans fil : 3,7 V, de 2000 à 3500 mAh. Le simulateur
+    calcule combien de jours ton montage tient dessus.
+  wiring: >-
+    Elle va de 4,2 V pleine à environ 3 V vide : il faut un régulateur vers le 3,3 V de la carte.
+    Ne la mets jamais en court-circuit, et garde toujours une protection (DW01 ou batterie
+    protégée).
+solar_panel:
+  use: >-
+    Il recharge la batterie d'un objet posé dehors. Le simulateur suit le soleil, la saison, la
+    météo et l'inclinaison : tu vois si l'hiver passe.
+  wiring: >-
+    Jamais directement sur la batterie : il passe par un chargeur (TP4056 ou CN3791). Un panneau
+    de 6 V convient à une batterie de 3,7 V.
+usb_power:
+  use: >-
+    Le 5 V d'un chargeur ou d'un ordinateur. Dans une simulation, on peut le débrancher pour
+    voir si la batterie prend le relais.
+  wiring: >-
+    Il alimente la carte par sa prise ou sa broche 5 V, ou l'entrée d'un chargeur de batterie.
+tp4056:
+  use: >-
+    Il recharge une batterie Li-ion 18650 depuis l'USB ou un petit panneau solaire, et s'arrête
+    tout seul quand elle est pleine.
+  wiring: >-
+    L'entrée sur le 5 V, B+ et B- sur la batterie, OUT+ et OUT- vers le montage. Prends la
+    version avec protection (trois puces). Il n'a pas de MPPT : avec du solaire, il perd une
+    partie de l'énergie.
+cn3791:
+  use: >-
+    Un chargeur pensé pour le solaire : il fait travailler le panneau à sa meilleure tension
+    (MPPT) et récupère plus d'énergie qu'un TP4056 par temps gris.
+  wiring: >-
+    Le panneau sur l'entrée, la batterie sur la sortie. Choisis la version du module qui
+    correspond à la tension de ton panneau (6 V, 9 V ou 12 V).
+ldo_ht7333:
+  use: >-
+    Il fabrique le 3,3 V de la carte à partir de la batterie. Il ne consomme presque rien
+    (4 µA) : c'est le bon choix pour un objet qui dort.
+  wiring: >-
+    Un condensateur de 10 µF à l'entrée et à la sortie. Il fournit 250 mA au plus : le Wi-Fi peut
+    le dépasser un instant, d'où un gros condensateur (100 à 470 µF) côté carte.
+ldo_ams1117:
+  use: >-
+    Le régulateur 3,3 V de beaucoup de cartes. Il est solide, mais consomme plusieurs
+    milliampères en permanence : à éviter sur batterie.
+  wiring: >-
+    Il lui faut environ 1 V de plus en entrée qu'en sortie : une batterie de 3,7 V ne suffit pas.
+    Prends-le avec du 5 V.
+ldo_me6211:
+  use: >-
+    Un régulateur 3,3 V qui fournit jusqu'à 500 mA et consomme peu au repos (environ 40 µA). Un bon
+    compromis pour le Wi-Fi sur batterie.
+  wiring: >-
+    6 V au plus à l'entrée, avec un condensateur de 1 µF de chaque côté. Sa broche EN doit être
+    reliée à l'entrée pour qu'il s'allume.
+dw01:
+  use: >-
+    Il protège une batterie Li-ion : il coupe quand elle est trop vide, trop pleine ou en
+    court-circuit. Sans lui, une batterie vidée à fond est perdue, et peut devenir dangereuse.
+  wiring: >-
+    Il se place entre le moins de la batterie et la masse du montage. Beaucoup de modules TP4056
+    et de batteries « protégées » l'ont déjà.
