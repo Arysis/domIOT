@@ -2165,6 +2165,9 @@ function spoken(text) {
   const words = cat.fr.texts;
   if (text in words) return words[text];
   return String(text)
+    .replace(/^off, (\S+) mL given$/, "éteint, $1 mL donnés").replace(/^([\d, ]+) on$/, "$1 en marche")
+    .replace(/^stopped at /, "arrêté à ")
+    .replace(/\b([AB]) (forward|reverse|stopped)\b/g, (_, motor, way) => `${motor} ${words[way]}`)
     .replace(/^(\d+) of (\d+) lit, /, "$1 sur $2 allumées, ").replace(/^(\d+) of (\d+) lit$/, "$1 sur $2 allumées")
     .replace(/^no finger$/, "aucun doigt").replace(/ and others$/, " et autres")
     .replace(/^(forward|backward|reverse)\b/, (w) => words[w] || w).replace(/^card /, "badge ").replace(/^no card$/, "pas de badge")

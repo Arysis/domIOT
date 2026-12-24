@@ -106,6 +106,22 @@ class Outputs:
                 hit.append(p)
         return self._changed(hit)
 
+    @property
+    def slice_ns(self) -> int | None:
+        """How often a part that moves by itself wants a pause; None: no such part."""
+        return min((p.SLICE_NS for p in self.parts if p.SLICE_NS), default=None)
+
+    def tick(self, t_ns: int) -> list[OutputPart]:
+        """A pause: the parts that moved since, when a person would see it."""
+        moving = [p for p in self.parts if p.SLICE_NS]
+        for p in moving:
+            p.tick(t_ns)
+        return self._changed(moving)
+
+    def inputs(self, t_ns: int) -> dict[int, bool]:
+        """The levels the parts put on input pins, for the time the firmware reads them."""
+        return {gpio: level for p in self.parts for gpio, level in p.inputs(t_ns).items()}
+
     def uart(self, t_ns: int, uart: int, data: bytes) -> list[OutputPart]:
         """Bytes the firmware sent on a raw UART (M10): the terminals on it (a Minitel)."""
         hit = [p for p in self.terminals() if p.uart == uart and p.receive(t_ns, data)]

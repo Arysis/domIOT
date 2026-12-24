@@ -5,7 +5,8 @@
   "air": "Température et air",
   "meteo": "Présence et météo",
   "ecrans": "Écrans",
-  "moteurs": "Moteurs et relais",
+  "puissance": "Relais et pompes",
+  "moteurs": "Moteurs",
   "son": "Son",
   "radio": "Radio et badges",
   "energie": "Alimentation"
@@ -194,7 +195,7 @@
   "relay": {
    "name": "Relais",
    "text": "Module 5 V",
-   "group": "moteurs",
+   "group": "puissance",
    "words": "interrupteur lampe secteur"
   },
   "servo": {
@@ -224,7 +225,7 @@
   "solenoid_valve": {
    "name": "Électrovanne",
    "text": "Pour l'eau, 12 V",
-   "group": "moteurs",
+   "group": "puissance",
    "words": "vanne arrosage eau"
   },
   "buzzer": {
@@ -410,7 +411,7 @@
   "relay_dpdt": {
    "name": "Relais double",
    "text": "DPDT, deux circuits",
-   "group": "moteurs",
+   "group": "puissance",
    "words": "ks2e inverseur sens moteur"
   },
   "photoresistor": {
@@ -466,6 +467,150 @@
    "text": "SH1107, 128 × 128",
    "group": "ecrans",
    "words": "afficheur"
+  },
+  "water_pump": {
+   "name": "Pompe à eau",
+   "text": "Arrose : la terre s'humidifie",
+   "group": "puissance",
+   "words": "arrosage immergée plante bac"
+  },
+  "peristaltic_pump": {
+   "name": "Pompe péristaltique",
+   "text": "Donne une dose précise",
+   "group": "puissance",
+   "words": "doseuse engrais aquarium cocktail"
+  },
+  "heater": {
+   "name": "Résistance chauffante",
+   "text": "Réchauffe l'air mesuré",
+   "group": "puissance",
+   "words": "chauffage tapis cartouche radiateur"
+  },
+  "peltier": {
+   "name": "Module Peltier",
+   "text": "Refroidit l'air mesuré",
+   "group": "puissance",
+   "words": "froid frigo tec1 12706"
+  },
+  "humidifier": {
+   "name": "Humidificateur",
+   "text": "Brume à ultrasons",
+   "group": "puissance",
+   "words": "brumisateur vapeur piezo terrarium"
+  },
+  "mosfet": {
+   "name": "Module MOSFET",
+   "text": "Allume ou règle la force",
+   "group": "puissance",
+   "words": "irf520 irlz44n transistor interrupteur"
+  },
+  "solid_state_relay": {
+   "name": "Relais statique",
+   "text": "SSR, sans bruit",
+   "group": "puissance",
+   "words": "ssr secteur triac g3mb"
+  },
+  "relay_board": {
+   "name": "Carte de relais",
+   "text": "De 2 à 8 relais",
+   "group": "puissance",
+   "words": "4 relais 8 relais multiple module"
+  },
+  "latching_valve": {
+   "name": "Électrovanne à impulsion",
+   "text": "Garde sa position sans courant",
+   "group": "puissance",
+   "words": "bistable arrosage pile vanne"
+  },
+  "motorized_valve": {
+   "name": "Vanne motorisée",
+   "text": "Robinet à bille, 12 V",
+   "group": "puissance",
+   "words": "robinet eau cuve"
+  },
+  "electric_strike": {
+   "name": "Gâche électrique",
+   "text": "Ouvre la porte quand elle est alimentée",
+   "group": "puissance",
+   "words": "porte serrure portillon badge"
+  },
+  "magnetic_lock": {
+   "name": "Ventouse magnétique",
+   "text": "Tient la porte quand elle est alimentée",
+   "group": "puissance",
+   "words": "porte serrure aimant verrou"
+  },
+  "fan": {
+   "name": "Ventilateur",
+   "text": "5 ou 12 V, vitesse réglable",
+   "group": "moteurs",
+   "words": "aération air refroidir hélice"
+  },
+  "cover_motor": {
+   "name": "Moteur de volet",
+   "text": "Avec fins de course",
+   "group": "moteurs",
+   "words": "volet roulant store garage rideau"
+  },
+  "linear_actuator": {
+   "name": "Vérin électrique",
+   "text": "Une tige qui sort et rentre",
+   "group": "moteurs",
+   "words": "piston lucarne trappe"
+  },
+  "servo_continuous": {
+   "name": "Servo à rotation continue",
+   "text": "FS90R",
+   "group": "moteurs",
+   "words": "roue robot 360"
+  },
+  "drv8833": {
+   "name": "Deux moteurs, pilote DRV8833",
+   "text": "Robot à deux roues",
+   "group": "moteurs",
+   "words": "pont h robot l9110 moteur"
+  },
+  "coreless_motor": {
+   "name": "Moteur de mini drone",
+   "text": "Sans noyau, avec MOSFET",
+   "group": "moteurs",
+   "words": "coreless 8520 716 hélice"
+  },
+  "brushless_esc": {
+   "name": "Moteur brushless",
+   "text": "Avec son contrôleur ESC",
+   "group": "moteurs",
+   "words": "drone sans balais esc hélice"
+  },
+  "led_strip": {
+   "name": "Ruban de LED 12 V",
+   "text": "Une couleur, force réglable",
+   "group": "lumiere",
+   "words": "bande éclairage lampe variateur"
+  },
+  "warning_light": {
+   "name": "Gyrophare",
+   "text": "Clignote tout seul",
+   "group": "lumiere",
+   "words": "alarme portail lampe avertisseur"
+  },
+  "siren": {
+   "name": "Sirène",
+   "text": "12 V, pour une alarme",
+   "group": "son",
+   "words": "alarme bruit"
+  },
+  "limit_switch": {
+   "name": "Fin de course",
+   "text": "Contact à levier",
+   "group": "contacts",
+   "words": "butée microrupteur interrupteur volet"
+  },
+  "float_switch": {
+   "name": "Flotteur",
+   "text": "Niveau d'eau d'une cuve",
+   "group": "contacts",
+   "words": "eau cuve niveau réservoir"
   }
  },
  "params": {
@@ -700,6 +845,30 @@
   "modules": [
    "Nombre de matrices",
    "En chaîne, de gauche à droite."
+  ],
+  "effect": [
+   "Effet en une minute",
+   "Ce que mesurent les capteurs du projet change d'autant, à pleine puissance. Pour une lumière : l'effet est immédiat. 0 : aucun effet."
+  ],
+  "per_minute": [
+   "Débit",
+   "Le volume donné en une minute, à pleine puissance."
+  ],
+  "travel_time": [
+   "Durée de la course",
+   "D'un bout à l'autre."
+  ],
+  "pulse": [
+   "Impulsion minimale",
+   "Plus courte, la vanne ne bouge pas."
+  ],
+  "stop_pulse": [
+   "Impulsion à l'arrêt",
+   ""
+  ],
+  "full_pulse": [
+   "Impulsion à fond",
+   ""
   ]
  },
  "values": {
@@ -966,6 +1135,14 @@
   "upside_down": [
    "Retourner",
    "à l'envers"
+  ],
+  "rise": [
+   "Faire monter l'eau",
+   "eau en haut"
+  ],
+  "fall": [
+   "Faire baisser l'eau",
+   "eau en bas"
   ]
  },
  "world": {
@@ -1189,7 +1366,21 @@
   "forward": "avant",
   "backward": "arrière",
   "reverse": "arrière",
-  "nothing sent": "rien d'envoyé"
+  "nothing sent": "rien d'envoyé",
+  "open": "ouvert",
+  "closed": "fermé",
+  "opening": "s'ouvre",
+  "closing": "se ferme",
+  "extending": "sort",
+  "retracting": "rentre",
+  "extended": "sorti",
+  "retracted": "rentré",
+  "driven both ways": "commandé dans les deux sens à la fois",
+  "locked": "verrouillé",
+  "unlocked": "déverrouillé",
+  "not armed": "pas armé",
+  "armed": "armé, à l'arrêt",
+  "no signal": "pas de signal"
  },
  "defaults": {
   "temperature": 20,

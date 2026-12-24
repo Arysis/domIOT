@@ -19,6 +19,9 @@ Left out: 20 °C, 50 %, 1013.25 hPa, soil 40 %, no rain, 420 ppm of CO2, no gas;
 weather file when there is one (irradiance x 110 lx per W/m², the daylight
 efficacy), else 0 lx.
 
+What the project itself changes (ADR 0022) comes on top: a pump wets the soil, a heater
+warms the air (:class:`Influence`).
+
 Values are in the base units: °C, %, Pa, lx, ppm.
 """
 
@@ -119,6 +122,37 @@ def _tod(text: object, where: str) -> int:
     return at.offset_ns
 
 
+class Influence:
+    """What a part does to a quantity while it runs: ``per_minute`` at full power, and
+    the world comes back to the scenario's value with the time constant ``back_s``. With
+    ``back_s`` None the effect is there at once and only while it runs (a light)."""
+
+    def __init__(self, world: World, name: str, per_minute: float, back_s: float | None):
+        self.world, self.name = world, name
+        self.per_minute, self.back_s = per_minute, back_s
+        # From when, what it had changed by then, and the power (0 to 1) since
+        self.steps: list[tuple[int, float, float]] = [(0, 0.0, 0.0)]
+
+    def at(self, t_ns: int) -> float:
+        i = max(0, bisect.bisect_right(self.steps, t_ns, key=lambda s: s[0]) - 1)
+        since, before, power = self.steps[i]
+        if self.back_s is None:
+            return self.per_minute * power
+        end = self.per_minute / 60 * power * self.back_s
+        gone = math.exp(-max(0, t_ns - since) / 1e9 / self.back_s)
+        return end + (before - end) * gone
+
+    def drive(self, t_ns: int, power: float) -> None:
+        """The power changed at t."""
+        # A soil under water does not get wetter: what is beyond the limit is lost
+        low, high = LIMITS.get(self.name, (0.0, math.inf))
+        base = self.world.without_parts(self.name, t_ns)
+        self.steps.append((t_ns, max(low - base, min(high - base, self.at(t_ns))), power))
+
+    def forget(self, t_ns: int) -> None:
+        self.steps.append((t_ns, 0.0, self.steps[-1][2]))
+
+
 class World:
     """The world's quantities over the scenario's time (ns from its start)."""
 
@@ -136,6 +170,7 @@ class World:
         self.given: dict[str, object] = {}
         # What a person set during the run: (from when, the value; None: the scenario's)
         self.by_hand: dict[str, list[tuple[int, float | None]]] = {}
+        self.influences: list[Influence] = []
         spec = spec or {}
         if not isinstance(spec, dict):
             raise WorldError("world: a mapping of quantities, like temperature: 20 °C")
@@ -173,8 +208,23 @@ class World:
             )
         return _value(name, value, where)
 
+    def influence(self, name: str, per_minute: float, back_s: float | None) -> Influence:
+        """A part of the project that will change the quantity."""
+        self.influences.append(Influence(self, name, per_minute, back_s))
+        return self.influences[-1]
+
     def at(self, name: str, t_ns: int) -> float:
-        """A quantity at a time of the scenario, in its base unit."""
+        """A quantity at a time of the scenario, in its base unit, with what the project's
+        parts did to it."""
+        value = self.without_parts(name, t_ns)
+        own = [i for i in self.influences if i.name == name]
+        if not own:
+            return value
+        low, high = LIMITS.get(name, (0.0, math.inf))
+        return max(low, min(high, value + sum(i.at(t_ns) for i in own)))
+
+    def without_parts(self, name: str, t_ns: int) -> float:
+        """The scenario's value, or a person's."""
         for since, value in reversed(self.by_hand.get(name, [])):
             if since <= t_ns:
                 if value is not None:
@@ -201,6 +251,9 @@ class World:
             if not math.isfinite(value) or not low <= value <= high:
                 raise WorldError(f"{name}: {value:g} {QUANTITIES[name]} is out of range")
         self.by_hand.setdefault(name, []).append((t_ns, value))
+        for influence in self.influences:
+            if influence.name == name and influence.back_s is not None:
+                influence.forget(t_ns)  # it is this value now, whatever was done before
 
     def is_set(self, name: str) -> bool:
         """A person's value holds now, not the scenario's."""

@@ -1,0 +1,707 @@
+water_pump:
+  use: >-
+    Une petite pompe pour arroser une plante ou vider un bac. Pendant l'essai, la terre devient
+    plus humide quand elle tourne : un capteur d'humidité du sol du même projet le voit.
+  wiring: >-
+    Jamais directement sur une broche : la pompe a son alimentation, et la carte commande un
+    MOSFET ou un relais, avec une diode de roue libre. Une pompe immergée ne doit pas tourner à
+    sec. Le réglage « Effet » dit de combien la terre s'humidifie en une minute.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const unsigned long DUREE_$ID = 10000;    // arrose pendant 10 s
+      const unsigned long PERIODE_$ID = 30000;  // toutes les 30 s ; en vrai, plutôt une fois par jour
+      bool marche_$id = false;
+    setup: |
+      digitalWrite(BROCHE_$ID, $off);  // arrêtée avant de devenir une sortie
+      pinMode(BROCHE_$ID, OUTPUT);
+    loop: |
+      bool arroser_$id = millis() % PERIODE_$ID < DUREE_$ID;
+      if (arroser_$id != marche_$id) {
+        marche_$id = arroser_$id;
+        digitalWrite(BROCHE_$ID, marche_$id ? $on : $off);
+        Serial.println(marche_$id ? "$id : arrose" : "$id : arrêtée");
+      }
+  test:  # with a soil sensor: 30 %, then 10 s of the pump at 120 % a minute
+    part: {effect: 120 %}
+    with: [{id: sol, type: soil_moisture}]
+    world: {soil_moisture: 30 %}
+    serial: ["essai : arrose", "essai : arrêtée", "sol : terre humide à (4[89]|5[012]) %"]
+    output: "^on$"
+peristaltic_pump:
+  use: >-
+    Une pompe qui pousse le liquide en écrasant un tuyau : elle donne une dose précise, pour de
+    l'engrais, un aquarium ou une machine à cocktails.
+  wiring: >-
+    Alimentation à part, souvent 12 V, à travers un MOSFET avec une diode de roue libre. Mesure
+    ce que ta pompe donne vraiment en une minute et corrige le réglage « Débit ».
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const float ML_PAR_MINUTE_$ID = ${per_minute*1000};
+      unsigned long debut_$id = 0, duree_$id = 0;
+      bool dose_faite_$id = false;
+
+      void dose_$id(float ml) {  // lance une dose ; loop() l'arrête au bon moment
+        duree_$id = ml / ML_PAR_MINUTE_$ID * 60000;
+        debut_$id = millis();
+        digitalWrite(BROCHE_$ID, $on);
+        Serial.printf("$id : dose de %.0f mL\n", ml);
+      }
+    setup: |
+      digitalWrite(BROCHE_$ID, $off);  // arrêtée avant de devenir une sortie
+      pinMode(BROCHE_$ID, OUTPUT);
+    loop: |
+      if (duree_$id > 0 && millis() - debut_$id >= duree_$id) {
+        digitalWrite(BROCHE_$ID, $off);
+        duree_$id = 0;
+        Serial.println("$id : dose donnée");
+      }
+      if (!dose_faite_$id && millis() > 3000) {  // une dose, 3 s après le démarrage
+        dose_faite_$id = true;
+        dose_$id(10);
+      }
+  test:
+    serial: ["essai : dose de 10 mL", "essai : dose donnée"]
+    output: "^off, (9\\.9|10\\.[01]) mL given$"
+heater:
+  use: >-
+    Une résistance, un tapis ou une cartouche qui chauffe : serre, terrarium, boîtier à garder au
+    sec. Pendant l'essai, les capteurs de température du même projet voient l'air se réchauffer.
+  wiring: >-
+    Alimentation à part, à travers un MOSFET ou un relais prévu pour son courant. Ajoute toujours
+    une sécurité qui coupe sans la carte (fusible ou thermostat) : un programme bloqué ne doit
+    pas pouvoir mettre le feu.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const unsigned long CYCLE_$ID = 10000;  // la puissance se règle par cycles de 10 s
+      int puissance_$id = 40;                 // en % : 4 s de chauffe sur 10
+      bool chauffe_$id = false;
+    setup: |
+      digitalWrite(BROCHE_$ID, $off);  // éteinte avant de devenir une sortie
+      pinMode(BROCHE_$ID, OUTPUT);
+    loop: |
+      bool chauffer_$id = millis() % CYCLE_$ID < CYCLE_$ID / 100 * puissance_$id;
+      if (chauffer_$id != chauffe_$id) {
+        chauffe_$id = chauffer_$id;
+        digitalWrite(BROCHE_$ID, chauffe_$id ? $on : $off);
+        Serial.println(chauffe_$id ? "$id : chauffe" : "$id : au repos");
+      }
+  test:
+    serial: ["essai : chauffe", "essai : au repos"]
+    output: "^on$"
+peltier:
+  use: >-
+    Une plaque qui refroidit d'un côté et chauffe de l'autre : mini-frigo, condensation d'eau.
+    Pendant l'essai, elle refroidit l'air que mesurent les capteurs.
+  wiring: >-
+    Elle tire jusqu'à 6 A en 12 V : grosse alimentation et MOSFET prévu pour. Le côté chaud doit
+    avoir un radiateur et un ventilateur, sinon elle se détruit en quelques secondes. Pas de
+    marche/arrêt rapides : elle s'use.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const unsigned long REPOS_$ID = 10000;  // au moins 10 s entre deux changements
+      bool froid_$id = false;
+      unsigned long change_$id = 0;
+    setup: |
+      digitalWrite(BROCHE_$ID, $off);  // éteinte avant de devenir une sortie
+      pinMode(BROCHE_$ID, OUTPUT);
+    loop: |
+      if (millis() - change_$id >= REPOS_$ID) {  // remplace par : la température est trop haute
+        change_$id = millis();
+        froid_$id = !froid_$id;
+        digitalWrite(BROCHE_$ID, froid_$id ? $on : $off);
+        Serial.println(froid_$id ? "$id : refroidit" : "$id : au repos");
+      }
+  test:
+    serial: ["essai : refroidit", "essai : au repos"]
+    output: "^on$"
+fan:
+  use: >-
+    Il renouvelle l'air d'un boîtier, d'une serre ou d'une salle de bains. Pendant l'essai, il fait
+    baisser la température que mesurent les capteurs du même projet.
+  wiring: >-
+    Alimentation à part (5 ou 12 V), à travers un MOSFET avec une diode de roue libre. En dessous
+    d'environ 30 %, beaucoup ne démarrent pas.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const int VITESSES_$ID[] = {0, 40, 70, 100};  // en %
+      int etape_$id = 0;
+      unsigned long change_$id = 0;
+
+      void vitesse_$id(int pourcent) {
+        int force = pourcent * 255 / 100;
+        analogWrite(BROCHE_$ID, $on == HIGH ? force : 255 - force);
+      }
+    setup: |
+      vitesse_$id(0);
+    loop: |
+      if (millis() - change_$id >= 4000) {  // une autre vitesse toutes les 4 s
+        change_$id = millis();
+        etape_$id = (etape_$id + 1) % 4;
+        vitesse_$id(VITESSES_$ID[etape_$id]);
+        Serial.printf("$id : %d %%\n", VITESSES_$ID[etape_$id]);
+      }
+  test:
+    serial: ["essai : 40 %", "essai : 100 %"]
+    output: "^70 %$"
+humidifier:
+  use: >-
+    Un disque qui vibre très vite et change l'eau en brume : terrarium, serre, champignons.
+    Pendant l'essai, l'humidité que mesurent les capteurs du même projet monte.
+  wiring: >-
+    Le petit module à disque piézo se nourrit en 5 V. Beaucoup ont un bouton : prends un modèle
+    qui démarre dès qu'il est alimenté, à travers un MOSFET. Le disque ne doit pas marcher à sec.
+  code: &on_off
+    globals: |
+      const int BROCHE_$ID = $pin;
+      bool marche_$id = false;
+      unsigned long change_$id = 0;
+    setup: |
+      digitalWrite(BROCHE_$ID, $off);  // éteint avant de devenir une sortie
+      pinMode(BROCHE_$ID, OUTPUT);
+    loop: |
+      if (millis() - change_$id >= 5000) {  // 5 s en marche, 5 s à l'arrêt
+        change_$id = millis();
+        marche_$id = !marche_$id;
+        digitalWrite(BROCHE_$ID, marche_$id ? $on : $off);
+        Serial.println(marche_$id ? "$id : en marche" : "$id : arrêté");
+      }
+  test: &on_off_test
+    serial: ["essai : en marche", "essai : arrêté"]
+    output: "^on$"
+led_strip:
+  use: >-
+    Un ruban de LED d'une seule couleur, dont la carte règle la force : éclairage de cuisine,
+    de meuble, réveil lumineux.
+  wiring: >-
+    Le ruban se nourrit en 12 ou 24 V : son plus à l'alimentation, son moins à travers un MOSFET
+    commandé par la broche, et toutes les masses reliées. Compte environ 1 A pour un mètre en
+    12 V. « Effet » ajoute sa lumière à celle que lisent les capteurs.
+  code: &fade
+    globals: |
+      const int BROCHE_$ID = $pin;
+      int force_$id = 0;   // de 0 à 100 %
+      int sens_$id = 5;
+      unsigned long change_$id = 0;
+
+      void regle_$id(int pourcent) {
+        int valeur = pourcent * 255 / 100;
+        analogWrite(BROCHE_$ID, $on == HIGH ? valeur : 255 - valeur);
+      }
+    setup: |
+      regle_$id(0);
+    loop: |
+      if (millis() - change_$id >= 100) {  // monte puis descend, en 4 s
+        change_$id = millis();
+        force_$id += sens_$id;
+        if (force_$id >= 100 || force_$id <= 0) {
+          sens_$id = -sens_$id;
+          Serial.printf("$id : %d %%\n", force_$id);
+        }
+        regle_$id(force_$id);
+      }
+  test: &fade_test
+    serial: ["essai : 100 %", "essai : 0 %"]
+    output: "^50 %$"
+mosfet:
+  use: >-
+    Un interrupteur électronique, silencieux et rapide, pour ce qui marche en courant continu :
+    pompe, ruban de LED, ventilateur. Il peut aussi régler la force, ce qu'un relais ne sait pas
+    faire.
+  wiring: >-
+    Il coupe le moins de l'appareil ; la masse de l'alimentation va aussi à la carte. En 3,3 V,
+    l'IRF520 s'ouvre mal et chauffe : préfère un IRLZ44N ou un AO3400. Une diode de roue libre
+    est obligatoire avec un moteur, une pompe ou une électrovanne.
+  code: *fade
+  test: *fade_test
+solid_state_relay:
+  use: >-
+    Un relais sans pièce qui bouge : pas de clic, pas d'usure. Parfait pour un chauffage allumé
+    et éteint très souvent.
+  wiring: >-
+    Un SSR-25DA s'enclenche dès 3 V : son entrée va sur la broche et la masse. Les modules G3MB
+    demandent 5 V. Il ne coupe que le courant alternatif, chauffe (radiateur au-delà de 2 A) et
+    laisse passer un peu de courant à l'arrêt. Le secteur est dangereux : coupe avant de toucher.
+  code: *on_off
+  test: *on_off_test
+relay_board:
+  use: >-
+    Deux à huit relais sur une seule carte, un par broche : de quoi commander plusieurs vannes,
+    lampes ou volets.
+  wiring: >-
+    La carte se nourrit en 5 V : tous les relais allumés tirent plus de 500 mA, donne-lui sa propre
+    alimentation à partir de quatre. La plupart se déclenchent à l'état bas. Le secteur est
+    dangereux : coupe le courant avant de toucher.
+  code:
+    globals: |
+      const int BROCHES_$ID[] = {
+        $pin_in1,
+        $pin_in2,
+        $pin_in3,
+        $pin_in4,
+        $pin_in5,
+        $pin_in6,
+        $pin_in7,
+        $pin_in8,
+      };
+      const int NOMBRE_$ID = sizeof(BROCHES_$ID) / sizeof(BROCHES_$ID[0]);
+      int actif_$id = -1;  // le relais allumé, à partir de 0
+      unsigned long change_$id = 0;
+    setup: |
+      for (int broche : BROCHES_$ID) {
+        digitalWrite(broche, $off);  // éteint avant de devenir une sortie
+        pinMode(broche, OUTPUT);
+      }
+    loop: |
+      if (millis() - change_$id >= 3000) {  // un relais après l'autre
+        change_$id = millis();
+        if (actif_$id >= 0) digitalWrite(BROCHES_$ID[actif_$id], $off);
+        actif_$id = (actif_$id + 1) % NOMBRE_$ID;
+        digitalWrite(BROCHES_$ID[actif_$id], $on);
+        Serial.printf("$id : relais %d\n", actif_$id + 1);
+      }
+  test:
+    serial: ["essai : relais 1", "essai : relais 4"]
+    output: "^3 on$"
+latching_valve:
+  use: >-
+    Une électrovanne qui garde sa position sans courant : une impulsion l'ouvre, une autre la
+    ferme. C'est celle des programmateurs d'arrosage sur pile.
+  wiring: >-
+    Deux bobines, donc deux MOSFET ; ou une seule bobine et un pont en H (DRV8833) qui inverse le
+    courant. La fermer au démarrage du programme : après une coupure, elle est peut-être restée
+    ouverte.
+  code:
+    globals: |
+      const int OUVRE_$ID = $pin_open, FERME_$ID = $pin_close;
+      const int IMPULSION_$ID = 50;  // ms
+      bool ouverte_$id = false;
+      unsigned long change_$id = 0;
+
+      void vanne_$id(bool ouvrir) {
+        int broche = ouvrir ? OUVRE_$ID : FERME_$ID;
+        digitalWrite(broche, HIGH);
+        delayMicroseconds(IMPULSION_$ID * 1000);
+        digitalWrite(broche, LOW);  // plus de courant : elle reste où elle est
+        ouverte_$id = ouvrir;
+        Serial.println(ouvrir ? "$id : ouverte" : "$id : fermée");
+      }
+    setup: |
+      pinMode(OUVRE_$ID, OUTPUT);
+      pinMode(FERME_$ID, OUTPUT);
+      vanne_$id(false);
+    loop: |
+      if (millis() - change_$id >= 5000) {  // ouverte 5 s, fermée 5 s
+        change_$id = millis();
+        vanne_$id(!ouverte_$id);
+      }
+  test:
+    serial: ["essai : ouverte", "essai : fermée"]
+    output: "^open$"
+motorized_valve:
+  use: >-
+    Un robinet tourné par un petit moteur. Il est lent, mais laisse passer toute l'eau, même sans
+    pression, et ne consomme rien une fois en place : cuve, chauffage.
+  wiring: >-
+    Modèle à trois fils en 12 V : un commun, un pour ouvrir, un pour fermer, commandés par deux
+    relais. Il s'arrête seul au bout. Ne commande jamais les deux sens à la fois.
+  code:
+    globals: |
+      const int OUVRE_$ID = $pin_open, FERME_$ID = $pin_close;
+      bool ouvrir_$id = false;
+      unsigned long change_$id = 0;
+
+      void vanne_$id(bool ouvrir) {
+        digitalWrite(ouvrir ? FERME_$ID : OUVRE_$ID, $off);  // d'abord couper l'autre sens
+        digitalWrite(ouvrir ? OUVRE_$ID : FERME_$ID, $on);
+        Serial.println(ouvrir ? "$id : on ouvre" : "$id : on ferme");
+      }
+    setup: |
+      digitalWrite(OUVRE_$ID, $off);
+      digitalWrite(FERME_$ID, $off);
+      pinMode(OUVRE_$ID, OUTPUT);
+      pinMode(FERME_$ID, OUTPUT);
+    loop: |
+      if (millis() - change_$id >= 12000) {  // plus long que sa course
+        change_$id = millis();
+        ouvrir_$id = !ouvrir_$id;
+        vanne_$id(ouvrir_$id);
+      }
+  test:
+    serial: ["essai : on ouvre", "essai : on ferme"]
+    output: "^open$"
+electric_strike:
+  use: >-
+    La gâche d'une porte ou d'un portillon : on l'alimente quelques secondes, et la porte peut
+    s'ouvrir. Sans courant, elle reste fermée.
+  wiring: >-
+    Souvent 12 V, à travers un relais ou un MOSFET avec une diode de roue libre. La plupart ne
+    supportent pas d'être alimentées longtemps : le programme coupe après 3 s.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const unsigned long DUREE_$ID = 3000;  // ouverte 3 s, puis coupée
+      bool ouverte_$id = false;
+      unsigned long depuis_$id = 0;
+
+      void ouvre_$id() {  // à appeler quand le badge ou le code est bon
+        digitalWrite(BROCHE_$ID, $on);
+        ouverte_$id = true;
+        depuis_$id = millis();
+        Serial.println("$id : tu peux entrer");
+      }
+    setup: |
+      digitalWrite(BROCHE_$ID, $off);  // coupée avant de devenir une sortie
+      pinMode(BROCHE_$ID, OUTPUT);
+    loop: |
+      if (ouverte_$id && millis() - depuis_$id >= DUREE_$ID) {
+        digitalWrite(BROCHE_$ID, $off);
+        ouverte_$id = false;
+        Serial.println("$id : refermée");
+      }
+      if (!ouverte_$id && millis() - depuis_$id >= 10000) ouvre_$id();  // pour l'essai
+  test:
+    serial: ["essai : tu peux entrer", "essai : refermée"]
+    output: "^unlocked$"
+magnetic_lock:
+  use: >-
+    Un électroaimant qui tient une porte fermée tant qu'il est alimenté. En cas de coupure de
+    courant, la porte s'ouvre : c'est voulu, pour pouvoir sortir.
+  wiring: >-
+    12 V et environ 0,5 A en permanence, à travers un relais ou un MOSFET, avec une diode de roue
+    libre. Prévois un bouton de sortie qui coupe le courant sans passer par la carte.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const unsigned long DUREE_$ID = 3000;  // libérée 3 s, puis reverrouillée
+      bool verrou_$id = true;
+      unsigned long depuis_$id = 0;
+    setup: |
+      pinMode(BROCHE_$ID, OUTPUT);
+      digitalWrite(BROCHE_$ID, $on);  // verrouillée dès le démarrage
+    loop: |
+      if (millis() - depuis_$id >= (verrou_$id ? 8000 : DUREE_$ID)) {
+        depuis_$id = millis();
+        verrou_$id = !verrou_$id;
+        digitalWrite(BROCHE_$ID, verrou_$id ? $on : $off);
+        Serial.println(verrou_$id ? "$id : verrouillée" : "$id : libre");
+      }
+  test:
+    serial: ["essai : libre", "essai : verrouillée"]
+    output: "^locked$"
+cover_motor:
+  use: >-
+    Le moteur d'un volet roulant ou d'un store, monté ou descendu par la carte. Le programme
+    s'arrête sur les fins de course, comme un vrai.
+  wiring: >-
+    Un relais pour monter, un pour descendre, et jamais les deux ensemble : le moteur grillerait.
+    Les fins de course, facultatifs, vont d'une broche à la masse. Un volet du commerce est en
+    230 V et a déjà les siens : fais faire le branchement si tu n'as pas l'habitude.
+  code:
+    globals: |
+      const int MONTE_$ID = $pin_up, DESCEND_$ID = $pin_down;
+      const int EN_HAUT_$ID = ${pin_top|-1}, EN_BAS_$ID = ${pin_bottom|-1};  // -1 : pas de contact
+      const unsigned long COURSE_$ID = ${travel_time*1000} + 2000;  // ms : on coupe après, quoi qu'il arrive
+      int sens_$id = 0;  // 1 : monte, -1 : descend, 0 : arrêté
+      int prochain_$id = 1;
+      unsigned long depuis_$id = 0;
+
+      void volet_$id(int sens) {
+        digitalWrite(MONTE_$ID, $off);  // les deux coupés avant de changer de sens
+        digitalWrite(DESCEND_$ID, $off);
+        if (sens > 0) digitalWrite(MONTE_$ID, $on);
+        if (sens < 0) digitalWrite(DESCEND_$ID, $on);
+        sens_$id = sens;
+        depuis_$id = millis();
+        Serial.println(sens > 0 ? "$id : monte" : sens < 0 ? "$id : descend" : "$id : arrêt");
+      }
+
+      bool contact_$id(int broche) {
+        return broche >= 0 && digitalRead(broche) == LOW;
+      }
+    setup: |
+      digitalWrite(MONTE_$ID, $off);
+      digitalWrite(DESCEND_$ID, $off);
+      pinMode(MONTE_$ID, OUTPUT);
+      pinMode(DESCEND_$ID, OUTPUT);
+      if (EN_HAUT_$ID >= 0) pinMode(EN_HAUT_$ID, INPUT_PULLUP);
+      if (EN_BAS_$ID >= 0) pinMode(EN_BAS_$ID, INPUT_PULLUP);
+    loop: |
+      if (sens_$id > 0 && contact_$id(EN_HAUT_$ID)) {
+        Serial.println("$id : arrivé en haut");
+        volet_$id(0);
+      } else if (sens_$id < 0 && contact_$id(EN_BAS_$ID)) {
+        Serial.println("$id : arrivé en bas");
+        volet_$id(0);
+      } else if (sens_$id != 0 && millis() - depuis_$id > COURSE_$ID) {
+        volet_$id(0);
+      } else if (sens_$id == 0 && millis() - depuis_$id > 3000) {  // pour l'essai : monte, descend
+        volet_$id(prochain_$id);
+        prochain_$id = -prochain_$id;
+      }
+  test:
+    part: {travel_time: 6 s}
+    serial: ["essai : monte", "essai : arrivé en haut", "essai : descend", "essai : arrivé en bas"]
+    output: "^open$"
+linear_actuator:
+  use: >-
+    Un vérin électrique : une tige qui sort et qui rentre avec force. Il ouvre une fenêtre de
+    serre, une trappe ou soulève un panneau solaire.
+  wiring: >-
+    12 V à travers un pont en H ou deux relais qui inversent le courant. Des contacts internes
+    l'arrêtent aux deux bouts. Les réglages donnent le temps d'une course complète : mesure-le.
+  code:
+    globals: |
+      const int SORT_$ID = $pin_extend, RENTRE_$ID = $pin_retract;
+      const unsigned long COURSE_$ID = ${travel_time*1000};  // ms d'un bout à l'autre
+      bool sorti_$id = false;
+      unsigned long change_$id = 0;
+
+      void verin_$id(int sens) {  // 1 : sort, -1 : rentre, 0 : arrêt
+        digitalWrite(SORT_$ID, sens > 0 ? $on : $off);
+        digitalWrite(RENTRE_$ID, sens < 0 ? $on : $off);
+      }
+    setup: |
+      verin_$id(0);
+      pinMode(SORT_$ID, OUTPUT);
+      pinMode(RENTRE_$ID, OUTPUT);
+    loop: |
+      if (millis() - change_$id >= COURSE_$ID + 2000) {  // sort, puis rentre
+        change_$id = millis();
+        sorti_$id = !sorti_$id;
+        verin_$id(sorti_$id ? 1 : -1);
+        Serial.println(sorti_$id ? "$id : sort" : "$id : rentre");
+      }
+  test:
+    serial: ["essai : sort", "essai : rentre"]
+    output: "^extended$"
+servo_continuous:
+  use: >-
+    Un servo qui tourne sans fin, comme un petit moteur dont on règle la vitesse et le sens : roue
+    de robot, distributeur de croquettes. Il ne connaît pas son angle.
+  wiring: >-
+    Trois fils : 5 V, masse et signal. S'il tourne encore à l'arrêt, règle la petite vis dessous
+    ou change un peu la valeur 1500 du programme.
+  code:
+    libraries: [madhephaestus/ESP32Servo@^3.0.6]
+    includes: [ESP32Servo.h]
+    globals: |
+      Servo $id;
+      int etape_$id = 0;
+      unsigned long change_$id = 0;
+
+      void vitesse_$id(int pourcent) {  // de -100 à 100 ; 0 : arrêt
+        $id.writeMicroseconds(1500 + pourcent * 5);
+        Serial.printf("$id : vitesse %d %%\n", pourcent);
+      }
+    setup: |
+      $id.setPeriodHertz(50);
+      $id.attach($pin, 1000, 2000);
+      vitesse_$id(0);
+    loop: |
+      if (millis() - change_$id >= 2000) {  // avant, arrêt, arrière, arrêt
+        change_$id = millis();
+        const int VITESSES[4] = {50, 0, -50, 0};
+        vitesse_$id(VITESSES[etape_$id]);
+        etape_$id = (etape_$id + 1) % 4;
+      }
+  test:
+    serial: ["essai : vitesse 50 %", "essai : vitesse -50 %"]
+    output: "^reverse 50 %$"
+drv8833:
+  use: >-
+    Un tout petit pilote pour deux moteurs à courant continu, chacun dans les deux sens et à
+    vitesse réglable : la base d'un robot à deux roues sur batterie.
+  wiring: >-
+    Les moteurs se nourrissent entre 2,7 et 10 V, sur VM ; relie les masses. Il perd beaucoup moins
+    de tension qu'un L298N. Sur certains modules, la broche SLP doit être reliée au 3,3 V.
+  code:
+    globals: |
+      const int A1_$ID = $pin_ain1, A2_$ID = $pin_ain2;
+      const int B1_$ID = ${pin_bin1|-1}, B2_$ID = ${pin_bin2|-1};  // -1 : un seul moteur
+      int etape_$id = 0;
+      unsigned long change_$id = 0;
+
+      void moteur_$id(int broche1, int broche2, int pourcent) {  // de -100 à 100
+        if (broche1 < 0 || broche2 < 0) return;
+        int force = abs(pourcent) * 255 / 100;
+        analogWrite(broche1, pourcent > 0 ? force : 0);
+        analogWrite(broche2, pourcent < 0 ? force : 0);
+      }
+
+      void robot_$id(int gauche, int droite) {
+        moteur_$id(A1_$ID, A2_$ID, gauche);
+        moteur_$id(B1_$ID, B2_$ID, droite);
+        Serial.printf("$id : gauche %d %%, droite %d %%\n", gauche, droite);
+      }
+    setup: |
+      robot_$id(0, 0);
+    loop: |
+      if (millis() - change_$id >= 2000) {  // avance, tourne, recule, s'arrête
+        change_$id = millis();
+        if (etape_$id == 0) robot_$id(60, 60);
+        if (etape_$id == 1) robot_$id(60, -60);
+        if (etape_$id == 2) robot_$id(-60, -60);
+        if (etape_$id == 3) robot_$id(0, 0);
+        etape_$id = (etape_$id + 1) % 4;
+      }
+  test:
+    serial: ["essai : gauche 60 %, droite -60 %"]
+    output: "^A forward 60 %, B reverse 60 %$"
+coreless_motor:
+  use: >-
+    Le petit moteur des mini drones : très léger, il tourne très vite. On règle sa vitesse, dans un
+    seul sens.
+  wiring: >-
+    Batterie 3,7 V, un MOSFET (AO3400, SI2302) commandé par la broche, une diode de roue libre et
+    une résistance de 10 kΩ de la broche à la masse, pour qu'il ne parte pas au démarrage. Essaie
+    toujours sans hélice.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      int gaz_$id = 0;   // de 0 à 100 %
+      unsigned long change_$id = 0;
+    setup: |
+      analogWriteResolution(8);
+      analogWriteFrequency(20000);  // 20 kHz : on ne l'entend pas siffler
+      analogWrite(BROCHE_$ID, $on == HIGH ? 0 : 255);
+    loop: |
+      if (millis() - change_$id >= 1000) {  // 0, 10, 20… 50 %, puis on recommence
+        change_$id = millis();
+        gaz_$id = gaz_$id >= 50 ? 0 : gaz_$id + 10;
+        int valeur_$id = gaz_$id * 255 / 100;
+        analogWrite(BROCHE_$ID, $on == HIGH ? valeur_$id : 255 - valeur_$id);
+        Serial.printf("$id : gaz %d %%\n", gaz_$id);
+      }
+  test:
+    serial: ["essai : gaz 50 %"]
+    output: "^50 %$"
+brushless_esc:
+  use: >-
+    Un moteur sans balais, puissant et durable, avec son contrôleur (ESC) : drone, avion, bateau.
+    L'ESC se commande comme un servo.
+  wiring: >-
+    Les trois fils du moteur vont à l'ESC, l'ESC à la batterie, et son fil de signal à la broche,
+    masses reliées. Il refuse de démarrer tant qu'il n'a pas vu les gaz à zéro : le programme
+    l'arme pendant 3 s. Enlève l'hélice pour tous les essais.
+  code:
+    libraries: [madhephaestus/ESP32Servo@^3.0.6]
+    includes: [ESP32Servo.h]
+    globals: |
+      Servo $id;
+      const int ARRET_$ID = ${stop_pulse*1e6}, FOND_$ID = ${full_pulse*1e6};  // µs
+      int gaz_$id = 0;
+      unsigned long change_$id = 0;
+
+      void gaz_a_$id(int pourcent) {
+        $id.writeMicroseconds(map(pourcent, 0, 100, ARRET_$ID, FOND_$ID));
+      }
+    setup: |
+      $id.setPeriodHertz(50);
+      $id.attach($pin, ARRET_$ID, FOND_$ID);
+      gaz_a_$id(0);  // les gaz à zéro : l'ESC s'arme
+      Serial.println("$id : armement");
+    loop: |
+      if (millis() > 3000 && millis() - change_$id >= 2000) {  // 0, 10, 20, 30 %
+        change_$id = millis();
+        gaz_$id = gaz_$id >= 30 ? 0 : gaz_$id + 10;
+        gaz_a_$id(gaz_$id);
+        Serial.printf("$id : gaz %d %%\n", gaz_$id);
+      }
+  test:
+    serial: ["essai : armement", "essai : gaz 30 %"]
+    output: "^30 %$"
+siren:
+  use: >-
+    La sirène d'une alarme : elle hurle dès qu'elle est alimentée. Pour un simple bip, prends
+    plutôt le buzzer.
+  wiring: >-
+    12 V, à travers un relais ou un MOSFET. Elle dépasse souvent 100 dB : protège tes oreilles
+    pendant les essais, et garde toujours une durée maximale dans le programme.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const unsigned long DUREE_MAX_$ID = 5000;  // 5 s ; la loi limite la durée dehors
+      bool sonne_$id = false;
+      unsigned long depuis_$id = 0;
+
+      void alarme_$id(bool sonner) {
+        digitalWrite(BROCHE_$ID, sonner ? $on : $off);
+        sonne_$id = sonner;
+        depuis_$id = millis();
+        Serial.println(sonner ? "$id : alarme !" : "$id : silence");
+      }
+    setup: |
+      digitalWrite(BROCHE_$ID, $off);  // muette avant de devenir une sortie
+      pinMode(BROCHE_$ID, OUTPUT);
+    loop: |
+      if (sonne_$id && millis() - depuis_$id >= DUREE_MAX_$ID) alarme_$id(false);
+      if (!sonne_$id && millis() - depuis_$id >= 10000) alarme_$id(true);  // pour l'essai
+  test:
+    serial: ["essai : alarme !", "essai : silence"]
+    output: "^on$"
+warning_light:
+  use: >-
+    Une lampe qui clignote toute seule pour prévenir : portail qui bouge, machine en marche,
+    alarme.
+  wiring: >-
+    12 ou 24 V, à travers un relais ou un MOSFET. Elle fait clignoter sa lampe elle-même : la carte
+    donne ou coupe seulement le courant.
+  code: *on_off
+  test: *on_off_test
+limit_switch:
+  use: >-
+    Un petit contact à levier, poussé par ce qui arrive en bout de course : volet, portail,
+    imprimante 3D. Il dit au programme de couper le moteur.
+  wiring: >-
+    Fil commun (COM) à la masse, NO ou NC sur la broche. En NC, un fil coupé se lit comme
+    « arrivé au bout » : plus sûr pour un moteur.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      bool au_bout_$id = false;
+      unsigned long change_$id = 0;
+    setup: |
+      pinMode(BROCHE_$ID, $mode);
+    loop: |
+      bool lu_$id = digitalRead(BROCHE_$ID) == $on;
+      if (lu_$id != au_bout_$id && millis() - change_$id > 10) {  // 10 ms : les rebonds
+        au_bout_$id = lu_$id;
+        change_$id = millis();
+        Serial.println(au_bout_$id ? "$id : au bout, on arrête" : "$id : libre");
+      }
+  test:
+    events: [{at: 5s, do: essai.press, for: 2s}]
+    serial: ["essai : au bout", "essai : libre"]
+float_switch:
+  use: >-
+    Un flotteur qui dit si l'eau atteint son niveau : couper la pompe d'une cuve vide, éviter un
+    débordement, surveiller une fuite.
+  wiring: >-
+    Deux fils : la broche et la masse. Sur beaucoup de modèles, retourner le flotteur inverse le
+    contact. L'eau bouge : le programme attend que le niveau soit stable avant d'y croire.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      int niveau_$id = -1;  // -1 : pas encore lu
+      int vu_$id = -1;
+      unsigned long depuis_$id = 0;
+    setup: |
+      pinMode(BROCHE_$ID, $mode);
+    loop: |
+      int lu_$id = digitalRead(BROCHE_$ID) == $on;
+      if (lu_$id != vu_$id) {
+        vu_$id = lu_$id;
+        depuis_$id = millis();
+      }
+      if (vu_$id != niveau_$id && millis() - depuis_$id >= 1000) {  // stable depuis 1 s
+        niveau_$id = vu_$id;
+        Serial.println(niveau_$id ? "$id : niveau atteint" : "$id : niveau bas");
+      }
+  test:
+    events: [{at: 5s, do: essai.rise}, {at: 15s, do: essai.fall}]
+    serial: ["essai : niveau atteint", "essai : niveau bas"]

@@ -19,6 +19,7 @@ bh1750:
     loop: |            # at the end of loop(); never delay(): several parts share it
   test:                # how CI runs it (tools/run_guides.py)
     part: {}           # the part's settings
+    with: [{id: sol, type: soil_moisture}]   # other parts, on one pin each, with their example
     world: {light: 300 lx}
     events: [{at: 5s, do: essai.press, for: 1s}]
     serial: ["300 lx"] # regular expressions, each found in what the program prints

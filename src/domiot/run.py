@@ -838,6 +838,11 @@ class _Player:
         if self.sensors is not None:
             self.sensors.feed(self.machine, max(t, self.now))
         if self.outputs is not None:
+            self._outputs_changed(self.now, self.outputs.tick(self.now))
+            for gpio, level in self.outputs.inputs(max(t, self.now)).items():
+                if self.levels.get(gpio) != level:
+                    self.machine.set_pin(gpio, level)
+                    self.levels[gpio] = level
             self.outputs.feed(self.machine, max(t, self.now))
 
     def feed_adc(self) -> None:
@@ -1248,6 +1253,9 @@ class _Player:
             target = min(target, self.check_in(now))
         if self.sensors is not None and (self.kicked or self.chip == "awake"):
             target = min(target, now + self.sensors.slice_ns)  # the tables follow the world
+        moving = self.outputs.slice_ns if self.outputs is not None else None
+        if moving is not None and (self.kicked or self.chip == "awake"):
+            target = min(target, now + moving)
         ha = self.services.ha if self.services is not None else None
         if self.esphome and ha is not None and (self.kicked or self.chip == "awake"):
             target = min(target, now + HA_SLICE_NS)
@@ -1412,7 +1420,10 @@ class _Player:
                     if self.conductor is None:
                         self.home_assistant(self.duration)
                     return True
-                if (self.api is not None or self.sensors is not None) and self.chip_spec.sleep:
+                moves = self.outputs is not None and self.outputs.slice_ns is not None
+                if (self.api is not None or self.sensors is not None or moves) and (
+                    self.chip_spec.sleep
+                ):
                     # A chip without the sleep port (the S3) has no sleep state: awake
                     self.chip = str(machine.rtc("sleep-state"))
             else:
