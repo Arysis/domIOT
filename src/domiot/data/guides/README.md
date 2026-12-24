@@ -29,6 +29,9 @@ bh1750:
 `code` can be a list: the first item whose `when` matches the part's settings is used
 (it can have its own `bridged`).
 
+No `tone()` in an example yet: the emulator does not give back the LEDC's clock register, and
+the core's `tone()` aborts on it.
+
 In the code, `$id` and `$ID` are the part's name, `$pin` its GPIO, `$pin_red` the one of a
 role, `$address`, `$count`… its settings (`${min_pulse*1e6}`: in microseconds), `$sda`,
 `$scl`, `$sclk`, `$mosi`, `$miso` its bus, `$wire` the I2C port, `$mode` the `pinMode` of an
