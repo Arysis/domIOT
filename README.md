@@ -105,7 +105,7 @@ The page (in French) lists the projects of the folder and creates new ones, in C
 compiler's errors on their lines, and its plan on the right: the board and the parts as
 they look, a + button with all the parts by category, and ▶ to run the program in the
 emulator, with a serial monitor and sliders for what the sensors measure. Each part says what it is
-for and how to wire it, and 54 of them have a C++ example that goes in the program in one
+for and how to wire it, and 78 of them have a C++ example that goes in the program in one
 click ([data/guides](src/domiot/data/guides/)). A scenario is optional. Like the editor, it listens on
 127.0.0.1 only, with a token in its link, and reaches only the projects' text files.
 On a server, behind HTTPS and with a password: [docs/en/vps.md](docs/en/vps.md)
@@ -340,6 +340,16 @@ world:
   co2: {mean: 700 ppm, swing: 300 ppm, peak: "06:00"}
 checks:
   - sensor.serre_connectee_humidite_du_sol follows world.soil_moisture within 1 %
+```
+
+A part that acts changes what the sensors read ([ADR 0022](docs/adr/0022-parts-act-on-the-world.md)):
+a `water_pump` wets the soil, a `heater` warms the air, a `fan` cools it. `effect` is the
+change in a minute at full power, and the world slowly comes back to the scenario's value:
+
+```yaml
+parts:
+  - {id: sol, type: soil_moisture, pin: GPIO0}
+  - {id: pompe, type: water_pump, pin: GPIO10, effect: 20 %}
 ```
 
 `examples/serre-connectee` waters a greenhouse in ESPHome when its soil is dry and it

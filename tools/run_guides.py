@@ -47,6 +47,9 @@ OPTIONAL = {
     "joystick": ["sw"],
     "dip_switch": ["sw1", "sw2", "sw3"],
     "led_bar": ["led1", "led2", "led3"],
+    "relay_board": ["in2", "in3", "in4"],
+    "cover_motor": ["top", "bottom"],
+    "drv8833": ["bin1", "bin2"],
 }
 ROLES = {"i2c": ("sda", "scl"), "spi": ("sclk", "mosi", "miso")}
 BATTERY: dict[str, Any] = {
@@ -87,16 +90,17 @@ def write(folder: Path, name: str, chip: str) -> Path:
     if "pull" in spec.params:
         part["pull"] = "up"
     part.update(test.get("part") or {})
-    project["parts"].append(part)
+    others = [{**other, "pin": next(free)} for other in test.get("with") or []]
+    project["parts"] += [part, *others]
     if test.get("battery"):
         project["parts"] += BATTERY["parts"]
         project["power"] = BATTERY["power"]
     (where / "domiot.yaml").write_text(to_yaml(project), encoding="utf-8")
     sketch, ini = where / "firmware/src/main.cpp", where / "firmware/platformio.ini"
     names = json.loads(NAMES.read_text(encoding="utf-8"))["parts"]
-    texts = guides.insert(
-        part, project, sketch.read_text(encoding="utf-8"), ini.read_text(encoding="utf-8"), names
-    )
+    texts = (sketch.read_text(encoding="utf-8"), ini.read_text(encoding="utf-8"))
+    for one in (part, *others):
+        texts = guides.insert(one, project, *texts, names)
     for path, text in zip((sketch, ini), texts, strict=True):
         path.write_text(text, encoding="utf-8")
     scenario = {"format": 1, "duration": "40s", "start": "2027-01-11T08:00:00+01:00"}

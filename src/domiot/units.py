@@ -23,6 +23,7 @@ DIMENSIONS = {
     "W": "a power",
     "Wh": "an energy",
     "Ah": "a charge",
+    "L": "a volume",
     "ohm": "a resistance",
     "F": "a capacitance",
     "Hz": "a frequency",

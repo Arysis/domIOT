@@ -17,7 +17,7 @@ Les fichiers de ce guide sont vérifiés par les tests du dépôt (`tests/test_d
 ils passent `domiot check --strict`.
 
 Dans l'atelier (`domiot studio`), clique sur un composant du plan : domIOT explique à quoi il
-sert et comment le brancher. Pour 54 composants, « Insérer le code » ajoute à `main.cpp` un
+sert et comment le brancher. Pour 78 composants, « Insérer le code » ajoute à `main.cpp` un
 exemple qui marche, avec tes broches, et sa bibliothèque dans `platformio.ini`. Ctrl+Z l'enlève.
 
 ## Ce que domIOT sait émuler
@@ -190,6 +190,9 @@ timezone: Europe/Paris              # les heures suivent l'heure d'été, comme 
 world:                              # ce que lisent les capteurs
   temperature: {mean: 19 °C, swing: 3 °C, peak: "16:00"}
   humidity: 55 %
+
+                                    # une pompe, un chauffage, un ventilateur… les changent
+                                    # quand ils marchent (réglage effect)
 
 events:                             # <id de la pièce>.<action>
   - every: day at 07:30

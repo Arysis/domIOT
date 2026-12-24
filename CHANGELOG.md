@@ -26,6 +26,18 @@ project files or the API, and says so here).
 
 ### Added
 
+- 24 parts that act, and what they do: water and peristaltic pumps, heater, Peltier module,
+  fan, humidifier, 12 V LED strip, MOSFET module, solid state relay, board of 1 to 8 relays,
+  latching and motorised valves, electric strike, magnetic lock, roller shutter motor with its
+  limit switches, linear actuator, continuous servo, DRV8833 with two motors, drone motor,
+  brushless motor with its ESC (it must be armed), siren, warning light; and two contacts,
+  the limit switch and the float switch. Each has its drawing, its explanation and a C++
+  example that CI runs on the three chips.
+- The parts act on the simulated world (ADR 0022): a pump wets the soil, a heater warms the
+  air, a fan and a Peltier module cool it, a humidifier raises the humidity, and the sensors
+  of the project read it, so a program that waters until the soil is wet can be tried whole.
+  `effect` sets how much a minute, 0 turns it off; a `solenoid_valve` has it too, off unless
+  set. A value set by hand in the studio wins.
 - 17 parts: slide switch, 8-way DIP switch, rotary encoder (KY-040), rotary and slide
   potentiometers, joystick, bar of ten LEDs, two-pole relay, photoresistor, NTC thermistor,
   BMP180, MPU-6050, DS1307 clock, FT6206 touch panel, and the Nokia 5110, MAX7219 and SH1107

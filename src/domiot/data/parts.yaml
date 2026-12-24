@@ -194,7 +194,195 @@ parts:
     params:
       active: {enum: [high, low], default: high}
       board_current: {unit: A, minimum: 0, default: 0 mA, description: "What it takes from the board's 5 V rail (a relay module's coil)."}
+      effect: {unit: "%", minimum: 0, default: 0 %, description: "What it adds to the soil moisture in a minute while it is open."}
     quantities: {state: null, current: A}
+  # Loads on their own supply (12 V, the mains), one pin, on and off or by PWM. effect is
+  # what they do to the world the sensors read, at full power (ADR 0022)
+  water_pump:
+    description: Small water pump (submersible 3-6 V, or 12 V) on its own supply, switched through a MOSFET or a relay; it wets the soil.
+    pin: required
+    model: load
+    params:
+      active: &active {enum: [high, low], default: high}
+      effect: {unit: "%", minimum: 0, default: 20 %, description: "What it adds to the soil moisture in a minute at full power; 0 % leaves the world alone."}
+    quantities: {state: null}
+  peristaltic_pump:
+    description: Peristaltic dosing pump (12 V) through a MOSFET; it counts the volume it gives.
+    pin: required
+    model: load
+    params:
+      active: *active
+      per_minute: {unit: L, minimum: 0, default: 40 mL, description: "What it gives in a minute at full power."}
+    quantities: {state: null}
+  heater:
+    description: Heating resistor, mat or cartridge on its own supply, through a MOSFET or a relay; it warms the air.
+    pin: required
+    model: load
+    params:
+      active: *active
+      effect: {unit: degC, minimum: 0, default: 1 °C, description: "What it adds to the temperature in a minute at full power; 0 °C leaves the world alone."}
+    quantities: {state: null}
+  peltier:
+    description: Peltier module (TEC1-12706) through a MOSFET; its cold side cools the air.
+    pin: required
+    model: load
+    params:
+      active: *active
+      effect: {unit: degC, minimum: 0, default: 0.5 °C, description: "What it takes from the temperature in a minute at full power; 0 °C leaves the world alone."}
+    quantities: {state: null}
+  fan:
+    description: Fan (5 or 12 V, 2 wires) through a MOSFET, on and off or by PWM; it cools the air.
+    pin: required
+    model: load
+    params:
+      active: *active
+      effect: {unit: degC, minimum: 0, default: 0.3 °C, description: "What it takes from the temperature in a minute at full power; 0 °C leaves the world alone."}
+    quantities: {state: null}
+  humidifier:
+    description: Ultrasonic humidifier module (mist maker); it raises the humidity.
+    pin: required
+    model: load
+    params:
+      active: *active
+      effect: {unit: "%", minimum: 0, default: 2 %, description: "What it adds to the relative humidity in a minute at full power; 0 % leaves the world alone."}
+    quantities: {state: null}
+  led_strip:
+    description: Single colour LED strip (12 or 24 V) through a MOSFET, dimmed by PWM.
+    pin: required
+    model: load
+    params:
+      active: *active
+      effect: {unit: lx, minimum: 0, default: 0 lx, description: "What it adds to the light at full power, while it is on."}
+    quantities: {state: null}
+  mosfet:
+    description: MOSFET module (IRF520, IRLZ44N, AO3400) that switches or dims a DC load on its own supply.
+    pin: required
+    model: load
+    params:
+      active: *active
+    quantities: {state: null}
+  solid_state_relay:
+    description: Solid state relay (SSR-25DA, G3MB-202P), silent, for a mains load.
+    pin: required
+    model: load
+    params:
+      active: *active
+    quantities: {state: null}
+  relay_board:
+    description: Board of up to 8 relays, one pin each; most boards are active low.
+    pins: [in1, "in2?", "in3?", "in4?", "in5?", "in6?", "in7?", "in8?"]
+    model: relay_board
+    params:
+      active: {enum: [high, low], default: low, description: "low for most opto-isolated boards."}
+      coil_current: {unit: A, minimum: 0, default: 70 mA, description: "Of each relay that is on."}
+    quantities: {state: null, current: A}
+  latching_valve:
+    description: Latching solenoid valve (two coils or an H bridge); a pulse opens it, another closes it, and it stays without current.
+    pins: [open, close]
+    model: latching_valve
+    params:
+      pulse: {unit: s, minimum: 0, default: 30 ms, description: "The shortest pulse that moves it."}
+    quantities: {state: null}
+  motorized_valve:
+    description: Motorised ball valve (12 V, 3 wires), driven open or closed; it stops by itself at each end.
+    pins: [open, close]
+    model: travel
+    params:
+      active: *active
+      travel_time: {unit: s, minimum: 0.1, default: 8 s, description: "From one end to the other."}
+      position: {unit: "%", minimum: 0, maximum: 100, default: 0 %, description: "Where it is at the start, 100 % open."}
+    quantities: {state: null}
+  electric_strike:
+    description: Electric door strike (12 V, fail-secure); the door opens while it is powered.
+    pin: required
+    model: load
+    params:
+      active: *active
+    quantities: {state: null}
+  magnetic_lock:
+    description: Magnetic door lock (12 V, fail-safe); the door is locked while it is powered.
+    pin: required
+    model: load
+    params:
+      active: *active
+    quantities: {state: null}
+  cover_motor:
+    description: Roller shutter or awning motor driven by two relays (up, down), with an optional limit switch at each end that closes to ground.
+    pins: [up, down, "top?", "bottom?"]
+    model: travel
+    params:
+      active: *active
+      travel_time: {unit: s, minimum: 0.1, default: 20 s, description: "From one end to the other."}
+      position: {unit: "%", minimum: 0, maximum: 100, default: 0 %, description: "Where it is at the start, 100 % open."}
+    quantities: {state: null}
+  linear_actuator:
+    description: Linear actuator (12 V electric cylinder) behind an H bridge or two relays; it stops by itself at each end.
+    pins: [extend, retract]
+    model: travel
+    params:
+      active: *active
+      travel_time: {unit: s, minimum: 0.1, default: 10 s, description: "From one end to the other."}
+      position: {unit: "%", minimum: 0, maximum: 100, default: 0 %, description: "Where it is at the start, 100 % extended."}
+    quantities: {state: null}
+  servo_continuous:
+    description: Continuous rotation servo (FS90R); the pulse sets its speed and direction, 1.5 ms stops it.
+    pin: required
+    model: servo_continuous
+    quantities: {state: null, current: A}
+  drv8833:
+    description: Two small DC motors on a DRV8833 driver, two pins each, the speed by PWM on the pin of the direction.
+    pins: [ain1, ain2, "bin1?", "bin2?"]
+    model: drv8833
+    quantities: {state: null}
+  coreless_motor:
+    description: Coreless motor of a small drone (716, 8520) on a MOSFET with its flyback diode, its speed by PWM.
+    pin: required
+    model: load
+    params:
+      active: *active
+    quantities: {state: null}
+  brushless_esc:
+    description: Brushless motor behind its electronic speed controller (ESC), driven by servo pulses; it must be armed by a second at the stop pulse.
+    pin: required
+    model: brushless_esc
+    params:
+      stop_pulse: {unit: s, minimum: 0, default: 1000 us, description: "Pulse width at no throttle."}
+      full_pulse: {unit: s, minimum: 0, default: 2000 us, description: "Pulse width at full throttle."}
+    quantities: {state: null}
+  siren:
+    description: Alarm siren (12 V) through a MOSFET or a relay; it sounds while it is powered.
+    pin: required
+    model: load
+    params:
+      active: *active
+    quantities: {state: null}
+  warning_light:
+    description: Flashing warning beacon (12 V) through a MOSFET or a relay; it flashes by itself while it is powered.
+    pin: required
+    model: load
+    params:
+      active: *active
+    quantities: {state: null}
+  limit_switch:
+    description: Limit switch (microswitch with a lever), pressed by what moves at the end of its travel.
+    pin: required
+    params:
+      pull: {enum: [down, up], required: true, description: "Resistor that holds the pin while the contact is open."}
+      pull_resistor: {unit: ohm, minimum: 1000}
+      normally: {enum: [open, closed], default: open, description: "The contact at rest: NO or NC. With NC, a cut wire reads as pressed."}
+      wake: {type: boolean}
+    actions: [press, release]
+    quantities: {state: null}
+  float_switch:
+    description: Float switch of a tank; rise and fall are the water's level passing it.
+    pin: required
+    params:
+      pull: {enum: [down, up], required: true, description: "Resistor that holds the pin while the contact is open."}
+      pull_resistor: {unit: ohm, minimum: 1000}
+      normally: {enum: [open, closed], default: open, description: "The contact while the water is below it; most floats turn over to swap it."}
+      wake: {type: boolean}
+    actions: [rise, fall]
+    quantities: {state: null}
   servo:
     description: Hobby servo (SG90, MG90S) on a PWM channel, 50 Hz.
     pin: required

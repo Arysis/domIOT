@@ -649,6 +649,390 @@
             "type": "object",
             "properties": {
               "type": {
+                "const": "water_pump"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_water_pump"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "peristaltic_pump"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_peristaltic_pump"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "heater"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_heater"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "peltier"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_peltier"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "fan"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_fan"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "humidifier"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_humidifier"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "led_strip"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_led_strip"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "mosfet"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_mosfet"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "solid_state_relay"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_solid_state_relay"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "relay_board"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_relay_board"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "latching_valve"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_latching_valve"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "motorized_valve"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_motorized_valve"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "electric_strike"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_electric_strike"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "magnetic_lock"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_magnetic_lock"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "cover_motor"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_cover_motor"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "linear_actuator"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_linear_actuator"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "servo_continuous"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_servo_continuous"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "drv8833"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_drv8833"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "coreless_motor"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_coreless_motor"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "brushless_esc"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_brushless_esc"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "siren"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_siren"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "warning_light"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_warning_light"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "limit_switch"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_limit_switch"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "float_switch"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_float_switch"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
                 "const": "servo"
               }
             },
@@ -2456,6 +2840,990 @@
           "x-unit": "A",
           "description": "What it takes from the board's 5 V rail (a relay module's coil). In A or the same unit with another prefix, like '1 A' (at least 0 A).",
           "default": "0 mA"
+        },
+        "effect": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "%",
+          "description": "What it adds to the soil moisture in a minute while it is open. In % or the same unit with another prefix, like '100 %' (at least 0 %).",
+          "default": "0 %"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_water_pump": {
+      "type": "object",
+      "description": "Small water pump (submersible 3-6 V, or 12 V) on its own supply, switched through a MOSFET or a relay; it wets the soil.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "water_pump"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        },
+        "effect": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "%",
+          "description": "What it adds to the soil moisture in a minute at full power; 0 % leaves the world alone. In % or the same unit with another prefix, like '100 %' (at least 0 %).",
+          "default": "20 %"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_peristaltic_pump": {
+      "type": "object",
+      "description": "Peristaltic dosing pump (12 V) through a MOSFET; it counts the volume it gives.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "peristaltic_pump"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        },
+        "per_minute": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "L",
+          "description": "What it gives in a minute at full power. In L or the same unit with another prefix, like '100 L' (at least 0 L).",
+          "default": "40 mL"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_heater": {
+      "type": "object",
+      "description": "Heating resistor, mat or cartridge on its own supply, through a MOSFET or a relay; it warms the air.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "heater"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        },
+        "effect": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "degC",
+          "description": "What it adds to the temperature in a minute at full power; 0 °C leaves the world alone. In degC or the same unit with another prefix, like '20 degC' (at least 0 degC).",
+          "default": "1 °C"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_peltier": {
+      "type": "object",
+      "description": "Peltier module (TEC1-12706) through a MOSFET; its cold side cools the air.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "peltier"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        },
+        "effect": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "degC",
+          "description": "What it takes from the temperature in a minute at full power; 0 °C leaves the world alone. In degC or the same unit with another prefix, like '20 degC' (at least 0 degC).",
+          "default": "0.5 °C"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_fan": {
+      "type": "object",
+      "description": "Fan (5 or 12 V, 2 wires) through a MOSFET, on and off or by PWM; it cools the air.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "fan"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        },
+        "effect": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "degC",
+          "description": "What it takes from the temperature in a minute at full power; 0 °C leaves the world alone. In degC or the same unit with another prefix, like '20 degC' (at least 0 degC).",
+          "default": "0.3 °C"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_humidifier": {
+      "type": "object",
+      "description": "Ultrasonic humidifier module (mist maker); it raises the humidity.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "humidifier"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        },
+        "effect": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "%",
+          "description": "What it adds to the relative humidity in a minute at full power; 0 % leaves the world alone. In % or the same unit with another prefix, like '100 %' (at least 0 %).",
+          "default": "2 %"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_led_strip": {
+      "type": "object",
+      "description": "Single colour LED strip (12 or 24 V) through a MOSFET, dimmed by PWM.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "led_strip"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        },
+        "effect": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "lx",
+          "description": "What it adds to the light at full power, while it is on. In lx or the same unit with another prefix, like '100 lx' (at least 0 lx).",
+          "default": "0 lx"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_mosfet": {
+      "type": "object",
+      "description": "MOSFET module (IRF520, IRLZ44N, AO3400) that switches or dims a DC load on its own supply.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "mosfet"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_solid_state_relay": {
+      "type": "object",
+      "description": "Solid state relay (SSR-25DA, G3MB-202P), silent, for a mains load.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "solid_state_relay"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_relay_board": {
+      "type": "object",
+      "description": "Board of up to 8 relays, one pin each; most boards are active low.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "relay_board"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "in1"
+          ],
+          "properties": {
+            "in1": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "in2": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "in3": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "in4": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "in5": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "in6": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "in7": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "in8": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "low",
+          "description": "low for most opto-isolated boards."
+        },
+        "coil_current": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "A",
+          "description": "Of each relay that is on. In A or the same unit with another prefix, like '1 A' (at least 0 A).",
+          "default": "70 mA"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_latching_valve": {
+      "type": "object",
+      "description": "Latching solenoid valve (two coils or an H bridge); a pulse opens it, another closes it, and it stays without current.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "latching_valve"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "open",
+            "close"
+          ],
+          "properties": {
+            "open": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "close": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "pulse": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "s",
+          "description": "The shortest pulse that moves it. In s or the same unit with another prefix, like '5 s' (at least 0 s).",
+          "default": "30 ms"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_motorized_valve": {
+      "type": "object",
+      "description": "Motorised ball valve (12 V, 3 wires), driven open or closed; it stops by itself at each end.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "motorized_valve"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "open",
+            "close"
+          ],
+          "properties": {
+            "open": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "close": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        },
+        "travel_time": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "s",
+          "description": "From one end to the other. In s or the same unit with another prefix, like '5 s' (at least 0.1 s).",
+          "default": "8 s"
+        },
+        "position": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "%",
+          "description": "Where it is at the start, 100 % open. In % or the same unit with another prefix, like '100 %' (at least 0 %, at most 100 %).",
+          "default": "0 %"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_electric_strike": {
+      "type": "object",
+      "description": "Electric door strike (12 V, fail-secure); the door opens while it is powered.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "electric_strike"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_magnetic_lock": {
+      "type": "object",
+      "description": "Magnetic door lock (12 V, fail-safe); the door is locked while it is powered.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "magnetic_lock"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_cover_motor": {
+      "type": "object",
+      "description": "Roller shutter or awning motor driven by two relays (up, down), with an optional limit switch at each end that closes to ground.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "cover_motor"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "up",
+            "down"
+          ],
+          "properties": {
+            "up": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "down": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "top": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "bottom": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        },
+        "travel_time": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "s",
+          "description": "From one end to the other. In s or the same unit with another prefix, like '5 s' (at least 0.1 s).",
+          "default": "20 s"
+        },
+        "position": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "%",
+          "description": "Where it is at the start, 100 % open. In % or the same unit with another prefix, like '100 %' (at least 0 %, at most 100 %).",
+          "default": "0 %"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_linear_actuator": {
+      "type": "object",
+      "description": "Linear actuator (12 V electric cylinder) behind an H bridge or two relays; it stops by itself at each end.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "linear_actuator"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "extend",
+            "retract"
+          ],
+          "properties": {
+            "extend": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "retract": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        },
+        "travel_time": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "s",
+          "description": "From one end to the other. In s or the same unit with another prefix, like '5 s' (at least 0.1 s).",
+          "default": "10 s"
+        },
+        "position": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "%",
+          "description": "Where it is at the start, 100 % extended. In % or the same unit with another prefix, like '100 %' (at least 0 %, at most 100 %).",
+          "default": "0 %"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_servo_continuous": {
+      "type": "object",
+      "description": "Continuous rotation servo (FS90R); the pulse sets its speed and direction, 1.5 ms stops it.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "servo_continuous"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_drv8833": {
+      "type": "object",
+      "description": "Two small DC motors on a DRV8833 driver, two pins each, the speed by PWM on the pin of the direction.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "drv8833"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "ain1",
+            "ain2"
+          ],
+          "properties": {
+            "ain1": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "ain2": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "bin1": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            },
+            "bin2": {
+              "type": "string",
+              "pattern": "^GPIO[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_coreless_motor": {
+      "type": "object",
+      "description": "Coreless motor of a small drone (716, 8520) on a MOSFET with its flyback diode, its speed by PWM.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "coreless_motor"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_brushless_esc": {
+      "type": "object",
+      "description": "Brushless motor behind its electronic speed controller (ESC), driven by servo pulses; it must be armed by a second at the stop pulse.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "brushless_esc"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "stop_pulse": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "s",
+          "description": "Pulse width at no throttle. In s or the same unit with another prefix, like '5 s' (at least 0 s).",
+          "default": "1000 us"
+        },
+        "full_pulse": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "s",
+          "description": "Pulse width at full throttle. In s or the same unit with another prefix, like '5 s' (at least 0 s).",
+          "default": "2000 us"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_siren": {
+      "type": "object",
+      "description": "Alarm siren (12 V) through a MOSFET or a relay; it sounds while it is powered.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "siren"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_warning_light": {
+      "type": "object",
+      "description": "Flashing warning beacon (12 V) through a MOSFET or a relay; it flashes by itself while it is powered.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "warning_light"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "active": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_limit_switch": {
+      "type": "object",
+      "description": "Limit switch (microswitch with a lever), pressed by what moves at the end of its travel.",
+      "required": [
+        "id",
+        "type",
+        "pin",
+        "pull"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "limit_switch"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "pull": {
+          "enum": [
+            "down",
+            "up"
+          ],
+          "description": "Resistor that holds the pin while the contact is open."
+        },
+        "pull_resistor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm)."
+        },
+        "normally": {
+          "enum": [
+            "open",
+            "closed"
+          ],
+          "default": "open",
+          "description": "The contact at rest: NO or NC. With NC, a cut wire reads as pressed."
+        },
+        "wake": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_float_switch": {
+      "type": "object",
+      "description": "Float switch of a tank; rise and fall are the water's level passing it.",
+      "required": [
+        "id",
+        "type",
+        "pin",
+        "pull"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "float_switch"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^GPIO[0-9]{1,2}$"
+        },
+        "pull": {
+          "enum": [
+            "down",
+            "up"
+          ],
+          "description": "Resistor that holds the pin while the contact is open."
+        },
+        "pull_resistor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm)."
+        },
+        "normally": {
+          "enum": [
+            "open",
+            "closed"
+          ],
+          "default": "open",
+          "description": "The contact while the water is below it; most floats turn over to swap it."
+        },
+        "wake": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false

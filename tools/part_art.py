@@ -460,6 +460,7 @@ def parts() -> dict[str, Drawing]:
               rect(0, 49, 13, 30, "#b68c36", 1), rect(79, 49, 13, 30, "#b68c36", 1), path("M34 64H58M52 59L58 64L52 69", stroke="#6d5118", w=2.2),
               rect(35.2, 80, 2.2, 18, "#2f9a55"), rect(54.6, 80, 2.2, 18, "#33373b"))  # fmt: skip
     d["solenoid_valve"] = valve.pin("IN", "pin", 36.3, 98).pin("GND", "gnd", 55.7, 98)
+    _actuators(d)
     d["ir_transmitter"] = module(
         52, 58, "#1b1d20", [("DAT", "pin"), ("VCC", "3v3"), ("GND", "gnd")],
         path("M18 26V13A8 8 0 0 1 34 13V26z", "#8f7fc4", more="opacity='.9'"), rect(16, 24, 20, 4, "#7d6db3", 1),
@@ -683,6 +684,150 @@ def parts() -> dict[str, Drawing]:
         112, 78, "#1b6b45", [("5V", "5v"), ("RX", "role:tx"), ("TX", "role:rx"), ("GND", "gnd")], terminals(8, 3, 4, 13, "#2c8a4d"), disc(88, 22, 15, "#1f3f86"), disc(88, 22, 7, "#e9ecee"),
         chip(18, 26, 22, 12, "V9881D", 6, 4), rect(50, 24, 14, 18, "#24272a", 1), label(36, 50, "PZEM-004T", 6, weight=600), holes=False)  # fmt: skip
     return d
+
+
+IN2 = [("IN", "pin"), ("GND", "gnd")]
+
+
+def _wired(w: float, h: float, *deco: str, pins: list[tuple[str, str]] = IN2,
+           inks: tuple[str, ...] = ("#d6281e", "#33373b", "#2f9a55", "#e2b21d")) -> Drawing:  # fmt: skip
+    """Something without a board: its wires come out at the bottom."""
+    d = Drawing(w, h + 18)
+    x0 = w / 2 - P * (len(pins) - 1)
+    for i, (name, to) in enumerate(pins):
+        x = x0 + 2 * P * i
+        d.add(rect(x - 1.1, h - 4, 2.2, 22, inks[i])).pin(name, to, x, h + 18)
+    return d.add(*deco)
+
+
+def _blades(cx: float, cy: float, r: float, n: int, fill: str) -> str:
+    blade = f"M{cx:g} {cy:g}Q{cx + r * 0.75:g} {cy - r * 0.2:g} {cx + r * 0.5:g} {cy - r * 0.84:g}"
+    blade += f"Q{cx - r * 0.05:g} {cy - r * 0.95:g} {cx:g} {cy:g}z"
+    return "".join(
+        path(blade, fill, more=f"transform='rotate({360 / n * i:g} {cx:g} {cy:g})'")
+        for i in range(n)
+    )
+
+
+def _actuators(d: dict[str, Drawing]) -> None:
+    """Pumps, valves, heaters, locks, motors and what switches them (ADR 0022)."""
+    zigzag = "M16 14H70V22H16V30H70V38H16V46H70"
+    d["water_pump"] = _wired(
+        78, 66, rect(8, 16, 50, 46, "#e9ecee", 6), rect(8, 16, 50, 12, "#fbfcfc", 6),
+        rect(20, 2, 12, 18, "#d4d9dc", 2), rect(18, 1, 16, 4, "#bcc3c7", 1), rect(56, 32, 14, 13, "#d4d9dc", 2),
+        disc(63, 38.5, 4, "#8b949a"), path("M33 34C27 42 26 45 26 48A7 7 0 0 0 40 48C40 45 39 42 33 34z", "#2f8fd6"),
+        *[rect(12 + i * 5, 57, 2.6, 5, "#aab2b7") for i in range(9)])  # fmt: skip
+    d["peristaltic_pump"] = _wired(
+        78, 76, rect(27, 52, 24, 22, "#b9bec3", 3), disc(39, 30, 28, "#33373b"), disc(39, 30, 25, "#dfe6ea", "fill-opacity='.9'"),
+        path("M22 2V24A17 17 0 1 0 56 24V2", stroke="#f0a24a", w=5, more="stroke-opacity='.85'"),
+        disc(39, 30, 13, "#eceff1"), *[disc(39 + a, 30 + b, 4, "#5b6167") for a, b in ((0, -9), (8, 5), (-8, 5))], disc(39, 30, 2.6, "#9aa1a7"))  # fmt: skip
+    d["heater"] = _wired(
+        86, 58, rect(4, 2, 78, 56, "#d9822b", 5), rect(6, 4, 74, 52, "#e8973f", 4),
+        path(zigzag, stroke="#8a3f10", w=2.4), label(43, 53.4, "12 V  24 W", 4.6, "#5d2a0a"))  # fmt: skip
+    d["peltier"] = _wired(
+        74, 64, rect(5, 4, 64, 58, "#e6e8e6", 1.5), rect(5, 4, 64, 5, "#f8f9f8", 1.5), rect(5, 57, 64, 5, "#c7cbc8", 1.5),
+        *[rect(9 + i * 7.2, 9, 3.6, 48, "#d2d6d3") for i in range(8)], rect(14, 25, 46, 15, "#f5f6f5", 1),
+        label(37, 34.6, "TEC1-12706", 6.4, "#3a3f44"))  # fmt: skip
+    d["fan"] = _wired(
+        84, 84, rect(2, 2, 80, 80, "#25282c", 6), disc(42, 42, 37, "#3b4046"), _blades(42, 42, 35, 7, "#15171a"),
+        disc(42, 42, 12, "#2c3035"), label(42, 44, "12 V", 5.4, "#d6dade"),
+        *[disc(x, y, 3, "#8d949b") for x in (8.6, 75.4) for y in (8.6, 75.4)])  # fmt: skip
+    d["humidifier"] = module(
+        60, 74, "#1d6b4f", [("IN", "pin"), ("GND", "gnd"), ("VCC", "5v")],
+        disc(30, 27, 19, "#c9ced2"), disc(30, 27, 15.5, "#e8c66a"), disc(30, 27, 5, "#f6e3a8"),
+        *[path(f"M{x} 14C{x - 4} 10 {x + 4} 7 {x} 2", stroke="#bfe2f5", w=2, more="stroke-linecap='round'") for x in (22, 30, 38)],
+        chip(9, 48, 10, 7, "", 3), smd(42, 50, "l"), holes=False)  # fmt: skip
+    d["led_strip"] = _wired(
+        154, 30, rect(0, 4, 154, 24, "#f7f7f2", 2, "stroke='#d3d3ca' stroke-width='.8'"),
+        *[rect(7 + i * 18.6, 9, 11, 11, "#fff3c4", 1.4, "stroke='#d9c98a' stroke-width='.8'") + disc(12.5 + i * 18.6, 14.5, 3.4, "#ffd95a") for i in range(8)],
+        *[rect(20.2 + i * 37.2, 22, 6, 3, "#24272a") for i in range(4)])  # fmt: skip
+    d["mosfet"] = module(
+        66, 84, "#b3262e", [("SIG", "pin"), ("VCC", "3v3"), ("GND", "gnd")],
+        terminals(4, 2, 2, 13), terminals(36, 2, 2, 13), rect(22, 20, 22, 11, "#b9bec3", 1), disc(33, 25, 3, "#7a8188"),
+        rect(22, 30, 22, 17, "#1d1f22", 1), label(33, 40, "IRF520", 5, "#d6dade"), smd(8, 40), smd(52, 40, "l"),
+        label(17, 20, "V+ V−", 4), label(49.4, 20, "VIN", 4), holes=False)  # fmt: skip
+    d["solid_state_relay"] = _wired(
+        74, 92, rect(3, 2, 68, 88, "#eceae2", 4), rect(3, 2, 68, 88, "none", 4, "stroke='#c9c6ba' stroke-width='1'"),
+        *[disc(x, y, 6.4, "#b9bec3") + rect(x - 4.4, y - 0.8, 8.8, 1.6, "#6d737a") for x in (17, 57) for y in (15, 77)],
+        rect(12, 28, 50, 36, "#fff", 1), label(37, 39, "SSR-25 DA", 7, "#22262a", weight=700),
+        label(37, 48, "24-380 V AC", 5, "#4a5057"), label(37, 57, "3-32 V DC", 5, "#4a5057"), disc(37, 71, 2.6, "#e0453a"))  # fmt: skip
+    pins8 = [("GND", "gnd"), *[(f"IN{n}", f"role:in{n}") for n in range(1, 9)], ("VCC", "5v")]
+    d["relay_board"] = module(
+        196, 92, "#1b5fae", pins8,  # type: ignore[arg-type]
+        *[terminals(4 + i * 23.8, 2, 2, 10.6) + rect(4 + i * 23.8, 18, 21.2, 36, "#2f7fd6", 1.4)
+          + rect(5 + i * 23.8, 19, 19.2, 34, "#3b8ce3", 1) + label(14.6 + i * 23.8, 39, f"K{i + 1}", 7, weight=700)
+          + smd(12 + i * 23.8, 58, "l") for i in range(8)], holes=False)  # fmt: skip
+    d["latching_valve"] = _wired(
+        92, 80, rect(22, 0, 48, 36, "#1f5f9e", 4), rect(26, 4, 40, 28, "#2a74bd", 3), label(46, 16, "9 V", 7),
+        label(46, 25, "impulsion", 5, "#d5e6f5"), path("M0 46H18L26 38H66L74 46H92V68H74L66 76H26L18 68H0z", "#33373b"),
+        path("M34 57H58M52 52L58 57L52 62", stroke="#9aa1a7", w=2.2),
+        pins=[("OPEN", "role:open"), ("GND", "gnd"), ("CLOSE", "role:close")], inks=("#d6281e", "#33373b", "#e2b21d"))  # fmt: skip
+    d["motorized_valve"] = _wired(
+        92, 86, rect(18, 0, 56, 40, "#33373b", 4), rect(22, 4, 48, 32, "#43494f", 3), label(46, 17, "12 V", 7),
+        path("M36 27A10 5 0 0 1 56 27M53 23L56 27L51 28", stroke="#cfd4d8", w=1.4), rect(40, 40, 12, 8, "#8d949b"),
+        path("M0 50H20L28 46H64L72 50H92V74H72L64 80H28L20 74H0z", "#c9a24a"), rect(0, 48, 12, 28, "#b68c36", 1),
+        rect(80, 48, 12, 28, "#b68c36", 1), disc(46, 62, 10, "#e4c678"), rect(37, 60, 18, 4, "#8a6a2a"),
+        pins=[("OPEN", "role:open"), ("GND", "gnd"), ("CLOSE", "role:close")], inks=("#d6281e", "#33373b", "#2f6fdf"))  # fmt: skip
+    d["electric_strike"] = _wired(
+        52, 110, rect(4, 0, 44, 108, "#c9ced2", 3), rect(6, 2, 40, 104, "#dfe3e6", 2), rect(15, 32, 24, 42, "#4a5057", 2),
+        rect(27, 35, 10, 36, "#aeb4b9", 2), *[disc(26, y, 4, "#8d949b") + rect(23, y - 0.7, 6, 1.4, "#4a5057") for y in (14, 92)])  # fmt: skip
+    d["magnetic_lock"] = _wired(
+        150, 44, rect(0, 2, 150, 40, "#aeb4b9", 3), rect(2, 4, 146, 36, "#cfd4d8", 2), rect(16, 12, 118, 20, "#8d949b", 1),
+        rect(16, 18, 118, 8, "#767d84"), disc(8, 22, 3, "#6d737a"), disc(142, 22, 3, "#6d737a"), label(75, 24.4, "280 kg", 6.4, "#f2f4f5"))  # fmt: skip
+    d["cover_motor"] = _wired(
+        160, 74, rect(2, 2, 156, 18, "#8d949b", 5), rect(2, 5, 156, 5, "#b9bec3", 2), rect(2, 4, 34, 14, "#eceff1", 4),
+        label(19, 13.4, "MOTEUR", 5.4, "#33373b"),
+        *[rect(12, 20 + i * 8, 136, 7.2, "#e6e2d6", 1.4, "stroke='#c2bdad' stroke-width='.6'") for i in range(6)],
+        rect(12, 68, 136, 5, "#aeb4b9", 1),
+        pins=[("UP", "role:up"), ("DOWN", "role:down"), ("GND", "gnd"), ("TOP", "role:top"), ("BOTTOM", "role:bottom")],
+        inks=("#33373b", "#7a4a24", "#2f6fdf", "#e2b21d", "#2f9a55"))  # fmt: skip
+    d["linear_actuator"] = _wired(
+        160, 44, rect(94, 15, 54, 10, "#cfd4d8", 2), rect(94, 16, 54, 3, "#f2f4f5"), disc(151, 20, 7, "#8d949b"), disc(151, 20, 3, "#f4f5f6"),
+        rect(16, 8, 80, 24, "#33373b", 4), rect(16, 10, 80, 5, "#4a5057"), rect(4, 14, 30, 28, "#24272a", 4), disc(9, 20, 3, "#8d949b"),
+        label(62, 26, "12 V  100 mm", 5.4, "#d6dade"),
+        pins=[("OUT", "role:extend"), ("IN", "role:retract"), ("GND", "gnd")], inks=("#d6281e", "#e2b21d", "#33373b"))  # fmt: skip
+    d["servo_continuous"] = _wired(
+        74, 84, rect(6, 34, 62, 48, "#1f4fa8", 3), rect(0, 44, 74, 7, "#2a62c9", 1.5), rect(10, 54, 54, 20, "#f2f4f5", 1),
+        label(37, 63, "FS90R", 7, "#1f4fa8", weight=700), label(37, 70, "360°", 5, "#4a5057"), disc(37, 24, 23, "#25282c"),
+        disc(37, 24, 19, "#eceff1"), *[disc(37 + a * 10, 24 + b * 10, 4, "#c3c9ce") for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))], disc(37, 24, 3.4, "#8d949b"),
+        pins=[("GND", "gnd"), ("V+", "5v"), ("SIG", "pin")], inks=("#7a4a24", "#d6281e", "#e8890c"))  # fmt: skip
+    drv = module(
+        72, 60, "#5b2a86", [("AIN1", "role:ain1"), ("AIN2", "role:ain2"), ("BIN1", "role:bin1"), ("BIN2", "role:bin2"), ("GND", "gnd"), ("VM", "rest")],
+        chip(25, 12, 22, 13, "DRV8833", 7, 4.4), smd(10, 18, "c"), smd(56, 18, "c"), holes=False)  # fmt: skip
+    robot = Drawing(drv.w, drv.h + 64)
+    for x in (2, 39):
+        robot.add(rect(x + 8, 40, 2, 28, "#d6281e"), rect(x + 21, 40, 2, 28, "#33373b"), rect(x, 6, 31, 36, "#e2b21d", 4),
+                  rect(x, 6, 31, 8, "#f0cb4e", 4), disc(x + 15.5, 28, 7, "#fbfbf8"), disc(x + 15.5, 28, 2.6, "#b9bdc1"))  # fmt: skip
+    robot.add(label(17.5, 13, "A", 6, "#4a3a06", weight=700), label(54.5, 13, "B", 6, "#4a3a06", weight=700),
+              f"<g transform='translate(0 64)'>{drv.body}</g>")  # fmt: skip
+    robot.pins = [[n, to, x, y + 64] for n, to, x, y in drv.pins]
+    d["drv8833"] = robot
+    d["coreless_motor"] = _wired(
+        70, 78, path("M35 10C22 2 8 2 3 8C8 15 24 14 35 10C46 6 62 5 67 12C62 18 48 18 35 10z", "#e8890c"), disc(35, 10, 4, "#33373b"),
+        rect(33.6, 12, 2.8, 8, "#8d949b"), rect(24, 19, 22, 42, "#b9bec3", 3), rect(27, 19, 5, 42, "#e6e9eb", 2),
+        rect(24, 58, 22, 6, "#2a2d31", 1), rect(18, 64, 34, 12, "#1d6b4f", 1.5), chip(30, 67, 9, 5, "", 2), smd(20.6, 69))  # fmt: skip
+    d["brushless_esc"] = _wired(
+        76, 122, *[rect(28 + i * 8, 46, 2.6, 26, c) for i, c in enumerate(("#d6281e", "#e2b21d", "#33373b"))],
+        disc(38, 28, 27, "#25282c"), disc(38, 28, 23, "#3b4046"),
+        *[path("M38 28L34 8H42z", "#b9772f", more=f"transform='rotate({i * 40} 38 28)'") for i in range(9)],
+        disc(38, 28, 9, "#c9ced2"), disc(38, 28, 3, "#5b6167"), rect(14, 68, 48, 50, "#1f2124", 4), rect(17, 71, 42, 44, "#2c3035", 3),
+        label(38, 90, "ESC", 9, "#f2f4f5", weight=700), label(38, 101, "30 A  2-4S", 5.4, "#c3c9ce"),
+        pins=[("SIG", "pin"), ("GND", "gnd")], inks=("#e8890c", "#7a4a24"))  # fmt: skip
+    d["siren"] = _wired(
+        78, 74, path("M10 6L52 22V50L10 66z", "#d6281e"), path("M10 6L52 22V30L10 24z", "#ee5a4d"), rect(4, 4, 8, 64, "#a81d15", 3),
+        rect(50, 18, 22, 36, "#33373b", 4), label(61, 38, "12 V", 6, "#d6dade"), rect(30, 62, 26, 10, "#8d949b", 2))  # fmt: skip
+    d["warning_light"] = _wired(
+        66, 78, path("M10 52V28A23 25 0 0 1 56 28V52z", "#e8790c", more="fill-opacity='.92'"), path("M17 48V28A14 17 0 0 1 28 12", stroke="#ffd08a", w=3.4, more="stroke-linecap='round'"),
+        disc(33, 34, 9, "#ffe2a8", "fill-opacity='.8'"), rect(4, 51, 58, 12, "#2a2d31", 2), rect(10, 63, 46, 13, "#3b4046", 3))  # fmt: skip
+    d["limit_switch"] = _wired(
+        82, 54, path("M14 18L66 5", stroke="#c9ced2", w=3.2, more="stroke-linecap='round'"), disc(68, 6, 5.4, "#e8e4d8"), disc(68, 6, 1.8, "#8d949b"),
+        rect(50, 13, 5, 6, "#d6281e", 1), rect(4, 17, 74, 35, "#1f2124", 2), *[disc(x, 28, 3.4, "#f4f5f6") for x in (16, 66)],
+        label(41, 36, "5 A 250 V", 5.4, "#c3c9ce"), pins=[("COM", "rest"), ("NO", "pin")], inks=("#33373b", "#e2b21d"))  # fmt: skip
+    d["float_switch"] = _wired(
+        64, 92, rect(29, 2, 6, 88, "#c9ced2", 2), rect(18, 2, 28, 8, "#8d949b", 2), rect(20, 10, 24, 7, "#6d737a", 1),
+        rect(10, 40, 44, 28, "#f2f4f5", 8, "stroke='#c3c9ce' stroke-width='1'"), rect(10, 40, 44, 9, "#fff", 6),
+        rect(27, 86, 10, 4, "#6d737a", 1), path("M0 60Q8 56 16 60M48 60Q56 56 64 60", stroke="#2f8fd6", w=2),
+        pins=[("1", "rest"), ("2", "pin")], inks=("#33373b", "#33373b"))  # fmt: skip
 
 
 def _resistor(x: float, y: float) -> str:

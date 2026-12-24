@@ -31,6 +31,8 @@ PIN_ACTIONS: dict[str, dict[str, bool]] = {
     "reed_switch": {"open": True, "close": False},
     "hall_sensor": {"magnet_near": True, "magnet_away": False},
     "push_button": {"press": True, "release": False},
+    "limit_switch": {"press": True, "release": False},
+    "float_switch": {"rise": True, "fall": False},
     "slide_switch": {"on": True, "off": False},
     "pir": {"motion": True, "still": False},
     "vibration_sensor": {"shake": True, "still": False},
@@ -39,8 +41,8 @@ PIN_ACTIONS: dict[str, dict[str, bool]] = {
     "tilt_switch": {"tilt": True, "level": False},
     "sound_sensor": {"noise": True, "quiet": False},
 }
-# Modules whose output is low while they sense (unless the part says active: high)
-ACTIVE_LOW = {"flame_sensor"}
+# Modules that are active low (unless the part says active: high)
+ACTIVE_LOW = {"flame_sensor", "relay_board"}
 # What undoes an action at the end of its "for"
 _UNDO = {
     "open": "close",
@@ -53,6 +55,7 @@ _UNDO = {
     "flame": "no_flame",
     "tilt": "level",
     "noise": "quiet",
+    "rise": "fall",
 }
 
 
