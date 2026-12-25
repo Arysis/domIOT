@@ -1486,18 +1486,19 @@ class _Player:
     def play_injected(self, now: int) -> None:
         """The API's actions. An encoder's edges keep their pace, one detent after the
         other however fast the client asks for them. A quick click presses and releases
-        a button between two stops: the program still sees it pressed for a while."""
+        a button between two stops, or within a few milliseconds: the program still sees
+        it pressed for a while, then released for a while before the next press."""
         for p in self.injected:
             target = p.action.target
-            busy = self.busy.get(target, -1)
             sprung = controls.springs_back(p.action.action)
-            if not p.more and busy < now:
+            step = controls.CLICK_NS if sprung else controls.STEP_NS
+            busy = self.busy.get(target, -step - 1)
+            if not p.more and busy + (step if sprung else 0) < now:
                 self.play_pin(now, p)
                 if sprung:
                     self.busy[target] = now
                 continue
-            step = controls.CLICK_NS if sprung else controls.STEP_NS
-            self.busy[target] = max(busy, now) + step
+            self.busy[target] = (busy if sprung and busy + step >= now else max(busy, now)) + step
             action = dataclasses.replace(p.action, t_ns=self.busy[target])
             self.pending.append(dataclasses.replace(p, action=action))
             self.pending.sort(key=lambda q: q.action)
