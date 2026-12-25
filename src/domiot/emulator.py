@@ -433,8 +433,8 @@ def build_firmware(
     build: bool,
     cache: Path,
     say: Callable[[str], None],
+    chip: Chip,
     always: bool = False,
-    chip: Chip = C3,
 ) -> tuple[Path, list[tuple[int, Path]]]:
     """Build with PlatformIO and merge the images into one 4 MB flash image, or take the
     program of an Arduino.
