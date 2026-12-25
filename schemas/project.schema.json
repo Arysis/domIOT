@@ -23,7 +23,7 @@
     },
     "board": {
       "type": "string",
-      "description": "Board identifier: aitewinrobot-esp32c3-supermini, arduino-mega-2560, arduino-nano, arduino-nano-esp32, arduino-pro-mini, arduino-uno, deneyap-kart-v2, esp32-2432s028r, esp32-c3-devkitm-1, esp32-c3-rust-1, esp32-c6-devkitc-1, esp32-cam, esp32-devkit-v1, esp32-devkitc-v4, esp32-s3-box, esp32-s3-box-3, esp32-s3-devkitc-1, m5stack-core-s3, mch2022-badge, wemos-lolin32-lite, xiao-esp32-c3, xiao-esp32-s3."
+      "description": "Board identifier: aitewinrobot-esp32c3-supermini, arduino-mega-2560, arduino-nano, arduino-nano-esp32, arduino-pro-mini, arduino-uno, deneyap-kart-v2, esp32-2432s028r, esp32-c3-devkitm-1, esp32-c3-rust-1, esp32-c6-devkitc-1, esp32-cam, esp32-devkit-v1, esp32-devkitc-v4, esp32-s3-box, esp32-s3-box-3, esp32-s3-devkitc-1, m5stack-core-s3, mch2022-badge, raspberry-pi-pico, wemos-lolin32-lite, xiao-esp32-c3, xiao-esp32-s3."
     },
     "firmware": {
       "type": "object",

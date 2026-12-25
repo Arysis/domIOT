@@ -1,6 +1,6 @@
 /*
  * domiot-avr: the boards, their pins and their chip's timers.
- * License: GPL-3.0-or-later, see domiot.h.
+ * License: GPL-3.0-or-later, see avr.h.
  *
  * Sources: the ATmega328P and ATmega2560 datasheets, and pins_arduino.h of the Arduino
  * AVR core (variants standard, eightanaloginputs and mega).
@@ -8,7 +8,7 @@
 
 #include <string.h>
 
-#include "domiot.h"
+#include "avr.h"
 
 #define A(n) (ANALOG + (n))
 

@@ -1202,6 +1202,20 @@ def kits() -> dict[str, Drawing]:
     pads(d, "5 6 7 8 9 10 RX:20 TX:21", 5, 15, "l")
     pads(d, "5V GND 3V3 4 3 2 1 0", d.w - 5, 15, "r")
 
+    d = k["raspberry-pi-pico"] = pcb(21, 51, "#1f7a4d")
+    x = d.w / 2
+    d.add(usb(x, -5, 30, 22), rect(x - 12, 24, 5, 3, "#8fd36a", 0.6), label(x + 2, 27, "LED", 4),
+          button(x, 48, "BOOTSEL"), chip(x - 12, 78, 24, 24, "RP2040", 0, 3.8),
+          chip(x - 7, 118, 14, 11, "FLASH", 0, 3), label(x, 146, "Pi", 6), label(x, 153, "Pico", 6),
+          disc(x, 176, 2.6, "none", "stroke='#d3ac5a' stroke-width='1.1'"),
+          label(x, 184, "LED 25", 3.9))  # fmt: skip
+    pads(d, "GP0:0 GP1:1 GND GP2:2 GP3:3 GP4:4 GP5:5 GND GP6:6 GP7:7 GP8:8 GP9:9 GND GP10:10 "
+            "GP11:11 GP12:12 GP13:13 GND GP14:14 GP15:15", 5, 5.2, "l")  # fmt: skip
+    pads(d, "VBUS:- VSYS:- GND EN 3V3 VREF:- GP28:28 GND GP27:27 GP26:26 RST GP22:22 GND GP21:21 "
+            "GP20:20 GP19:19 GP18:18 GND GP17:17 GP16:16", d.w - 5, 5.2, "r")  # fmt: skip
+    d.pin("25", "GPIO25", x, 176)
+    d.pin("VBUS", "5v", d.w - 5, 5.2)
+
     d = k["arduino-nano-esp32"] = pcb(43.3, 18, "#14323a")
     y = d.h / 2
     d.add(rect(-4, y - 13, 22, 26, "#aeb4b9", 2.4), rect(-2.8, y - 11.8, 19.6, 23.6, "#d5d8da", 1.8),

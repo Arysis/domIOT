@@ -64,7 +64,7 @@ ir_transmitter:
     La LED infrarouge a besoin d'un transistor pour porter à plusieurs mètres. Elle doit viser
     l'appareil : l'infrarouge ne traverse pas les murs.
   code:
-    - chips: [atmega328p, atmega2560]
+    - chips: [atmega328p, atmega2560, rp2040]
       libraries: [arduino-irremote/IRremote@^4.4.1]
       includes: [IRremote.hpp]
       globals: |
@@ -122,7 +122,7 @@ ir_receiver:
     Trois pattes : signal, masse et 3,3 V. L'ordre change selon le modèle : vérifie-le avant de
     brancher.
   code:
-    - chips: [atmega328p, atmega2560]
+    - chips: [atmega328p, atmega2560, rp2040]
       libraries: [arduino-irremote/IRremote@^4.4.1]
       includes: [IRremote.hpp]
       globals: |
@@ -175,7 +175,7 @@ rf_transmitter:
     Trois fils, et une antenne : un simple fil de 17 cm change tout. En 5 V, il porte plus loin
     qu'en 3,3 V.
   code:
-    - chips: [atmega328p, atmega2560]
+    - chips: [atmega328p, atmega2560, rp2040]
       libraries: [sui77/rc-switch@^2.6.4]
       includes: [RCSwitch.h]
       globals: |
@@ -236,7 +236,7 @@ rf_receiver:
     Trois fils, et une antenne de 17 cm. Prends un module RXB6 ou SRX882 : ceux qui sont vendus
     avec l'émetteur bon marché entendent très mal.
   code:
-    - chips: [atmega328p, atmega2560]
+    - chips: [atmega328p, atmega2560, rp2040]
       libraries: [sui77/rc-switch@^2.6.4]
       includes: [RCSwitch.h]
       globals: |

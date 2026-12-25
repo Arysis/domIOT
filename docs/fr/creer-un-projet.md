@@ -29,6 +29,7 @@ exemple qui marche, avec tes broches, et sa bibliothèque dans `platformio.ini`.
 | `esp32-s3-devkitc-1` | ESP32-S3 | Ethernet émulé (OPENETH) | non | ESPHome |
 | `arduino-uno`, `arduino-nano`, `arduino-pro-mini` | ATmega328P, 5 V | aucun | oui, réveil par interruption ou chien de garde | Arduino |
 | `arduino-mega-2560` | ATmega2560, 5 V | aucun | oui, réveil par interruption ou chien de garde | Arduino |
+| `raspberry-pi-pico` | RP2040, deux cœurs | aucun | attentes (`delay`, interruptions), chien de garde | Arduino |
 
 Sur un Arduino, une broche porte le nom imprimé sur la carte : `pin: D13`, `pin: A0`.
 
@@ -45,7 +46,7 @@ et `deneyap-kart-v2`. Leurs écrans et capteurs intégrés s'ajoutent comme des 
 ```
 domiot new mon-projet              # ESP32-C3 en Wi-Fi
 domiot new mon-projet --chip s3    # ESP32-S3, réseau par l'Ethernet émulé
-domiot new mon-projet --firmware arduino   # en C++ ; --chip c3, s3, esp32, uno, nano ou mega
+domiot new mon-projet --firmware arduino   # en C++ ; --chip c3, s3, esp32, uno, nano, mega ou pico
 cd mon-projet
 domiot check
 domiot run --ui

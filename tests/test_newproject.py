@@ -57,7 +57,7 @@ def test_the_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None
     assert main(["new", str(tmp_path / "salon")]) == 1
 
 
-@pytest.mark.parametrize("chip", ["c3", "s3", "esp32", "uno", "nano", "mega"])
+@pytest.mark.parametrize("chip", ["c3", "s3", "esp32", "uno", "nano", "mega", "pico"])
 def test_a_new_cpp_project_is_the_usual_one(tmp_path: Path, chip: str) -> None:
     dest = tmp_path / "lampe"
     create(dest, chip=chip, firmware="arduino")
@@ -74,6 +74,7 @@ def test_a_new_cpp_project_is_the_usual_one(tmp_path: Path, chip: str) -> None:
     pins = [p["pin"].removeprefix("GPIO").removeprefix("D") for p in parts]
     assert f"BOUTON = {pins[0]};" in code and f"VOYANT = {pins[1]};" in code
     env = {"c3": "esp32-c3", "s3": "esp32-s3", "nano": "nanoatmega328", "mega": "megaatmega2560"}
+    env["pico"] = "rpipico"
     assert default_env(dest / "firmware") == env.get(chip, chip)
 
 
@@ -88,3 +89,10 @@ def test_a_template_exists_or_says_so(tmp_path: Path) -> None:
 def test_the_command_in_cpp(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["new", str(tmp_path / "lampe"), "--firmware", "arduino"]) == 0
     assert "main.cpp" in capsys.readouterr().out
+
+
+def test_a_pico_prints_decimals(tmp_path: Path) -> None:
+    """Its small printf writes nothing for %.1f unless the program asks for the decimals."""
+    create(tmp_path / "p", chip="pico", firmware="arduino")
+    ini = (tmp_path / "p" / "firmware" / "platformio.ini").read_text(encoding="utf-8")
+    assert "-Wl,-u,_printf_float" in ini

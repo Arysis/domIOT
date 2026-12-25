@@ -1,8 +1,8 @@
-"""An Arduino Uno in the studio: created on the first page with a light sensor, drawn with
-its own pins, compiled, run and played with the mouse. It needs PlatformIO, and domiot-avr
-(DOMIOT_QEMU, or domiot emulator install).
+"""An Arduino Uno, or a Raspberry Pi Pico, in the studio: created on the first page with a
+light sensor, drawn with its own pins, compiled, run and played with the mouse. It needs
+PlatformIO, and the board's emulator (DOMIOT_QEMU, or domiot emulator install).
 
-    python3 tests/e2e/studio_arduino.py [--screenshot uno.png] [--chrome PATH]"""
+    python3 tests/e2e/studio_arduino.py [--chip uno|pico] [--screenshot uno.png] [--chrome PATH]"""
 
 from __future__ import annotations
 
@@ -12,9 +12,12 @@ import sys
 import tempfile
 from pathlib import Path
 
+BOARDS = {"uno": "arduino-uno", "pico": "raspberry-pi-pico"}
+
 
 def main() -> int:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--chip", choices=BOARDS, default="uno")
     parser.add_argument("--screenshot", type=Path)
     parser.add_argument("--chrome", help="a Chrome to use instead of Playwright's Chromium")
     args = parser.parse_args()
@@ -37,11 +40,11 @@ def main() -> int:
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.set_default_timeout(10000)
             page.goto(url)
-            page.select_option("#new-chip", "uno")
+            page.select_option("#new-chip", args.chip)
             page.select_option("#new-starter", "light")
             page.click("#new-form button[type=submit]")
             page.wait_for_selector("#problems:has-text('Aucune erreur')")
-            assert page.locator("#board").input_value() == "arduino-uno"
+            assert page.locator("#board").input_value() == BOARDS[args.chip]
             wires = page.locator(".wire").count()
             assert wires >= 3, f"{wires} wires: the button's, the LED's and the sensor's"
             page.click("#run")
@@ -65,7 +68,7 @@ def main() -> int:
     if errors:
         print("Errors in the page:", *errors, sep="\n  ")
         return 1
-    print("The studio makes and plays an Arduino project.")
+    print(f"The studio makes and plays a project for {BOARDS[args.chip]}.")
     return 0
 
 

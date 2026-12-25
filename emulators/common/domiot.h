@@ -1,57 +1,45 @@
 /*
- * domiot-avr: the AVR Arduino boards (Uno, Nano, Mega 2560) for domIOT, on simavr.
+ * What domIOT's own emulators share (domiot-avr, domiot-rp2040): the bridge, and the
+ * parts on the pins and buses.
  *
- * It speaks domIOT's bridge (docs/adr/0011-bridge.md, version 1), like DomIOT-qemu:
- * one JSON object per line over a TCP connection to the domiot that started it.
+ * They speak domIOT's bridge (docs/adr/0011-bridge.md, version 1), like DomIOT-qemu:
+ * one JSON object per line over a TCP connection to the domiot that started them.
  *
  * This program is free software: you can redistribute it and/or modify it under the
  * terms of the GNU General Public License as published by the Free Software
  * Foundation, either version 3 of the License, or (at your option) any later version.
  */
-#ifndef DOMIOT_AVR_H
-#define DOMIOT_AVR_H
+#ifndef DOMIOT_H
+#define DOMIOT_H
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-#include "sim_avr.h"
-
 #define US 1000LL
 #define MS 1000000LL
-#define ANALOG 100  /* the bridge's number of A0; D0 is 0 */
-#define GPIOS 116
-#define UARTS 4     /* the chip's own, then SoftwareSerial on two pins */
+#define GPIOS 128           /* the bridge's numbers of the pins */
+#define UARTS 4
 
 #define LEN(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
-/* --- The boards (board.c) ------------------------------------------------------------ */
+/* --- What each chip gives (its main.c and pins.c) --------------------------------------- */
 
-typedef struct {
-    char name;
-    int gpio[8];      /* of each bit, -1: not on the board */
-} PortMap;
+extern const char *const chip_program;   /* "domiot-avr" */
 
-typedef struct {
-    enum { BITS8, BITS8_FINE, BITS16 } kind;  /* fine: timer 2, with more dividers */
-    int control_a, control_b, top;            /* registers; top: ICRn */
-    int match[3];
-    int gpio[3];                              /* of each output, -1: none */
-} TimerMap;
+int64_t now_ns(void);                    /* the virtual clock: a reset does not stop it */
+void chip_alarm(int64_t at_ns);          /* call timers_run() then; -1: never */
+int chip_step(void);                     /* some instructions, or a jump to the next event: about how many */
+void chip_reached(void);                 /* the clock is at the time gate: chip_step() returns */
 
-typedef struct {
-    const char *mcu, *memory;
-    const PortMap *ports;
-    int port_count;
-    const TimerMap *timers;
-    int timer_count;
-    int uarts, adc_channels;
-} Board;
+bool pin_exists(int64_t gpio);           /* as a digital pin of the board */
+void pin_drive(int gpio, bool level);    /* a part outside sets an input's level */
+bool pin_level(int gpio);                /* what the firmware puts out now */
+const char *adc_in(int64_t channel, double volts);  /* an error, or NULL */
+double adc_full(void);                   /* the volts of a reading of 4095 */
 
-extern const Board *board;
-
-bool board_choose(const char *mcu);
-bool pin_exists(int64_t gpio);  /* a digital pin: the Nano's A6 and A7 are not */
+bool uart_exists(int uart);              /* a UART of the chip's own */
+int64_t uart_give(int uart, uint8_t byte);  /* to the firmware; ns before the next one */
 
 /* --- Memory (memory.c) ------------------------------------------------------------- */
 
@@ -85,11 +73,9 @@ const Json *json_get(const Json *object, const char *key);
 int64_t json_int(const Json *object, const char *key, int64_t otherwise);
 const char *json_text(const Json *object, const char *key);  /* NULL without it */
 
-/* --- The machine (main.c) ---------------------------------------------------------- */
+/* --- The link to domIOT, and the virtual clock's timers (link.c) ------------------------ */
 
-extern avr_t *avr;
-
-int64_t now_ns(void);  /* the virtual clock, which a reset of the chip does not stop */
+void link_run(int port, const char *machine);   /* connects, then runs the chip: no return */
 
 /* A line for domIOT: a printf format of the whole JSON object, without the newline */
 void say(const char *format, ...) __attribute__((format(printf, 1, 2)));
@@ -110,35 +96,44 @@ typedef struct Timer {
 void timer_set(Timer *t, int64_t at_ns);
 void timer_stop(Timer *t);
 
-/* --- Pins (pins.c) ----------------------------------------------------------------- */
+void timers_run(void);                   /* fires those whose time has come */
 
-void pins_init(void);
-void pins_reset(void);                   /* the chip restarted: every pin is an input */
-const char *pins_setup(const Json *in);  /* an error, or NULL */
-void pin_drive(int gpio, bool level);    /* a part outside sets an input's level */
-bool pin_level(int gpio);                /* what the firmware puts out now */
-const char *pins_rmt_in(const Json *in);
-const char *pins_adc_in(const Json *in);
+/* --- What the firmware puts on a pin (signals.c) ----------------------------------------- */
 
-/* --- Parts on the pins and buses ----------------------------------------------------- */
+void signals_init(void);
+const char *signals_setup(const Json *in);  /* an error, or NULL */
+void signal_edge(int gpio, bool level);  /* the level of an output, when it changed */
+bool signal_timed(int gpio);             /* a pin whose trains of pulses are told */
+void signal_carrier(int gpio, bool on);  /* a timed pin that a PWM drives: one long mark */
+void signal_pwm(int gpio, double duty, double freq);  /* percent, Hz */
+void signal_level(int gpio, bool level); /* no PWM any more: a plain output again */
+const char *signals_rmt_in(const Json *in);
+
+/* --- Parts on the pins and buses --------------------------------------------------------- */
 
 const char *wire_dev(const Json *in);    /* wire.c: DS18B20, DHT */
 bool wire_on(int gpio);
 void wire_master(int gpio, bool low);    /* the firmware pulls the line, or lets go */
 
-void i2c_init(void);
+/* i2c.c: the devices. A transfer is a start, bytes, then a stop or another start. */
 const char *i2c_dev(const Json *in);
+bool i2c_start(int bus, int addr, bool read);  /* does a device answer to this address? */
+void i2c_write(int bus, uint8_t byte);
+uint8_t i2c_read(int bus);
+void i2c_stop(int bus);
 
-void spi_init(void);
+/* spi.c: the bytes, and the devices that answer */
 const char *spi_setup(const Json *in);
 const char *spi_dev(const Json *in);
+uint8_t spi_transfer(int bus, uint8_t byte);
 bool spi_pin(int gpio, bool level);      /* true: a clock or data pin of a software SPI */
 void spi_flush(void);                    /* the bytes sent so far go to domIOT */
 
-void uart_init(void);
+/* uart.c */
 const char *uart_setup(const Json *in);
 const char *uart_dev(const Json *in);
 const char *uart_in(const Json *in);
+void uart_sent(int uart, uint8_t byte);  /* by the firmware */
 bool uart_pin(int gpio, bool level);     /* true: the TX pin of a software UART */
 void uart_flush(void);                   /* the unfinished lines go to domIOT */
 

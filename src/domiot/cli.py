@@ -734,7 +734,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="c3",
         help="c3: ESP32-C3-DevKitM-1 over Wi-Fi (the default); s3: ESP32-S3-DevKitC-1 "
         "over the emulated Ethernet; in C++, also esp32: ESP32-DevKitC V4, "
-        "and uno, nano, mega: Arduino's boards",
+        "uno, nano, mega: Arduino's boards; and pico: Raspberry Pi's",
     )
     new.add_argument(
         "--firmware",

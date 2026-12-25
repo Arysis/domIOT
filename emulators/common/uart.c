@@ -1,8 +1,7 @@
 /*
- * domiot-avr: the serial ports. License: GPL-3.0-or-later, see domiot.h.
+ * domIOT's own emulators: the serial ports. License: GPL-3.0-or-later, see domiot.h.
  *
- * UART 0 is the chip's own: the serial monitor. An Uno has no other (a Mega has four),
- * so a GPS or a MP3 player is wired to two pins that the SoftwareSerial library drives:
+ * UART 0 is the serial monitor. A chip may have no other (an Arduino Uno), so a GPS or a MP3 player is wired to two pins that the SoftwareSerial library drives:
  * the UARTs given by "soft_uarts" in the setup message. Their bits are read and played
  * on the pins, 8 data bits, no parity, at the part's speed.
  */
@@ -10,7 +9,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "avr_uart.h"
 #include "domiot.h"
 
 #define MAX_LINE 4096
@@ -18,15 +16,12 @@
 #define MAX_REPLIES 64
 #define SEEN 256
 #define RAW_NS (5 * MS)       /* raw bytes go at most this long after the first one */
-/* The registers of each UART: UCSRnA, then UBRRnL 4 bytes on and UBRRnH */
-static const int registers[UARTS] = { 0xC0, 0xC8, 0xD0, 0x130 };
 
 typedef struct {
     Bytes request, answer;
 } Reply;
 
 typedef struct {
-    avr_irq_t *irq;           /* NULL: the chip has no such UART */
     /* What the firmware sends */
     bool raw;
     Bytes line;
@@ -149,7 +144,7 @@ static void device_hears(Uart *p, uint8_t byte)
     }
 }
 
-static void sent(int u, uint8_t byte)
+void uart_sent(int u, uint8_t byte)
 {
     Uart *p = &uarts[u];
 
@@ -176,11 +171,6 @@ static void sent(int u, uint8_t byte)
     }
 }
 
-static void on_byte(avr_irq_t *i, uint32_t value, void *param)
-{
-    sent((int)((Uart *)param - uarts), value);
-}
-
 /* --- SoftwareSerial --------------------------------------------------------------------- */
 
 /* The middle of each bit of a byte the firmware sends: 8 data bits, then the stop bit */
@@ -197,7 +187,7 @@ static void sample(void *arg)
     }
     p->sampled = -1;
     if (level) {
-        sent((int)(p - uarts), p->byte);
+        uart_sent((int)(p - uarts), p->byte);
     }
 }
 
@@ -241,11 +231,7 @@ static void feed(void *arg)
 
     if (!p->soft) {
         if (next_byte(p, &byte)) {
-            const uint8_t *r = avr->data + registers[p - uarts];
-            int64_t bit = ((r[4] | (r[5] & 15) << 8) + 1) * (r[0] & 2 ? 8 : 16);
-
-            avr_raise_irq(p->irq + UART_IRQ_INPUT, byte);
-            timer_set(&p->feed, now_ns() + bit * 10 * 1000000000LL / avr->frequency);
+            timer_set(&p->feed, now_ns() + uart_give((int)(p - uarts), byte));
         }
         return;
     }
@@ -278,7 +264,7 @@ const char *uart_in(const Json *in)
     const char *hex = json_text(in, "data");
     static Bytes b;
 
-    if (u < 0 || u >= UARTS || !(uarts[u].irq || uarts[u].soft)) {
+    if (u < 0 || u >= UARTS || !(uart_exists(u) || uarts[u].soft)) {
         return "uart_in: no such UART";
     }
     if (!hex || !bytes_unhex(&b, hex)) {
@@ -304,7 +290,7 @@ const char *uart_dev(const Json *in)
     const Json *replies = json_get(in, "replies");
     Uart *p;
 
-    if (u < 0 || u >= UARTS || !(uarts[u].irq || uarts[u].soft)) {
+    if (u < 0 || u >= UARTS || !(uart_exists(u) || uarts[u].soft)) {
         return "uart_dev: no such UART";
     }
     if (period < 0 || delay < 0) {
@@ -358,7 +344,7 @@ const char *uart_setup(const Json *in)
         int64_t rx = json_int(j, "rx", -1), baud = json_int(j, "baud", 9600);
         Uart *p;
 
-        if (u < 0 || u >= UARTS || uarts[u].irq || !pin_exists(tx) || !pin_exists(rx)
+        if (u < 0 || u >= UARTS || uart_exists(u) || !pin_exists(tx) || !pin_exists(rx)
             || baud < 300 || baud > 115200) {
             return "setup: soft_uarts need a uart the chip lacks, the pins tx and rx, and a baud rate";
         }
@@ -371,16 +357,4 @@ const char *uart_setup(const Json *in)
         pin_drive(rx, true);  /* the line at rest */
     }
     return NULL;
-}
-
-void uart_init(void)
-{
-    uint32_t flags = 0;
-
-    for (int u = 0; u < board->uarts; u++) {
-        /* simavr would print the lines, and slow down a program that waits for a byte */
-        avr_ioctl(avr, AVR_IOCTL_UART_SET_FLAGS('0' + u), &flags);
-        uarts[u].irq = avr_io_getirq(avr, AVR_IOCTL_UART_GETIRQ('0' + u), 0);
-        avr_irq_register_notify(uarts[u].irq + UART_IRQ_OUTPUT, on_byte, &uarts[u]);
-    }
 }

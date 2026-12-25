@@ -1,4 +1,4 @@
-/* domiot-avr: byte buffers. License: GPL-3.0-or-later, see domiot.h. */
+/* domIOT's own emulators: byte buffers. License: GPL-3.0-or-later, see domiot.h. */
 
 #include <ctype.h>
 #include <stdio.h>
@@ -10,7 +10,7 @@
 void *need(void *p)
 {
     if (!p) {
-        fprintf(stderr, "domiot-avr: out of memory\n");
+        fprintf(stderr, "domIOT's own emulators: out of memory\n");
         exit(1);
     }
     return p;

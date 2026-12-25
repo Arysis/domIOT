@@ -1,5 +1,5 @@
 /*
- * domiot-avr: reads the bridge's messages, one JSON object per line.
+ * domIOT's own emulators: reads the bridge's messages, one JSON object per line.
  * License: GPL-3.0-or-later, see domiot.h.
  */
 

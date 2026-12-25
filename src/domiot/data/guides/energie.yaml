@@ -95,6 +95,30 @@ pzem004t:
           if (isnan(volts_$id)) Serial.println("$id : pas de réponse");
           else Serial.printf("$id : %.0f V, %.0f W\n", volts_$id, watts_$id);
         }
+    - chips: [rp2040]
+      libraries: [mandulaj/PZEM-004T-v30@^1.1.2]
+      includes: [PZEM004Tv30.h]
+      globals: |
+        // Les broches de la carte : son RX va sur le TX du module
+        const int RX_$ID = $pin_rx, TX_$ID = $pin_tx;
+        HardwareSerial serie_$id($uart);
+        unsigned long lecture_$id = 0;
+
+        // Créé au premier appel, une fois les broches choisies : la bibliothèque ouvre le port
+        PZEM004Tv30& $id() {
+          static PZEM004Tv30 module(serie_$id, $address);
+          return module;
+        }
+      setup: |
+        serie_$id.setRX(RX_$ID);
+        serie_$id.setTX(TX_$ID);
+      loop: |
+        if (millis() - lecture_$id >= 2000) {
+          lecture_$id = millis();
+          float volts_$id = $id().voltage(), watts_$id = $id().power();
+          if (isnan(volts_$id)) Serial.println("$id : pas de réponse");
+          else Serial.printf("$id : %.0f V, %.0f W\n", volts_$id, watts_$id);
+        }
     - libraries: [mandulaj/PZEM-004T-v30@^1.1.2]
       includes: [HardwareSerial.h, PZEM004Tv30.h]
       globals: |

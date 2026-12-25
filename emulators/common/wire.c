@@ -1,5 +1,5 @@
 /*
- * domiot-avr: timed single-wire parts, 1-Wire (DS18B20) and DHT11/DHT22.
+ * domIOT's own emulators: timed single-wire parts, 1-Wire (DS18B20) and DHT11/DHT22.
  * License: GPL-3.0-or-later, see domiot.h.
  *
  * The same model as DomIOT-qemu's domiot_wire.c. The firmware bit-bangs the line: it

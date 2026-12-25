@@ -1,5 +1,5 @@
 /*
- * domiot-avr: SPI, the chip's own or made by the program (shiftOut and the like).
+ * domIOT's own emulators: SPI, the chip's own or made by the program (shiftOut and the like).
  * License: GPL-3.0-or-later, see domiot.h.
  *
  * The bytes the firmware sends go to domIOT in one "spi" message until a pin changes
@@ -10,12 +10,7 @@
 
 #include <string.h>
 
-#include "avr_spi.h"
 #include "domiot.h"
-
-#define SPCR 0x4C
-#define DORD 0x20
-#define SPE 0x40
 
 enum {
     CommandReg = 0x01, ComIEnReg = 0x02, DivIEnReg = 0x03, ComIrqReg = 0x04,
@@ -248,9 +243,9 @@ static uint8_t rc522_byte(Rc522 *r, uint8_t mosi)
 
 /* --- The bus ------------------------------------------------------------------------ */
 
-static avr_irq_t *irq;
 static Bytes sent;
 static int64_t sent_at;
+static int sent_bus;
 
 static struct {
     int sck, mosi;   /* -1: none */
@@ -262,7 +257,8 @@ static struct {
 void spi_flush(void)
 {
     if (sent.len) {
-        say_part("{\"msg\":\"spi\",\"t\":%lld,\"bus\":0,\"data\":\"", (long long)sent_at);
+        say_part("{\"msg\":\"spi\",\"t\":%lld,\"bus\":%d,\"data\":\"",
+                 (long long)sent_at, sent_bus);
         say_hex(sent.data, sent.len);
         say_part("\"}");
         say_end();
@@ -271,8 +267,12 @@ void spi_flush(void)
 }
 
 /* A byte on the bus; what the selected device answers */
-static uint8_t transfer(uint8_t byte)
+uint8_t spi_transfer(int bus, uint8_t byte)
 {
+    if (bus != sent_bus) {
+        spi_flush();
+        sent_bus = bus;
+    }
     if (!sent.len) {
         sent_at = now_ns();
     }
@@ -283,32 +283,17 @@ static uint8_t transfer(uint8_t byte)
     return reader.used && reader.selected ? rc522_byte(&reader, byte) : 0;
 }
 
-static uint8_t turned(uint8_t b)
-{
-    b = b >> 4 | b << 4;
-    b = (b & 0xCC) >> 2 | (b & 0x33) << 2;
-    return (b & 0xAA) >> 1 | (b & 0x55) << 1;
-}
-
-static void on_byte(avr_irq_t *i, uint32_t value, void *param)
-{
-    bool lsb_first = avr->data[SPCR] & DORD;
-    uint8_t answer = transfer(lsb_first ? turned(value) : value);
-
-    avr_raise_irq(irq + SPI_IRQ_INPUT, lsb_first ? turned(answer) : answer);
-}
-
 bool spi_pin(int gpio, bool level)
 {
     if (gpio == soft.mosi) {
         return true;
     }
     if (gpio == soft.sck) {
-        if (level && !soft.clock && !(avr->data[SPCR] & SPE)) {
+        if (level && !soft.clock) {
             soft.byte = soft.byte << 1 | pin_level(soft.mosi);
             if (++soft.bits == 8) {
                 soft.bits = 0;
-                transfer(soft.byte);
+                spi_transfer(0, soft.byte);
             }
         }
         soft.clock = level;
@@ -369,10 +354,4 @@ const char *spi_dev(const Json *in)
         r->card = CARD_IDLE;
     }
     return NULL;
-}
-
-void spi_init(void)
-{
-    irq = avr_io_getirq(avr, AVR_IOCTL_SPI_GETIRQ(0), 0);
-    avr_irq_register_notify(irq + SPI_IRQ_OUTPUT, on_byte, NULL);
 }

@@ -12,6 +12,8 @@ project files or the API, and says so here).
 - Arduino Uno, Nano, Pro Mini and Mega 2560, played by an emulator of ours, `domiot-avr`
   (ADR 0025): in the studio, `domiot new --firmware arduino --chip uno|nano|mega`, and
   Wokwi's diagrams. The parts' C++ examples adapt to them.
+- The Raspberry Pi Pico, in an emulator of ours, `domiot-rp2040` (ADR 0027): in the studio,
+  `domiot new --firmware arduino --chip pico`, and Wokwi's diagrams, with every C++ example.
 - C++ examples for the 13 parts that had none: GPS, infrared and 433 MHz remotes, MP3
   player, speaker, microphone, battery gauge, energy meter, e-paper, Nextion and Minitel.
 - Optional accounts in the online studio (ADR 0026): a name and a password, without an e-mail

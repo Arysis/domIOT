@@ -317,8 +317,12 @@ class _ProjectChecker:
         self._services()
         self._firmware()
         self._wifi()
+        if self.board is not None and not self.board.networked:
+            self._no_network(self.board)
         if self.board is not None and self.board.arduino:
             self._arduino(self.board)
+        if self.board is not None and self.board.units:
+            self._units(self.board)
         actions, moved = {}, {}
         for part in _list(self.data.get("parts")):
             if isinstance(part, dict) and part.get("type") == "microphone":
@@ -737,8 +741,8 @@ class _ProjectChecker:
                 f"{self.board.name} has no UART{uart}: write uart: 1",
             )
 
-    def _arduino(self, board: catalogue.Board) -> None:
-        """What an Arduino with an AVR chip does not have (ADR 0025)."""
+    def _no_network(self, board: catalogue.Board) -> None:
+        """What only an ESP32 has (ADR 0025 and 0027)."""
         firmware = self.data.get("firmware")
         for kind, name in {"esphome": "ESPHome", "idf": "ESP-IDF"}.items():
             if isinstance(firmware, dict) and kind in firmware:
@@ -748,6 +752,63 @@ class _ProjectChecker:
             self.file.error(["services", name], f"{board.name} has no network")
         if "wifi" in self.data:
             self.file.error(["wifi"], f"{board.name} has no network")
+        for index, part in enumerate(_list(self.data.get("parts"))):
+            unplayed = part.get("type") if isinstance(part, dict) else None
+            if unplayed in ("microphone", "speaker", "minitel"):
+                self.file.error(["parts", index], f"{unplayed} is not played on {board.name}")
+
+    def _units(self, board: catalogue.Board) -> None:
+        """The pins of a Pico's buses and serial ports (ADR 0027): each of the chip's has its
+        own list."""
+        users: dict[tuple[str, int], str] = {}
+        buses = self.data.get("buses")
+        for name, bus in buses.items() if isinstance(buses, dict) else ():
+            kind = bus.get("type") if isinstance(bus, dict) else None
+            if kind in board.units:
+                unit = self._unit(board, ["buses", name], str(kind), bus)
+                if (
+                    unit is not None
+                    and (other := users.setdefault((str(kind), unit), name)) != name
+                ):
+                    self.file.error(
+                        ["buses", name],
+                        f"its pins belong to the same {str(kind).upper()} of "
+                        f"{board.name} as {other!r}: take pins of the other one",
+                    )
+        for index, part in enumerate(_list(self.data.get("parts"))):
+            spec = (
+                catalogue.part_types().get(str(part.get("type")))
+                if isinstance(part, dict)
+                else None
+            )
+            if spec is None or "uart" not in spec.params or not isinstance(part.get("pins"), dict):
+                continue
+            uart = part.get("uart", spec.params["uart"].get("default"))
+            for role, pins in board.units["uart"].get(uart, {}).items():
+                if role in part["pins"] and part["pins"][role] not in pins:
+                    self.file.error(
+                        ["parts", index, "pins", role],
+                        f"on {board.name}, {role.upper()} of UART{uart} is one of {', '.join(pins)}",
+                    )
+
+    def _unit(self, board: catalogue.Board, where: list, kind: str, pins: dict) -> int | None:
+        for role in next(iter(board.units[kind].values())):
+            able = [p for unit in board.units[kind].values() for p in unit[role]]
+            if role in pins and pins[role] in board.pins and pins[role] not in able:
+                self.file.error(
+                    [*where, role],
+                    f"on {board.name}, {role.upper()} is one of {', '.join(able)}",
+                )
+                return None
+        unit = board.unit_of(kind, pins)
+        if unit is None:
+            self.file.error(
+                where, f"these pins belong to two different {kind.upper()}s of {board.name}"
+            )
+        return unit
+
+    def _arduino(self, board: catalogue.Board) -> None:
+        """What an Arduino with an AVR chip asks of the pins (ADR 0025)."""
         buses = self.data.get("buses")
         for name, bus in buses.items() if isinstance(buses, dict) else ():
             fixed = board.buses.get(str(bus.get("type"))) if isinstance(bus, dict) else None
@@ -764,8 +825,6 @@ class _ProjectChecker:
         part_type = catalogue.part_types().get(str(part.get("type")))
         if part_type is None:
             return
-        if part_type.name in ("microphone", "speaker", "minitel"):
-            self.file.error(where, f"{part_type.name} is not played on {board.name}")
         if part.get("pull") == "down" and "pull_resistor" not in part:
             self.file.error(
                 where + ["pull"],

@@ -41,6 +41,7 @@ TEMPLATES = {
     "uno": _Template("arduino-uno", "ATmega328P", "D7", "D8", pio_board="uno"),
     "nano": _Template("arduino-nano", "ATmega328P", "D7", "D8", pio_board="nanoatmega328"),
     "mega": _Template("arduino-mega-2560", "ATmega2560", "D7", "D8", pio_board="megaatmega2560"),
+    "pico": _Template("raspberry-pi-pico", "RP2040", "GPIO14", "GPIO15", pio_board="rpipico"),
 }
 FIRMWARES = {"esphome": ("c3", "s3"), "arduino": tuple(TEMPLATES)}
 
@@ -292,12 +293,29 @@ parts:
 """
 
 
+# Earle Philhower's Arduino core for the RP2040, the one most libraries are tried with. It is
+# not in PlatformIO's registry; as archives, it comes without git
+_PICO_PLATFORM = (
+    "https://github.com/maxgerhardt/platform-raspberrypi/archive/"
+    "b106a2793bfc7d17ad6914f17bc8c8e2ddafb723.zip"
+)
+_PICO_CORE = """\
+board_build.core = earlephilhower
+platform_packages =
+  framework-arduinopico@https://github.com/earlephilhower/arduino-pico/releases/download/6.5.0/rp2040-6.5.0.zip
+; Pour écrire et lire des nombres à virgule (%.1f), comme dans l'IDE Arduino
+build_flags = -Wl,-u,_printf_float -Wl,-u,_scanf_float
+"""
+
+
 def _platformio_ini(t: _Template) -> str:
     if catalogue.boards()[t.board].arduino:
-        env, platform, flash = t.pio_board, "atmelavr@5.1.0", ""
+        env, platform, more = t.pio_board, "atmelavr@5.1.0", ""
+    elif t.chip == "RP2040":
+        env, platform, more = t.pio_board, _PICO_PLATFORM, _PICO_CORE
     else:
         env, platform = t.chip.lower(), "espressif32@8.0.0"
-        flash = """\
+        more = """\
 ; Le simulateur a 4 Mo de mémoire flash
 board_upload.flash_size = 4MB
 board_build.partitions = default.csv
@@ -311,7 +329,7 @@ platform = {platform}
 board = {t.pio_board or t.board}
 framework = arduino
 monitor_speed = 115200
-{flash}lib_deps =
+{more}lib_deps =
 """
 
 
