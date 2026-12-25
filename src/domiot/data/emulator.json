@@ -34,6 +34,10 @@
       "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.16-aarch64-apple-darwin.tar.xz",
       "sha256": "d9477c963b7fcf258eacc201c26d596ad3ded75329b2f8bf1f398671494d6b92"
     },
+    "macos-x86_64": {
+      "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.16-x86_64-apple-darwin.tar.xz",
+      "sha256": "49a2d2314ef8ffba1cf57d3774a37c15b4308d3eee3e72f7fc82cba8a2701fa3"
+    },
     "windows-x86_64": {
       "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.16-x86_64-w64-mingw32.tar.xz",
       "sha256": "04177ffaf9ecc58f51b2debc1e89b3c0082ce54cce686c8da899e7cee85d3810"
