@@ -1084,6 +1084,8 @@ function addPart(typeName, at = null) {
     // so that the problems list asks for them.
     if (p.required && p.enum) part[key] = p.enum[0];
   }
+  // The ESP32-C3 has no UART2, the Minitel's usual one
+  if (t.params.uart?.default === 2 && /^esp32c/.test(cat.boards[project.board]?.chip)) part.uart = 1;
   if (t.bus) {
     // On the bus the project has already, the usual case
     const same = Object.entries(buses()).find(([, b]) => b.type === t.bus);

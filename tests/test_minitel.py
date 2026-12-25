@@ -225,3 +225,23 @@ def test_a_run_shows_the_page_and_switches_the_lamp(
     assert not (
         tmp_path / "log" / "esp32c3.efuse"
     ).exists()  # the ESP32's MAC is in its eFuse defaults
+
+
+def test_a_board_without_uart2_says_so(tmp_path: Path) -> None:
+    from domiot import starters
+    from domiot.project import check_project
+
+    (tmp_path / "firmware").mkdir()
+    (tmp_path / "firmware" / "platformio.ini").write_text("", encoding="utf-8")
+    text = (
+        "format: 1\nname: minitel\nboard: esp32-c3-devkitm-1\n"
+        "firmware: {platformio: firmware}\n"
+        "parts:\n  - id: minitel\n    type: minitel\n    pins: {rx: GPIO4, tx: GPIO5}\n"
+    )
+    assert "has no UART2: write uart: 1" in str(check_project(tmp_path, text).errors)
+    assert check_project(tmp_path, text + "    uart: 1\n").errors == []
+    classic = text.replace("esp32-c3-devkitm-1", "esp32-devkitc-v4").replace("GPIO5", "GPIO13")
+    assert check_project(tmp_path, classic).errors == []
+    made = {chip: starters.wire("m", "minitel", chip, {}, starters.FreePins(chip)).get("uart")
+            for chip in ("c3", "s3", "esp32")}  # fmt: skip
+    assert made == {"c3": 1, "s3": None, "esp32": None}
