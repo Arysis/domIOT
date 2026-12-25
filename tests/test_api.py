@@ -10,15 +10,16 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from domiot import api, runcompare, services, wsock
 from domiot.cli import main
-from domiot.run import Options, run
-from domiot.scenario import DAY, MIN, H, S
-from domiot.timeline import Clock
+from domiot.run import Options, PinAction, _Player, run
+from domiot.scenario import DAY, MIN, MS, H, S
+from domiot.timeline import Action, Clock
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE = ROOT / "examples" / "boite-aux-lettres"
@@ -383,6 +384,25 @@ def test_a_quick_click_holds_the_button_long_enough_to_be_seen(tmp_path: Path) -
     assert played == [
         (0, "bouton.press"), (100, "bouton.release"),
         (200, "bouton.press"), (300, "bouton.release"),
+    ]  # fmt: skip
+
+
+def test_two_clicks_a_few_milliseconds_apart_are_two_clicks() -> None:
+    """The CI, 2026-12-25: the second press came right after the release, between two looks of
+    a program that looks every 20 ms, and it saw one long press."""
+    played: list[tuple[int, str]] = []
+    player = SimpleNamespace(
+        injected=[], busy={}, pending=[],
+        play_pin=lambda now, p: played.append((now // MS, p.action.action)),
+    )  # fmt: skip
+    for at, action in [(1000, "press"), (1010, "release"), (1500, "press"), (2000, "release"),
+                       (2010, "press"), (2015, "release"), (3000, "press")]:  # fmt: skip
+        player.injected.append(PinAction(Action(0, 0, "bouton", action, -1), 6, True))
+        _Player.play_injected(player, at * MS)  # type: ignore[arg-type]
+    played += [(p.action.t_ns // MS, p.action.action) for p in player.pending]
+    assert sorted(played) == [
+        (1000, "press"), (1100, "release"), (1500, "press"), (2000, "release"),
+        (2100, "press"), (2200, "release"), (3000, "press"),
     ]  # fmt: skip
 
 

@@ -25,6 +25,13 @@ project files or the API, and says so here).
 - Optional accounts in the online studio (ADR 0026): a name and a password, without an e-mail
   address, keep the projects from one device to the next. `domiot online --accounts FILE`.
 - The MAX17048 battery gauge answers on I2C, from the run's battery.
+- The studio's cables go where you put them: drag a stretch or a point of one, double-click to
+  add or remove a point, choose its colour, or bring the automatic path back. The supply
+  cables too. It is kept in `editor.json`; `domiot.yaml` does not change. A cable is also
+  made in clicks: a pin, a click for each point, the other pin.
+- In the studio: redo (Ctrl+Y), duplicate a part (Ctrl+D), move it with the arrows, and a "?"
+  button that sums up how to use the plan. The cables of the selected part stand out from
+  the others, and the settings no longer cover the part they are about.
 
 ### Changed
 
@@ -67,7 +74,8 @@ project files or the API, and says so here).
 - A push button in the studio follows the mouse, as a real one follows the finger: pressed while
   the left button is down, released when it is let go, without opening its settings (a click on
   its name does). A quick click was lost: it pressed and released between two looks of the
-  program, so the button now stays pressed for 100 simulated milliseconds at least. The panel's
+  program, so the button now stays pressed for 100 simulated milliseconds at least, and released
+  as long before the next press: two clicks in a row are two clicks. The panel's
   "Press" is held the same way, and "Release" is gone. The same goes for a limit switch, a
   touch sensor, a joystick and an encoder's button.
 - The code review of December 2026. In the studio: what is drawn while the plan is being saved

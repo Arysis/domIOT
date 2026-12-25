@@ -30,7 +30,7 @@ let runIds = 0;
 const runWaiting = new Map();
 let stateTimer = null;
 
-function freshLayout() { return { v: LAYOUT, nodes: {}, jumpers: [], view: null, world: {} }; }
+function freshLayout() { return { v: LAYOUT, nodes: {}, jumpers: [], wires: {}, view: null, world: {} }; }
 
 function make(tag, props = {}, ...children) {
   const e = document.createElement(tag);
@@ -297,12 +297,16 @@ function loadProject(msg) {
   program = "";
   watchBuild(msg.building_for == null ? "" : "ahead", msg.building_for || 0);
   past = [];
+  future = [];
+  current = "";
+  letGo();
   fillBoards();
   fillScenarios(msg.scenarios || []);
   $("name").value = project.name || "";
   placeAll();
   throughBoard = netWires();
   remember();
+  showSteps();
   dirty = !msg.exists;
   savedProject = msg.exists ? JSON.stringify([project, header]) : "";
   document.title = `${msg.opened || project.name || "projet"} · domIOT`;
@@ -1004,14 +1008,23 @@ function codeKeys(e) {
 // --- Changes ---------------------------------------------------------------------------
 
 let past = [];             // what Ctrl+Z goes back to
+let future = [];           // what Ctrl+Y brings back
 let current = "";          // the drawing as it is now, for the next step of `past`
 
-const snapshot = () => JSON.stringify({ project, header, nodes: layout.nodes, jumpers: layout.jumpers });
+const snapshot = () => JSON.stringify({ project, header, nodes: layout.nodes, jumpers: layout.jumpers, wires: layout.wires });
 
 function remember() {
+  const now = project ? snapshot() : "";
+  if (now === current) return;
   if (current && project) { past.push(current); if (past.length > 100) past.shift(); }
-  current = project ? snapshot() : "";
+  future = [];
+  current = now;
+  showSteps();
+}
+
+function showSteps() {
   $("undo").disabled = !past.length;
+  $("redo").disabled = !future.length;
 }
 
 function locked() {
@@ -1022,23 +1035,30 @@ function locked() {
 }
 
 function changed() {
+  draw();
+  forgetCables();
   remember();
   dirty = true;
   showState();
-  draw();
   clearTimeout(checking);
   checking = setTimeout(check, 250);
 }
 
-function undo() {
-  if (!past.length || locked()) return;
-  const back = JSON.parse(past.pop());
+function undo() { step(past, future); }
+function redo() { step(future, past); }
+
+function step(from, to) {
+  if (!from.length || locked()) return;
+  letGo();
+  to.push(current);
+  const back = JSON.parse(from.pop());
   ({ project, header } = back);
   layout.nodes = back.nodes;
   layout.jumpers = back.jumpers;
+  layout.wires = back.wires;
   throughBoard = netWires();
   current = snapshot();
-  $("undo").disabled = !past.length;
+  showSteps();
   if (selected && selected.kind === "part" && !partById(selected.id)) selected = null;
   if (selected && selected.kind === "wire") selected = null;
   $("name").value = project.name || "";
@@ -1119,6 +1139,7 @@ function renamePart(part, id) {
   }
   for (const other of project.parts) mapFeeds(other, (ref) => (ref.split(".")[0] === old ? ref.replace(old, id) : ref));
   layout.jumpers = layout.jumpers.map((j) => j.map((k) => (k.startsWith(`part:${old}:`) ? k.replace(old, id) : k)));
+  renameCables(old, id);
   layout.nodes[`part:${id}`] = layout.nodes[`part:${old}`];
   delete layout.nodes[`part:${old}`];
   throughBoard = netWires();
@@ -1158,12 +1179,62 @@ function dropEmptyBus(id) {
 
 function removeSelected() {
   if (!selected || selected.kind === "board" || locked()) return;
+  if (selected.point !== undefined) { removePoint(selected.wire.key, selected.point); return; }
+  if (selected.kind === "wire" && selected.wire.kind === "supply") { fail(T("Ce câble d'alimentation se pose tout seul : il part avec son composant.")); return; }
   if (selected.kind === "part") removePart(selected.id);
   else if (selected.kind === "breadboard") removeBreadboard(selected.id);
   else unwire(selected.wire);
   selected = null;
   showForm();
   changed();
+}
+
+// The same part again, with its settings: its pins are still to wire
+function copySelected() {
+  if (!selected || selected.kind !== "part" || locked()) return;
+  const from = partById(selected.id);
+  const { pin, pins, through, ...rest } = structuredClone(from);
+  const part = { ...rest, id: freshId(from.id.replace(/_\d+$/, "")) };
+  const there = layout.nodes[`part:${from.id}`];
+  const { w, h } = sizeOf(`part:${from.id}`);
+  const at = { ...there, x: snap(there.x + 24), y: snap(there.y + h + 48) };
+  const taken = () => Object.entries(layout.nodes).some(([k, n]) => {
+    const s = sizeOf(k);
+    return s && at.x < n.x + s.w + 8 && n.x < at.x + w + 8 && at.y < n.y + s.h + 24 && n.y < at.y + h + 24;
+  });
+  while (taken()) at.y += 24;
+  project.parts.push(part);
+  layout.nodes[`part:${part.id}`] = at;
+  selected = { kind: "part", id: part.id };
+  fail("");
+  syncNets();
+  changed();
+  showForm();
+  reveal(`part:${part.id}`);
+}
+
+// The arrows move what is selected; one Ctrl+Z takes back the whole move
+let nudging = false;
+
+function nudge(key) {
+  const [dx, dy] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[key];
+  const at = selected.kind === "board" ? "board" : selected.kind === "breadboard" ? selected.id : `part:${selected.id}`;
+  const n = layout.nodes[at];
+  const part = selected.kind === "part" ? partById(selected.id) : null;
+  const inHoles = part && [...nets().plugged.keys()].some((leg) => leg.startsWith(`${at}:`));
+  const by = inHoles ? PITCH : 8;
+  const [x, y] = part ? plug(part, n.x + dx * by, n.y + dy * by) : [n.x + dx * by, n.y + dy * by];
+  for (const c of selected.kind === "breadboard" ? pluggedIn(at) : []) { c.x += x - n.x; c.y += y - n.y; }
+  n.x = x; n.y = y;
+  nudging = true;
+  draw();
+}
+
+function nudged() {
+  if (!nudging) return;
+  nudging = false;
+  if (breadboards().length && selected && selected.kind !== "board") { fail(""); syncNets(); changed(); showForm(); }
+  else { remember(); dirty = true; showState(); }
 }
 
 function turnSelected() {
@@ -1468,7 +1539,12 @@ function draw() {
   drawWires(layers, supplies);
   for (const [id, f] of Object.entries(layers)) $(id).replaceChildren(f);
   $("canvas").classList.toggle("running", runActive);
-  const hint = !project.parts.length && !broken ? T("Ajoute un premier composant avec le bouton +.") : "";
+  showHint();
+}
+
+function showHint() {
+  const hint = pulling && pulling.said ? pulling.said
+    : project && !project.parts.length && !broken ? T("Ajoute un premier composant avec le bouton +.") : "";
   $("hint").textContent = hint;
   $("hint").hidden = !hint;
 }
@@ -1553,12 +1629,12 @@ function drawPart(layers, part, bad, supplies) {
   } else drawLook(inside, part, s.art);
   el("rect", { class: "frame", x: -4, y: -4, width: s.w + 8, height: s.h + 8, rx: 5 }, g);
   grab(g, key, s, { kind: "part", id: part.id });
-  for (const pin of pinKeys(part)) {
+  for (const [i, pin] of pinKeys(part).entries()) {
     if (!pin.to || unusedRow(part, pin)) continue;
     const at = { x: p.x + pin.x, y: p.y + pin.y, side: pin.side, node: key, box: { x: p.x, y: p.y, w: s.w, h: s.h } };
     const [what, name] = pin.to.split(":");
     if (SUPPLIES.has(what)) {
-      if (t && !isPower(t)) supplies.push({ ...at, net: what === "rest" ? restOf(part, t) : what });
+      if (t && !isPower(t)) supplies.push({ ...at, key: `${key}:leg:${i}`, net: what === "rest" ? restOf(part, t) : what });
       continue;
     }
     const conn = { key: `${key}:${pin.to}`, owner: part.id, ...at };
@@ -1832,43 +1908,66 @@ function drawWires(layers, supplies) {
         // wire from one of the lines
         if (found.of(hole).rails.includes(from.net)) continue;
         const to = supplyHole({ y: from.y, hole, bb: hole.split(":").slice(0, 2).join(":") }, from.net, found, holes);
-        if (to) { list.push({ w: { kind: "supply" }, from: { ...from, kind: "hole" }, to, colour: from.net === "gnd" ? "var(--wire-gnd)" : "var(--wire-hot)" }); continue; }
+        if (to) { list.push({ w: { kind: "supply", key: `${from.key}|hole` }, from: { ...from, kind: "hole" }, to, colour: from.net === "gnd" ? "var(--wire-gnd)" : "var(--wire-hot)" }); continue; }
       }
-      let best = null;
+      const key = `${from.key}|rail`;
+      const kept = conns.get((layout.wires[key] || {}).rail);
+      let best = kept && kept.rail === from.net ? { c: kept } : null;
       const left = from.x < (box.l + box.r) / 2;
-      for (const c of conns.values()) {
+      for (const c of best ? [] : conns.values()) {
         if (c.kind !== "rail" || c.rail !== from.net) continue;
         const cost = ((c.side === "l") === left ? 0 : 1000) + Math.abs(c.y - from.y) + (taken.get(c.key) || 0) * 60;
         if (!best || cost < best.cost) best = { c, cost };
       }
       if (!best) continue;
       taken.set(best.c.key, (taken.get(best.c.key) || 0) + 1);
-      list.push({ w: { kind: "supply" }, from, to: best.c, colour: from.net === "gnd" ? "var(--wire-gnd)" : "var(--wire-hot)" });
+      list.push({ w: { kind: "supply", key }, from, to: best.c, colour: from.net === "gnd" ? "var(--wire-gnd)" : "var(--wire-hot)" });
     }
   }
   routes(list, box);
-  for (const { w, colour, points, joined, from, to } of [...list].sort((x, y) => (y.w.kind === "supply") - (x.w.kind === "supply"))) {
-    const d = from.kind === "hole" && to.kind === "hole" ? hanging(from, to) : rounded(points);
-    const on = selected && selected.kind === "wire" && sameWire(selected.wire, w);
-    const high = live && w.kind === "gpio" && w.part && levelOf(w.part) === 1 ? " high" : "";
-    if (!joined) el("path", { d, class: "wire under" }, layers.wires);
-    el("path", { d, class: `wire ${w.kind}${on ? " selected" : ""}${high}` }, layers.wires).style.stroke = colour;
-    if (w.kind === "supply") continue;
-    const hit = el("path", { d, class: "wire-hit" }, layers.wires);
-    hit.addEventListener("pointerdown", (e) => {
-      const under = holeAt(svgPoint(e), 2.5);  // a wire passes over the holes of its column
-      if (under) { startWire(e, holeConn(under)); return; }
-      e.stopPropagation();
-      selected = { kind: "wire", wire: w };
-      $("canvas").focus();
-      showForm();
-      draw();
-    });
+  drawn = new Map();
+  for (const r of list) {
+    const { w, from, to } = r;
+    let key = w.key || `${w.a}|${w.b}`;
+    while (drawn.has(key)) key += "'";  // two jumper wires between the same holes
+    w.key = key;
+    const look = layout.wires[key] || {};
+    followEnds(look, from, to);
+    const loose = from.kind === "hole" && to.kind === "hole" && !look.points;
+    const points = look.points ? [[from.x, from.y], ...look.points, [to.x, to.y]] : loose ? hanging(from, to) : tidy(r.points);
+    if (look.points) r.joined = false;
+    if (look.colour) r.colour = look.colour;
+    drawn.set(key, { w, from, to, points, curved: loose });
   }
+  const on = (w) => !!selected && selected.kind === "wire" && selected.wire.key === w.key;
+  const mine = partCables(found);
+  const order = (r) => (on(r.w) ? 2 : r.w.kind === "supply" ? 0 : 1);  // the last one is above
+  for (const { w, colour, joined } of [...list].sort((x, y) => order(x) - order(y))) {
+    const { points } = drawn.get(w.key);
+    const d = rounded(points);
+    const high = live && w.kind === "gpio" && w.part && levelOf(w.part) === 1 ? " high" : "";
+    const far = mine && !mine(drawn.get(w.key)) ? " far" : "";
+    if (on(w)) el("path", { d, class: "wire glow" }, layers.wires);
+    if (!joined) el("path", { d, class: `wire under${far}` }, layers.wires);
+    const path = el("path", { d, class: `wire ${w.kind}${on(w) ? " selected" : ""}${w.key === hovered ? " hover" : ""}${high}${far}` }, layers.wires);
+    path.style.stroke = colour;
+    path.dataset.key = w.key;
+    const hit = el("path", { d, class: w.kind === "supply" ? "supply-hit" : "wire-hit" }, layers.wires);
+    hit.addEventListener("pointerdown", cableDown);
+    hit.addEventListener("pointermove", hoverCable);
+    hit.addEventListener("pointerleave", () => hoverCable(null));
+  }
+  drawPoints(layers.tags);
   for (const conn of conns.values()) conn.g.classList.toggle("free", !used.has(conn.key) && !["board", "rail", "out"].includes(conn.kind));
 }
 
-function sameWire(x, y) { return x.a === y.a && x.b === y.b && x.power === y.power; }
+// Which cables are the selected part's, to show them among the others; null: no part selected
+function partCables(found) {
+  if (!selected || selected.kind !== "part") return null;
+  const node = `part:${selected.id}`;
+  const nets = new Set([...found.plugged.keys()].filter((leg) => leg.startsWith(`${node}:`)).map((leg) => found.of(leg)));
+  return ({ w, from, to }) => from.node === node || to.node === node || (w.kind === "jumper" && nets.has(found.of(w.a)));
+}
 
 function routes(list, box) {
   const middle = (box.l + box.r) / 2;
@@ -1978,9 +2077,7 @@ function between(a, b, out) {
 }
 
 function rounded(all) {
-  // Without the points that turn nowhere
-  const points = all.filter((p, i) => i === 0 || p[0] !== all[i - 1][0] || p[1] !== all[i - 1][1])
-    .filter((p, i, l) => i === 0 || i === l.length - 1 || !((l[i - 1][0] === p[0] && p[0] === l[i + 1][0]) || (l[i - 1][1] === p[1] && p[1] === l[i + 1][1])));
+  const points = tidy(all);
   let d = `M${points[0][0]} ${points[0][1]}`;
   for (let i = 1; i < points.length - 1; i++) {
     const p = points[i];
@@ -2028,6 +2125,7 @@ function bounds() {
     const s = sizeOf(k);
     return [n.x - 30, n.y - 30, n.x + s.w + 30, n.y + s.h + 30];
   });
+  for (const look of Object.values(layout.wires)) for (const [x, y] of look.points || []) all.push([x - 20, y - 20, x + 20, y + 20]);
   return [0, 1, 2, 3].map((i) => all.map((b) => b[i]).reduce(i < 2 ? (a, b) => Math.min(a, b) : (a, b) => Math.max(a, b)));
 }
 
@@ -2049,6 +2147,9 @@ function reveal(key) {
   const r = $("canvas").getBoundingClientRect();
   if (n.x < v.x || n.y < v.y || n.x + 60 > v.x + r.width / v.zoom || n.y + 60 > v.y + r.height / v.zoom) fit();
 }
+
+// While something is moved or a cable pulled, the settings let see and reach what is under them
+const busy = (on) => $("sheet").classList.toggle("busy", on);
 
 function follow(e, move, end) {
   e.preventDefault();
@@ -2105,41 +2206,12 @@ function startMove(e, key, select) {
     for (const n of carried) { n.x += x - p.x; n.y += y - p.y; }
     p.x = x; p.y = y;
     moved = true;
+    busy(true);
     draw();
   }, () => {
+    busy(false);
     if (moved && breadboards().length && select.kind !== "board") { fail(""); syncNets(); changed(); showForm(); }
-    else if (moved) { remember(); dirty = true; showState(); }
-  });
-}
-
-function startWire(e, conn) {
-  e.stopPropagation();
-  if (locked()) return;
-  $("canvas").focus();
-  closePicker();
-  fail("");
-  const path = $("drag-wire");
-  let target = null, hole = null;
-  $("canvas").classList.add("wiring");
-  for (const c of conns.values()) c.g.classList.toggle("can", fits(conn, c));
-  follow(e, (ev) => {
-    const at = svgPoint(ev);
-    const near = document.elementFromPoint(ev.clientX, ev.clientY);
-    const g = near && near.closest("[data-conn]");
-    // Under a part too, when it is exactly there
-    hole = !g && near && conn.kind !== "power" ? holeAt(at, near.closest(".breadboard, .wire-hit") ? 7 : 3) : null;
-    const end = hole ? holePlace(hole) : at;
-    path.setAttribute("d", `M${conn.x} ${conn.y}L${end.x} ${end.y}`);
-    if (target) target.classList.remove("target");
-    target = g && g.dataset.conn !== conn.key ? g : null;
-    if (target) target.classList.add("target");
-  }, () => {
-    path.setAttribute("d", "");
-    $("canvas").classList.remove("wiring");
-    if (!target && !hole) return;
-    if (target) target.classList.remove("target");
-    const other = hole ? holeConn(hole) : conns.get(target.dataset.conn);
-    if (other && wireUp(conn, other)) { changed(); showForm(); }
+    else if (moved) { remember(); dirty = true; showState(); placeForm(); }
   });
 }
 
@@ -2339,14 +2411,54 @@ function fact(form, name, value) {
 }
 
 function showForm() {
+  fillForm();
+  placeForm();
+}
+
+// The settings open at the bottom right, or in the corner where they hide the least of what is
+// selected: a cable has to be whole to be arranged, a third of a part may be hidden
+function placeForm() {
+  const box = $("inspector");
+  box.classList.remove("left", "high");
+  if (!selected || box.hidden) return;
+  const v = layout.view;
+  const sheet = $("sheet").getBoundingClientRect();
+  const onScreen = ([x1, y1], [x2, y2]) => [sheet.left + (Math.min(x1, x2) - v.x) * v.zoom, sheet.top + (Math.min(y1, y2) - v.y) * v.zoom,
+    sheet.left + (Math.max(x1, x2) - v.x) * v.zoom, sheet.top + (Math.max(y1, y2) - v.y) * v.zoom];
+  const key = { board: "board", breadboard: selected.id, part: `part:${selected.id}` }[selected.kind];
+  const n = key && layout.nodes[key];
+  const cable = selected.kind === "wire" ? drawn.get(selected.wire.key) : null;
+  const pieces = n ? [onScreen([n.x, n.y - 22], [n.x + sizeOf(key).w, n.y + sizeOf(key).h])]
+    : cable ? cable.points.slice(1).map((p, i) => onScreen(cable.points[i], p)) : [];
+  const hidden = () => {
+    const r = box.getBoundingClientRect();
+    return pieces.reduce((sum, [x1, y1, x2, y2]) => {
+      const w = Math.min(x2, r.right) - Math.max(x1, r.left), h = Math.min(y2, r.bottom) - Math.max(y1, r.top);
+      return w < 0 || h < 0 ? sum : sum + (w + 1) * (h + 1);
+    }, 0);
+  };
+  const enough = cable ? 0 : pieces.reduce((sum, [x1, y1, x2, y2]) => sum + (x2 - x1 + 1) * (y2 - y1 + 1), 0) / 3;
+  let best = null;
+  for (const [left, high] of [[false, false], [true, false], [false, true], [true, true]]) {
+    box.classList.toggle("left", left);
+    box.classList.toggle("high", high);
+    const area = hidden();
+    if (!best || area < best.area) best = { area, left, high };
+    if (area <= enough) return;
+  }
+  box.classList.toggle("left", best.left);
+  box.classList.toggle("high", best.high);
+}
+
+function fillForm() {
   const form = $("form");
   form.replaceChildren();
   sliders = sliders.filter((s) => s.box !== form);
   const part = selected && selected.kind === "part" ? partById(selected.id) : null;
   if (selected && selected.kind === "part" && !part) selected = null;
   $("inspector").hidden = !selected;
-  $("turn").hidden = !part || runActive;
-  $("remove").hidden = !selected || selected.kind === "board" || runActive;
+  $("turn").hidden = $("copy").hidden = !part || runActive;
+  $("remove").hidden = !selected || selected.kind === "board" || runActive || (selected.kind === "wire" && selected.wire.kind === "supply");
   if (!selected) return;
   if (selected.kind === "board") return boardForm(form);
   if (selected.kind === "breadboard") {
@@ -2356,13 +2468,7 @@ function showForm() {
       make("p", { class: "wide muted" }, T("Les cinq trous d'une demi-colonne sont reliés entre eux. Les lignes + et − le sont sur toute la longueur ; elles partent du 3V3 et du GND de la carte.")));
     return;
   }
-  if (selected.kind === "wire") {
-    $("form-title").textContent = T("Fil");
-    $("form-kind").textContent = "";
-    const ends = [selected.wire.a, selected.wire.b].map((k) => (conns.has(k) ? label(conns.get(k)) : k));
-    form.append(make("p", { class: "wide" }, `${ends[0]} → ${ends[1]}`));
-    return;
-  }
+  if (selected.kind === "wire") return cableForm(form);
   const t = type(part);
   $("form-title").textContent = part.id;
   $("form-kind").textContent = `${named(part.type).name}, ${named(part.type).text.replace(/^\p{Lu}(?=\p{Ll}|[ '])/u, (c) => c.toLowerCase())}`;
@@ -2603,6 +2709,7 @@ async function startRun() {
 }
 
 function setRunning(on) {
+  if (on) letGo();
   if (on && !runActive) {
     for (const id of ["events", "ha", "serial", "build"]) $(id).replaceChildren();
     coming.clear(); 
@@ -3113,12 +3220,19 @@ function keys(e) {
   if (view !== "workshop") return;
   if (ctrl && e.key === "Enter") { e.preventDefault(); if (runActive) stopRun(); else startRun(); return; }
   if (at.closest(".cm-editor")) return;  // Escape and the rest are the editor's
+  if (e.key === "Escape" && pulling) { letGo(); return; }
   if (e.key === "Escape") { closePicker(); selected = null; showForm(); draw(); return; }
   if (typing) return;
-  if (ctrl && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
+  if ($("keys-box").open) return;
+  const key = e.key.toLowerCase();
+  if (ctrl && key === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
+  if (ctrl && key === "y") { e.preventDefault(); redo(); }
+  if (ctrl && key === "d") { e.preventDefault(); copySelected(); }
   if (ctrl || e.altKey) return;
   if ((e.key === "Delete" || e.key === "Backspace") && selected) { e.preventDefault(); removeSelected(); }
-  if (e.key.toLowerCase() === "r") turnSelected();
+  if (key === "r") turnSelected();
+  if (key === "?") $("keys-box").showModal();
+  if (/^Arrow/.test(e.key) && at === $("canvas") && selected && selected.kind !== "wire" && !runActive) { e.preventDefault(); nudge(e.key); }
 }
 
 // On a phone, one side at a time
@@ -3132,7 +3246,10 @@ function showSide(side) {
 function setup() {
   code = new CodeEditor($("editor-pane"), { changed: typed, moved: () => { if (code) showLine(); } });
   const canvas = $("canvas");
+  canvas.addEventListener("pointerdown", pullDown, true);
   canvas.addEventListener("pointerdown", startPan);
+  canvas.addEventListener("pointermove", (e) => { if (pulling && pulling.waiting) aim(e); });
+  canvas.addEventListener("contextmenu", (e) => { if (pulling) { e.preventDefault(); letGo(); } });
   canvas.addEventListener("wheel", (e) => { e.preventDefault(); if (project) zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1, e); }, { passive: false });
   canvas.addEventListener("dragover", (e) => e.preventDefault());
   canvas.addEventListener("drop", (e) => {
@@ -3142,6 +3259,8 @@ function setup() {
   });
   new ResizeObserver(resized).observe($("sheet"));
   window.addEventListener("keydown", keys);
+  window.addEventListener("keyup", (e) => { if (/^Arrow/.test(e.key)) nudged(); });
+  window.addEventListener("blur", nudged);
   // The plan's focus ring is for the keyboard: a click puts the focus there too
   window.addEventListener("keydown", (e) => { if (e.key === "Tab") document.body.classList.add("tabbing"); });
   window.addEventListener("pointerdown", () => document.body.classList.remove("tabbing"), true);
@@ -3198,6 +3317,9 @@ function setup() {
   on("add", "click", () => ($("picker").hidden ? openPicker() : closePicker()));
   on("filter", "input", fillPicker);
   on("undo", "click", undo);
+  on("redo", "click", redo);
+  on("copy", "click", copySelected);
+  on("help", "click", () => $("keys-box").showModal());
   on("ahead-arduino", "click", () => installTools("arduino"));
   on("ahead-esphome", "click", () => installTools("esphome"));
   on("zoom-in", "click", () => zoomBy(1.25));

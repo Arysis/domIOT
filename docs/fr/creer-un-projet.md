@@ -85,8 +85,11 @@ Plutôt que de l'écrire à la main, on peut aussi le dessiner : `domiot edit mo
 avec une recherche. Clique sur l'un d'eux pour le poser, puis tire un fil de sa broche
 jusqu'à une broche de la carte. L'alimentation (3V3, 5V, GND) se relie toute seule sur le
 dessin. `domiot.yaml` se remplit à mesure, et ses problèmes s'affichent sous le code.
-Ctrl+Z annule. Ctrl+S enregistre tout : le code, `domiot.yaml` et `editor.json` (la place
-des composants). Quand le montage change, seules les lignes concernées de `domiot.yaml`
+Un câble se range comme tu veux : clique dessus, puis tire sur un tronçon ou sur un de ses
+points ; un double-clic ajoute ou retire un point, et ses réglages changent sa couleur ou
+remettent le chemin automatique. Le bouton « ? » du plan rappelle tout cela.
+Ctrl+Z annule, Ctrl+Y rétablit. Ctrl+S enregistre tout : le code, `domiot.yaml` et
+`editor.json` (la place des composants et le chemin des câbles). Quand le montage change, seules les lignes concernées de `domiot.yaml`
 changent : tes commentaires restent. Si le fichier a été modifié ailleurs entre-temps (une
 autre page, VS Code), l'atelier demande quelle version garder.
 
