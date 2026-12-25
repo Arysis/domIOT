@@ -57,7 +57,7 @@ def _project(folder: Path) -> Path:
 def _build(firmware: Path, always: bool = False, build: bool = True) -> bytes:
     cache = firmware.parent / ".domiot" / "build"
     image, parts = emulator.build_firmware(
-        firmware, "esp32-c3", build, cache, lambda _: None, always=always
+        firmware, "esp32-c3", build, cache, lambda _: None, emulator.C3, always=always
     )
     assert [offset for offset, _ in parts] == [0x10000]
     return image.read_bytes()[0x10000:0x10100]

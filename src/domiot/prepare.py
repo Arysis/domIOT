@@ -58,9 +58,9 @@ def prepare(kind: str, chip: str, say: Callable[[str], None]) -> None:
         else:
             firmware = folder / "firmware"
             env = emulator.default_env(firmware)
-            emulator.build_firmware(
-                firmware, env, True, folder / ".domiot" / "build", say, always=True
-            )
+            cache = folder / ".domiot" / "build"
+            board = emulator.chip_of({"board": newproject.TEMPLATES[chip].board})
+            emulator.build_firmware(firmware, env, True, cache, say, always=True, chip=board)
     except (newproject.NewProjectError, esphome.EsphomeError, emulator.SetupError) as exc:
         raise PrepareError(str(exc)) from None
     finally:
