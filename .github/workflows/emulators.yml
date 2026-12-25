@@ -24,13 +24,13 @@ jobs:
       fail-fast: false
       matrix:
         name: [avr]
-        system: [x86_64-linux-gnu, aarch64-linux-gnu, x86_64-w64-mingw32, aarch64-apple-darwin, x86_64-apple-darwin]
+        system: [x86_64-linux-gnu, aarch64-linux-gnu, x86_64-w64-mingw32, universal-apple-darwin]
         include:
           - {system: x86_64-linux-gnu, os: ubuntu-24.04}
           - {system: aarch64-linux-gnu, os: ubuntu-24.04-arm}
           - {system: x86_64-w64-mingw32, os: windows-2025}
-          - {system: aarch64-apple-darwin, os: macos-15}
-          - {system: x86_64-apple-darwin, os: macos-15-intel}
+          # One program for both kinds of Macs, tried on the one GitHub has machines of
+          - {system: universal-apple-darwin, os: macos-15-intel}
     defaults:
       run:
         shell: bash
@@ -42,9 +42,10 @@ jobs:
       - name: Built and tried here
         run: |
           cd "emulators/${{ matrix.name }}"
-          make=make; exe=
+          make=make; exe=; cc=gcc
+          if [ "$RUNNER_OS" = macOS ]; then cc="clang -arch arm64 -arch x86_64"; fi
           if [ "$RUNNER_OS" = Windows ]; then make="mingw32-make SHELL=bash"; exe=.exe; fi
-          $make CC=gcc EXE=$exe
+          $make CC="$cc" EXE=$exe
           python test/test.py "$(ls build/*/domiot-${{ matrix.name }}$exe)"
       - name: The archive
         run: |

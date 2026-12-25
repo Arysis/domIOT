@@ -37,6 +37,8 @@ SYSTEMS = {
     "aarch64-apple-darwin": "macos-arm64",
     "x86_64-apple-darwin": "macos-x86_64",
 }
+# A program for both kinds of Macs
+UNIVERSAL = "universal-apple-darwin"
 SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -59,13 +61,16 @@ def _archives(release: dict, prefix: str) -> dict:
         name = asset["name"]
         if prefix not in name or not name.endswith(".tar.xz"):
             continue
-        system = next((k for t, k in SYSTEMS.items() if name.endswith(f"-{t}.tar.xz")), None)
+        systems = [k for t, k in SYSTEMS.items() if name.endswith(f"-{t}.tar.xz")]
+        if name.endswith(f"-{UNIVERSAL}.tar.xz"):
+            systems = ["macos-arm64", "macos-x86_64"]
         digest = str(asset.get("digest") or "")
-        if system is None:
+        if not systems:
             continue
         if not digest.startswith("sha256:"):
             sys.exit(f"{name}: GitHub gives no SHA-256 digest")
-        assets[system] = {"name": name, "sha256": digest.removeprefix("sha256:")}
+        for system in systems:
+            assets[system] = {"name": name, "sha256": digest.removeprefix("sha256:")}
     return dict(sorted(assets.items()))
 
 
