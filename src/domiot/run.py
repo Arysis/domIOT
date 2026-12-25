@@ -113,6 +113,7 @@ API_SLICE_NS = 1_000_000_000
 # Assistant's clock would let its keep-alive pings time out with the device paused
 HA_SLICE_NS = 10_000_000_000
 PACE_REAL_S = 0.2  # with a speed, the machine stops at least this often in real time
+MAX_SPEED = 1e6  # past it, a chip goes as fast as it can anyway
 
 
 @dataclass(frozen=True)
@@ -431,7 +432,7 @@ def run(opts: Options, out: IO[str] = sys.stdout) -> int:
     board = catalogue.boards().get(str(project.get("board")))
     if board is not None and not board.emulated:
         print(
-            f"{board.name} is not emulated yet: domiot run needs an ESP32-C3 board.",
+            f"{board.name} is not emulated yet: choose another board (docs/en/new-project.md).",
             file=sys.stderr,
         )
         return 1
@@ -1098,72 +1099,53 @@ class _Player:
             self.play_pin(now, self.pending.pop(0))
 
     def play_pin(self, now: int, p: PinAction) -> None:
+        """An action reaches the machine: a pin's level, or what its part does instead."""
         self.kicked = True
+        ref = p.action.ref
         if p.sound is not None:
             port, rate, samples = p.sound
             self.machine.i2s_in(port, rate, samples)
             seconds = len(samples) / 2 / rate
-            text = f"{p.action.ref} (I2S{port}, {seconds:.1f} s at {rate} Hz)"
-            self.applied.append((now, p.action.ref))
-            self.log.event(now, "scenario", text, action=p.action.ref, i2s=port, seconds=seconds)
-            if self.view:
-                self.view.scenario(now, p.action.ref)
-            return
-        if p.pulses is not None:
+            text = f"{ref} (I2S{port}, {seconds:.1f} s at {rate} Hz)"
+            self._played(now, ref, text, i2s=port, seconds=seconds)
+        elif p.pulses is not None:
             gpio, pulses = p.pulses
             self.machine.rmt_in(gpio, pulses)
             ms = sum(abs(x) for x in pulses) / 1e6
-            text = (
-                f"{p.action.ref} ({self.board.pin_name(gpio)}, {len(pulses)} pulses, {ms:.0f} ms)"
-            )
-            self.applied.append((now, p.action.ref))
-            self.log.event(now, "scenario", text, action=p.action.ref, pin=gpio,
-                           pulses=len(pulses))  # fmt: skip
-            if self.view:
-                self.view.scenario(now, p.action.ref)
-            return
-        if p.card is not None:
+            text = f"{ref} ({self.board.pin_name(gpio)}, {len(pulses)} pulses, {ms:.0f} ms)"
+            self._played(now, ref, text, pin=gpio, pulses=len(pulses))
+        elif p.card is not None:
             part_id, uid = p.card
             if self.sensors is not None:
                 self.sensors.hold_card(part_id, uid)
                 self.sensors.feed(self.machine, now)
-            text = f"{p.action.ref} ({'card ' + uid if uid else 'no card'} on the reader)"
-            self.applied.append((now, p.action.ref))
-            self.log.event(now, "scenario", text, action=p.action.ref, card=uid)
-            if self.view:
-                self.view.scenario(now, p.action.ref)
-            return
-        if p.place is not None:
+            text = f"{ref} ({'card ' + uid if uid else 'no card'} on the reader)"
+            self._played(now, ref, text, card=uid)
+        elif p.place is not None:
             part_id, position = p.place
             self.placed[part_id] = p.action.action
             if self.sensors is not None:
                 self.sensors.place(part_id, position)
                 self.sensors.feed(self.machine, now)
-            self.applied.append((now, p.action.ref))
-            self.log.event(now, "scenario", p.action.ref, action=p.action.ref)
-            if self.view:
-                self.view.scenario(now, p.action.ref)
-            return
-        if p.uart >= 0:
+            self._played(now, ref, ref)
+        elif p.uart >= 0:
             self.machine.uart_in(p.uart, p.data)
-            text = f"{p.action.ref} (UART{p.uart} {p.data.hex(' ')})"
-            self.applied.append((now, p.action.ref))
-            self.log.event(now, "scenario", text, action=p.action.ref, uart=p.uart,
-                           data=p.data.hex())  # fmt: skip
-            if self.view:
-                self.view.scenario(now, p.action.ref)
-            return
-        self.machine.set_pin(p.pin, p.level)
-        self.levels[p.pin] = p.level
-        if self.energy is not None:
-            self.energy.pin(now, p.pin, p.level)
-        if p.more:
-            return
-        text = f"{p.action.ref} ({self.board.pin_name(p.pin)} {'high' if p.level else 'low'})"
-        self.applied.append((now, p.action.ref))
-        self.log.event(now, "scenario", text, action=p.action.ref, pin=p.pin, level=int(p.level))
+            text = f"{ref} (UART{p.uart} {p.data.hex(' ')})"
+            self._played(now, ref, text, uart=p.uart, data=p.data.hex())
+        else:
+            self.machine.set_pin(p.pin, p.level)
+            self.levels[p.pin] = p.level
+            if self.energy is not None:
+                self.energy.pin(now, p.pin, p.level)
+            if not p.more:  # else one of several moves: the action is said once
+                text = f"{ref} ({self.board.pin_name(p.pin)} {'high' if p.level else 'low'})"
+                self._played(now, ref, text, pin=p.pin, level=int(p.level))
+
+    def _played(self, now: int, ref: str, text: str, **data: Any) -> None:
+        self.applied.append((now, ref))
+        self.log.event(now, "scenario", text, action=ref, **data)
         if self.view:
-            self.view.scenario(now, p.action.ref)
+            self.view.scenario(now, ref)
 
     def settle(self) -> None:
         """While the machine is paused, only MQTT messages can still come: the broker
@@ -1558,7 +1540,7 @@ class _Player:
     def extend(self, days: Any) -> dict[str, Any]:
         """More days after the scenario's end: its repeated events go on ("every day at
         10:12"), its one-off ones do not come back."""
-        if not isinstance(days, (int, float)) or isinstance(days, bool) or not 0 < days <= 365:
+        if not control.is_number(days) or not 0 < days <= 365:
             raise control.ApiError("extend: days is a number above 0, up to 365")
         old = self.duration
         new = old + round(days * grammar.DAY)
@@ -1680,7 +1662,6 @@ class _Player:
         self.api.reply(conn, mid, **data)
 
     def do(self, cmd: Any, message: dict[str, Any]) -> dict[str, Any]:
-        label = self.log.clock.label
         if cmd in ("hello", "state"):
             since = message.get("samples_from", 0)
             return {"state": self.state(since if isinstance(since, int) else 0)}
@@ -1695,69 +1676,75 @@ class _Player:
         if cmd == "extend":
             return self.extend(message.get("days"))
         if cmd == "run_until":
-            t = control.parse_time(message.get("t"), self.log.clock, self.now)
-            if t <= self.now:
-                raise control.ApiError(
-                    f"{label(t)} is not after the run's time ({label(self.now)})"
-                )
-            if t > self.duration:
-                raise control.ApiError(f"{label(t)} is after the end ({label(self.duration)})")
-            self.hold = t
-            self.paused = self.pause_asked = False
-            return {"t_ns": t, "time": label(t)}
+            return self._run_until(message.get("t"))
         if cmd == "speed":
-            x = message.get("x")
-            if x in (None, "max"):
-                self.speed = None
-            elif isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0:
-                self.speed = float(x)
-                self.pace = (self.now, time.monotonic())
-            else:
-                raise control.ApiError("speed: x is a number above 0, or null for at once")
-            return {"speed": self.speed}
+            return self._set_speed(message.get("x"))
         if cmd == "trigger":
-            ref = str(message.get("action") or "")
-            target, _, name = ref.partition(".")
-            action = Action(self.now, 0, target, name, -1)
-            on_pins, _later = plan(self.plan.project, [action])
-            if not target or not name or not on_pins:
-                raise control.ApiError(
-                    f"{ref!r} is not an action of a part on a pin (for example reed_trappe.open)"
-                )
-            self.injected.extend(on_pins)
-            return {"action": ref}
+            return self._trigger(str(message.get("action") or ""))
         if cmd == "set":
-            # A quantity of the world by hand (the studio's sliders); null: the scenario's
-            name, value = str(message.get("quantity") or ""), message.get("value")
-            if value is not None and (
-                isinstance(value, bool) or not isinstance(value, (int, float))
-            ):
-                raise control.ApiError("set: value is a number, or null for the scenario's")
-            try:
-                self.world.set(name, None if value is None else float(value), self.now)
-            except WorldError as exc:
-                raise control.ApiError(str(exc)) from None
-            unit = QUANTITIES[name]
-            shown = "back to the scenario" if value is None else f"{value:g} {unit}"
-            self.log.event(self.now, "world", f"{name} {shown}", quantity=name, value=value)
-            return {"quantity": name, "value": value}
+            return self._set_world(str(message.get("quantity") or ""), message.get("value"))
         if cmd == "type":
-            # Text typed on a terminal's keyboard (the Minitel, M10)
-            pid, text = str(message.get("part") or ""), message.get("text")
-            part = next((p for p in self.plan.project.get("parts") or [] if p.get("id") == pid),
-                        None)  # fmt: skip
-            if part is None or part.get("type") != "minitel":
-                raise control.ApiError(f"type: {pid!r} is not a Minitel of the project")
-            if not isinstance(text, str) or not text or len(text) > 256:
-                raise control.ApiError("type: text is 1 to 256 characters")
-            data = minitel.Model.typed(text)
-            self.injected.append(PinAction(Action(self.now, 0, pid, "type", -1), -1, False,
-                                           int(part.get("uart", 2)), data))  # fmt: skip
-            return {"part": pid, "bytes": len(data)}
+            return self._type(str(message.get("part") or ""), message.get("text"))
         if cmd == "stop":
             self.stop_asked = True
             return {}
         raise control.ApiError(f"unknown command {cmd!r} ({', '.join(control.COMMANDS)})")
+
+    def _run_until(self, when: Any) -> dict[str, Any]:
+        label = self.log.clock.label
+        t = control.parse_time(when, self.log.clock, self.now)
+        if t <= self.now:
+            raise control.ApiError(f"{label(t)} is not after the run's time ({label(self.now)})")
+        if t > self.duration:
+            raise control.ApiError(f"{label(t)} is after the end ({label(self.duration)})")
+        self.hold = t
+        self.paused = self.pause_asked = False
+        return {"t_ns": t, "time": label(t)}
+
+    def _set_speed(self, x: Any) -> dict[str, Any]:
+        if x in (None, "max"):
+            self.speed = None
+        elif control.is_number(x) and x > 0:
+            self.speed = min(float(x), MAX_SPEED)
+            self.pace = (self.now, time.monotonic())
+        else:
+            raise control.ApiError("speed: x is a number above 0, or null for at once")
+        return {"speed": self.speed}
+
+    def _trigger(self, ref: str) -> dict[str, Any]:
+        target, _, name = ref.partition(".")
+        on_pins, _later = plan(self.plan.project, [Action(self.now, 0, target, name, -1)])
+        if not target or not name or not on_pins:
+            raise control.ApiError(
+                f"{ref!r} is not an action of a part on a pin (for example reed_trappe.open)"
+            )
+        self.injected.extend(on_pins)
+        return {"action": ref}
+
+    def _set_world(self, name: str, value: Any) -> dict[str, Any]:
+        """A quantity of the world by hand (the studio's sliders); null: the scenario's."""
+        if value is not None and not control.is_number(value):
+            raise control.ApiError("set: value is a number, or null for the scenario's")
+        try:
+            self.world.set(name, None if value is None else float(value), self.now)
+        except WorldError as exc:
+            raise control.ApiError(str(exc)) from None
+        shown = "back to the scenario" if value is None else f"{value:g} {QUANTITIES[name]}"
+        self.log.event(self.now, "world", f"{name} {shown}", quantity=name, value=value)
+        return {"quantity": name, "value": value}
+
+    def _type(self, pid: str, text: Any) -> dict[str, Any]:
+        """Text typed on a terminal's keyboard (the Minitel, M10)."""
+        parts = self.plan.project.get("parts") or []
+        part = next((p for p in parts if p.get("id") == pid), None)
+        if part is None or part.get("type") != "minitel":
+            raise control.ApiError(f"type: {pid!r} is not a Minitel of the project")
+        if not isinstance(text, str) or not text or len(text) > 256:
+            raise control.ApiError("type: text is 1 to 256 characters")
+        data = minitel.Model.typed(text)
+        action = Action(self.now, 0, pid, "type", -1)
+        self.injected.append(PinAction(action, -1, False, int(part.get("uart", 2)), data))
+        return {"part": pid, "bytes": len(data)}
 
     def _drain(self) -> None:
         """What was already received before the end."""

@@ -85,11 +85,18 @@ def test_what_an_account_cannot_be(
 
 def test_guessing_is_stopped(kept: accounts.Accounts, monkeypatch: pytest.MonkeyPatch) -> None:
     kept.failures = accounts.Attempts(3, 600)
+    kept.guesses = accounts.Attempts(5, 600)
     kept.sign_up("zoe", GOOD)
     kept.sign_up("tom", GOOD)
-    for i in range(3):  # one account, from many addresses
+    for _ in range(3):  # one address: it is shut out, not the account's owner
         with pytest.raises(accounts.AccountError, match="wrong"):
-            kept.log_in("zoe", "not this one", f"203.0.113.{i}")
+            kept.log_in("zoe", "not this one", "203.0.113.1")
+    with pytest.raises(accounts.AccountError, match="wait"):
+        kept.log_in("zoe", GOOD, "203.0.113.1")
+    assert kept.log_in("zoe", GOOD, "203.0.113.9")
+    for i in range(2):  # one account, from many addresses
+        with pytest.raises(accounts.AccountError, match="wrong"):
+            kept.log_in("zoe", "not this one", f"203.0.113.{i + 2}")
     with pytest.raises(accounts.AccountError, match="wait"):
         kept.log_in("zoe", GOOD, "203.0.113.9")
     assert kept.log_in("tom", GOOD, "203.0.113.9")
@@ -97,6 +104,24 @@ def test_guessing_is_stopped(kept: accounts.Accounts, monkeypatch: pytest.Monkey
     kept.sign_up("one", GOOD, "203.0.113.9")
     with pytest.raises(accounts.AccountError, match="too many new accounts"):
         kept.sign_up("two", GOOD, "203.0.113.9")
+
+
+def test_the_next_account_is_not_the_erased_one(kept: accounts.Accounts) -> None:
+    """A container that still serves the erased account must not write into it."""
+    gone, _ = kept.sign_up("zoe", GOOD)
+    kept.delete(gone, GOOD)
+    new, _ = kept.sign_up("tom", GOOD)
+    assert new.id != gone.id
+    with pytest.raises(accounts.AccountError):
+        kept.save(gone, _project())
+    assert kept.projects(new) == []
+
+
+def test_a_file_that_fails_is_said(kept: accounts.Accounts) -> None:
+    kept.sign_up("zoe", GOOD)
+    kept.db.execute("DROP TABLE sessions")
+    with pytest.raises(accounts.AccountError, match="do not answer"):
+        kept.session("token")
 
 
 def test_a_session_lasts_while_it_is_used(kept: accounts.Accounts, clock: Clock) -> None:
@@ -220,6 +245,41 @@ def test_the_project_made_before_the_account_is_kept(server: online.Server) -> N
     (account,) = {v.account for v in server.visitors.values()}
     assert account is not None
     assert [p.name for p in server.members.accounts.projects(account)] == ["veilleuse"]
+
+
+def test_what_a_page_did_not_hear_the_answer_of_is_kept(server: online.Server) -> None:
+    """A tab closed right after a change."""
+    page = Browser(server)
+    session = page.ask("sign_up", name="zoe", password=GOOD)["session"]
+    page, _ = _enter(server, session)
+    (v,) = server.visitors.values()
+    page.conn.send('{"id": 99, "cmd": "new_project", "name": "lampe", "firmware": "arduino"}')
+    _wait(lambda: v.changing or v.changed)
+    page.conn.close()
+    assert server.members is not None and v.account is not None
+    kept, account = server.members.accounts, v.account
+    _wait(lambda: [p.name for p in kept.projects(account)] == ["lampe"])
+
+
+def test_a_saving_that_failed_is_done_when_the_visit_ends(
+    server: online.Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page = Browser(server)
+    session = page.ask("sign_up", name="zoe", password=GOOD)["session"]
+    page, _ = _enter(server, session)
+    (v,) = server.visitors.values()
+    assert server.members is not None and v.account is not None
+
+    def broken(*_: object) -> None:
+        raise accounts.AccountError("the accounts do not answer: try again in a moment")
+
+    with monkeypatch.context() as m:
+        m.setattr(server.members.accounts, "save", broken)
+        page.ask("new_project", name="lampe", firmware="arduino")
+        assert "do not answer" in str(_said(page, "account_saved")["error"])
+    server.sweep(v.last + server.limits.idle_s + 1)
+    _wait(lambda: not server.visitors)
+    assert [p.name for p in server.members.accounts.projects(v.account)] == ["lampe"]
 
 
 def test_two_devices_share_one_container(server: online.Server) -> None:

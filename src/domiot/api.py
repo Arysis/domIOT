@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import hmac
 import json
+import math
 import os
 import queue
 import re
@@ -59,6 +60,11 @@ COMMANDS = (
 
 class ApiError(Exception):
     """A command the run cannot do; its text goes back to the client."""
+
+
+def is_number(x: Any) -> bool:
+    """A finite one: JSON as Python reads it has Infinity and NaN, a clock has not."""
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
 def write_private(path: Path, text: str) -> None:

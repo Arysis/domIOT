@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -155,9 +157,9 @@ def test_system_yaml_is_written_in_the_page(server: Server, tmp_path: Path) -> N
         server.handle({"cmd": "run_system", "name": "maison"})
 
 
-def test_a_system_runs_from_the_studio(tmp_path: Path) -> None:
-    import threading
-
+def _duo(tmp_path: Path, days: int, got: list[dict]) -> Server:
+    """A studio with a system of two devices, on the stand-in emulator; what it sends goes
+    to got."""
     root = tmp_path / "ws"
     system = root / "duo"
     for name in ("gauche", "droite"):
@@ -171,27 +173,48 @@ def test_a_system_runs_from_the_studio(tmp_path: Path) -> None:
     flash = tmp_path / "flash.bin"
     flash.write_bytes(b"\xff" * 4 * 1024 * 1024)
     args = ["--qemu", str(ROOT / "tests" / "fake_qemu.py"), "--flash", str(flash),
-            "--days", "1", "--broker", "builtin", "--home-assistant", "none"]  # fmt: skip
+            "--days", str(days), "--broker", "builtin", "--home-assistant", "none"]  # fmt: skip
     s = Server(None, workspace=studio.Workspace(root), run_args=args)
+    s.system_runner.send = got.append
+    return s
+
+
+def _wait_for(got: list[dict], what: Callable[[dict], bool], seconds: float = 120) -> None:
+    end = time.monotonic() + seconds
+    while not any(what(m) for m in list(got)):
+        assert time.monotonic() < end, [m.get("line") for m in got][-20:]
+        time.sleep(0.05)
+
+
+def test_a_system_runs_from_the_studio(tmp_path: Path) -> None:
     got: list[dict] = []
-    done = threading.Event()
-
-    def send(message: dict) -> None:
-        got.append(message)
-        if message["msg"] == "system_exit":
-            done.set()
-
-    s.system_runner.send = send
+    s = _duo(tmp_path, 1, got)
     try:
         reply = s.handle({"cmd": "run_system", "name": "duo"})
         assert "run" in reply["command"]
-        assert done.wait(120), [m.get("line") for m in got][-20:]
+        _wait_for(got, lambda m: m["msg"] == "system_exit")
     finally:
         s.close()
     lines = [m["line"] for m in got if m["msg"] == "system_line"]
     assert got[-1] == {"msg": "system_exit", "system": "duo", "code": 0}, lines[-20:]
     assert "System duo: 2 devices, all their checks passed." in lines
     assert any(line.startswith("[gauche] ") for line in lines)
+
+
+def test_a_system_stops_from_the_studio(tmp_path: Path) -> None:
+    """The stop button, on Windows too: the run cleans up behind it, it is not killed."""
+    got: list[dict] = []
+    s = _duo(tmp_path, 300, got)
+    try:
+        s.handle({"cmd": "run_system", "name": "duo"})
+        _wait_for(got, lambda m: "day 2" in m.get("line", ""))
+        s.handle({"cmd": "stop_system"})
+        _wait_for(got, lambda m: m["msg"] == "system_exit", 30)
+        assert not s.system_runner.running
+    finally:
+        s.close()
+    lines = [m["line"] for m in got if m["msg"] == "system_line"]
+    assert got[-1]["code"] == 130 and "Interrupted." in lines, lines[-20:]
 
 
 def test_on_a_server_the_studio_asks_for_its_password(tmp_path: Path) -> None:

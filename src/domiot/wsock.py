@@ -17,6 +17,7 @@ from collections.abc import Callable
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX_MESSAGE = 1 << 20  # 1 MiB: the API's messages are small
+MAX_FRAGMENTS = 1024  # of one message: empty ones never end it, nor make it too big
 
 TEXT, BINARY, CLOSE, PING, PONG, CONTINUATION = 0x1, 0x2, 0x8, 0x9, 0xA, 0x0
 
@@ -27,6 +28,14 @@ class Closed(Exception):
 
 def accept_key(key: str) -> str:
     return base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
+
+
+def _masked(data: bytes, key: bytes) -> bytes:
+    """data, each byte XORed with the key's (twice gives it back). As one big number: byte
+    by byte, a message of 1 MiB would hold every thread for a while."""
+    n = len(data)
+    pad = (key * (n // 4 + 1))[:n]
+    return (int.from_bytes(data) ^ int.from_bytes(pad)).to_bytes(n)
 
 
 def _frame(opcode: int, payload: bytes, mask: bool) -> bytes:
@@ -42,7 +51,7 @@ def _frame(opcode: int, payload: bytes, mask: bool) -> bytes:
     if not mask:
         return head + payload
     key = os.urandom(4)
-    return head + key + bytes(b ^ key[i % 4] for i, b in enumerate(payload))
+    return head + key + _masked(payload, key)
 
 
 class Connection:
@@ -77,6 +86,7 @@ class Connection:
     def receive(self) -> str:
         """The next text message; raises Closed at the end."""
         parts: list[bytes] = []
+        size = 0
         while True:
             b0, b1 = self._read_exact(2)
             fin, opcode = b0 & 0x80, b0 & 0x0F
@@ -85,7 +95,7 @@ class Connection:
                 n = struct.unpack("!H", self._read_exact(2))[0]
             elif n == 127:
                 n = struct.unpack("!Q", self._read_exact(8))[0]
-            if n > MAX_MESSAGE or sum(map(len, parts)) + n > MAX_MESSAGE:
+            if size + n > MAX_MESSAGE or len(parts) >= MAX_FRAGMENTS:
                 self.close(1009)
                 raise Closed("message too big")
             key = self._read_exact(4) if b1 & 0x80 else None
@@ -94,7 +104,7 @@ class Connection:
                 raise Closed("a client must mask its frames")
             payload = self._read_exact(n)
             if key is not None:
-                payload = bytes(b ^ key[i % 4] for i, b in enumerate(payload))
+                payload = _masked(payload, key)
             if opcode == PING:
                 self._send(PONG, payload)
                 continue
@@ -107,6 +117,7 @@ class Connection:
                 raise Closed("closed by the other side")
             if opcode in (TEXT, BINARY, CONTINUATION):
                 parts.append(payload)
+                size += n
                 if fin:
                     return b"".join(parts).decode("utf-8")
 

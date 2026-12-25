@@ -225,6 +225,10 @@ def test_pause_speed_and_stop(tmp_path: Path) -> None:
     client.call("set", quantity="temperature", value=None)
     assert client.call("state")["state"]["world"]["temperature"]["set"] is False
     # An hour per real second: about 2 s to day 1 02:00
+    for x in (float("inf"), float("nan"), 0, "fast"):
+        with pytest.raises(api.ApiError, match="above 0"):
+            client.call("speed", x=x)
+    assert client.call("speed", x=1e300)["speed"] == 1e6
     client.call("speed", x=3600)
     client.call("run_until", t="day 1 02:00")
     started = time.monotonic()

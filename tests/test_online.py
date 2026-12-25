@@ -5,6 +5,7 @@ containers themselves."""
 from __future__ import annotations
 
 import base64
+import contextlib
 import io
 import json
 import subprocess
@@ -117,7 +118,7 @@ def test_a_visit_ends(server: online.Server) -> None:
             if message["msg"].startswith("visit_"):
                 said.append(message)
     assert said == [{"msg": "visit_ending", "minutes": 3}, {"msg": "visit_over", "why": "time"}]
-    assert not server.visitors and visitor_.proc.poll() is not None
+    _wait(lambda: not server.visitors and visitor_.proc.poll() is not None)
 
 
 def test_a_project_goes_after_its_visitor(server: online.Server) -> None:
@@ -131,7 +132,7 @@ def test_a_project_goes_after_its_visitor(server: online.Server) -> None:
     server.sweep(visitor_.away + server.limits.away_s - 1)
     assert server.visitors
     server.sweep(visitor_.away + server.limits.away_s + 1)
-    assert not server.visitors and visitor_.proc.poll() is not None
+    _wait(lambda: not server.visitors and visitor_.proc.poll() is not None)
 
 
 @pytest.mark.parametrize(
@@ -153,6 +154,30 @@ def test_a_container_that_says_nonsense_is_stopped(says: str) -> None:
         except (wsock.Closed, OSError):
             pass
         _wait(lambda: not server.visitors)
+    finally:
+        server.close()
+
+
+def test_a_container_that_does_not_read_holds_nobody_else(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(online, "ASK_S", 0.3)
+    deaf = "import time\nprint('0 ', flush=True)\ntime.sleep(60)"
+    server = online.Server(
+        f"https://{HOST}", lambda n: [sys.executable, "-c", deaf], lambda n: None
+    )
+    try:
+        page, other = Browser(server), Browser(server)
+        assert page.ask("visit")["ok"]
+        (v,) = server.visitors.values()
+        # More than the pipe and the waiting lines take: its own page is let go
+        with contextlib.suppress(OSError, wsock.Closed):
+            for i in range(online.WAITING_LINES + 5):
+                page.conn.send(json.dumps({"id": i, "cmd": "check", "text": "x" * 100_000}))
+            page.conn.receive()
+        assert other.ask("visit")["ok"]
+        with pytest.raises(editor.EditorError, match="does not answer"):
+            server.ask(v, "digests")
+        server.sweep(v.last + server.limits.idle_s + 1)
+        _wait(lambda: v.proc.poll() is not None)
     finally:
         server.close()
 

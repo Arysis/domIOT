@@ -364,7 +364,8 @@ def run_system(opts: Any, out: IO[str] = sys.stdout) -> int:
         print(f"Cannot start: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
-        print("Interrupted.", file=out)
+        with lock:  # the devices are still writing: on a line of its own
+            print("Interrupted.", file=out)
         return 130
     finally:
         # Interrupted: each player closes its own machine when its emulator goes

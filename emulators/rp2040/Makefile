@@ -37,7 +37,17 @@ $(OBJ)/%.o: src/%.c src/rp2040.h ../common/domiot.h Makefile
 # Nothing to fetch: the published sources are whole
 sources:
 
+# The test again, on a build that stops at the first read or write out of bounds
+CHECKED = $(BUILD)/checked
+checked: | $(BUILD)
+	$(MAKE) BUILD=$(CHECKED) LDFLAGS="-fsanitize=address,undefined" \
+		CFLAGS="-O1 -g -std=gnu11 -fsanitize=address,undefined -fno-sanitize-recover=all"
+	python3 test/test.py $(CHECKED)/native/domiot-rp2040
+
+$(BUILD):
+	@mkdir -p $@
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all sources clean
+.PHONY: all sources checked clean

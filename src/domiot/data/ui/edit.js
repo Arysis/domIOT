@@ -891,13 +891,19 @@ async function saveAll() {
       afterFiles(r);
     }
     if (broken) return false;
+    const drawn = () => snapshot() + JSON.stringify(layout.world);  // not where one looks
+    const sent = drawn();
+    const sentProject = JSON.stringify([project, header]);
     const r = await call("save", { project, header, layout, ...base(YAML) });
     versions.set(YAML, r.version);
-    dirty = false;
-    savedProject = JSON.stringify([project, header]);
+    savedProject = sentProject;
     const again = await call("read_file", { path: YAML });
+    dirty = drawn() !== sent;  // moved or wired meanwhile: still to save
     const b = buffers.get(YAML);
-    if (b && !isTyped(b)) b.text = b.saved = b.disk = again.text; else if (!b) buffers.set(YAML, { text: again.text, saved: again.text, disk: again.text });
+    if (b && !isTyped(b)) {
+      b.disk = again.text;
+      if (!dirty) b.text = b.saved = again.text;
+    } else if (!b) buffers.set(YAML, { text: again.text, saved: again.text, disk: again.text });
     if (openFile === YAML) showFile();
     showIssues(r.issues);
     showTabs();
