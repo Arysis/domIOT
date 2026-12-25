@@ -360,9 +360,12 @@ def _cmd_edit(args: argparse.Namespace) -> int:
 def _install_emulators(force: bool = False) -> int:
     from . import emulator_release as release
 
-    # The ESP32-C3's emulator, then the classic ESP32's when this domiot pins one
+    # The ESP32-C3's emulator, then the others that this domiot pins
     targets = ["riscv32"] + [t for t in release.TARGETS if t != "riscv32" and release.assets(t)]
-    for target in targets:
+    here = [t for t in targets if release.platform_key() in release.assets(t)]
+    if missing := [release.TARGETS[t] for t in targets if t not in here]:
+        print(f"Not built for this system yet: {', '.join(missing)}", file=sys.stderr)
+    for target in here or targets[:1]:  # none: install() says what there is
         try:
             installed = release.install(force=force, target=target)
         except release.InstallError as exc:

@@ -47,8 +47,11 @@ Wi-Fi, `i2s_audio` full duplex with a microphone and a speaker at 16 kHz, 16-bit
 (`fr_FR-siwis-low`). No deep sleep, no codec (ES7210, ES8311) and no screen yet.
 
 Host systems: the CI runs the README's quick start, from the wheel to the example's
-week, on Ubuntu 24.04 and Windows Server 2025 (job `new-user`). macOS has an emulator
-build but no end-to-end run yet.
+week, on Ubuntu 24.04 and Windows Server 2025 (job `new-user`). Job
+`other-computers` runs the tests and a new Arduino project on Linux ARM64 (a Raspberry Pi
+with a 64-bit system, an ARM server) and on a Mac with an Intel processor. The programs for
+Apple Silicon are built but not started by the CI: GitHub's Apple Silicon machines are not
+given to this repository.
 
 The Arduino 4 build sometimes misses one MQTT send in a week (see the
 [changelog](../CHANGELOG.md)); its job does not block.
