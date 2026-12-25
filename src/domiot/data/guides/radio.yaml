@@ -82,17 +82,25 @@ ir_transmitter:
         const int BROCHE_$ID = $pin;
         unsigned long envoi_$id = 0;
 
+        rmt_data_t bit_$id(uint32_t signal, uint32_t silence) {
+          rmt_data_t bit;
+          bit.level0 = 1;
+          bit.duration0 = signal;
+          bit.level1 = 0;
+          bit.duration1 = silence;
+          return bit;
+        }
+
         // Une touche au format NEC, celui de beaucoup de télécommandes : l'adresse de
         // l'appareil, puis la commande et son inverse. La puce fait le signal toute seule (RMT).
         void envoie_$id(uint16_t adresse, uint8_t commande) {
           uint32_t bits = adresse | (uint32_t)commande << 16 | (uint32_t)(uint8_t)~commande << 24;
           rmt_data_t signal[34];
-          signal[0] = {{{9000, 1, 4500, 0}}};  // allumée 9 ms, éteinte 4,5 ms : le début
-          for (int i = 0; i < 32; i++) {       // puis un silence court pour 0, long pour 1
-            uint16_t silence = bits >> i & 1 ? 1690 : 560;
-            signal[i + 1] = {{{560, 1, silence, 0}}};
+          signal[0] = bit_$id(9000, 4500);  // allumée 9 ms, éteinte 4,5 ms : le début
+          for (int i = 0; i < 32; i++) {   // puis un silence court pour 0, long pour 1
+            signal[i + 1] = bit_$id(560, bits >> i & 1 ? 1690 : 560);
           }
-          signal[33] = {{{560, 1, 0, 0}}};
+          signal[33] = bit_$id(560, 0);
           rmtWrite(BROCHE_$ID, signal, 34, RMT_WAIT_FOR_EVER);
         }
       setup: |
