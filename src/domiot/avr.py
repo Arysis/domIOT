@@ -42,7 +42,7 @@ def wiring(project: dict[str, Any]) -> dict[str, Any]:
             if uart and uart not in board.uarts:  # a SoftwareSerial, on any two pins
                 soft_uarts.append({
                     "uart": uart, "baud": BAUD,
-                    "tx": catalogue.pin_number(pins["rx"]), "rx": catalogue.pin_number(pins["tx"]),
+                    "tx": catalogue.pin_number(pins["tx"]), "rx": catalogue.pin_number(pins["rx"]),
                 })  # fmt: skip
         elif issubclass(kind, OutputPart) and kind.pwm is not OutputPart.pwm:
             pins = part.get("pins") or {}

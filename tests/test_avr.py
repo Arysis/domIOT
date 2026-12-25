@@ -47,15 +47,26 @@ def test_what_the_emulator_is_told() -> None:
             {"id": "a", "type": "servo", "pin": "D9"},
             {"id": "b", "type": "ws2812", "pin": "A1", "count": 8},
             {"id": "c", "type": "led", "pin": "D8"},
-            {"id": "d", "type": "gps", "pins": {"tx": "D4"}, "uart": 1},
+            {"id": "d", "type": "gps", "pins": {"tx": "D3"}, "uart": 1},
         ],
     }
-    project["parts"][3]["pins"]["rx"] = "D3"
+    project["parts"][3]["pins"]["rx"] = "D4"
     told = avr.wiring(project)
     assert told["pulse_pins"][-1] == 9
     assert [p["gpio"] for p in told["timing_pins"]] == [101]
     assert told["soft_uarts"] == [{"uart": 1, "baud": 9600, "tx": 3, "rx": 4}]
     assert told["soft_spi"] == {"sck": 13, "mosi": 11}
+
+
+def test_the_megas_uarts_have_their_pins(tmp_path: Path) -> None:
+    create(tmp_path / "p", "mega", None, "arduino")
+    file = tmp_path / "p" / "domiot.yaml"
+    project = yaml12.load(file.read_text(encoding="utf-8"))
+    for pins, good in ({"rx": "D19", "tx": "D18"}, True), ({"rx": "D18", "tx": "D19"}, False):
+        project["parts"] = [{"id": "a", "type": "gps", "uart": 1, "pins": pins}]
+        file.write_text(to_yaml(project), encoding="utf-8")
+        assert (not check_project(tmp_path / "p").issues) == good
+        assert avr.wiring(project)["soft_uarts"] == []
 
 
 def test_the_pins_and_their_numbers() -> None:

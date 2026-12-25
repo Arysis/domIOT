@@ -770,12 +770,12 @@ class _ProjectChecker:
             if board.pins.get(str(pin), {}).get("analog_only") and not analog:
                 self.file.error(where + [*path], f"{pin} of {board.name} only reads analog levels")
         ports = board.uarts.get(part.get("uart", 1), {}) if "uart" in part_type.params else {}
-        for role, port in {"rx": "tx", "tx": "rx"}.items():
-            if ports and role in pins and pins[role] != ports[port]:
+        for role in ("rx", "tx"):
+            if ports and role in pins and pins[role] != ports[role]:
                 self.file.error(
                     where + ["pins", role],
-                    f"on {board.name}, {port.upper()} of UART{part.get('uart', 1)} is "
-                    f"always {ports[port]}",
+                    f"on {board.name}, {role.upper()} of UART{part.get('uart', 1)} is "
+                    f"always {ports[role]}",
                 )
 
     def _wifi(self) -> None:
