@@ -464,7 +464,7 @@ class _Services:
 
     def __init__(
         self, opts: Options, inbox: queue.Queue, ntp_now: Any, ha_setup: HaSetup | None = None,
-        logs: Path | None = None,
+        logs: Path | None = None, network: bool = True,
     ):  # fmt: skip
         self.inbox = inbox
         self.redirects: list[services.Redirect] = []
@@ -475,6 +475,8 @@ class _Services:
         self.ntp: services.NtpServer | None = None
         self.ha: hass.HomeAssistant | None = None
         self.speech: services.Speech | None = None
+        if not network:  # an Arduino board: nothing would ever connect
+            return
         try:
             self._mqtt(opts.broker)
             if ha_setup is not None:
@@ -684,7 +686,9 @@ def _run(opts: Options, the_plan: _Plan, log: Log) -> int:
     flash, firmware_text = _firmware(opts, the_plan.project, opts.project, log)
     setup = ha_setup(the_plan.project, opts.project, log.clock.start, log.say)
     setup.esphome = _esphome_config(the_plan.project, opts.project)
-    player.services = _Services(opts, inbox, player.ntp_now, setup, log.folder)
+    player.services = _Services(
+        opts, inbox, player.ntp_now, setup, log.folder, network=not player.board.arduino
+    )
     if opts.api:
         player.api = control.Server(
             inbox, [log.folder / control.FILE, opts.project / ".domiot" / control.FILE], ui=opts.ui
@@ -872,6 +876,16 @@ class _Player:
 
     # --- Before ---------------------------------------------------------------------
 
+    def network_header(self) -> None:
+        log = self.log
+        log.say(f"  Wi-Fi     {self.wifi_text}")
+        assert self.services is not None
+        for name, text in self.services.texts.items():
+            if name == "NTP" and log.start is None:
+                text = "no answer: the scenario has no start date"
+            log.say(f"  {name:<9} {text}")
+        log.say("  network   closed: the firmware reaches only these services")
+
     def header(self, qemu: Path, firmware_text: str) -> None:
         log, the_plan = self.log, self.plan
         days = self.duration / grammar.DAY
@@ -885,13 +899,10 @@ class _Player:
         )
         log.say(f"  emulator  {qemu}")
         log.say(f"  firmware  {firmware_text}")
-        log.say(f"  Wi-Fi     {self.wifi_text}")
-        assert self.services is not None
-        for name, text in self.services.texts.items():
-            if name == "NTP" and log.start is None:
-                text = "no answer: the scenario has no start date"
-            log.say(f"  {name:<9} {text}")
-        log.say("  network   closed: the firmware reaches only these services")
+        if self.board.arduino:
+            log.say("  network   none on this board")
+        else:
+            self.network_header()
         log.say(f"  scenario  {len(the_plan.on_pins)} pin changes")
         for need, actions in later_by_need(the_plan.project, the_plan.later).items():
             log.say(f"            later, with {need}: {_actions_text(actions)}")

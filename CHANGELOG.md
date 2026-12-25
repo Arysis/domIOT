@@ -7,6 +7,12 @@ project files or the API, and says so here).
 
 ## [Unreleased]
 
+### Added
+
+- Arduino Uno, Nano, Pro Mini and Mega 2560, played by an emulator of ours, `domiot-avr`
+  (ADR 0025): in the studio, `domiot new --firmware arduino --chip uno|nano|mega`, and
+  Wokwi's diagrams. The parts' C++ examples adapt to them.
+
 ### Changed
 
 - **License: AGPL-3.0** instead of Apache-2.0 (ADR 0021). The examples and the files of a

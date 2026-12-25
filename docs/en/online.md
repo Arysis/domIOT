@@ -27,7 +27,7 @@ $ docker compose -f deploy/online/compose.yaml up -d
 ```
 
 The visitors' image takes a while to build: it brings the compilers (several GB) and
-compiles the Arduino core for the three chips.
+compiles the Arduino core for each chip.
 
 Before you open it to anyone, check the walls on your server:
 
@@ -47,7 +47,7 @@ check above with it.
 
 | | |
 | --- | --- |
-| Programs | C++ (Arduino) on ESP32-C3, ESP32-S3 and ESP32 |
+| Programs | C++ (Arduino) on ESP32-C3, ESP32-S3, ESP32, Arduino Uno, Nano and Mega |
 | Libraries | those of the parts' examples; there is no network to get others |
 | Not there | ESPHome, Home Assistant, systems of several devices |
 | Memory, processors | 2 GB with the files, 2 processors, 512 processes |

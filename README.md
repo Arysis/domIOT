@@ -434,6 +434,15 @@ device's log is in its own folder of the run. `examples/maison`: a motion detect
 and, on another ESP32-C3, the light that follows it through Home Assistant. Radios
 between devices (LoRa, nRF24) come later.
 
+### An Arduino Uno, Nano or Mega
+
+`domiot new blink --firmware arduino --chip uno` (or `nano`, `mega`) makes a C++ project for
+an Arduino board: a button on D7 lights the LED on D8. Pins have their printed names (`D13`,
+`A0`), and the board works at 5 V. The parts, the scenarios and the studio are the same as
+on an ESP32; there is no network, so no MQTT and no Home Assistant. The emulator is
+[domiot-avr](emulators/avr/README.md)
+([ADR 0025](docs/adr/0025-arduino-avr.md)).
+
 ### A Minitel on a classic ESP32
 
 The `esp32-devkitc-v4` board runs a classic ESP32 (`qemu-system-xtensa`). A `minitel`
@@ -490,7 +499,8 @@ assistant in ESPHome ([ADR 0019](docs/adr/0019-esp32-s3-and-voice.md)).
 ### From a Wokwi circuit
 
 `domiot import-wokwi diagram.json` writes a `domiot.yaml` from a Wokwi project: the
-board (17 of Wokwi's ESP32, ESP32-S3 and ESP32-C3 boards), and each part it knows (LEDs,
+board (17 of Wokwi's ESP32, ESP32-S3 and ESP32-C3 boards, and the Arduino Uno, Nano
+and Mega), and each part it knows (LEDs,
 buttons, switches, potentiometers, joystick, encoder, relays, servo, buzzer, WS2812, the
 common sensors, and the I2C and SPI screens), on the GPIO its wires reach. It says what it left out. The firmware next to the diagram becomes the
 project's (`platformio.ini`, an ESP-IDF `CMakeLists.txt`, an ESPHome YAML); for a bare

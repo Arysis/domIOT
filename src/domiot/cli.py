@@ -215,6 +215,8 @@ def _cmd_new(args: argparse.Namespace) -> int:
     from . import newproject
 
     dest = Path(args.dir)
+    if args.firmware is None:
+        args.firmware = "esphome" if args.chip in newproject.FIRMWARES["esphome"] else "arduino"
     try:
         newproject.create(dest, chip=args.chip, name=args.name, firmware=args.firmware)
     except newproject.NewProjectError as exc:
@@ -723,14 +725,13 @@ def build_parser() -> argparse.ArgumentParser:
         choices=CHIPS,
         default="c3",
         help="c3: ESP32-C3-DevKitM-1 over Wi-Fi (the default); s3: ESP32-S3-DevKitC-1 "
-        "over the emulated Ethernet; with --firmware arduino, also esp32: ESP32-DevKitC V4, "
+        "over the emulated Ethernet; in C++, also esp32: ESP32-DevKitC V4, "
         "and uno, nano, mega: Arduino's boards",
     )
     new.add_argument(
         "--firmware",
         choices=("esphome", "arduino"),
-        default="esphome",
-        help="esphome: a YAML configuration and Home Assistant (the default); arduino: "
+        help="esphome: a YAML configuration and Home Assistant (the default on c3 and s3); arduino: "
         "C++ in firmware/src/main.cpp, built with PlatformIO",
     )
     new.add_argument("--name", help="the device's name (default: from the folder's name)")

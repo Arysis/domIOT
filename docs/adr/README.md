@@ -29,3 +29,4 @@ To propose a new one, copy `template.md`, give it the next number, and open a pu
 | [0022](0022-parts-act-on-the-world.md) | Parts act on the simulated world | Accepted |
 | [0023](0023-wires-between-parts.md) | Wires between parts, and the breadboard | Accepted |
 | [0024](0024-visitors.md) | Visitors without an account, one container each | Accepted |
+| [0025](0025-arduino-avr.md) | Arduino boards with an AVR chip, on simavr | Accepted |

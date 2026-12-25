@@ -57,7 +57,7 @@ def test_the_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None
     assert main(["new", str(tmp_path / "salon")]) == 1
 
 
-@pytest.mark.parametrize("chip", ["c3", "s3", "esp32"])
+@pytest.mark.parametrize("chip", ["c3", "s3", "esp32", "uno", "nano", "mega"])
 def test_a_new_cpp_project_is_the_usual_one(tmp_path: Path, chip: str) -> None:
     dest = tmp_path / "lampe"
     create(dest, chip=chip, firmware="arduino")
@@ -71,9 +71,10 @@ def test_a_new_cpp_project_is_the_usual_one(tmp_path: Path, chip: str) -> None:
     ]  # fmt: skip
     code = (dest / "firmware/src/main.cpp").read_text(encoding="utf-8")
     parts = yaml12.load((dest / "domiot.yaml").read_text(encoding="utf-8"))["parts"]
-    pins = [p["pin"].removeprefix("GPIO") for p in parts]
+    pins = [p["pin"].removeprefix("GPIO").removeprefix("D") for p in parts]
     assert f"BOUTON = {pins[0]};" in code and f"VOYANT = {pins[1]};" in code
-    assert default_env(dest / "firmware") == {"c3": "esp32-c3", "s3": "esp32-s3"}.get(chip, chip)
+    env = {"c3": "esp32-c3", "s3": "esp32-s3", "nano": "nanoatmega328", "mega": "megaatmega2560"}
+    assert default_env(dest / "firmware") == env.get(chip, chip)
 
 
 def test_a_template_exists_or_says_so(tmp_path: Path) -> None:
