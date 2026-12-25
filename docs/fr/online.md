@@ -50,7 +50,7 @@ vérification ci-dessus avec lui.
 
 | | |
 | --- | --- |
-| Programmes | C++ (Arduino) sur ESP32-C3, ESP32-S3 et ESP32 |
+| Programmes | C++ (Arduino) sur ESP32-C3, ESP32-S3, ESP32, Arduino Uno, Nano et Mega |
 | Bibliothèques | celles des exemples des composants ; pas de réseau pour en prendre d'autres |
 | Absents | ESPHome, Home Assistant, les systèmes de plusieurs appareils |
 | Mémoire, processeurs | 2 Go avec les fichiers, 2 processeurs, 512 processus |

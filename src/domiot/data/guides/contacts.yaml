@@ -240,7 +240,7 @@ potentiometer:
   code: &pot_code
     globals: |
       const int BROCHE_$ID = $pin;
-      const int MAX_$ID = 2450;  // en mV : au-dessus, la lecture n'est plus sûre
+      const int MAX_$ID = $adc_max;  // en mV : le plus haut que la carte lit bien
       int reglage_$id = -100;
       unsigned long lecture_$id = 0;
     loop: |
@@ -255,7 +255,7 @@ potentiometer:
       }
   test: &pot_test
     events: [{at: 5s, do: essai.set_25}, {at: 10s, do: essai.set_100}, {at: 15s, do: essai.set_0}]
-    serial: ["essai : réglé sur 3[2345] %", "essai : réglé sur (99|100) %", "essai : réglé sur [0-6] %"]
+    serial: ["essai : réglé sur (2[3456]|3[2345]) %", "essai : réglé sur (99|100) %", "essai : réglé sur [0-6] %"]
 slide_potentiometer:
   use: >-
     Un curseur que l'on fait glisser, comme sur une table de mixage. On voit le réglage d'un
@@ -284,11 +284,11 @@ joystick:
       if (millis() - lecture_$id >= 50) {
         lecture_$id = millis();
         int x_$id = analogReadMilliVolts(X_$ID), y_$id = analogReadMilliVolts(Y_$ID);
-        const char* lu_$id = "au centre";  // environ 1650 mV sur les deux axes
-        if (x_$id > 2300) lu_$id = "à gauche";
-        else if (x_$id < 1000) lu_$id = "à droite";
-        else if (y_$id > 2300) lu_$id = "en haut";
-        else if (y_$id < 1000) lu_$id = "en bas";
+        const char* lu_$id = "au centre";  // environ ${supply*500} mV sur les deux axes
+        if (x_$id > ${supply*700}) lu_$id = "à gauche";
+        else if (x_$id < ${supply*300}) lu_$id = "à droite";
+        else if (y_$id > ${supply*700}) lu_$id = "en haut";
+        else if (y_$id < ${supply*300}) lu_$id = "en bas";
         if (lu_$id != etat_$id) {
           etat_$id = lu_$id;
           Serial.printf("$id : %s\n", etat_$id);

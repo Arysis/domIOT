@@ -27,8 +27,12 @@ exemple qui marche, avec tes broches, et sa bibliothèque dans `platformio.ini`.
 | `esp32-c3-devkitm-1` | ESP32-C3 | Wi-Fi ouvert | oui, réveil par GPIO0 à GPIO5 | ESPHome, Arduino, ESP-IDF |
 | `esp32-devkitc-v4` | ESP32 classique | Wi-Fi ouvert | oui | Arduino |
 | `esp32-s3-devkitc-1` | ESP32-S3 | Ethernet émulé (OPENETH) | non | ESPHome |
+| `arduino-uno`, `arduino-nano`, `arduino-pro-mini` | ATmega328P, 5 V | aucun | oui, réveil par interruption ou chien de garde | Arduino |
+| `arduino-mega-2560` | ATmega2560, 5 V | aucun | oui, réveil par interruption ou chien de garde | Arduino |
 
-Quatorze autres cartes ont une de ces trois puces et se comportent pareil, avec leurs
+Sur un Arduino, une broche porte le nom imprimé sur la carte : `pin: D13`, `pin: A0`.
+
+Quatorze autres cartes ont une des trois puces ESP32 et se comportent pareil, avec leurs
 propres broches : `esp32-devkit-v1`, `esp32-cam`, `esp32-2432s028r`, `wemos-lolin32-lite`,
 `mch2022-badge`, `esp32-c3-rust-1`, `xiao-esp32-c3`, `aitewinrobot-esp32c3-supermini`,
 `xiao-esp32-s3`, `arduino-nano-esp32`, `esp32-s3-box`, `esp32-s3-box-3`, `m5stack-core-s3`
@@ -41,7 +45,7 @@ et `deneyap-kart-v2`. Leurs écrans et capteurs intégrés s'ajoutent comme des 
 ```
 domiot new mon-projet              # ESP32-C3 en Wi-Fi
 domiot new mon-projet --chip s3    # ESP32-S3, réseau par l'Ethernet émulé
-domiot new mon-projet --firmware arduino   # en C++ ; --chip c3, s3 ou esp32
+domiot new mon-projet --firmware arduino   # en C++ ; --chip c3, s3, esp32, uno, nano ou mega
 cd mon-projet
 domiot check
 domiot run --ui

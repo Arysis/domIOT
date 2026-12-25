@@ -236,6 +236,14 @@ jobs:
           cp qemu-system-riscv32 qemu-system-xtensa ../pc-bios/esp32c3-rom.bin \
             ../pc-bios/esp32-v3-rom.bin ../pc-bios/esp32-v3-rom-app.bin \
             ../pc-bios/esp32s3_rev0_rom.bin ../../emulator/
+      # Our own, for the Arduino boards (ADR 0025): this commit's
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: domiot
+      - name: Build domiot-avr
+        run: |
+          make -C domiot/emulators/avr
+          cp domiot/emulators/avr/build/native/domiot-avr emulator/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: emulator
@@ -736,12 +744,12 @@ jobs:
         with:
           name: emulator
           path: emulator
-      - name: Created, built and run on the three chips
+      - name: Created, built and run on each chip
         timeout-minutes: 40
         run: |
           set -o pipefail
-          chmod +x emulator/qemu-system-*
-          for chip in c3 s3 esp32; do
+          chmod +x emulator/qemu-system-* emulator/domiot-avr
+          for chip in c3 s3 esp32 nano; do
             echo "=== $chip"
             domiot new "cpp/$chip" --firmware arduino --chip "$chip"
             domiot build "cpp/$chip"
@@ -758,6 +766,13 @@ jobs:
             grep "LED allumée" "cpp/run-$chip/serial.log"
             grep "LED éteinte" "cpp/run-$chip/serial.log"
           done
+      - name: An Arduino Uno in the studio, played with the mouse
+        timeout-minutes: 15
+        run: |
+          pip install playwright
+          python3 -m playwright install --with-deps chromium
+          DOMIOT_QEMU="$PWD/emulator/domiot-avr" \
+            python3 tests/e2e/studio_arduino.py --screenshot cpp/run-studio/uno.png
       - name: A mistake, as the real compiler says it
         run: |
           sed -i 's/delay(20);/delay(20)/' cpp/c3/firmware/src/main.cpp
@@ -785,7 +800,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        chip: [c3, s3, esp32]
+        chip: [c3, s3, esp32, uno, mega]
         shard: ["1/3", "2/3", "3/3"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -808,7 +823,7 @@ jobs:
       - name: Inserted, built and run, each says and shows what its guide expects
         timeout-minutes: 45
         run: |
-          chmod +x emulator/qemu-system-*
+          chmod +x emulator/qemu-system-* emulator/domiot-avr
           python3 tools/run_guides.py guides --chip ${{ matrix.chip }} --shard ${{ matrix.shard }} -- \
             --qemu "$PWD/emulator/qemu-system-riscv32"
       - id: name
@@ -1034,6 +1049,18 @@ jobs:
         run: |
           domiot run examples/boite-aux-lettres --days 1 --flash fw/flash.bin --out run-log
           python tests/e2e/check_run.py run-log
+      # The studio's smallest project on an Arduino Uno, from the build to the LED
+      - name: domiot run of a new Arduino project with the installed emulator
+        timeout-minutes: 15
+        run: |
+          pip install platformio==6.2.0
+          domiot new uno --chip uno
+          mkdir uno/scenarios
+          printf '%s\n' 'format: 1' 'duration: 10s' 'events:' \
+            '  - {at: 5s, do: bouton.press, for: 1s}' \
+            'checks: [output of voyant within 1s after bouton.press]' > uno/scenarios/appui.yaml
+          domiot check --strict uno
+          domiot run uno --serial --out uno-run
 
   windows:
     name: Windows (tests, domiot run with the stand-in emulator)

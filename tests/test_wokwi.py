@@ -61,9 +61,21 @@ def test_the_wires_give_the_pins() -> None:
     assert any("ultrasonic1" in n for n in result.notes)
 
 
+def test_an_arduino_diagram() -> None:
+    parts = {"led1": {"type": "wokwi-led"}, "pot": {"type": "wokwi-potentiometer"},
+             "lcd": {"type": "wokwi-lcd1602", "attrs": {"pins": "i2c"}}}  # fmt: skip
+    wires = "esp:13 led1:A, esp:A0 pot:SIG, esp:A4.2 lcd:SDA, esp:A5.2 lcd:SCL"
+    project = _wokwi("wokwi-arduino-uno", parts, wires).project
+    assert project["board"] == "arduino-uno"
+    assert {p["id"]: p.get("pin") for p in project["parts"]} == {
+        "led1": "D13", "pot": "A0", "lcd": None,
+    }  # fmt: skip
+    assert project["buses"]["i2c0"] == {"type": "i2c", "sda": "A4", "scl": "A5"}
+
+
 def test_a_board_domiot_does_not_emulate_is_refused() -> None:
-    diagram = {"parts": [{"type": "wokwi-arduino-uno", "id": "uno"}], "connections": []}
-    with pytest.raises(wokwi.WokwiError, match="no ESP32"):
+    diagram = {"parts": [{"type": "wokwi-pi-pico", "id": "pico"}], "connections": []}
+    with pytest.raises(wokwi.WokwiError, match="no ESP32 or Arduino"):
         wokwi.convert(diagram, "x")
 
 
@@ -169,5 +181,5 @@ def test_the_drawings_and_the_import_agree_on_the_pins() -> None:
     art = editor.catalogue_data()["art"]
     for board, spec in catalogue.boards().items():
         for name, to, _x, _y in art[board]["pins"]:
-            if to.startswith("GPIO") and "reserved" not in spec.pins[to]:
+            if to in spec.pins and "reserved" not in spec.pins[to]:
                 assert wokwi._board_pin(board, name) == to, (board, name)

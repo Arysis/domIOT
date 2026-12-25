@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..catalogue import pin_number
 from . import OutputPart
 
-LED_V, RAIL_V = 2.1, 3.3
+LED_V = 2.1
 
 
 class Model(OutputPart):
@@ -18,7 +19,7 @@ class Model(OutputPart):
 
     def pins(self) -> dict[int, str]:
         pins = self.part.get("pins") or {}
-        return {int(str(pin).removeprefix("GPIO")): role for role, pin in pins.items()}
+        return {pin_number(pin): role for role, pin in pins.items()}
 
     def level(self, t_ns: int, role: str, high: bool) -> None:
         self.leds[int(role.removeprefix("led")) - 1] = 100.0 if high != self.active_low else 0.0
@@ -28,7 +29,7 @@ class Model(OutputPart):
         self.leds[int(role.removeprefix("led")) - 1] = on
 
     def current(self) -> float:
-        return (RAIL_V - LED_V) / self.resistor * sum(self.leds) / 100
+        return (self.env.supply - LED_V) / self.resistor * sum(self.leds) / 100
 
     def state(self) -> dict[str, Any]:
         return {"bar": [round(x, 1) for x in self.leds]}

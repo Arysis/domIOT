@@ -12,10 +12,12 @@ from pathlib import Path
 
 from . import __version__
 from .logcompare import compare, domiot_lines
+from .newproject import TEMPLATES
 from .project import check_project
 from .scenario import DAY, parse_duration
 
 S = 10**9
+CHIPS = tuple(TEMPLATES)
 
 
 def _plural(count: int, word: str) -> str:
@@ -213,6 +215,8 @@ def _cmd_new(args: argparse.Namespace) -> int:
     from . import newproject
 
     dest = Path(args.dir)
+    if args.firmware is None:
+        args.firmware = "esphome" if args.chip in newproject.FIRMWARES["esphome"] else "arduino"
     try:
         newproject.create(dest, chip=args.chip, name=args.name, firmware=args.firmware)
     except newproject.NewProjectError as exc:
@@ -454,7 +458,13 @@ def _cmd_build(args: argparse.Namespace) -> int:
         else:
             env = args.env or emulator.default_env(firmware)
             image, parts = emulator.build_firmware(
-                firmware, env, True, project / ".domiot" / "build", _say, always=always
+                firmware,
+                env,
+                True,
+                project / ".domiot" / "build",
+                _say,
+                always=always,
+                chip=emulator.chip_of(result.project or {}),
             )
         if args.out:
             out = Path(args.out)
@@ -712,16 +722,16 @@ def build_parser() -> argparse.ArgumentParser:
     new.add_argument("dir", help="the project folder (new, or empty)")
     new.add_argument(
         "--chip",
-        choices=("c3", "s3", "esp32"),
+        choices=CHIPS,
         default="c3",
         help="c3: ESP32-C3-DevKitM-1 over Wi-Fi (the default); s3: ESP32-S3-DevKitC-1 "
-        "over the emulated Ethernet; esp32: ESP32-DevKitC V4, with --firmware arduino",
+        "over the emulated Ethernet; in C++, also esp32: ESP32-DevKitC V4, "
+        "and uno, nano, mega: Arduino's boards",
     )
     new.add_argument(
         "--firmware",
         choices=("esphome", "arduino"),
-        default="esphome",
-        help="esphome: a YAML configuration and Home Assistant (the default); arduino: "
+        help="esphome: a YAML configuration and Home Assistant (the default on c3 and s3); arduino: "
         "C++ in firmware/src/main.cpp, built with PlatformIO",
     )
     new.add_argument("--name", help="the device's name (default: from the folder's name)")
@@ -848,7 +858,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="FIRMWARE",
         help="arduino (the default) or esphome, or both",
     )
-    prepare.add_argument("--chip", choices=("c3", "s3", "esp32"), default="c3")
+    prepare.add_argument("--chip", choices=CHIPS, default="c3")
     prepare.set_defaults(func=_cmd_prepare)
     build = sub.add_parser(
         "build",

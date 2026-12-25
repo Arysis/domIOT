@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..catalogue import pin_number
 from . import Env, OutputPart
 
 # type -> the roles of the pins that open and close it
@@ -35,7 +36,7 @@ class Model(OutputPart):
         self.time_ns = self.param("travel_time", "s", DEFAULT_TIME[self.type]) * 1e9
         self.active_low = part.get("active", "high") == "low"
         pins = part.get("pins") or {}
-        gpios = {role: int(str(p).removeprefix("GPIO")) for role, p in pins.items()}
+        gpios = {role: pin_number(p) for role, p in pins.items()}
         self.limits = {role: gpios[role] for role in ("top", "bottom") if role in gpios}
         self.gpios = {gpios[role]: role for role in WAYS[self.type] if role in gpios}
         self.driven = dict.fromkeys(WAYS[self.type], False)

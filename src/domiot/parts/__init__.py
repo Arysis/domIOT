@@ -26,6 +26,7 @@ from typing import Any
 
 from .. import units
 from ..adc import mv_to_raw
+from ..catalogue import pin_number
 from ..world import World
 
 
@@ -35,6 +36,7 @@ class Env:
     # The energy model's battery voltage and current at the last pause, or None
     electric: Callable[[], tuple[float, float]] | None = None
     chip: str = "esp32c3"  # its analog inputs differ (domiot.adc)
+    supply: float = 3.3  # V, of the board's pins and of the parts between them and ground
 
 
 class I2cPart:
@@ -85,7 +87,7 @@ class WirePart:
         self.type = str(part["type"])
         self.part = part
         self.env = env
-        self.gpio = int(str(part["pin"]).removeprefix("GPIO"))
+        self.gpio = pin_number(part["pin"])
 
     def param(self, name: str, unit: str, default: str) -> float:
         return float(units.parse(str(self.part.get(name, default))).to(unit))
@@ -110,7 +112,7 @@ class AnalogPart:
         self.type = str(part["type"])
         self.part = part
         self.env = env
-        self.gpio = int(str(part["pin"]).removeprefix("GPIO"))
+        self.gpio = pin_number(part["pin"])
 
     def param(self, name: str, unit: str, default: str) -> float:
         return float(units.parse(str(self.part.get(name, default))).to(unit))
@@ -141,7 +143,7 @@ class SpiPart:
         self.part = part
         self.env = env
         pins = part.get("pins") or {}
-        self.pins = {role: int(str(pin).removeprefix("GPIO")) for role, pin in pins.items()}
+        self.pins = {role: pin_number(pin) for role, pin in pins.items()}
 
     def write(self, t_ns: int, data: bytes, dc: bool) -> None:
         """Bytes the firmware sent while the part was selected; dc: the D/C pin high."""
@@ -212,7 +214,7 @@ class OutputPart:
     def pins(self) -> dict[int, str]:
         """GPIO -> its role ("pin" for a part with one)."""
         pin = self.part.get("pin")
-        return {int(str(pin).removeprefix("GPIO")): "pin"} if pin else {}
+        return {pin_number(pin): "pin"} if pin else {}
 
     def level(self, t_ns: int, role: str, high: bool) -> None:
         """A GPIO the part watches went high or low."""

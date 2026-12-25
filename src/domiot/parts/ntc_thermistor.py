@@ -16,7 +16,7 @@ class Model(AnalogPart):
         kelvin = max(1.0, self.env.world.at("temperature", t_ns) + 273.15)
         beta = float(self.part.get("beta", 3950))
         ohms = self.param("r25", "ohm", "10 kohm") * math.exp(beta * (1 / kelvin - 1 / T25))
-        return 3.3 * ohms / (fixed + ohms)
+        return self.env.supply * ohms / (fixed + ohms)
 
     def readings(self, t_ns: int) -> dict[str, float]:
         return {"temperature": self.env.world.at("temperature", t_ns), **super().readings(t_ns)}

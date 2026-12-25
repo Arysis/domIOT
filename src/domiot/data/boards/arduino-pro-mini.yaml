@@ -1,0 +1,36 @@
+# Arduino Pro Mini, 5 V and 16 MHz (SparkFun DEV-11113). No USB: a serial adapter programs
+# it, on D0 and D1.
+format: 1
+id: arduino-pro-mini
+name: Arduino Pro Mini (5 V, 16 MHz)
+chip: atmega328p
+emulated: true
+rails: [5v, gnd]
+supply: 5 V
+pins:
+  D0: {console: "the serial port, RX"}
+  D1: {console: "the serial port, TX"}
+  D2: {interrupt: true}
+  D3: {note: "PWM", interrupt: true}
+  D4: {}
+  D5: {note: "PWM"}
+  D6: {note: "PWM"}
+  D7: {}
+  D8: {}
+  D9: {note: "PWM"}
+  D10: {note: "PWM"}
+  D11: {note: "PWM"}
+  D12: {}
+  D13: {board: "drives the board's LED (L)"}
+  A0: {adc: 1}
+  A1: {adc: 1}
+  A2: {adc: 1}
+  A3: {adc: 1}
+  A4: {adc: 1, note: "SDA"}
+  A5: {adc: 1, note: "SCL"}
+  A6: {adc: 1, analog_only: true}
+  A7: {adc: 1, analog_only: true}
+# These buses have their own pins, whatever the program asks for
+buses:
+  i2c: {sda: A4, scl: A5}
+  spi: {sclk: D13, mosi: D11, miso: D12}

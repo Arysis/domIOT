@@ -22,6 +22,9 @@ from . import catalogue
 BOARDS = {
     "board-esp32-devkit-c-v4": "esp32-devkitc-v4",
     "wokwi-esp32-devkit-v1": "esp32-devkit-v1",
+    "wokwi-arduino-uno": "arduino-uno",
+    "wokwi-arduino-nano": "arduino-nano",
+    "wokwi-arduino-mega": "arduino-mega-2560",
 }
 # What Wokwi's boards print by their pins, when it is not the GPIO's number
 _NAMED = {
@@ -42,6 +45,10 @@ _NAMED = {
     "deneyap-kart-v2": "D0=1 D1=2 D4=42 D5=41 D6=40 D7=39 D8=38 D9=48 D12=11 D13=10 D14=9 "
     "D15=8 A0=4 A1=5 A2=6 A3=7 A4=15 A5=16 A6=17 A7=18 SDA=47 SCL=21 TX=43 RX=44",
     "esp32-c6-devkitc-1": "TX=16 RX=17",
+}
+_ARDUINO = {
+    "arduino-nano": {"TX": "D1", "RX": "D0"},
+    "arduino-pro-mini": {"TXO": "D1", "RXI": "D0"},
 }
 # Parts that only need their pins. Wokwi's type: (domiot's, {"pin" or a role: its pin})
 _SIMPLE: dict[str, tuple[str, dict[str, str]]] = {
@@ -113,7 +120,12 @@ class _Nets:
 
 
 def _board_pin(board: str, name: str) -> str | None:
-    """'2', 'D2', 'GPIO2' or 'TX' to 'GPIO2'; None for power and ground."""
+    """'2', 'D2', 'GPIO2' or 'TX' to 'GPIO2'; None for power and ground. On an Arduino,
+    '2' to 'D2' and 'A0' as it is."""
+    if (spec := catalogue.boards().get(board)) is not None and spec.arduino:
+        text = _ARDUINO.get(board, {}).get(name, name.split(".")[0])
+        pin = f"D{text}" if text.isdigit() else text
+        return pin if pin in spec.pins else None
     named = dict(word.split("=") for word in _NAMED.get(board, "").split())
     for text in (name, name.split(".")[0]):  # "G9.2" is a second pin of the same GPIO
         if text in named:
@@ -146,11 +158,13 @@ def convert(diagram: dict[str, Any], name: str) -> Imported:
         raise WokwiError("not a Wokwi diagram: no parts or no connections")
     by_id = {str(p.get("id")): p for p in parts if isinstance(p, dict)}
     boards = [
-        p for p in by_id.values() if str(p.get("type", "")).startswith(("board-", "wokwi-esp32"))
+        p
+        for p in by_id.values()
+        if str(p.get("type", "")).startswith(("board-", "wokwi-esp32", "wokwi-arduino-"))
     ]
     boards.sort(key=lambda p: _board_id(str(p["type"])) is None)  # some parts are "board-" too
     if not boards:
-        raise WokwiError("the diagram has no ESP32 board")
+        raise WokwiError("the diagram has no ESP32 or Arduino board")
     board_part = boards[0]
     board = _board_id(str(board_part["type"]))
     notes: list[str] = []
@@ -187,7 +201,7 @@ def convert(diagram: dict[str, Any], name: str) -> Imported:
 
     def gpio(part_id: str, pin: str) -> str | None:
         what = on(part_id, pin)
-        return what if what and what.startswith("GPIO") else None
+        return what if what in catalogue.boards()[board].pins else None
 
     def resistor(part_id: str, pins: tuple[str, ...]) -> str | None:
         nets = {direct.find(f"{part_id}:{p}") for p in pins}

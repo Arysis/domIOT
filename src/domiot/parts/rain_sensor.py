@@ -9,7 +9,7 @@ from . import AnalogPart
 
 class Model(AnalogPart):
     def volts(self, t_ns: int) -> float:
-        supply = self.param("supply", "V", "3.3 V")
+        supply = self.param("supply", "V", f"{self.env.supply} V")
         wet = max(0.0, min(100.0, self.env.world.at("rain", t_ns))) / 100
         return supply * (1 - 0.8 * wet)
 

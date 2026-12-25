@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..catalogue import pin_number
 from . import Env, OutputPart
 
 
@@ -15,7 +16,7 @@ class Model(OutputPart):
         super().__init__(part, env)
         self.pulse_ns = self.param("pulse", "s", "30 ms") * 1e9
         pins = part.get("pins") or {}
-        self.gpios = {int(str(p).removeprefix("GPIO")): role for role, p in pins.items()}
+        self.gpios = {pin_number(p): role for role, p in pins.items()}
         self.rose: dict[str, int | None] = {"open": None, "close": None}
         self.is_open = False
         self.moves = 0

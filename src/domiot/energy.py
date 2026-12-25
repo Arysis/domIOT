@@ -387,7 +387,7 @@ def build(
             regulator = REGULATORS[str(types[dst])]
         if src == cell["id"] and types.get(dst) == "voltage_divider":
             d = parts[dst]
-            dividers.append((dst, int(str(d["pin"]).removeprefix("GPIO")),
+            dividers.append((dst, catalogue.pin_number(d["pin"]),
                              float(units.parse(d["r_top"]).to("ohm")),
                              float(units.parse(d["r_bottom"]).to("ohm"))))  # fmt: skip
         if dst == cell["id"] and types.get(src) in CHARGERS:
@@ -399,7 +399,7 @@ def build(
     pulls = {}
     for p in parts.values():
         if p.get("type") == "reed_switch" and p.get("pull_resistor"):
-            gpio = int(str(p["pin"]).removeprefix("GPIO"))
+            gpio = catalogue.pin_number(p["pin"])
             pulls[gpio] = (p.get("pull") == "up", float(units.parse(p["pull_resistor"]).to("ohm")))
     weather = None
     if panel_w > 0 and scenario.get("weather") == "pvgis":

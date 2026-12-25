@@ -1,0 +1,33 @@
+# Arduino Uno R3 (A000066). Pins: the board's page on docs.arduino.cc and the ATmega328P datasheet (DS40002061B).
+format: 1
+id: arduino-uno
+name: Arduino Uno R3
+chip: atmega328p
+emulated: true
+rails: [3v3, 5v, gnd]
+supply: 5 V
+pins:
+  D0: {console: "the USB serial port, RX"}
+  D1: {console: "the USB serial port, TX"}
+  D2: {interrupt: true}
+  D3: {note: "PWM", interrupt: true}
+  D4: {}
+  D5: {note: "PWM"}
+  D6: {note: "PWM"}
+  D7: {}
+  D8: {}
+  D9: {note: "PWM"}
+  D10: {note: "PWM"}
+  D11: {note: "PWM"}
+  D12: {}
+  D13: {board: "drives the board's LED (L)"}
+  A0: {adc: 1}
+  A1: {adc: 1}
+  A2: {adc: 1}
+  A3: {adc: 1}
+  A4: {adc: 1, note: "SDA"}
+  A5: {adc: 1, note: "SCL"}
+# These buses have their own pins, whatever the program asks for
+buses:
+  i2c: {sda: A4, scl: A5}
+  spi: {sclk: D13, mosi: D11, miso: D12}

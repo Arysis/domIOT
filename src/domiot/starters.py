@@ -5,19 +5,25 @@ the program. tools/run_guides.py builds and runs the same examples, on the same 
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 from . import catalogue, guides, newproject, yaml12
 from .yamltext import header_of, patch
 
-# By chip: the pins left by the new project's button and LED, those of ADC1 first, and by bus
+# By chip: the pins left by the new project's button and LED, and those of its buses. On an
+# ESP32, any of them reads a voltage; an Arduino has its own for that (ANALOG), and only some
+# of the others dim a LED or interrupt the chip: D3 does both
+_ARDUINO = ["D3", "D5", "D6", "D9", "D2", "D4", "D10"]
 FREE = {
     "c3": ["GPIO4", "GPIO1", "GPIO5", "GPIO0"],
     "s3": ["GPIO6", "GPIO7", "GPIO15", "GPIO16"],
     "esp32": ["GPIO32", "GPIO33", "GPIO25", "GPIO26"],
+    "uno": _ARDUINO,
+    "nano": _ARDUINO,
+    "mega": _ARDUINO,
 }
+ANALOG = {chip: ["A0", "A1", "A2", "A3"] for chip in ("uno", "nano", "mega")}
 BUSES = {
     "c3": {"i2c": ("GPIO6", "GPIO7"), "spi": ("GPIO6", "GPIO7", "GPIO0")},
     "s3": {"i2c": ("GPIO8", "GPIO9"), "spi": ("GPIO12", "GPIO11", "GPIO13")},
@@ -37,20 +43,36 @@ STARTERS: dict[str, tuple[str, str] | None] = {
 }
 
 
-def wire(
-    pid: str, kind: str, chip: str, project: dict[str, Any], free: Iterator[str]
-) -> dict[str, Any]:
+class FreePins:
+    """The pins a new project of this chip has left, taken one after the other."""
+
+    def __init__(self, chip: str):
+        self.digital = iter(FREE[chip])
+        self.analog = iter(ANALOG[chip]) if chip in ANALOG else self.digital
+
+    def take(self, analog: bool = False) -> str:
+        return next(self.analog if analog else self.digital)
+
+
+def bus_pins(kind: str, chip: str) -> dict[str, str]:
+    if fixed := catalogue.boards()[newproject.TEMPLATES[chip].board].buses:
+        return fixed[kind]
+    return dict(zip(ROLES[kind], BUSES[chip][kind], strict=True))
+
+
+def wire(pid: str, kind: str, chip: str, project: dict[str, Any], free: FreePins) -> dict[str, Any]:
     """A part of this type on the next free pins, or on its bus, which project gets."""
     spec = catalogue.part_types()[kind]
     part: dict[str, Any] = {"id": pid, "type": kind}
     if spec.pin != "none":
-        part["pin"] = next(free)
+        part["pin"] = free.take(spec.adc)
     if spec.roles:
-        part["pins"] = {role: next(free) for role in spec.roles if not role.endswith("?")}
+        part["pins"] = {
+            role: free.take(role in spec.adc_roles) for role in spec.roles if not role.endswith("?")
+        }
     if spec.bus:
         part["bus"] = f"{spec.bus}0"
-        pins = dict(zip(ROLES[spec.bus], BUSES[chip][spec.bus], strict=True))
-        project["buses"] = {part["bus"]: {"type": spec.bus, **pins}}
+        project["buses"] = {part["bus"]: {"type": spec.bus, **bus_pins(spec.bus, chip)}}
     if "pull" in spec.params:
         part["pull"] = "up"
     return part
@@ -67,7 +89,7 @@ def create(dest: Path, chip: str, name: str, starter: str) -> None:
     file = dest / "domiot.yaml"
     text = file.read_text(encoding="utf-8")
     project = yaml12.load(text)
-    part = wire(*added, chip, project, iter(FREE[chip]))
+    part = wire(*added, chip, project, FreePins(chip))
     project["parts"].append(part)
     file.write_text(patch(text, project, header_of(text)), encoding="utf-8", newline="\n")
     sketch, ini = dest / "firmware/src/main.cpp", dest / "firmware/platformio.ini"

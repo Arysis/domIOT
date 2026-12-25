@@ -12,6 +12,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from . import catalogue
+
 MS = 1_000_000
 # A detent of a KY-040: CLK then DT fall, CLK then DT rise (DT first the other way)
 STEP_NS = 3 * MS
@@ -42,8 +44,7 @@ PANEL = (240, 320)  # the touch panel's pixels
 
 def _gpio(part: dict[str, Any], role: str) -> int | None:
     pins = part.get("pins")
-    m = re.fullmatch(r"GPIO(\d+)", str(pins.get(role))) if isinstance(pins, dict) else None
-    return int(m[1]) if m else None
+    return catalogue.gpio_number(str(pins.get(role))) if isinstance(pins, dict) else None
 
 
 def actions(part: dict[str, Any]) -> list[str]:

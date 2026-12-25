@@ -23,7 +23,7 @@
     },
     "board": {
       "type": "string",
-      "description": "Board identifier: aitewinrobot-esp32c3-supermini, arduino-nano-esp32, deneyap-kart-v2, esp32-2432s028r, esp32-c3-devkitm-1, esp32-c3-rust-1, esp32-c6-devkitc-1, esp32-cam, esp32-devkit-v1, esp32-devkitc-v4, esp32-s3-box, esp32-s3-box-3, esp32-s3-devkitc-1, m5stack-core-s3, mch2022-badge, wemos-lolin32-lite, xiao-esp32-c3, xiao-esp32-s3."
+      "description": "Board identifier: aitewinrobot-esp32c3-supermini, arduino-mega-2560, arduino-nano, arduino-nano-esp32, arduino-pro-mini, arduino-uno, deneyap-kart-v2, esp32-2432s028r, esp32-c3-devkitm-1, esp32-c3-rust-1, esp32-c6-devkitc-1, esp32-cam, esp32-devkit-v1, esp32-devkitc-v4, esp32-s3-box, esp32-s3-box-3, esp32-s3-devkitc-1, m5stack-core-s3, mch2022-badge, wemos-lolin32-lite, xiao-esp32-c3, xiao-esp32-s3."
     },
     "firmware": {
       "type": "object",
@@ -76,11 +76,11 @@
               },
               "sda": {
                 "type": "string",
-                "pattern": "^GPIO[0-9]{1,2}$"
+                "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
               },
               "scl": {
                 "type": "string",
-                "pattern": "^GPIO[0-9]{1,2}$"
+                "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
               },
               "frequency": {
                 "type": "string",
@@ -105,15 +105,15 @@
               },
               "mosi": {
                 "type": "string",
-                "pattern": "^GPIO[0-9]{1,2}$"
+                "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
               },
               "miso": {
                 "type": "string",
-                "pattern": "^GPIO[0-9]{1,2}$"
+                "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
               },
               "sclk": {
                 "type": "string",
-                "pattern": "^GPIO[0-9]{1,2}$"
+                "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
               },
               "frequency": {
                 "type": "string",
@@ -264,14 +264,14 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "pins": {
           "type": "object",
           "description": "Pins of a custom part with several, by role.",
           "additionalProperties": {
             "type": "string",
-            "pattern": "^GPIO[0-9]{1,2}$"
+            "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
           }
         }
       },
@@ -1897,7 +1897,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "pull": {
           "enum": [
@@ -1946,7 +1946,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "pull": {
           "enum": [
@@ -1986,7 +1986,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "pull": {
           "enum": [
@@ -2032,7 +2032,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "pull": {
           "enum": [
@@ -2077,35 +2077,35 @@
           "properties": {
             "sw1": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "sw2": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "sw3": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "sw4": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "sw5": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "sw6": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "sw7": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "sw8": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -2146,15 +2146,15 @@
           "properties": {
             "clk": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "dt": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "sw": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -2180,7 +2180,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "position": {
           "type": "string",
@@ -2210,7 +2210,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "position": {
           "type": "string",
@@ -2248,15 +2248,15 @@
           "properties": {
             "x": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "y": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "sw": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -2282,7 +2282,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "color": {
           "enum": [
@@ -2336,43 +2336,43 @@
           "properties": {
             "led1": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "led2": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "led3": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "led4": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "led5": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "led6": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "led7": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "led8": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "led9": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "led10": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -2422,15 +2422,15 @@
           "properties": {
             "red": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "green": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "blue": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -2470,7 +2470,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "count": {
           "type": "integer",
@@ -2508,15 +2508,15 @@
           "properties": {
             "step": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "dir": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "enable": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -2558,19 +2558,19 @@
           "properties": {
             "in1": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "in2": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "in3": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "in4": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -2610,15 +2610,15 @@
           "properties": {
             "ena": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "in1": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "in2": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -2644,7 +2644,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         }
       },
       "additionalProperties": false
@@ -2667,7 +2667,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         }
       },
       "additionalProperties": false
@@ -2690,7 +2690,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "codes": {
           "type": "object",
@@ -2720,7 +2720,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "codes": {
           "type": "object",
@@ -2750,7 +2750,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "active": {
           "enum": [
@@ -2788,7 +2788,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "active": {
           "enum": [
@@ -2824,7 +2824,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "through": {
           "type": "string",
@@ -2872,7 +2872,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "through": {
           "type": "string",
@@ -2913,7 +2913,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "through": {
           "type": "string",
@@ -2954,7 +2954,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "through": {
           "type": "string",
@@ -2995,7 +2995,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "through": {
           "type": "string",
@@ -3036,7 +3036,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "through": {
           "type": "string",
@@ -3077,7 +3077,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "through": {
           "type": "string",
@@ -3118,7 +3118,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "through": {
           "type": "string",
@@ -3160,7 +3160,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "active": {
           "enum": [
@@ -3190,7 +3190,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "active": {
           "enum": [
@@ -3227,35 +3227,35 @@
           "properties": {
             "in1": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "in2": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "in3": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "in4": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "in5": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "in6": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "in7": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "in8": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -3300,11 +3300,11 @@
           "properties": {
             "open": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "close": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -3358,11 +3358,11 @@
           "properties": {
             "open": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "close": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -3425,7 +3425,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "through": {
           "type": "string",
@@ -3459,7 +3459,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "through": {
           "type": "string",
@@ -3498,19 +3498,19 @@
           "properties": {
             "up": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "down": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "top": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "bottom": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -3578,11 +3578,11 @@
           "properties": {
             "extend": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "retract": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -3646,7 +3646,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         }
       },
       "additionalProperties": false
@@ -3677,19 +3677,19 @@
           "properties": {
             "ain1": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "ain2": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "bin1": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "bin2": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -3714,7 +3714,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "through": {
           "type": "string",
@@ -3749,7 +3749,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "stop_pulse": {
           "type": "string",
@@ -3785,7 +3785,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "through": {
           "type": "string",
@@ -3819,7 +3819,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "through": {
           "type": "string",
@@ -3855,7 +3855,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "pull": {
           "enum": [
@@ -3903,7 +3903,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "pull": {
           "enum": [
@@ -3950,7 +3950,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "min_pulse": {
           "type": "string",
@@ -3987,7 +3987,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "kind": {
           "enum": [
@@ -4017,7 +4017,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "wake": {
           "type": "boolean",
@@ -4044,7 +4044,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "active": {
           "enum": [
@@ -4077,7 +4077,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "active": {
           "enum": [
@@ -4111,7 +4111,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "active": {
           "enum": [
@@ -4145,7 +4145,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "pull": {
           "enum": [
@@ -4183,7 +4183,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "active": {
           "enum": [
@@ -4218,7 +4218,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "r_top": {
           "type": "string",
@@ -4259,7 +4259,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "r10": {
           "type": "string",
@@ -4303,7 +4303,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "r25": {
           "type": "string",
@@ -4347,7 +4347,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "dry": {
           "type": "string",
@@ -4384,7 +4384,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "supply": {
           "type": "string",
@@ -4414,7 +4414,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "supply": {
           "type": "string",
@@ -4451,7 +4451,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "supply": {
           "type": "string",
@@ -5050,7 +5050,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
         "address": {
           "type": "string",
@@ -5078,7 +5078,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         }
       },
       "additionalProperties": false
@@ -5101,7 +5101,7 @@
         },
         "pin": {
           "type": "string",
-          "pattern": "^GPIO[0-9]{1,2}$"
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         }
       },
       "additionalProperties": false
@@ -5133,19 +5133,19 @@
           "properties": {
             "cs": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "dc": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "busy": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "reset": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -5196,19 +5196,19 @@
           "properties": {
             "cs": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "dc": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "reset": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "backlight": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -5298,19 +5298,19 @@
           "properties": {
             "cs": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "dc": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "reset": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "backlight": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -5348,7 +5348,7 @@
           "properties": {
             "cs": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -5393,15 +5393,15 @@
           "properties": {
             "cs": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "reset": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "irq": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -5490,11 +5490,11 @@
           "properties": {
             "rx": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "tx": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -5564,11 +5564,11 @@
           "properties": {
             "rx": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "tx": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -5634,11 +5634,11 @@
           "properties": {
             "rx": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "tx": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -5681,11 +5681,11 @@
           "properties": {
             "rx": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "tx": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -5728,11 +5728,11 @@
           "properties": {
             "rx": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "tx": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -5776,15 +5776,15 @@
           "properties": {
             "ws": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "sck": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "sd": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false
@@ -5834,15 +5834,15 @@
           "properties": {
             "ws": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "sck": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             },
             "din": {
               "type": "string",
-              "pattern": "^GPIO[0-9]{1,2}$"
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
             }
           },
           "additionalProperties": false

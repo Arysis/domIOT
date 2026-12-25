@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..catalogue import pin_number
 from . import Env, OutputPart
 
 
@@ -15,7 +16,7 @@ class Model(OutputPart):
         self.active_low = part.get("active", "low") == "low"
         self.coil = self.param("coil_current", "A", "70 mA")
         pins = part.get("pins") or {}
-        self.gpios = {int(str(p).removeprefix("GPIO")): role for role, p in pins.items()}
+        self.gpios = {pin_number(p): role for role, p in pins.items()}
         self.on: set[int] = set()
 
     def pins(self) -> dict[int, str]:

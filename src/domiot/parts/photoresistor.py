@@ -17,7 +17,7 @@ class Model(AnalogPart):
     def volts(self, t_ns: int) -> float:
         fixed = self.param("resistor", "ohm", "10 kohm")
         ohms = self.ohms(self.env.world.at("light", t_ns))
-        return 3.3 * ohms / (fixed + ohms)
+        return self.env.supply * ohms / (fixed + ohms)
 
     def readings(self, t_ns: int) -> dict[str, float]:
         return {"light": self.env.world.at("light", t_ns), **super().readings(t_ns)}

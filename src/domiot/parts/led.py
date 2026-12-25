@@ -7,7 +7,6 @@ from typing import Any
 from . import OutputPart
 
 FORWARD_V = {"red": 2.0, "yellow": 2.1, "orange": 2.1, "green": 3.0, "blue": 3.0, "white": 3.0}
-RAIL_V = 3.3
 
 
 class Model(OutputPart):
@@ -26,7 +25,7 @@ class Model(OutputPart):
 
     def current(self) -> float:
         vf = FORWARD_V.get(self.color, 2.0)
-        return max(0.0, RAIL_V - vf) / self.resistor * self.brightness / 100
+        return max(0.0, self.env.supply - vf) / self.resistor * self.brightness / 100
 
     def state(self) -> dict[str, Any]:
         return {"brightness": round(self.brightness, 1), "color": self.color}

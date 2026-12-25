@@ -39,6 +39,7 @@ def _gpios(mask: int) -> list[int]:
 class Outputs:
     def __init__(self, project: dict, env: Env):
         types = catalogue.part_types()
+        self.board = catalogue.board_of(project)
         self.parts: list[OutputPart] = []
         for part in project.get("parts") or []:
             part_type = types.get(str(part.get("type")))
@@ -76,15 +77,17 @@ class Outputs:
         return bool(self.parts)
 
     def text(self) -> str:
+        name = self.board.pin_name
+
         def where(p: OutputPart) -> str:
             pins = p.pins()
             if len(pins) == 1:
-                return f"GPIO{next(iter(pins))}"
+                return name(next(iter(pins)))
             through = catalogue.feeds(p.part)
-            texts = [f"{role} GPIO{g}" for g, role in pins.items()]
+            texts = [f"{role} {name(g)}" for g, role in pins.items()]
             texts += [
-                f"{'' if role == 'pin' else role + ' '}through {name}{output and '.' + output}"
-                for role, (name, output) in through.items()
+                f"{'' if role == 'pin' else role + ' '}through {switch}{output and '.' + output}"
+                for role, (switch, output) in through.items()
             ]
             return ", ".join(texts)
 

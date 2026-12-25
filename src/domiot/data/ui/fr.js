@@ -19,7 +19,7 @@ const RULES = [
   ["Q is not text; if you meant text, put it in quotes", "« $1 » n'est pas du texte ; si c'en est, mets-le entre guillemets"],
   ["expected keys and values \\(key: value\\), not (.+)", "il faut des lignes « clé: valeur », pas $1"],
   ["expected a list \\(one '- ' line per item\\), not (.+)", "il faut une liste (une ligne « - » par élément), pas $1"],
-  ["Q is not a pin name.*", "« $1 » n'est pas un nom de broche : écris GPIO et un numéro, comme GPIO5"],
+  ["Q is not a pin name.*", "« $1 » n'est pas un nom de broche : écris GPIO et un numéro, comme GPIO5 (sur un Arduino, D5 ou A0)"],
   ["Q is not a valid project name.*", "« $1 » n'est pas un nom de projet : minuscules, chiffres et tirets"],
   ["Q is not a valid name.*", "« $1 » n'est pas un nom valable : minuscules, chiffres et _, avec une lettre au début"],
   ["Q is not a duration.*", "« $1 » n'est pas une durée : écris un nombre et une unité (us, ms, s, min, h, d), comme 30s ou 1.5h"],
@@ -49,18 +49,25 @@ const RULES = [
   ["invalid YAML: (.+)", "ce YAML n'est pas valable : $1"],
   ["expected a mapping.*", "il faut des lignes « clé: valeur »"],
   ["unknown board Q.*", "la carte « $1 » est inconnue"],
+  ["(ESPHome|ESP-IDF) does not run on (.+)", "$1 ne marche pas sur $2 : choisis le C++ (Arduino)"],
+  ["(.+) has no network", "la carte $1 n'a pas de réseau"],
+  ["on (.+), (\\w+) of UART(\\d) is always (\\w+)", "sur la carte $1, la broche $2 du port série $3 est toujours $4"],
+  ["on (.+), (\\w+) is always (\\w+)", "sur la carte $1, $2 est toujours la broche $3"],
+  ["(\\w+) is not played on (.+)", "« $1 » n'est pas simulé sur la carte $2"],
+  ["(.+) has no pull-down resistor inside: .*", "la carte $1 n'a pas de résistance pull-down : choisis « up », ou ajoute ta propre résistance avec pull_resistor"],
+  ["(\\w+) of (.+) only reads analog levels", "$1 de la carte $2 ne sert qu'à lire une tension"],
   ["(.+) is known but cannot be simulated yet.*Boards that can: (.+)", "$1 ne peut pas encore être simulée. Cartes possibles : $2"],
-  ["(GPIO\\d+) is already used by (.+)", "$1 est déjà prise par $2"],
-  ["(GPIO\\d+) does not exist on (.+?) \\(.*", "$1 n'existe pas sur la carte $2"],
-  ["(GPIO\\d+) is reserved on (.+?): (.+)", (m) => `${m[1]} n'est pas utilisable sur la carte ${m[2]} : ${note(m[3])}`],
-  ["(GPIO\\d+) is (.+): domIOT reads the firmware log there", (m) => `${m[1]} : ${note(m[2])}. domIOT y lit le journal du programme`],
-  ["on (.+), (GPIO\\d+) (.+)", (m) => `sur la carte ${m[1]}, ${m[2]} ${note(m[3])}`],
-  ["(GPIO\\d+) is a strapping pin that (.+): a pull-down holds it low.*Free pins that fit: (.+)", (m) => `${m[1]} sert au démarrage (${note(m[2])}) : tirée vers le GND, la carte ne démarrera pas. Broches possibles : ${m[3].replaceAll(" to ", " à ")}`],
-  ["(GPIO\\d+) is a strapping pin \\((.+)\\): make sure.*", (m) => `${m[1]} sert au démarrage (${note(m[2])}) : le composant ne doit pas changer son état à ce moment-là`],
-  ["(GPIO\\d+) is a strapping pin: (.+)", (m) => `${m[1]} sert au démarrage (${note(m[2])})`],
-  ["(GPIO\\d+) cannot wake the chip from deep sleep; wake-up pins on (.+): (.+)", "$1 ne peut pas réveiller la puce. Broches qui le peuvent : $3"],
-  ["(\\w+) needs an analog input and (GPIO\\d+) has none; ADC pins: (.+)", "il faut une entrée analogique, et $2 n'en est pas une. Broches possibles : $3"],
-  ["(GPIO\\d+) is on ADC(\\d): .*Other ADC pins: (.+)", "$1 est sur l'ADC$2, qui a des limites. Autres broches : $3"],
+  ["((?:GPIO|D|A)\\d+) is already used by (.+)", "$1 est déjà prise par $2"],
+  ["((?:GPIO|D|A)\\d+) does not exist on (.+?) \\(.*", "$1 n'existe pas sur la carte $2"],
+  ["((?:GPIO|D|A)\\d+) is reserved on (.+?): (.+)", (m) => `${m[1]} n'est pas utilisable sur la carte ${m[2]} : ${note(m[3])}`],
+  ["((?:GPIO|D|A)\\d+) is (.+): domIOT reads the firmware log there", (m) => `${m[1]} : ${note(m[2])}. domIOT y lit le journal du programme`],
+  ["on (.+), ((?:GPIO|D|A)\\d+) (.+)", (m) => `sur la carte ${m[1]}, ${m[2]} ${note(m[3])}`],
+  ["((?:GPIO|D|A)\\d+) is a strapping pin that (.+): a pull-down holds it low.*Free pins that fit: (.+)", (m) => `${m[1]} sert au démarrage (${note(m[2])}) : tirée vers le GND, la carte ne démarrera pas. Broches possibles : ${m[3].replaceAll(" to ", " à ")}`],
+  ["((?:GPIO|D|A)\\d+) is a strapping pin \\((.+)\\): make sure.*", (m) => `${m[1]} sert au démarrage (${note(m[2])}) : le composant ne doit pas changer son état à ce moment-là`],
+  ["((?:GPIO|D|A)\\d+) is a strapping pin: (.+)", (m) => `${m[1]} sert au démarrage (${note(m[2])})`],
+  ["((?:GPIO|D|A)\\d+) cannot wake the chip from deep sleep; wake-up pins on (.+): (.+)", "$1 ne peut pas réveiller la puce. Broches qui le peuvent : $3"],
+  ["(\\w+) needs an analog input and ((?:GPIO|D|A)\\d+) has none; ADC pins: (.+)", "il faut une entrée analogique, et $2 n'en est pas une. Broches possibles : $3"],
+  ["((?:GPIO|D|A)\\d+) is on ADC(\\d): .*Other ADC pins: (.+)", "$1 est sur l'ADC$2, qui a des limites. Autres broches : $3"],
   ["nothing drives its Q: give it a GPIO.*", "rien ne commande sa broche « $1 » : tire un fil jusqu'à la carte, ou jusqu'à la sortie d'un relais ou d'un MOSFET"],
   ["Q has a GPIO and a switch: keep one of them", "« $1 » est relié à la carte et à un relais : garde un seul des deux"],
   ["Q \\((.+)\\) is not a switch: .*", "« $1 » ne commande rien : prends un relais, un MOSFET ou un relais statique"],
@@ -187,7 +194,7 @@ const RULES = [
   // wokwi.py
   ["not JSON.*", "ce fichier n'est pas un diagram.json de Wokwi"],
   ["not a Wokwi diagram.*", "ce fichier n'est pas un schéma de Wokwi"],
-  ["the diagram has no ESP32 board", "ce schéma n'a pas de carte ESP32"],
+  ["the diagram has no ESP32 or Arduino board", "ce schéma n'a pas de carte ESP32 ou Arduino"],
   ["the board (\\S+) is not emulated by domiot: (.+)", "la carte $1 n'est pas simulée par domIOT. Cartes possibles : $2"],
   ["(\\S+): the colour (.+) is not one of domiot's, red instead", "$1 : la couleur $2 n'existe pas ici, rouge à la place"],
   ["(\\S+): on a second I2C bus.*", "$1 : sur un deuxième bus I2C, non repris"],
@@ -229,7 +236,7 @@ function fr(message) {
     });
     const groups = [said, ...quoted];
     if (typeof text === "function") return text(groups);
-    return text.replace(/\$(\d)/g, (_, n) => (groups[+n] ?? "").replaceAll(" to GPIO", " à GPIO")).replace(" (possibles : )", "");
+    return text.replace(/\$(\d)/g, (_, n) => (groups[+n] ?? "").replace(/ to (?=(?:GPIO|D|A)\d)/g, " à ")).replace(" (possibles : )", "");
   }
   return said;
 }

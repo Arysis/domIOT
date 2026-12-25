@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from domiot import catalogue, guides
-from domiot.newproject import create
+from domiot.newproject import TEMPLATES, create
 from domiot.project import check_project
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,9 +45,11 @@ def test_every_part_is_explained() -> None:
         assert ("code" in guide) == ("test" in guide), name
 
 
-@pytest.mark.parametrize("chip", ["c3", "s3", "esp32"])
+@pytest.mark.parametrize("chip", ["c3", "s3", "esp32", "uno", "mega"])
 @pytest.mark.parametrize("name", WITH_CODE)
 def test_each_example_makes_a_project_the_check_takes(tmp_path: Path, name: str, chip: str) -> None:
+    if not guides.runs_on(name, catalogue.boards()[TEMPLATES[chip].board].chip):
+        pytest.skip(f"no example of {name} for this chip")
     where = _tool().write(tmp_path, name, chip)
     result = check_project(str(where))
     assert not [i for i in result.issues if i.severity == "error"]

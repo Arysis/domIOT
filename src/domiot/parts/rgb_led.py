@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..catalogue import pin_number
 from . import OutputPart
 
 ROLES = ("red", "green", "blue")
@@ -19,7 +20,7 @@ class Model(OutputPart):
 
     def pins(self) -> dict[int, str]:
         pins = self.part.get("pins") or {}
-        return {int(str(pins[r]).removeprefix("GPIO")): r for r in ROLES if r in pins}
+        return {pin_number(pins[r]): r for r in ROLES if r in pins}
 
     def level(self, t_ns: int, role: str, high: bool) -> None:
         self.value[role] = 1.0 if high != self.anode else 0.0
@@ -28,7 +29,10 @@ class Model(OutputPart):
         self.value[role] = (100.0 - duty if self.anode else duty) / 100
 
     def current(self) -> float:
-        return sum(max(0.0, 3.3 - FORWARD_V[r]) / self.resistor * v for r, v in self.value.items())
+        return sum(
+            max(0.0, self.env.supply - FORWARD_V[r]) / self.resistor * v
+            for r, v in self.value.items()
+        )
 
     def rgb(self) -> tuple[int, int, int]:
         return tuple(round(255 * self.value[r]) for r in ROLES)  # type: ignore[return-value]

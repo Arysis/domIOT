@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..catalogue import pin_number
 from . import Env, OutputPart
 
 
@@ -15,7 +16,7 @@ class Model(OutputPart):
     def __init__(self, part: dict, env: Env):
         super().__init__(part, env)
         pins = part.get("pins") or {}
-        self.gpios = {int(str(p).removeprefix("GPIO")): role for role, p in pins.items()}
+        self.gpios = {pin_number(p): role for role, p in pins.items()}
         self.levels: dict[str, bool] = {}
         self.duty = 100.0 if "ena" not in pins else 0.0
 

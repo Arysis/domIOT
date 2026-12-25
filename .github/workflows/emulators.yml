@@ -1,0 +1,92 @@
+name: Emulators
+
+# The emulators of emulators/ (ADR 0025), built and tried on each system domIOT runs on.
+# A push that raises the VERSION of a Makefile also publishes the archives, as a
+# pre-release domiot-<name>-<version> with the sources they were built from (GPL);
+# then `python tools/pin_emulator.py domiot-<name>-<version>` makes domiot use it.
+on:
+  push:
+    paths: ["emulators/**", ".github/workflows/emulators.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emulators-${{ github.ref }}
+
+jobs:
+  build:
+    name: domiot-${{ matrix.name }} (${{ matrix.system }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [avr]
+        system: [x86_64-linux-gnu, aarch64-linux-gnu, x86_64-w64-mingw32, universal-apple-darwin]
+        include:
+          - {system: x86_64-linux-gnu, os: ubuntu-24.04}
+          - {system: aarch64-linux-gnu, os: ubuntu-24.04-arm}
+          - {system: x86_64-w64-mingw32, os: windows-2025}
+          # One program for both kinds of Macs, tried on the one GitHub has machines of
+          - {system: universal-apple-darwin, os: macos-15-intel}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Built and tried here
+        run: |
+          cd "emulators/${{ matrix.name }}"
+          make=make; exe=; cc=gcc
+          if [ "$RUNNER_OS" = macOS ]; then cc="clang -arch arm64 -arch x86_64"; fi
+          if [ "$RUNNER_OS" = Windows ]; then make="mingw32-make SHELL=bash"; exe=.exe; fi
+          $make CC="$cc" EXE=$exe
+          python test/test.py "$(ls build/*/domiot-${{ matrix.name }}$exe)"
+      - name: The archive
+        run: |
+          cd "emulators/${{ matrix.name }}"
+          mkdir -p out/domiot-emulators/bin
+          cp build/*/domiot-${{ matrix.name }}* out/domiot-emulators/bin/
+          cp COPYING README.md out/domiot-emulators/
+          version=$(sed -n 's/^VERSION = //p' Makefile)
+          tar -C out -cJf "domiot-${{ matrix.name }}-$version-${{ matrix.system }}.tar.xz" domiot-emulators
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: domiot-${{ matrix.name }}-${{ matrix.system }}
+          path: emulators/${{ matrix.name }}/*.tar.xz
+
+  publish:
+    name: Published, when its version is new
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: archives
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for folder in emulators/*/; do
+            name=domiot-$(basename "$folder")
+            version=$(sed -n 's/^VERSION = //p' "$folder/Makefile")
+            tag=$name-$version
+            if gh release view "$tag" > /dev/null 2>&1; then
+              echo "$tag is published already"; continue
+            fi
+            # With what it links to: the whole corresponding source (GPL, section 6)
+            make -C "$folder" sources
+            tar -C emulators --exclude=.git -cJf "$tag-sources.tar.xz" "$(basename "$folder")"
+            gh release create "$tag" "archives/$tag"-*.tar.xz "$tag-sources.tar.xz" \
+              --prerelease --target "$GITHUB_SHA" --title "$name $version" \
+              --notes "An emulator domIOT installs by itself (domiot emulator install). License and sources: see COPYING and $tag-sources.tar.xz."
+          done
