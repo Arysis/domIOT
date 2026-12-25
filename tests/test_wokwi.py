@@ -74,8 +74,8 @@ def test_an_arduino_diagram() -> None:
 
 
 def test_a_board_domiot_does_not_emulate_is_refused() -> None:
-    diagram = {"parts": [{"type": "wokwi-pi-pico", "id": "pico"}], "connections": []}
-    with pytest.raises(wokwi.WokwiError, match="no ESP32 or Arduino"):
+    diagram = {"parts": [{"type": "wokwi-attiny85", "id": "puce"}], "connections": []}
+    with pytest.raises(wokwi.WokwiError, match="no ESP32, Arduino or Pico"):
         wokwi.convert(diagram, "x")
 
 

@@ -25,6 +25,8 @@ BOARDS = {
     "wokwi-arduino-uno": "arduino-uno",
     "wokwi-arduino-nano": "arduino-nano",
     "wokwi-arduino-mega": "arduino-mega-2560",
+    "wokwi-pi-pico": "raspberry-pi-pico",
+    "board-pi-pico": "raspberry-pi-pico",
 }
 # What Wokwi's boards print by their pins, when it is not the GPIO's number
 _NAMED = {
@@ -130,7 +132,7 @@ def _board_pin(board: str, name: str) -> str | None:
     for text in (name, name.split(".")[0]):  # "G9.2" is a second pin of the same GPIO
         if text in named:
             return f"GPIO{named[text]}"
-        if m := re.fullmatch(r"(?:GPIO|IO|D|G)?(\d+)", text):
+        if m := re.fullmatch(r"(?:GPIO|IO|D|GP|G)?(\d+)", text):
             return f"GPIO{int(m.group(1))}"
     return None
 
@@ -160,11 +162,13 @@ def convert(diagram: dict[str, Any], name: str) -> Imported:
     boards = [
         p
         for p in by_id.values()
-        if str(p.get("type", "")).startswith(("board-", "wokwi-esp32", "wokwi-arduino-"))
+        if str(p.get("type", "")).startswith(
+            ("board-", "wokwi-esp32", "wokwi-arduino-", "wokwi-pi-pico")
+        )
     ]
     boards.sort(key=lambda p: _board_id(str(p["type"])) is None)  # some parts are "board-" too
     if not boards:
-        raise WokwiError("the diagram has no ESP32 or Arduino board")
+        raise WokwiError("the diagram has no ESP32, Arduino or Pico board")
     board_part = boards[0]
     board = _board_id(str(board_part["type"]))
     notes: list[str] = []

@@ -36,13 +36,15 @@ BINARY = "qemu-system-riscv32"
 # DomIOT-qemu's archives, one per QEMU target: the ESP32-C3 (riscv32) and the
 # classic ESP32 (xtensa, M10). The pin file lists the first under "assets", the
 # second under "assets_xtensa". Each emulator of this repository's emulators/ has its own
-# release, under "own": domiot-avr for Arduino's boards.
+# release, under "own": domiot-avr for Arduino's boards,
+# domiot-rp2040 for the Raspberry Pi Pico.
 TARGETS = {
     "riscv32": "qemu-system-riscv32",
     "xtensa": "qemu-system-xtensa",
     "avr": "domiot-avr",
+    "rp2040": "domiot-rp2040",
 }
-OWN = ("avr",)
+OWN = ("avr", "rp2040")
 MARKER = ".domiot-emulator.json"
 
 

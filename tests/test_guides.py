@@ -45,7 +45,7 @@ def test_every_part_is_explained() -> None:
         assert ("code" in guide) == ("test" in guide), name
 
 
-@pytest.mark.parametrize("chip", ["c3", "s3", "esp32", "uno", "mega"])
+@pytest.mark.parametrize("chip", ["c3", "s3", "esp32", "uno", "mega", "pico"])
 @pytest.mark.parametrize("name", WITH_CODE)
 def test_each_example_makes_a_project_the_check_takes(tmp_path: Path, name: str, chip: str) -> None:
     if not guides.runs_on(name, catalogue.boards()[TEMPLATES[chip].board].chip):

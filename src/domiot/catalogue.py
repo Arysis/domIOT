@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass, field
 from functools import cache
 from importlib import resources
+from typing import Any
 
 from . import units, yaml12
 
@@ -51,11 +52,25 @@ class Board:
     # {1: {"tx": "D18", "rx": "D19"}}; an ESP32 puts them on any pin
     buses: dict[str, dict[str, str]] = field(default_factory=dict)
     uarts: dict[int, dict[str, str]] = field(default_factory=dict)
+    # A Pico's: the pins each of its I2Cs, SPIs and UARTs can take, {"i2c": {0: {"sda": [...]}}}
+    units: dict[str, dict[int, dict[str, list[str]]]] = field(default_factory=dict)
 
     @property
     def arduino(self) -> bool:
         """One of Arduino's AVR boards: D13, A0, 5 V, no Wi-Fi."""
         return self.chip.startswith("atmega")
+
+    @property
+    def networked(self) -> bool:
+        """An ESP32: it has a network, ESPHome and ESP-IDF."""
+        return self.chip.startswith("esp")
+
+    def unit_of(self, kind: str, pins: dict[str, Any]) -> int | None:
+        """Which of its I2Cs, SPIs or UARTs takes these pins, by role; None: no one."""
+        for number, roles in self.units[kind].items():
+            if all(pins[role] in taken for role, taken in roles.items() if pins.get(role)):
+                return number
+        return None
 
     def pin_name(self, number: int) -> str:
         """What the board calls a pin: 5 is GPIO5 or D5, 100 is A0."""
@@ -141,6 +156,7 @@ def boards() -> dict[str, Board]:
             supply=float(units.parse(str(data.get("supply", "3.3 V"))).to("V")),
             buses=dict(data.get("buses") or {}),
             uarts=dict(data.get("uarts") or {}),
+            units=dict(data.get("units") or {}),
         )
     return result
 

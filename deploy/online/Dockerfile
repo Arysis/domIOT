@@ -34,7 +34,7 @@ RUN if [ "$TOOLS" = yes ]; then \
       mkdir -p /visitor/tools; \
       ln -s /opt/tools/platformio /visitor/tools/platformio; \
       export PLATFORMIO_CORE_DIR=/visitor/tools/platformio; \
-      for chip in c3 s3 esp32 uno nano mega; do domiot prepare arduino --chip $chip; done; \
+      for chip in c3 s3 esp32 uno nano mega pico; do domiot prepare arduino --chip $chip; done; \
       rm -rf /opt/tools/platformio/.cache; \
     fi
 RUN chmod -R a+rX /opt/tools && useradd --uid 10001 --no-create-home visitor && mkdir -p /visitor

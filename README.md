@@ -443,6 +443,14 @@ on an ESP32; there is no network, so no MQTT and no Home Assistant. The emulator
 [domiot-avr](emulators/avr/README.md)
 ([ADR 0025](docs/adr/0025-arduino-avr.md)).
 
+### A Raspberry Pi Pico
+
+`domiot new blink --firmware arduino --chip pico` makes a C++ project for a Pico, with Earle
+Philhower's Arduino core: a button on GPIO14 lights the LED on GPIO15. Both cores and the state
+machines run; there is no network. Each I2C, SPI and serial port of the chip takes some pins
+only, and `domiot check` says which. The emulator is [domiot-rp2040](emulators/rp2040/README.md)
+([ADR 0027](docs/adr/0027-raspberry-pi-pico.md)).
+
 ### A Minitel on a classic ESP32
 
 The `esp32-devkitc-v4` board runs a classic ESP32 (`qemu-system-xtensa`). A `minitel`
@@ -499,9 +507,9 @@ assistant in ESPHome ([ADR 0019](docs/adr/0019-esp32-s3-and-voice.md)).
 ### From a Wokwi circuit
 
 `domiot import-wokwi diagram.json` writes a `domiot.yaml` from a Wokwi project: the
-board (17 of Wokwi's ESP32, ESP32-S3 and ESP32-C3 boards, and the Arduino Uno, Nano
-and Mega), and each part it knows (LEDs,
-buttons, switches, potentiometers, joystick, encoder, relays, servo, buzzer, WS2812, the
+board (17 of Wokwi's ESP32, ESP32-S3 and ESP32-C3 boards, the Arduino Uno, Nano
+and Mega, and the Pi Pico), and each part it knows (LEDs, buttons,
+ switches, potentiometers, joystick, encoder, relays, servo, buzzer, WS2812, the
 common sensors, and the I2C and SPI screens), on the GPIO its wires reach. It says what it left out. The firmware next to the diagram becomes the
 project's (`platformio.ini`, an ESP-IDF `CMakeLists.txt`, an ESPHome YAML); for a bare
 `sketch.ino`, give the merged image as `firmware.bin`. Then add a scenario.

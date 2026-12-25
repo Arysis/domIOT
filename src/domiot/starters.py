@@ -22,12 +22,15 @@ FREE = {
     "uno": _ARDUINO,
     "nano": _ARDUINO,
     "mega": _ARDUINO,
+    "pico": ["GPIO6", "GPIO7", "GPIO10", "GPIO11", "GPIO12", "GPIO13", "GPIO2"],
 }
 ANALOG = {chip: ["A0", "A1", "A2", "A3"] for chip in ("uno", "nano", "mega")}
+ANALOG["pico"] = ["GPIO26", "GPIO27", "GPIO28"]
 BUSES = {
     "c3": {"i2c": ("GPIO6", "GPIO7"), "spi": ("GPIO6", "GPIO7", "GPIO0")},
     "s3": {"i2c": ("GPIO8", "GPIO9"), "spi": ("GPIO12", "GPIO11", "GPIO13")},
     "esp32": {"i2c": ("GPIO21", "GPIO22"), "spi": ("GPIO14", "GPIO13", "GPIO27")},
+    "pico": {"i2c": ("GPIO4", "GPIO5"), "spi": ("GPIO18", "GPIO19", "GPIO16")},
 }
 ROLES = {"i2c": ("sda", "scl"), "spi": ("sclk", "mosi", "miso")}
 NAMES = Path(__file__).parent / "data" / "ui" / "fr.json"
@@ -73,6 +76,9 @@ def wire(pid: str, kind: str, chip: str, project: dict[str, Any], free: FreePins
     board = catalogue.boards()[newproject.TEMPLATES[chip].board]
     if "uart" in spec.params and (own := board.uarts.get(spec.params["uart"].get("default"))):
         part["pins"] = dict(own)  # a Mega's serial ports have their own pins
+    if "uart" in spec.params and board.units:
+        able = board.units["uart"][spec.params["uart"].get("default")]
+        part["pins"] = {role: pins[0] for role, pins in able.items()}
     if spec.bus:
         part["bus"] = f"{spec.bus}0"
         project["buses"] = {part["bus"]: {"type": spec.bus, **bus_pins(spec.bus, chip)}}

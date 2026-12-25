@@ -48,7 +48,7 @@ check above with it.
 
 | | |
 | --- | --- |
-| Programs | C++ (Arduino) on ESP32-C3, ESP32-S3, ESP32, Arduino Uno, Nano and Mega |
+| Programs | C++ (Arduino) on ESP32-C3, ESP32-S3, ESP32, Arduino Uno, Nano and Mega, Raspberry Pi Pico |
 | Libraries | those of the parts' examples; there is no network to get others |
 | Not there | ESPHome, Home Assistant, systems of several devices |
 | Memory, processors | 2 GB with the files, 2 processors, 512 processes |

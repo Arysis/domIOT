@@ -14,7 +14,7 @@ from functools import cache
 from importlib import resources
 from typing import Any
 
-from . import avr, catalogue, units, yaml12
+from . import avr, catalogue, rp2040, units, yaml12
 from .run import active_high
 
 SKETCH = re.compile(r"\.(cpp|ino)$")
@@ -141,7 +141,9 @@ def values(part: dict[str, Any], project: dict[str, Any]) -> dict[str, Any]:
         out.update(
             {role: catalogue.in_code(bus[role]) if bus.get(role) else "-1" for role in _ROLES[kind]}
         )
-        out["wire"] = "Wire" if rank == 0 else f"Wire{rank}"
+        if catalogue.board_of(project).units:  # the pins say which one it is
+            rank = catalogue.board_of(project).unit_of(kind, bus) or 0
+        out["wire"], out["spi"] = (x if rank == 0 else f"{x}{rank}" for x in ("Wire", "SPI"))
     if "width" in out and "height" in out:  # a screen: 1 when it is wider than tall
         out["rotation"] = 1 if out["width"] > out["height"] else 0
         out["narrow"], out["wide"] = sorted((out["width"], out["height"]))
@@ -149,16 +151,27 @@ def values(part: dict[str, Any], project: dict[str, Any]) -> dict[str, Any]:
     board = catalogue.board_of(project)
     out["supply"], out["supply_text"] = board.supply, f"{board.supply:g} V".replace(".", ",")
     # The highest voltage it reads well (mV): an ESP32's ADC is not straight above
-    out["adc_max"] = round(board.supply * 1000) if board.arduino else 2450
+    out["adc_max"] = 2450 if board.networked else round(board.supply * 1000)
     pull = None if part.get("pull_resistor") else part.get("pull")
     out["mode"] = {"up": "INPUT_PULLUP", "down": "INPUT_PULLDOWN"}.get(str(pull), "INPUT")
     return out
+
+
+# The Pico's core is told a bus's pins one by one
+_PICO_BUSES = {
+    "i2c": ("wire", {"SDA": "sda", "SCL": "scl"}),
+    "spi": ("spi", {"SCK": "sclk", "RX": "miso", "TX": "mosi"}),
+}
 
 
 def _begin_bus(part: dict[str, Any], v: dict[str, Any], board: catalogue.Board) -> str:
     if board.arduino:  # its buses have their own pins
         port = v["wire"] if catalogue.part_types()[part["type"]].bus == "i2c" else "SPI"
         return f"{port}.begin();"
+    if board.units:
+        name, roles = _PICO_BUSES[str(catalogue.part_types()[part["type"]].bus)]
+        lines = [f"{v[name]}.set{to}({v[role]});" for to, role in roles.items() if v[role] != "-1"]
+        return "\n".join([*lines, f"{v[name]}.begin();"])
     if catalogue.part_types()[part["type"]].bus == "i2c":
         return f"{v['wire']}.begin({v['sda']}, {v['scl']});  // SDA, SCL"
     return f"SPI.begin({v['sclk']}, {v['miso']}, {v['mosi']});  // SCK, MISO, MOSI"
@@ -339,6 +352,8 @@ def insert(
     everything = "".join(str(code.get(k) or "") for k in ("globals", "setup", "loop"))
     if v.get("wire", "Wire") != "Wire" and "$wire" not in everything:
         raise GuideError(f"the library of {part['id']} only knows the first I2C bus")
+    if v.get("spi", "SPI") != "SPI":
+        raise GuideError(f"the library of {part['id']} only knows the first SPI bus")
     crlf = "\r\n" in sketch
     text = sketch.replace("\r\n", "\n")
     title = _title(part, names)
@@ -358,12 +373,14 @@ def insert(
     headers, libraries = list(code.get("includes") or []), list(code.get("libraries") or [])
     if board.arduino:
         _check_interrupts(part, board, [*before_setup, *setup_lines])
+    if not board.networked:  # the examples are written for an ESP32
+        dialect = avr if board.arduino else rp2040
         before_setup, setup_lines, loop_lines = (
-            avr.sketch("\n".join(x), board).splitlines()
+            dialect.sketch("\n".join(x), board).splitlines()
             for x in (before_setup, setup_lines, loop_lines)
         )
-        headers = [avr.HEADERS.get(x, x) for x in headers]
-        libraries = [avr.LIBRARIES.get(x, x) for x in libraries]
+        headers = [y for x in headers if (y := dialect.HEADERS.get(x, x))]
+        libraries = [y for x in libraries if (y := dialect.LIBRARIES.get(x, x))]
     text = _append(text, "loop", loop_lines, title)
     text = _append(text, "setup", setup_lines, title)
     text = _before_setup(text, before_setup, title)

@@ -57,15 +57,17 @@ class Chip:
     wifi_model: str = ""
     efuse: bool = False  # domiot writes its eFuse file (the MAC ESPHome needs)
     sleep: bool = True  # its RTC skips deep sleeps on the virtual clock (domIOT's port)
+    program: str = ""  # domIOT's own emulators boot PlatformIO's file: firmware<program>
 
     @property
-    def avr(self) -> bool:
-        return self.target == "avr"
+    def own(self) -> bool:
+        """Played by an emulator of domIOT's, in emulators/, not by QEMU."""
+        return bool(self.program)
 
     @property
     def image(self) -> str:
-        """What its emulator boots: a flash image, or an Arduino's Intel HEX file."""
-        return "firmware.hex" if self.avr else "flash.bin"
+        """What its emulator boots: a flash image, or the program."""
+        return f"firmware{self.program}" if self.own else "flash.bin"
 
 
 CHIPS = {
@@ -85,8 +87,10 @@ CHIPS = {
         "esp32s3", "open_eth", True, sleep=False,
     ),
     # Arduino's boards (ADR 0025): domiot-avr, in emulators/avr/
-    "atmega328p": Chip("atmega328p", "avr", "domiot-avr", sleep=False),
-    "atmega2560": Chip("atmega2560", "avr", "domiot-avr", sleep=False),
+    "atmega328p": Chip("atmega328p", "avr", "domiot-avr", sleep=False, program=".hex"),
+    "atmega2560": Chip("atmega2560", "avr", "domiot-avr", sleep=False, program=".hex"),
+    # The Raspberry Pi Pico (ADR 0027): domiot-rp2040, in emulators/rp2040/
+    "rp2040": Chip("rp2040", "rp2040", "domiot-rp2040", sleep=False, program=".bin"),
 }  # fmt: skip
 C3 = CHIPS["esp32c3"]
 QEMU_NAME = C3.qemu
@@ -241,10 +245,10 @@ def flash_parts(metadata: dict[str, Any], chip: Chip = C3) -> list[tuple[int, Pa
     The same images and addresses as PlatformIO's own upload: the bootloader, the
     partition table and what the framework adds (boot_app0.bin for Arduino,
     ota_data_initial.bin for an ESP-IDF project with OTA), then the application at
-    the offset of its partition. An Arduino has its program only.
+    the offset of its partition. An Arduino or a Pico has its program only.
     """
-    if chip.avr:
-        return [(0, Path(metadata["prog_path"]).with_suffix(".hex"))]
+    if chip.own:
+        return [(0, Path(metadata["prog_path"]).with_suffix(chip.program))]
     extra = metadata.get("extra") or {}
     parts = [(_offset(i["offset"]), Path(i["path"])) for i in extra.get("flash_images") or []]
     app = Path(metadata["prog_path"]).with_suffix(".bin")
@@ -279,13 +283,15 @@ def _copy_program(program: Path, out: Path) -> None:
 
 def ready_flash(image: Path, cache: Path, chip: Chip = C3) -> Path:
     """A flash image QEMU accepts: exactly 4 MB. A smaller merged image (ESPHome's
-    firmware.factory.bin, idf.py merge-bin) is padded into the cache. An Arduino's is its
-    program in Intel HEX, as it is."""
+    firmware.factory.bin, idf.py merge-bin) is padded into the cache. An Arduino's or a
+    Pico's is its program, as it is."""
     if not image.is_file():
         raise SetupError(f"flash image not found: {image}")
-    if chip.avr:
-        if image.suffix.lower() != ".hex":
-            raise SetupError(f"{image.name} is not a program for this board: give its .hex file")
+    if chip.own:
+        if image.suffix.lower() != chip.program:
+            raise SetupError(
+                f"{image.name} is not a program for this board: give its {chip.program} file"
+            )
         return image
     size = image.stat().st_size
     if size == FLASH_SIZE:
@@ -437,7 +443,7 @@ def build_firmware(
     always: bool = False,
 ) -> tuple[Path, list[tuple[int, Path]]]:
     """Build with PlatformIO and merge the images into one 4 MB flash image, or take the
-    program of an Arduino.
+    program of an Arduino or a Pico.
 
     The image is kept in the cache (cache/<env>/). When nothing changed since it
     was built, it is used as it is, unless always; without PlatformIO the last one is.
@@ -457,7 +463,7 @@ def build_firmware(
         sources = pio.sources() if build else None
         if build:
             same = not always and pio.record.matches("sources", sources)
-            whole = image.is_file() and (chip.avr or image.stat().st_size == FLASH_SIZE)
+            whole = image.is_file() and (chip.own or image.stat().st_size == FLASH_SIZE)
             if same and whole:
                 say("The firmware has not changed since its last build: using it")
                 return image, pio.last_parts()
@@ -469,7 +475,7 @@ def build_firmware(
                 f"no firmware in {parts[-1][1].parent}: build it (domiot build), "
                 "or give a ready flash image with --flash"
             )
-        if chip.avr:
+        if chip.own:
             _copy_program(parts[-1][1], image)
         else:
             merge_flash(parts, image)
@@ -730,10 +736,11 @@ def qemu_command(
 ) -> list[str]:
     """QEMU's command line; it connects to domiot's port (QmpListener), for QMP or
     for the bridge."""
-    if chip.avr:
+    if chip.own:
         if link != "bridge":
             raise SetupError("this board is played over the bridge only (--link bridge)")
-        return [str(qemu), "--mcu", chip.name, "--port", str(port), *(extra or []), str(flash)]
+        mcu = ["--mcu", chip.name] if chip.target == "avr" else []
+        return [str(qemu), *mcu, "--port", str(port), *(extra or []), str(flash)]
     dev = chip.device
     cmd = [
         str(qemu),
@@ -903,7 +910,7 @@ class Machine:
     ) -> None:
         """Serial lines as stamped events; idle time at once or in real time. The
         raw UARTs (a Minitel, M10) send their bytes as they are, over the bridge.
-        wiring: what an Arduino's emulator wants to know of the parts (domiot.avr)."""
+        wiring: what domIOT's own emulators want to know of the parts (domiot.wiring)."""
         wiring = wiring or {}
         if self.bridge is not None:
             if raw_uarts:

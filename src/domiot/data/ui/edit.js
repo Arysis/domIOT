@@ -2230,7 +2230,7 @@ function fillPicker() {
 function fillBoards() {
   const option = ([id, b]) => make("option", { value: id }, `${b.name}${b.emulated ? "" : T(" (pas encore simulée)")}`);
   const known = Object.entries(cat.boards).sort((x, y) => x[1].name.localeCompare(y[1].name));
-  const groups = Object.entries({ esp32: "ESP32", esp32s3: "ESP32-S3", esp32c3: "ESP32-C3", esp32c6: "ESP32-C6", atmega328p: "Arduino (ATmega328P)", atmega2560: "Arduino (ATmega2560)" })
+  const groups = Object.entries({ esp32: "ESP32", esp32s3: "ESP32-S3", esp32c3: "ESP32-C3", esp32c6: "ESP32-C6", atmega328p: "Arduino (ATmega328P)", atmega2560: "Arduino (ATmega2560)", rp2040: "Raspberry Pi (RP2040)" })
     .map(([chip, name]) => make("optgroup", { label: name }, ...known.filter(([, b]) => b.chip === chip).map(option)));
   if (!cat.boards[project.board]) groups.unshift(option([project.board, { name: project.board, emulated: false }]));
   $("board").replaceChildren(...groups);

@@ -41,6 +41,7 @@ What the emulator runs:
 | `esp32-s3-devkitc-1` | ESP32-S3 | emulated Ethernet (OPENETH) | no | ESPHome |
 | `arduino-uno`, `arduino-nano`, `arduino-pro-mini` | ATmega328P, 5 V | none | power-down, watchdog and interrupts | Arduino |
 | `arduino-mega-2560` | ATmega2560, 5 V | none | power-down, watchdog and interrupts | Arduino |
+| `raspberry-pi-pico` | RP2040, two cores | none | waits (`delay`, interrupts), watchdog | Arduino |
 
 On an Arduino, a pin has its printed name: `pin: D13`, `pin: A0`.
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from domiot import adc, avr, catalogue, yaml12
+from domiot import adc, avr, catalogue, wiring, yaml12
 from domiot.newproject import create
 from domiot.project import check_project
 from domiot.yamltext import to_yaml
@@ -64,7 +64,7 @@ def test_what_the_emulator_is_told() -> None:
         ],
     }
     project["parts"][3]["pins"]["rx"] = "D4"
-    told = avr.wiring(project)
+    told = wiring.wiring(project)
     assert told["pulse_pins"][-1] == 9
     assert [p["gpio"] for p in told["timing_pins"]] == [101]
     assert told["soft_uarts"] == [{"uart": 1, "baud": 9600, "tx": 3, "rx": 4}]
@@ -79,7 +79,7 @@ def test_the_megas_uarts_have_their_pins(tmp_path: Path) -> None:
         project["parts"] = [{"id": "a", "type": "gps", "uart": 1, "pins": pins}]
         file.write_text(to_yaml(project), encoding="utf-8")
         assert (not check_project(tmp_path / "p").issues) == good
-        assert avr.wiring(project)["soft_uarts"] == []
+        assert wiring.wiring(project)["soft_uarts"] == []
 
 
 def test_the_pins_and_their_numbers() -> None:

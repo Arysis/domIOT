@@ -491,9 +491,9 @@ void iic_write(int n, u32 offset, u32 value)
         if (!iics[n].on || value & 2) {   /* off, or told to give up */
             timer_stop(&iics[n].done);
             iics[n].busy = false;
-            if (iics[n].active || value & 2) {
+            if (value & 2) {
                 iic_abort(n, 1 << 16);
-            }
+            }                      /* or, between a write and its read, the bus is kept */
             iics[n].command_count = iics[n].got_count = 0;
         }
     } else if (offset < 0x100) {

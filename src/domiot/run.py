@@ -40,8 +40,8 @@ from pathlib import Path
 from typing import IO, Any
 
 from . import api as control
+from . import broker as mqtt
 from . import (
-    avr,
     catalogue,
     controls,
     emulator,
@@ -52,9 +52,9 @@ from . import (
     runview,
     sensors,
     services,
+    wiring,
     wsock,
 )
-from . import broker as mqtt
 from . import homeassistant as hass
 from . import scenario as grammar
 from .parts import Env, microphone, minitel, rc522, receiver
@@ -262,7 +262,7 @@ def rest_levels(project: dict) -> dict[int, bool]:
     for part in project.get("parts") or []:
         if part.get("type") in PIN_ACTIONS and "pin" in part:
             levels[catalogue.pin_number(part["pin"])] = not active_high(part)
-        if part.get("type") == "ir_receiver" and catalogue.board_of(project).arduino:
+        if part.get("type") == "ir_receiver" and not catalogue.board_of(project).networked:
             # An ESP32's emulator does so itself: the module's output is high between marks
             levels[catalogue.pin_number(part["pin"])] = True
         levels.update(controls.rest(part))
@@ -690,7 +690,7 @@ def _run(opts: Options, the_plan: _Plan, log: Log) -> int:
     setup = ha_setup(the_plan.project, opts.project, log.clock.start, log.say)
     setup.esphome = _esphome_config(the_plan.project, opts.project)
     player.services = _Services(
-        opts, inbox, player.ntp_now, setup, log.folder, network=not player.board.arduino
+        opts, inbox, player.ntp_now, setup, log.folder, network=player.board.networked
     )
     if opts.api:
         player.api = control.Server(
@@ -905,7 +905,7 @@ class _Player:
         )
         log.say(f"  emulator  {qemu}")
         log.say(f"  firmware  {firmware_text}")
-        if self.board.arduino:
+        if not self.board.networked:
             log.say("  network   none on this board")
         else:
             self.network_header()
@@ -1399,8 +1399,8 @@ class _Player:
         """Play until the end (True) or until QEMU exits (False)."""
         machine = self.machine
         raw_uarts = self.outputs.raw_uarts() if self.outputs else None
-        wiring = avr.wiring(self.plan.project) if self.chip_spec.avr else None
-        machine.setup(self.opts.fast_idle, raw_uarts, wiring)
+        told = wiring.wiring(self.plan.project) if self.chip_spec.own else None
+        machine.setup(self.opts.fast_idle, raw_uarts, told)
         for pin, level in rest_levels(self.plan.project).items():
             machine.set_pin(pin, level)
             self.levels[pin] = level
