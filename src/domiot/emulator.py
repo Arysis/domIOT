@@ -297,7 +297,7 @@ def ready_flash(image: Path, cache: Path, chip: Chip = C3) -> Path:
     if size == FLASH_SIZE:
         return image
     if size > FLASH_SIZE:
-        raise SetupError(f"{image} is larger than the 4 MB flash of the ESP32-C3 emulated")
+        raise SetupError(f"{image} is larger than the 4 MB flash of the emulated {chip.name}")
     data = image.read_bytes()
     padded = cache / "images" / f"{image.stem}-{hashlib.sha256(data).hexdigest()[:12]}.bin"
     if not padded.is_file():
