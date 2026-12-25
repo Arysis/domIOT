@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import socket
+import threading
 
 import pytest
 
@@ -22,8 +23,11 @@ def test_a_message_comes_back_whole(size: int) -> None:
     server, page = _pair()
     text = "é".join("x" * (size // 2 + 1) for _ in range(2))[:size]
     client = wsock.Connection(page, client=True)
-    client.send(text)
+    # Sent while it is read: a Mac's socket holds 8 KB
+    sending = threading.Thread(target=client.send, args=(text,))
+    sending.start()
     assert server.receive() == text
+    sending.join(10)
 
 
 def test_masking_twice_gives_the_same() -> None:
