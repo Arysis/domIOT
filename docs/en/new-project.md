@@ -25,7 +25,10 @@ category; click one, then wire its pins to the board's and fill in its settings.
 supply wires (3V3, 5V, GND) are drawn by themselves; `domiot check` runs as you draw.
 A pump or a lamp can also go to the output of a relay or a MOSFET (`through: relais.no`), and
 "Montage" has a breadboard: drop the parts on it, and wire from hole to hole.
-Ctrl+S saves the code, `domiot.yaml` and `editor.json` (where the parts are on the plan);
+A wire goes where you put it: click it, then drag a stretch or one of its points; a double
+click adds or removes a point, and its settings change its colour or bring the automatic path
+back. The plan's "?" button sums this up.
+Ctrl+S saves the code, `domiot.yaml` and `editor.json` (where the parts and the wires are on the plan);
 when the wiring changed, only the lines of `domiot.yaml` that say it change, so its comments
 stay. If the file was changed elsewhere meanwhile (another page, a text editor), the studio
 asks which version to keep. The ▶ button saves and plays a scenario: the parts show their state on the plan, sliders set

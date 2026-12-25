@@ -25,6 +25,13 @@ project files or the API, and says so here).
 - Optional accounts in the online studio (ADR 0026): a name and a password, without an e-mail
   address, keep the projects from one device to the next. `domiot online --accounts FILE`.
 - The MAX17048 battery gauge answers on I2C, from the run's battery.
+- The studio's cables go where you put them: drag a stretch or a point of one, double-click to
+  add or remove a point, choose its colour, or bring the automatic path back. The supply
+  cables too. It is kept in `editor.json`; `domiot.yaml` does not change. A cable is also
+  made in clicks: a pin, a click for each point, the other pin.
+- In the studio: redo (Ctrl+Y), duplicate a part (Ctrl+D), move it with the arrows, and a "?"
+  button that sums up how to use the plan. The cables of the selected part stand out from
+  the others, and the settings no longer cover the part they are about.
 
 ### Changed
 

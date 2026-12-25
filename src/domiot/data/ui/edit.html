@@ -12,6 +12,7 @@
   <script src="/codemirror.js" defer></script>
   <script src="/code.js" nonce="{{nonce}}" defer></script>
   <script src="/breadboard.js" defer></script>
+  <script src="/cables.js" defer></script>
   <script src="/edit.js" defer></script>
 </head>
 <body>
@@ -25,6 +26,9 @@
     <symbol id="i-pause" viewBox="0 0 24 24"><path class="thick" d="M9 6v12M15 6v12"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></symbol>
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M15 5.5V4H4v11h1.5"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4.6 2.5c-1 .7-1.6 1.2-1.6 2.5M12 17.5v.1"/></symbol>
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
     <symbol id="i-turn" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v4h-4"/></symbol>
@@ -65,6 +69,25 @@
       <button id="account-go" class="primary" type="submit"></button>
       <div id="account-links"></div>
       <button id="account-close" type="button">Fermer</button>
+    </form>
+  </dialog>
+  <dialog id="keys-box" aria-labelledby="keys-title">
+    <form method="dialog" class="card">
+      <h2 id="keys-title">Se servir du plan</h2>
+      <dl>
+        <dt>Relier deux broches</dt><dd>Tire de l'une à l'autre, ou clique sur l'une puis sur l'autre. Entre les deux, chaque clic pose un point du câble.</dd>
+        <dt>Ranger un câble</dt><dd>Clique dessus, puis tire sur un tronçon ou sur un point. Un double-clic ajoute ou retire un point.</dd>
+        <dt>Retrouver un câble</dt><dd>Choisis un composant : ses câbles restent nets, les autres s'effacent.</dd>
+        <dt>Se déplacer</dt><dd>Tire le fond du plan, et zoome avec la molette ou deux doigts.</dd>
+        <dt><kbd>Ctrl+Z</kbd> <kbd>Ctrl+Y</kbd></dt><dd>Annuler, rétablir</dd>
+        <dt><kbd>Ctrl+D</kbd></dt><dd>Dupliquer le composant choisi</dd>
+        <dt><kbd>R</kbd></dt><dd>Tourner le composant choisi</dd>
+        <dt><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></dt><dd>Déplacer un peu ce qui est choisi</dd>
+        <dt><kbd>Suppr</kbd></dt><dd>Supprimer ce qui est choisi</dd>
+        <dt><kbd>Échap</kbd></dt><dd>Lâcher le câble, ou ne plus rien choisir</dd>
+        <dt><kbd>Ctrl+Entrée</kbd></dt><dd>Lancer ou arrêter la simulation</dd>
+      </dl>
+      <button class="primary" type="submit">Fermer</button>
     </form>
   </dialog>
   <section id="full" class="login" hidden>
@@ -237,9 +260,11 @@
           <span class="grow"></span>
           <div class="group">
             <button id="undo" aria-label="Annuler" title="Annuler (Ctrl+Z)" disabled><svg><use href="#i-undo"/></svg></button>
+            <button id="redo" aria-label="Rétablir" title="Rétablir (Ctrl+Y)" disabled><svg><use href="#i-redo"/></svg></button>
             <button id="zoom-out" aria-label="Dézoomer" title="Dézoomer"><svg><use href="#i-minus"/></svg></button>
             <button id="zoom-in" aria-label="Zoomer" title="Zoomer"><svg><use href="#i-plus"/></svg></button>
             <button id="fit" aria-label="Tout voir" title="Tout voir"><svg><use href="#i-fit"/></svg></button>
+            <button id="help" aria-label="Aide du plan" title="Aide du plan (?)"><svg><use href="#i-help"/></svg></button>
           </div>
         </div>
         <p id="run-note" role="status" hidden></p>
@@ -254,6 +279,7 @@
         <div id="hint" hidden></div>
         <aside id="inspector" aria-label="Réglages" hidden>
           <div class="bar"><h2 id="form-title"></h2><span id="form-kind" class="muted"></span><span class="grow"></span>
+            <button id="copy" class="icon" aria-label="Dupliquer" title="Dupliquer (Ctrl+D)"><svg><use href="#i-copy"/></svg></button>
             <button id="turn" class="icon" aria-label="Tourner" title="Tourner (R)"><svg><use href="#i-turn"/></svg></button>
             <button id="remove" class="icon" aria-label="Supprimer" title="Supprimer (Suppr)"><svg><use href="#i-trash"/></svg></button>
             <button id="unselect" class="icon" aria-label="Fermer" title="Fermer (Échap)"><svg><use href="#i-close"/></svg></button></div>

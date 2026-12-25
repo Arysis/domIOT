@@ -229,12 +229,12 @@ function drawBreadboard(layers, key) {
   });
 }
 
-// A jumper wire between two holes: it hangs a little
+// A jumper wire between two holes: it hangs a little. The points of its curve
 function hanging(a, b) {
   const sag = Math.min(26, 6 + Math.hypot(a.x - b.x, a.y - b.y) / 7);
   const flat = Math.abs(a.y - b.y) < Math.abs(a.x - b.x);
   const [mx, my] = [(a.x + b.x) / 2 + (flat ? 0 : sag), (a.y + b.y) / 2 + (flat ? sag : 0)];
-  return `M${a.x} ${a.y}Q${mx} ${my} ${b.x} ${b.y}`;
+  return [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => i / 8).map((t) => [a.x, a.y].map((v, k) => (1 - t) ** 2 * v + 2 * t * (1 - t) * [mx, my][k] + t * t * [b.x, b.y][k]));
 }
 
 // The hole of a + or - line that has this supply, near a leg

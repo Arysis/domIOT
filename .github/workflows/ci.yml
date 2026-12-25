@@ -88,6 +88,9 @@ jobs:
       - name: Wires between parts and the breadboard, with the mouse
         timeout-minutes: 10
         run: python3 tests/e2e/studio_wires.py --screenshot editor/wires.png
+      - name: The cables of the plan, arranged with the mouse
+        timeout-minutes: 10
+        run: python3 tests/e2e/studio_cables.py --screenshot editor/cables.png
       - name: The studio installs the tools ahead and says what a build is doing
         timeout-minutes: 10
         run: |

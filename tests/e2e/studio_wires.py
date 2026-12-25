@@ -124,6 +124,7 @@ def main() -> int:
             assert part("led")["pin"] == "GPIO5"
             # Through another column, by a wire between two holes
             drop("bb:1:d20")
+            page.keyboard.press("Escape")  # its settings are over the holes
             wire("bb:1:a12", "bb:1:e20")
             assert part("led")["pin"] == "GPIO5"
             # The + line on the LED's column is a short circuit, said at once

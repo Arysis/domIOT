@@ -249,6 +249,9 @@ form.card, section.card { display: flex; flex-direction: column; gap: 14px; padd
 
 #inspector { position: absolute; right: 20px; bottom: 20px; z-index: 2; width: min(520px, calc(100% - 40px)); max-height: calc(100% - 100px);
   overflow: auto; padding: 12px 18px 18px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow); }
+.busy #inspector { opacity: .2; pointer-events: none; }
+#inspector.left { left: 20px; right: auto; }
+#inspector.high { top: 80px; bottom: auto; }
 #inspector .bar { margin-bottom: 10px; }
 #form-kind { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; }
@@ -322,12 +325,22 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 .running .pin .ring { stroke: none; }
 .wire { fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .wire.under { stroke: #000; stroke-opacity: .2; stroke-width: 3.4; transform: translate(.5px, .9px); }
-.wire.supply { pointer-events: none; }
 .wire.high { stroke-width: 3.4; }
-.wire.selected { stroke: var(--go) !important; stroke-width: 3.4; }
+.wire.selected, .wire.hover { stroke-width: 3.4; }
+.wire.glow { stroke: var(--go); stroke-opacity: .55; stroke-width: 8; }
+.wire.far { opacity: .25; }
 .wire.dragging { stroke: var(--go); stroke-dasharray: 5 4; pointer-events: none; }
-.wire-hit { fill: none; stroke: transparent; stroke-width: 9; cursor: pointer; }
-.running .wire-hit { pointer-events: none; }
+.wire-hit, .supply-hit { fill: none; stroke: transparent; stroke-width: 9; cursor: pointer; }
+.running .wire-hit, .running .supply-hit, .wiring .cable-point { pointer-events: none; }
+.wiring #tags { pointer-events: none; }
+.cable-point { cursor: move; }
+.cable-point circle { fill: var(--card); stroke: var(--go); stroke-width: 1.6; }
+.cable-point:hover circle, .cable-point.on circle { fill: var(--go); }
+.cable-point .hit, .cable-point:hover .hit, .cable-point.on .hit { fill: transparent; stroke: none; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatches button { width: 28px; height: 28px; min-height: 0; padding: 0; border-radius: 14px; box-shadow: inset 0 0 0 1px rgb(128 128 128 / .5); }
+.swatches .auto { background: conic-gradient(#d6281e, #e6c619, #1c9a55, #2f6fdf, #d63a8a, #d6281e); }
+.swatches [aria-pressed=true] { outline: 2px solid var(--ink); outline-offset: 2px; }
 .tag { cursor: move; }
 .tag rect { fill: var(--card); }
 .tag text { fill: var(--ink); font-size: 8px; font-weight: 600; }
@@ -362,7 +375,7 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
   #groups { width: 100%; display: flex; overflow-x: auto; }
   #groups button { width: auto; flex: none; gap: 8px; }
   #types { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
-  #inspector { right: 10px; bottom: 10px; width: calc(100% - 20px); max-height: 60%; }
+  #inspector, #inspector.left, #inspector.high { left: auto; right: 10px; top: auto; bottom: 10px; width: calc(100% - 20px); max-height: 60%; }
   #panel { height: 46%; flex-direction: column; overflow: auto; }
   .logs { flex: 1 0 160px; }
   #act { width: 100%; overflow: visible; border-left: 0; border-top: 1px solid var(--line); }
@@ -383,3 +396,11 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 #account-box .wrong { color: var(--bad); font-weight: 600; }
 #account-box .secret { padding: 12px; border-radius: 8px; background: var(--plan); font: 600 17px/1.5 ui-monospace, Consolas, monospace; text-align: center; user-select: all; }
 #account { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The help of the plan */
+#keys-box { width: min(620px, calc(100% - 24px)); max-height: calc(100% - 24px); padding: 0; border: 0; border-radius: 12px; background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+#keys-box::backdrop { background: rgb(0 0 0 / .45); }
+#keys-box dl { display: grid; grid-template-columns: max-content 1fr; gap: 9px 18px; margin: 0; }
+#keys-box dt { font-weight: 600; } #keys-box dd { margin: 0; color: var(--mut); }
+kbd { padding: 1px 6px; border-radius: 5px; background: var(--field); font: 12.5px/1.6 var(--mono); }
+@media (max-width: 560px) { #keys-box dl { grid-template-columns: 1fr; gap: 2px; } #keys-box dd { margin-bottom: 10px; } }
