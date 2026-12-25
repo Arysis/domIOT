@@ -444,11 +444,11 @@ function stateWord(action) {
 
 function chart(state) {
   const svg = $("battery-chart");
-  const W = 320, H = 140, L = 34, R = 6, T = 8, B = 20;
+  const W = 320, H = 140, L = 34, R = 6, TOP = 8, B = 20;  // T is the translation
   const end = state.duration_ns || 1;
   const lo = 3.0, hi = 4.3;
   const x = (t) => L + (W - L - R) * Math.min(1, t / end);
-  const y = (v) => T + (H - T - B) * (1 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo));
+  const y = (v) => TOP + (H - TOP - B) * (1 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo));
   const points = samples.map((s) => `${x(s[0]).toFixed(1)},${y(s[2]).toFixed(1)}`).join(" ");
   const days = Math.max(1, Math.round(end / (24 * NS_PER_H)));
   let ticks = "";
@@ -462,7 +462,7 @@ function chart(state) {
       + `<text x="2" y="${y(v) + 3}">${v.toFixed(1)} V</text>`;
   }
   const now = ended ? end : Math.max(state.t_ns, samples.length ? samples[samples.length - 1][0] : 0);
-  svg.innerHTML = `${ticks}<line class="now" x1="${x(now)}" x2="${x(now)}" y1="${T}" y2="${H - B}"/>`
+  svg.innerHTML = `${ticks}<line class="now" x1="${x(now)}" x2="${x(now)}" y1="${TOP}" y2="${H - B}"/>`
     + `<polyline class="curve" points="${points}"/>`;
 }
 
