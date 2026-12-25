@@ -47,11 +47,15 @@ Wi-Fi, `i2s_audio` full duplex with a microphone and a speaker at 16 kHz, 16-bit
 (`fr_FR-siwis-low`). No deep sleep, no codec (ES7210, ES8311) and no screen yet.
 
 Host systems: the CI runs the README's quick start, from the wheel to the example's
-week, on Ubuntu 24.04 and Windows Server 2025 (job `new-user`). macOS has an emulator
-build but no end-to-end run yet.
+week, on Ubuntu 24.04 and Windows Server 2025 (job `new-user`). Job
+`other-computers` runs the tests and a new Arduino project on Linux ARM64 (a Raspberry Pi
+with a 64-bit system, an ARM server) and on a Mac with an Intel processor. The programs for
+Apple Silicon are built but not started by the CI: GitHub's Apple Silicon machines are not
+given to this repository.
 
 The Arduino 4 build sometimes misses one MQTT send in a week (see the
 [changelog](../CHANGELOG.md)); its job does not block.
 
-Last update: 2026-12-24 (after domIOT 0.3.0, emulator v9.2.2-domiot.15; its macOS build
-failed for want of a runner, so macOS has no emulator release for 0.3.0).
+Last update: 2026-12-25 (after domIOT 0.3.0, emulator v9.2.2-domiot.16). Two of its four Mac
+builds are missing for want of a runner: the ESP32-C3's for Apple Silicon, and the classic
+ESP32's and the ESP32-S3's for Intel Macs. `domiot emulator install` says which.

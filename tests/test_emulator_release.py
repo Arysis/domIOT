@@ -190,3 +190,17 @@ def test_the_store_python_installs_outside_appdata(
     store = r"C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.12_3.12.2800.0_x64__qbz5n2kfra8p0"
     monkeypatch.setattr(sys, "base_prefix", store)
     assert emulator_release.data_home() == tmp_path / "me" / ".domiot"
+
+
+def test_install_takes_what_exists_for_this_computer(
+    release: dict, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    release["own"] = {"avr": {**release, "tag": "domiot-avr-1", "assets": {"other-system": {}}}}
+    asked: list[str] = []
+    monkeypatch.setattr(
+        emulator_release, "install", lambda force, target: asked.append(target) or Path("x")
+    )
+    monkeypatch.setattr(emulator_release, "start_problem", lambda binary: None)
+    assert main(["emulator", "install"]) == 0
+    assert asked == ["riscv32"]
+    assert "Not built for this system yet: domiot-avr" in capsys.readouterr().err

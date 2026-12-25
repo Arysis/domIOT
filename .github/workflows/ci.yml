@@ -16,7 +16,7 @@ concurrency:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: 05fbd91c1403d80b68dfe91744213f2ec7833673
+  QEMU_REF: b8d9632bf6c65f731ad915148c8a1606e26f3a11
 
 jobs:
   python:
@@ -1068,7 +1068,7 @@ jobs:
         run: |
           pip install platformio==6.2.0
           for chip in uno pico; do
-            domiot new $chip --chip $chip
+            domiot new $chip --chip $chip --firmware arduino
             mkdir $chip/scenarios
             printf '%s\n' 'format: 1' 'duration: 10s' 'events:' \
               '  - {at: 5s, do: bouton.press, for: 1s}' \
@@ -1097,6 +1097,51 @@ jobs:
           domiot run examples/boite-aux-lettres --days 1 \
             --qemu tests/fake_qemu.py --flash flash.bin --out run-log
           python -c "import json; e = [json.loads(l) for l in open('run-log/events.jsonl')]; assert e[-1]['kind'] == 'end', e[-1]"
+
+  # Macs and Linux on ARM (a Raspberry Pi, an ARM server): the tests, then a new project of
+  # each emulator that is published for the system, from its build to its LED
+  other-computers:
+    name: Other computers (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, macos-15-intel]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt -e .
+      - run: pytest -q
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libpixman-1-0 libgcrypt20 libsdl2-2.0-0
+      - run: domiot emulator install
+      - name: A new Arduino project on each board's emulator
+        timeout-minutes: 40
+        run: |
+          pip install platformio==6.2.0
+          chips="uno pico"
+          # A Mac's emulator is missing from a release when GitHub had no Mac to build it
+          for one in riscv32:c3 xtensa:esp32; do
+            if python -c "from domiot import emulator_release as r; exit(r.platform_key() not in r.assets('${one%:*}'))"; then
+              chips="$chips ${one#*:}"
+            else
+              echo "::warning::no ${one%:*} emulator for this system in the pinned release"
+            fi
+          done
+          for chip in $chips; do
+            echo "=== $chip"
+            domiot new $chip --chip $chip --firmware arduino
+            mkdir $chip/scenarios
+            printf '%s\n' 'format: 1' 'duration: 10s' 'events:' \
+              '  - {at: 5s, do: bouton.press, for: 1s}' \
+              'checks: [output of voyant within 1s after bouton.press]' > $chip/scenarios/appui.yaml
+            domiot run $chip --serial --broker builtin --out $chip-run
+          done
 
   # M6: a new user follows the README's quick start, as it is written, with the wheel
   # of this commit (the release's wheel does not exist before the tag)
