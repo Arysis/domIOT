@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from domiot import catalogue, guides, rp2040, wiring, yaml12
+from domiot import adc, catalogue, guides, rp2040, wiring, yaml12
 from domiot.emulator import CHIPS, SetupError, qemu_command, ready_flash
 from domiot.newproject import create
 from domiot.project import check_project
@@ -54,6 +54,15 @@ def test_the_pins_say_which_bus_it_is() -> None:
     assert guides._begin_bus(part, v, PICO).splitlines() == [
         "Wire1.setSDA(26);", "Wire1.setSCL(27);", "Wire1.begin();",
     ]  # fmt: skip
+
+
+def test_a_board_only_offers_the_pins_it_has() -> None:
+    xiao = catalogue.boards()["xiao-rp2040"]
+    assert xiao.chip == "rp2040"
+    assert xiao.units["i2c"][1] == {"sda": ["GPIO2", "GPIO6", "GPIO26"],
+                                    "scl": ["GPIO3", "GPIO7", "GPIO27"]}  # fmt: skip
+    assert xiao.pins["GPIO29"]["adc"] == 1 and adc.channel("rp2040", 29) == 3
+    assert "GPIO25" not in catalogue.boards()["raspberry-pi-pico-w"].pins
 
 
 @pytest.mark.parametrize(

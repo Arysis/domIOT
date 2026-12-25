@@ -1108,6 +1108,79 @@ def screen(x: float, y: float, w: float, h: float, text: str) -> str:
             + label(x + w / 2, y + h / 2 + 2, text, 7, "#7f93a6"))  # fmt: skip
 
 
+def _small_boards(k: dict[str, Drawing]) -> None:
+    """Boards the size of a stamp, and two more classic ESP32 ones."""
+    for name, text, left, right in (
+        ("xiao-rp2040", "RP2040", "D0:26 D1:27 D2:28 D3:29 D4:6 D5:7 D6:0",
+         "5V GND 3V3 D10:3 D9:4 D8:2 D7:1"),
+        ("adafruit-qtpy-esp32-c3", "QT Py C3", "A0:4 A1:3 A2:1 A3:0 SDA:5 SCL:6 TX:21",
+         "5V GND 3V3 MO:7 MI:8 SCK:10 RX:20"),
+    ):  # fmt: skip
+        d = k[name] = pcb(18.1, 23.4, "#17191b")
+        x = d.w / 2
+        d.add(usb(x, -4, 26, 20), chip(x - 9, 20, 18, 18, text, 0, 3.6), button(x - 8, 82), button(x + 8, 82))
+        pads(d, left, 5, 21, "l")
+        pads(d, right, d.w - 5, 21, "r")
+    inner(k["xiao-rp2040"], "", "12 17", 29.5, 48)
+    inner(k["xiao-rp2040"], "", "16 25", 29.5, 63)
+    inner(k["adafruit-qtpy-esp32-c3"], "", "2 9", 29.5, 58)
+
+    for name, text, size, left, right in (
+        ("waveshare-rp2040-zero", "RP2040", (18, 23.5), "5V GND 3V3 29 28 27 26 15 14", "0 1 2 3 4 5 6 7 8"),
+        ("waveshare-esp32-s3-zero", "S3", (18, 23.5), "5V GND 3V3 1 2 3 4 5 6", "TX:43 RX:44 13 12 11 10 9 8 7"),
+        ("waveshare-esp32-c3-zero", "C3", (18, 23.5), "5V GND 3V3 0 1 2 3 4 5", "TX:21 RX:20 19 18 10 9 8 7 6"),
+    ):  # fmt: skip
+        d = k[name] = pcb(size[0], size[1], "#17191b")
+        x = d.w / 2
+        d.add(usb(x, -4, 26, 14), chip(x - 8, 22, 16, 16, text, 0, 3.6), button(x - 8, 48), button(x + 8, 48))
+        pads(d, left, 5, 6, "l")
+        pads(d, right, d.w - 5, 6, "r")
+    pads(k["waveshare-rp2040-zero"], "9 10 11 12 13", 14.8, k["waveshare-rp2040-zero"].h - 5, "b", gap=4.6)
+    inner(k["waveshare-rp2040-zero"], "", "16", 34, 63)
+    inner(k["waveshare-esp32-s3-zero"], "", "0 21", 29.5, 66)
+
+    d = k["nodemcu-32s"] = pcb(25.4, 51.5, "#17191b")
+    x = d.w / 2
+    d.add(esp_module(x - 24, 1, 48, 80, "ESP32-S"), chip(x - 7, 100, 14, 14, "CP2102", 0, 3.4),
+          label(x, 134, "NodeMCU-32S", 4.6), button(x - 15, d.h - 26, "EN"), button(x + 15, d.h - 26, "IO0"),
+          usb(x, d.h - 14, 22, 15))  # fmt: skip
+    pads(d, "3V3 EN VP:36 VN:39 34 35 32 33 25 26 27 14 12 GND 13 D2:- D3:- CMD:- 5V", 5, 11, "l")
+    pads(d, "GND 23 22 TX:1 RX:3 21 GND 19 18 5 17 16 4 0 2 15 D1:- D0:- CLK:-", d.w - 5, 11, "r")
+
+    d = k["wemos-d1-mini32"] = pcb(31, 39, "#1d3f73")
+    x = d.w / 2
+    d.add(antenna(x - 19, 1, 38), metal(x - 17, 16, 34, 24, vent=False), label(x, 30, "ESP32", 5, "#4b5055"),
+          label(x, 58, "D1", 5.6, "#fff", weight=700), label(x, 65, "mini", 5), chip(x - 6, 84, 12, 12),
+          button(x, 114), usb(x, d.h - 12, 20, 13))  # fmt: skip
+    # Two rows on each side, drawn further apart than they are, for their names
+    pads(d, "GND NC SVN:39 35 33 34 14 NC D2:- CMD:-", 5, 49, "l")
+    pads(d, "RST SVP:36 26 18 19 23 5 3V3 13 D3:-", 27, 49, "l")
+    pads(d, "TXD:1 RXD:3 22 21 17 16 GND 5V 15 D0:-", d.w - 27, 49, "r")
+    pads(d, "GND 27 25 32 12 4 0 2 D1:- CLK:-", d.w - 5, 49, "r")
+
+    d = k["lilygo-t-display"] = pcb(25.2, 51.4, "#17191b")
+    x = d.w / 2
+    d.add(rect(x - 23, 10, 46, 118, "#0c0d0f", 2), rect(x - 19, 15, 38, 104, "#1d2833", 1),
+          label(x, 60, "1,14 pouce", 5, "#7f93a6"), label(x, 68, "135 x 240", 5, "#7f93a6"),
+          button(x - 26, d.h - 12), button(x + 26, d.h - 12), usb(x, d.h - 14, 22, 15))  # fmt: skip
+    pads(d, "GND GND 21 22 17 2 15 13 12 GND GND 3V3", 5, 16, "l")
+    pads(d, "3V3 36 37:- 38:- 39 32 33 25 26 27 GND 5V", d.w - 5, 16, "r")
+    inner(d, "ÉCRAN", "4 5 16 18 19 23", 32, 139)
+    inner(d, "BOUTONS", "0 35", 32, 155)
+    inner(d, "PILE", "34", 80, 155)
+
+    d = k["arduino-nano-rp2040-connect"] = pcb(43.3, 18, "#14323a")
+    y = d.h / 2
+    d.add(rect(-4, y - 10, 20, 20, "#aeb4b9", 2.4), rect(-2.8, y - 8.8, 17.6, 17.6, "#d5d8da", 1.8),
+          chip(84, y - 8, 16, 16, "RP2040", 0, 3.4), metal(108, y - 11, 36, 22, vent=False),
+          label(126, y + 2, "NINA", 4.8, "#4b5055"), label(50, y - 1, "ARDUINO", 5.2, "#fff", weight=700),
+          label(50, y + 6, "NANO RP2040", 4.2), button(27, y), rect(144, y - 11, 12, 22, "#15171a"))  # fmt: skip
+    pads(d, "D12:4 D11:7 D10:5 D9:21 D8:20 D7:19 D6:18 D5:17 D4:16 D3:15 D2:25 GND RST RX0:1 TX1:0",
+         14, 5, "t")  # fmt: skip
+    pads(d, "D13:6 3V3 REF:- A0:26 A1:27 A2:28 A3:29 A4:12 A5:13 A6:- A7:- 5V RST GND VIN:-",
+         14, d.h - 5, "b")  # fmt: skip
+
+
 def kits() -> dict[str, Drawing]:
     """The boards other than Espressif's DevKits."""
     k: dict[str, Drawing] = {}
@@ -1202,19 +1275,28 @@ def kits() -> dict[str, Drawing]:
     pads(d, "5 6 7 8 9 10 RX:20 TX:21", 5, 15, "l")
     pads(d, "5V GND 3V3 4 3 2 1 0", d.w - 5, 15, "r")
 
-    d = k["raspberry-pi-pico"] = pcb(21, 51, "#1f7a4d")
-    x = d.w / 2
-    d.add(usb(x, -5, 30, 22), rect(x - 12, 24, 5, 3, "#8fd36a", 0.6), label(x + 2, 27, "LED", 4),
-          button(x, 48, "BOOTSEL"), chip(x - 12, 78, 24, 24, "RP2040", 0, 3.8),
-          chip(x - 7, 118, 14, 11, "FLASH", 0, 3), label(x, 146, "Pi", 6), label(x, 153, "Pico", 6),
-          disc(x, 176, 2.6, "none", "stroke='#d3ac5a' stroke-width='1.1'"),
-          label(x, 184, "LED 25", 3.9))  # fmt: skip
-    pads(d, "GP0:0 GP1:1 GND GP2:2 GP3:3 GP4:4 GP5:5 GND GP6:6 GP7:7 GP8:8 GP9:9 GND GP10:10 "
-            "GP11:11 GP12:12 GP13:13 GND GP14:14 GP15:15", 5, 5.2, "l")  # fmt: skip
-    pads(d, "VBUS:- VSYS:- GND EN 3V3 VREF:- GP28:28 GND GP27:27 GP26:26 RST GP22:22 GND GP21:21 "
-            "GP20:20 GP19:19 GP18:18 GND GP17:17 GP16:16", d.w - 5, 5.2, "r")  # fmt: skip
-    d.pin("25", "GPIO25", x, 176)
-    d.pin("VBUS", "5v", d.w - 5, 5.2)
+    for name, title, light in (
+        ("raspberry-pi-pico", "Pico", True),
+        ("raspberry-pi-pico-w", "Pico W", False),
+    ):
+        d = k[name] = pcb(21, 51, "#1f7a4d")
+        x = d.w / 2
+        d.add(usb(x, -5, 30, 22), rect(x - 12, 24, 5, 3, "#8fd36a", 0.6), label(x + 2, 27, "LED", 4),
+              button(x, 48, "BOOTSEL"), chip(x - 12, 78, 24, 24, "RP2040", 0, 3.8))  # fmt: skip
+        if light:
+            d.add(chip(x - 7, 118, 14, 11, "FLASH", 0, 3),
+                  disc(x, 176, 2.6, "none", "stroke='#d3ac5a' stroke-width='1.1'"),
+                  label(x, 184, "LED 25", 3.9))  # fmt: skip
+            d.pin("25", "GPIO25", x, 176)
+        else:
+            d.add(metal(x - 14, 110, 28, 26, vent=False), antenna(x - 14, d.h - 15, 28))
+        d.add(label(x, 146, "Pi", 6), label(x, 153, title, 6))
+        pads(d, "GP0:0 GP1:1 GND GP2:2 GP3:3 GP4:4 GP5:5 GND GP6:6 GP7:7 GP8:8 GP9:9 GND GP10:10 "
+                "GP11:11 GP12:12 GP13:13 GND GP14:14 GP15:15", 5, 5.2, "l")  # fmt: skip
+        pads(d, "VBUS:- VSYS:- GND EN 3V3 VREF:- GP28:28 GND GP27:27 GP26:26 RST GP22:22 GND GP21:21 "
+                "GP20:20 GP19:19 GP18:18 GND GP17:17 GP16:16", d.w - 5, 5.2, "r")  # fmt: skip
+        d.pin("VBUS", "5v", d.w - 5, 5.2)
+    _small_boards(k)
 
     d = k["arduino-nano-esp32"] = pcb(43.3, 18, "#14323a")
     y = d.h / 2

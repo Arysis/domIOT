@@ -45,11 +45,18 @@ What the emulator runs:
 
 On an Arduino, a pin has its printed name: `pin: D13`, `pin: A0`.
 
-Fourteen more boards carry one of the three ESP32 chips and behave the same, with their own
+Twenty more boards carry one of the three ESP32 chips and behave the same, with their own
 pins: `esp32-devkit-v1`, `esp32-cam`, `esp32-2432s028r`, `wemos-lolin32-lite`,
 `mch2022-badge`, `esp32-c3-rust-1`, `xiao-esp32-c3`, `aitewinrobot-esp32c3-supermini`,
-`xiao-esp32-s3`, `arduino-nano-esp32`, `esp32-s3-box`, `esp32-s3-box-3`, `m5stack-core-s3`
-and `deneyap-kart-v2`. Add their built-in screens and sensors as parts.
+`xiao-esp32-s3`, `arduino-nano-esp32`, `esp32-s3-box`, `esp32-s3-box-3`, `m5stack-core-s3`,
+`deneyap-kart-v2`, `nodemcu-32s`, `wemos-d1-mini32`, `lilygo-t-display`,
+`waveshare-esp32-s3-zero`, `waveshare-esp32-c3-zero` and `adafruit-qtpy-esp32-c3`. Add their
+built-in screens and sensors as parts.
+
+Four more carry the Pico's RP2040: `raspberry-pi-pico-w` (without its Wi-Fi, nor its LED, which
+hangs on the Wi-Fi chip), `xiao-rp2040`, `waveshare-rp2040-zero` and
+`arduino-nano-rp2040-connect`. In a program built for a Pico, write the GPIO's number and not
+the board's own `D2`.
 
 The firmware is never changed: it only has to reach the run's closed network, where the
 broker, NTP and Home Assistant are at 192.168.4.2 (open Wi-Fi `Espressif`, log on UART0 at

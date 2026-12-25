@@ -166,12 +166,13 @@ def test_a_screen_with_its_touch_panel_and_a_second_part_on_i2c() -> None:
         ("board-m5stack-core-s3", "G9.2", "GPIO9"),
         ("board-esp32-2432s028r", "IO27", "GPIO27"),
         ("board-esp32-c3-rust-1", "7", "GPIO7"),
+        ("board-pi-pico-w", "GP15", "GPIO15"),
     ],
 )
 def test_the_names_on_the_boards(board: str, pin: str, gpio: str) -> None:
     result = _wokwi(board, {"led1": {"type": "wokwi-led"}}, f"esp:{pin} led1:A")
     assert result.project["parts"][0]["pin"] == gpio
-    assert result.project["board"] == board.split("-", 1)[1]
+    assert result.project["board"] == wokwi._board_id(board)
 
 
 def test_the_drawings_and_the_import_agree_on_the_pins() -> None:

@@ -1,0 +1,28 @@
+# Arduino Nano RP2040 Connect (ABX00053). The names on the board are Arduino's: D2 is GPIO25.
+# Its Wi-Fi module, its microphone and its motion sensor are not simulated.
+format: 1
+id: arduino-nano-rp2040-connect
+name: Arduino Nano RP2040 Connect
+base: raspberry-pi-pico
+rails: [3v3, 5v, gnd]
+pins:
+  GPIO0: {}
+  GPIO1: {}
+  GPIO4: {}
+  GPIO5: {}
+  GPIO6: {board: "drives the board's LED"}
+  GPIO7: {}
+  GPIO12: {}
+  GPIO13: {}
+  GPIO15: {}
+  GPIO16: {}
+  GPIO17: {}
+  GPIO18: {}
+  GPIO19: {}
+  GPIO20: {}
+  GPIO21: {}
+  GPIO25: {}
+  GPIO26: {}
+  GPIO27: {}
+  GPIO28: {}
+  GPIO29: {adc: 1}

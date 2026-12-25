@@ -27,6 +27,7 @@ BOARDS = {
     "wokwi-arduino-mega": "arduino-mega-2560",
     "wokwi-pi-pico": "raspberry-pi-pico",
     "board-pi-pico": "raspberry-pi-pico",
+    "board-pi-pico-w": "raspberry-pi-pico-w",
 }
 # What Wokwi's boards print by their pins, when it is not the GPIO's number
 _NAMED = {
@@ -47,6 +48,14 @@ _NAMED = {
     "deneyap-kart-v2": "D0=1 D1=2 D4=42 D5=41 D6=40 D7=39 D8=38 D9=48 D12=11 D13=10 D14=9 "
     "D15=8 A0=4 A1=5 A2=6 A3=7 A4=15 A5=16 A6=17 A7=18 SDA=47 SCL=21 TX=43 RX=44",
     "esp32-c6-devkitc-1": "TX=16 RX=17",
+    "nodemcu-32s": "TX=1 RX=3 VP=36 VN=39",
+    "wemos-d1-mini32": "TXD=1 RXD=3 SVP=36 SVN=39",
+    "waveshare-esp32-s3-zero": "TX=43 RX=44",
+    "waveshare-esp32-c3-zero": "TX=21 RX=20",
+    "adafruit-qtpy-esp32-c3": "A0=4 A1=3 A2=1 A3=0 SDA=5 SCL=6 TX=21 RX=20 SCK=10 MI=8 MO=7",
+    "xiao-rp2040": "D0=26 D1=27 D2=28 D3=29 D4=6 D5=7 D6=0 D7=1 D8=2 D9=4 D10=3",
+    "arduino-nano-rp2040-connect": "TX1=0 RX0=1 D2=25 D3=15 D4=16 D5=17 D6=18 D7=19 D8=20 "
+    "D9=21 D10=5 D11=7 D12=4 D13=6 A0=26 A1=27 A2=28 A3=29 A4=12 A5=13",
 }
 _ARDUINO = {
     "arduino-nano": {"TX": "D1", "RX": "D0"},

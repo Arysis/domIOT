@@ -131,6 +131,17 @@ def _on_base(data: dict, base: dict) -> dict:
     return base | data | {"pins": pins}
 
 
+def _units_on(pins: dict, units: dict) -> dict:
+    """The chip's I2Cs, SPIs and UARTs, with the pins that this board has."""
+    return {
+        kind: {
+            number: {role: [p for p in names if p in pins] for role, names in roles.items()}
+            for number, roles in numbered.items()
+        }
+        for kind, numbered in units.items()
+    }
+
+
 @cache
 def boards() -> dict[str, Board]:
     """The boards by id. A board with a ``base`` lists its own pins only: what the chip
@@ -156,7 +167,7 @@ def boards() -> dict[str, Board]:
             supply=float(units.parse(str(data.get("supply", "3.3 V"))).to("V")),
             buses=dict(data.get("buses") or {}),
             uarts=dict(data.get("uarts") or {}),
-            units=dict(data.get("units") or {}),
+            units=_units_on(data["pins"], data.get("units") or {}),
         )
     return result
 

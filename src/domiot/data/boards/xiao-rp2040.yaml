@@ -1,0 +1,22 @@
+# Pins: arduino-pico's variant seeed_xiao_rp2040.
+format: 1
+id: xiao-rp2040
+name: Seeed Studio XIAO RP2040
+base: raspberry-pi-pico
+rails: [3v3, 5v, gnd]
+pins:
+  GPIO0: {}
+  GPIO1: {}
+  GPIO2: {}
+  GPIO3: {}
+  GPIO4: {}
+  GPIO6: {}
+  GPIO7: {}
+  GPIO12: {board: "is wired to the RGB LED (WS2812)"}
+  GPIO16: {board: "drives the board's RGB LED, on when low"}
+  GPIO17: {board: "drives the board's RGB LED, on when low"}
+  GPIO25: {board: "drives the board's RGB LED, on when low"}
+  GPIO26: {}
+  GPIO27: {}
+  GPIO28: {}
+  GPIO29: {adc: 1}

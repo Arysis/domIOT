@@ -508,7 +508,7 @@ assistant in ESPHome ([ADR 0019](docs/adr/0019-esp32-s3-and-voice.md)).
 
 `domiot import-wokwi diagram.json` writes a `domiot.yaml` from a Wokwi project: the
 board (17 of Wokwi's ESP32, ESP32-S3 and ESP32-C3 boards, the Arduino Uno, Nano
-and Mega, and the Pi Pico), and each part it knows (LEDs, buttons,
+and Mega, the Pi Pico and Pico W), and each part it knows (LEDs, buttons,
  switches, potentiometers, joystick, encoder, relays, servo, buzzer, WS2812, the
 common sensors, and the I2C and SPI screens), on the GPIO its wires reach. It says what it left out. The firmware next to the diagram becomes the
 project's (`platformio.ini`, an ESP-IDF `CMakeLists.txt`, an ESPHome YAML); for a bare

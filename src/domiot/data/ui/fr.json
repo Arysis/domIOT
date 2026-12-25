@@ -1338,6 +1338,8 @@
   "is wired to the board's audio parts": "est reliée au son de la carte",
   "is wired to the board's light sensor": "est reliée au capteur de lumière de la carte",
   "is wired to the board's speaker output": "est reliée à la sortie haut-parleur de la carte",
+  "is wired to a button of the board": "est reliée à un bouton de la carte",
+  "is wired to the board's battery": "mesure la batterie de la carte",
   "is wired to the BOOT button": "est reliée au bouton BOOT",
   "VDD_SPI, it powers the flash": "alimente la mémoire flash",
   "UART0 RX, the serial console": "RX du port série (le journal)",
