@@ -1,0 +1,31 @@
+# 1.14 inch ST7789 screen, 135 x 240: declare it as a tft part on its pins.
+# Pins: arduino-esp32's variant lilygo_t_display.
+format: 1
+id: lilygo-t-display
+name: LILYGO T-Display
+base: esp32-devkitc-v4
+rails: [3v3, 5v, gnd]
+pins:
+  GPIO0: {board: "is wired to a button of the board"}
+  GPIO2: {}
+  GPIO4: {board: "drives the backlight of the board's screen"}
+  GPIO5: {board: "is wired to the board's screen"}
+  GPIO12: {}
+  GPIO13: {}
+  GPIO15: {}
+  GPIO16: {board: "is wired to the board's screen"}
+  GPIO17: {}
+  GPIO18: {board: "is wired to the board's screen"}
+  GPIO19: {board: "is wired to the board's screen"}
+  GPIO21: {}
+  GPIO22: {}
+  GPIO23: {board: "is wired to the board's screen"}
+  GPIO25: {}
+  GPIO26: {}
+  GPIO27: {}
+  GPIO32: {}
+  GPIO33: {}
+  GPIO34: {board: "is wired to the board's battery"}
+  GPIO35: {board: "is wired to a button of the board"}
+  GPIO36: {}
+  GPIO39: {}

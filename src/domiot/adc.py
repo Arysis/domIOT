@@ -25,7 +25,7 @@ _PINS: dict[str, tuple[Sequence[int], Sequence[int]]] = {
     # Arduino's boards: A0 and on
     "atmega328p": (range(catalogue.ANALOG, catalogue.ANALOG + 8), ()),
     "atmega2560": (range(catalogue.ANALOG, catalogue.ANALOG + 16), ()),
-    "rp2040": ((26, 27, 28), ()),
+    "rp2040": ((26, 27, 28, 29), ()),
     "esp32": ((36, 37, 38, 39, 32, 33, 34, 35), (4, 0, 2, 15, 13, 12, 14, 27, 25, 26)),
 }
 

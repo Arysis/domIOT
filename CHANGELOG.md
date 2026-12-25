@@ -14,6 +14,9 @@ project files or the API, and says so here).
   Wokwi's diagrams. The parts' C++ examples adapt to them.
 - The Raspberry Pi Pico, in an emulator of ours, `domiot-rp2040` (ADR 0027): in the studio,
   `domiot new --firmware arduino --chip pico`, and Wokwi's diagrams, with every C++ example.
+- Ten more boards: NodeMCU-32S, WEMOS D1 mini ESP32, LILYGO T-Display, Waveshare ESP32-S3-Zero
+  and ESP32-C3-Zero, Adafruit QT Py ESP32-C3, and with the Pico's chip the Pico W (without its
+  Wi-Fi), XIAO RP2040, Waveshare RP2040-Zero and Arduino Nano RP2040 Connect.
 - C++ examples for the 13 parts that had none: GPS, infrared and 433 MHz remotes, MP3
   player, speaker, microphone, battery gauge, energy meter, e-paper, Nextion and Minitel.
 - Optional accounts in the online studio (ADR 0026): a name and a password, without an e-mail

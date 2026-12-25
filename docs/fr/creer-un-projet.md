@@ -33,11 +33,18 @@ exemple qui marche, avec tes broches, et sa bibliothèque dans `platformio.ini`.
 
 Sur un Arduino, une broche porte le nom imprimé sur la carte : `pin: D13`, `pin: A0`.
 
-Quatorze autres cartes ont une des trois puces ESP32 et se comportent pareil, avec leurs
+Vingt autres cartes ont une des trois puces ESP32 et se comportent pareil, avec leurs
 propres broches : `esp32-devkit-v1`, `esp32-cam`, `esp32-2432s028r`, `wemos-lolin32-lite`,
 `mch2022-badge`, `esp32-c3-rust-1`, `xiao-esp32-c3`, `aitewinrobot-esp32c3-supermini`,
-`xiao-esp32-s3`, `arduino-nano-esp32`, `esp32-s3-box`, `esp32-s3-box-3`, `m5stack-core-s3`
-et `deneyap-kart-v2`. Leurs écrans et capteurs intégrés s'ajoutent comme des composants.
+`xiao-esp32-s3`, `arduino-nano-esp32`, `esp32-s3-box`, `esp32-s3-box-3`, `m5stack-core-s3`,
+`deneyap-kart-v2`, `nodemcu-32s`, `wemos-d1-mini32`, `lilygo-t-display`,
+`waveshare-esp32-s3-zero`, `waveshare-esp32-c3-zero` et `adafruit-qtpy-esp32-c3`. Leurs écrans
+et capteurs intégrés s'ajoutent comme des composants.
+
+Quatre autres ont le RP2040 du Pico : `raspberry-pi-pico-w` (sans son Wi-Fi, ni sa LED, qui
+dépend de la puce Wi-Fi), `xiao-rp2040`, `waveshare-rp2040-zero` et
+`arduino-nano-rp2040-connect`. Dans un programme compilé pour un Pico, écrivez le numéro du
+GPIO et non le `D2` de la carte.
 
 `esp32-c6-devkitc-1` est connue mais pas émulée (sa radio 802.15.4 non plus).
 

@@ -23,7 +23,7 @@
     },
     "board": {
       "type": "string",
-      "description": "Board identifier: aitewinrobot-esp32c3-supermini, arduino-mega-2560, arduino-nano, arduino-nano-esp32, arduino-pro-mini, arduino-uno, deneyap-kart-v2, esp32-2432s028r, esp32-c3-devkitm-1, esp32-c3-rust-1, esp32-c6-devkitc-1, esp32-cam, esp32-devkit-v1, esp32-devkitc-v4, esp32-s3-box, esp32-s3-box-3, esp32-s3-devkitc-1, m5stack-core-s3, mch2022-badge, raspberry-pi-pico, wemos-lolin32-lite, xiao-esp32-c3, xiao-esp32-s3."
+      "description": "Board identifier: adafruit-qtpy-esp32-c3, aitewinrobot-esp32c3-supermini, arduino-mega-2560, arduino-nano, arduino-nano-esp32, arduino-nano-rp2040-connect, arduino-pro-mini, arduino-uno, deneyap-kart-v2, esp32-2432s028r, esp32-c3-devkitm-1, esp32-c3-rust-1, esp32-c6-devkitc-1, esp32-cam, esp32-devkit-v1, esp32-devkitc-v4, esp32-s3-box, esp32-s3-box-3, esp32-s3-devkitc-1, lilygo-t-display, m5stack-core-s3, mch2022-badge, nodemcu-32s, raspberry-pi-pico, raspberry-pi-pico-w, waveshare-esp32-c3-zero, waveshare-esp32-s3-zero, waveshare-rp2040-zero, wemos-d1-mini32, wemos-lolin32-lite, xiao-esp32-c3, xiao-esp32-s3, xiao-rp2040."
     },
     "firmware": {
       "type": "object",

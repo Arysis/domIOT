@@ -1,0 +1,28 @@
+# Pins: arduino-pico's variant waveshare_rp2040_zero. GPIO17 to GPIO25 are pads under it: left out.
+format: 1
+id: waveshare-rp2040-zero
+name: Waveshare RP2040-Zero
+base: raspberry-pi-pico
+rails: [3v3, 5v, gnd]
+pins:
+  GPIO0: {}
+  GPIO1: {}
+  GPIO2: {}
+  GPIO3: {}
+  GPIO4: {}
+  GPIO5: {}
+  GPIO6: {}
+  GPIO7: {}
+  GPIO8: {}
+  GPIO9: {}
+  GPIO10: {}
+  GPIO11: {}
+  GPIO12: {}
+  GPIO13: {}
+  GPIO14: {}
+  GPIO15: {}
+  GPIO16: {board: "is wired to the RGB LED (WS2812)"}
+  GPIO26: {}
+  GPIO27: {}
+  GPIO28: {}
+  GPIO29: {adc: 1}
