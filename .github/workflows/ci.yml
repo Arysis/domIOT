@@ -766,6 +766,13 @@ jobs:
             grep "LED allumée" "cpp/run-$chip/serial.log"
             grep "LED éteinte" "cpp/run-$chip/serial.log"
           done
+      - name: An Arduino Uno in the studio, played with the mouse
+        timeout-minutes: 15
+        run: |
+          pip install playwright
+          python3 -m playwright install --with-deps chromium
+          DOMIOT_QEMU="$PWD/emulator/domiot-avr" \
+            python3 tests/e2e/studio_arduino.py --screenshot cpp/run-studio/uno.png
       - name: A mistake, as the real compiler says it
         run: |
           sed -i 's/delay(20);/delay(20)/' cpp/c3/firmware/src/main.cpp
