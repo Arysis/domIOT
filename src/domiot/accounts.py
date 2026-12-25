@@ -8,11 +8,13 @@ gave: it is not opened here, and goes back to containers of its owner only.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import re
 import secrets
 import sqlite3
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -26,14 +28,17 @@ NAME = re.compile(r"[^\W_][\w.-]{1,30}[^\W_]")
 PASSWORD_CHARS = (10, 200)
 SESSION_S = 30 * 86400
 PROJECTS = 30  # of one account
-FAILURES = 10  # wrong passwords in WINDOW_S, from one address or on one account
+FAILURES = 10  # wrong passwords in WINDOW_S, from one address
+# On one account, from everywhere: enough that a stranger alone does not shut its owner out
+FAILURES_BY_ACCOUNT = 100
 WINDOW_S = 600.0
 NEW_BY_ADDRESS = 5  # accounts in a day
 _CODE_LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"  # none that look like another
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
-    id INTEGER PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL UNIQUE,
+    -- AUTOINCREMENT: the number of an erased account is not given again
+    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, key TEXT NOT NULL UNIQUE,
     password BLOB NOT NULL, recovery BLOB NOT NULL, created INTEGER NOT NULL,
     seen INTEGER NOT NULL
 );
@@ -106,9 +111,12 @@ class Accounts:
         self.file, self.clock = file, clock
         self.lock = threading.Lock()  # one connection, used by every page's thread
         self.db = sqlite3.connect(file, check_same_thread=False, isolation_level=None)
-        self.db.executescript("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;" + SCHEMA)
+        self.db.executescript(
+            "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;PRAGMA secure_delete=ON;" + SCHEMA
+        )
         self.hashing = threading.Semaphore(2)  # each takes 32 MB
-        self.failures = Attempts(FAILURES, WINDOW_S)
+        self.failures = Attempts(FAILURES, WINDOW_S)  # by address
+        self.guesses = Attempts(FAILURES_BY_ACCOUNT, WINDOW_S)  # by account
         self.created = Attempts(NEW_BY_ADDRESS, 86400)
         self.nobody = self._hash("nobody")  # as long to refuse, whether the name exists or not
 
@@ -117,8 +125,14 @@ class Accounts:
             self.db.close()
 
     def _do(self, sql: str, *values: object) -> list[tuple]:
-        with self.lock, closing(self.db.execute(sql, values)) as found:
-            return found.fetchall()
+        try:
+            with self.lock, closing(self.db.execute(sql, values)) as found:
+                return found.fetchall()
+        except sqlite3.IntegrityError:  # the caller's: a name that is taken
+            raise
+        except sqlite3.Error as exc:  # a full disk, a file that went
+            print(f"The accounts' file: {exc}", file=sys.stderr, flush=True)
+            raise AccountError("the accounts do not answer: try again in a moment") from None
 
     # Secrets
 
@@ -145,15 +159,14 @@ class Accounts:
 
     def _check(self, name: str, secret: str, column: str, address: str) -> Account:
         """The account whose password (or recovery code) this is."""
-        keys = (f"address {address}", f"account {_key(name)}")
-        if any(self.failures.full(k) for k in keys):
+        if self.failures.full(address) or self.guesses.full(_key(name)):
             raise AccountError("too many wrong passwords: wait ten minutes")
         assert column in ("password", "recovery")
         found = self._do(f"SELECT id, name, {column} FROM accounts WHERE key = ?", _key(name))
         right = self._is(secret[: PASSWORD_CHARS[1]], found[0][2] if found else self.nobody)
         if not found or not right:
-            for k in keys:
-                self.failures.add(k)
+            self.failures.add(address)
+            self.guesses.add(_key(name))
             raise AccountError(
                 "wrong name or password" if column == "password" else "wrong name or code"
             )
@@ -209,7 +222,8 @@ class Accounts:
         """The account, its sessions and its projects, for good."""
         self._check(account.name, password, "password", address)
         self._do("DELETE FROM accounts WHERE id = ?", account.id)
-        with self.lock:  # not left in the file's free pages, nor in the journal
+        # Not left in the file's free pages (secure_delete), nor in the journal
+        with self.lock, contextlib.suppress(sqlite3.Error):
             self.db.execute("VACUUM")
             self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
 

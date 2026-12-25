@@ -42,9 +42,9 @@ SKIP_FILES = {"editor.json"}  # the drawing's positions: the editor writes it
 MAX_BYTES = 512 * 1024
 MAX_FILES = 400
 MAX_ZIP = 700 * 1024  # a page's message is 1 MiB at most, in base64
-_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}[a-z0-9]$|^[a-z0-9]$")
-_TRASHED = re.compile(r"^(\d{13})-(.+)$")
-_SCENARIO_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,40}$")
+_NAME = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?")
+_TRASHED = re.compile(r"(\d{13})-(.+)")
+_SCENARIO_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,40}")
 
 SCENARIO = """\
 format: 1
@@ -105,7 +105,7 @@ def _summary(folder: Path) -> dict[str, Any] | None:
 
 
 def valid_name(name: object) -> bool:
-    return isinstance(name, str) and _NAME.match(name) is not None
+    return isinstance(name, str) and _NAME.fullmatch(name) is not None
 
 
 def _changed(folder: Path) -> float:
@@ -146,7 +146,7 @@ class Workspace:
     def folder(self, name: str) -> Path:
         """A project's folder from its name in the list, inside the workspace."""
         parts = str(name).split("/")
-        if not 1 <= len(parts) <= 2 or not all(_NAME.match(p) or _safe(p) for p in parts):
+        if not 1 <= len(parts) <= 2 or not all(_NAME.fullmatch(p) or _safe(p) for p in parts):
             raise StudioError(f"no project {name!r}")
         folder = self.root.joinpath(*parts)
         if not _inside(folder, self.root) or _summary(folder) is None:
@@ -155,7 +155,7 @@ class Workspace:
 
     def _new(self, name: str) -> Path:
         """The folder of a name that no project has."""
-        if not _NAME.match(str(name)):
+        if not _NAME.fullmatch(str(name)):
             raise StudioError(
                 f"{name!r}: a project's name is lowercase letters, digits and dashes, "
                 "1 to 32 of them (it is also the ESPHome device's name)"
@@ -212,7 +212,7 @@ class Workspace:
         found = []
         with contextlib.suppress(OSError):
             for path in (self.root / TRASH).iterdir():
-                hit = _TRASHED.match(path.name)
+                hit = _TRASHED.fullmatch(path.name)
                 if hit and path.is_dir() and not path.is_symlink():
                     found.append({"key": path.name, "name": hit[2], "deleted": int(hit[1]) / 1000})
         return sorted(found, key=lambda t: -float(t["deleted"]))
@@ -399,7 +399,7 @@ class System:
 
     def add_device(self, device: str, chip: str = "c3") -> dict[str, Any]:
         """A new device: a project from the template, added to devices: [...]."""
-        if not _NAME.match(str(device)):
+        if not _NAME.fullmatch(str(device)):
             raise StudioError(f"{device!r}: lowercase letters, digits and dashes")
         if (self.folder / device).exists():
             raise StudioError(f"there is already a folder {device} in {self.name}")
@@ -428,7 +428,7 @@ class System:
 def create_system(workspace: Workspace, name: str, devices: list[str], chip: str) -> System:
     """A system folder with its devices, each from domiot new's template, and the
     Home Assistant they share."""
-    if not _NAME.match(str(name)):
+    if not _NAME.fullmatch(str(name)):
         raise StudioError(f"{name!r}: lowercase letters, digits and dashes, 1 to 32 of them")
     devices = [str(d).strip() for d in devices if str(d).strip()]
     if len(devices) < 2:
@@ -436,7 +436,7 @@ def create_system(workspace: Workspace, name: str, devices: list[str], chip: str
     if len(set(devices)) < len(devices):
         raise StudioError("each device needs a name of its own")
     for d in devices:
-        if not _NAME.match(d):
+        if not _NAME.fullmatch(d):
             raise StudioError(f"{d!r}: a device's name is lowercase letters, digits and dashes")
     dest = workspace.root / name
     if dest.exists():
@@ -459,7 +459,7 @@ def create_system(workspace: Workspace, name: str, devices: list[str], chip: str
 
 def _safe(part: str) -> bool:
     """A folder name of the list (examples have dashes and digits)."""
-    return bool(re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", part)) and ".." not in part
+    return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", part)) and ".." not in part
 
 
 def _inside(path: Path, root: Path) -> bool:
@@ -545,7 +545,7 @@ class Files:
         path.unlink()
 
     def new_scenario(self, name: str) -> str:
-        if not _SCENARIO_NAME.match(str(name)):
+        if not _SCENARIO_NAME.fullmatch(str(name)):
             raise StudioError(f"{name!r}: a scenario's name is lowercase letters, digits, - and _")
         rel = f"scenarios/{name}.yaml"
         if self._path(rel).exists():

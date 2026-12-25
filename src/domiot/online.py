@@ -40,7 +40,8 @@ from .members import CHANGES, Members
 LABEL = "domiot.visitor"
 LINE_BYTES = 8 << 20  # the longest message of a container (the catalogue is under 1 MB)
 READY_S = 60.0
-ASK_S = 20.0  # for a container to answer the server itself
+ASK_S = 20.0  # for a container to answer the server itself, or to read what it is sent
+WAITING_LINES = 20  # messages for a container that it has not read yet
 PAGES = 4  # of one visitor: the page opened again while the old connection dies
 WAITING_PAGES = 100  # pages without a container: the place is full
 MESSAGES_S = 50  # of one page, in a second; past it, they wait
@@ -98,7 +99,9 @@ class Visitor:
     warned: bool = False
     pages: dict[int, wsock.Connection] = field(default_factory=dict)
     ready: threading.Event = field(default_factory=threading.Event)
-    writing: threading.Lock = field(default_factory=threading.Lock)
+    ending: bool = False
+    # Written by a thread of its own: a container that stops reading holds nobody else
+    lines: queue.Queue[bytes | None] = field(default_factory=lambda: queue.Queue(WAITING_LINES))
     # The server's own questions to the container, one at a time: its number and the id
     asking: threading.Lock = field(default_factory=threading.Lock)
     asked: tuple[int, int] | None = None
@@ -108,14 +111,26 @@ class Visitor:
     sessions: dict[int, str] = field(default_factory=dict)  # by page
     changing: set[tuple[int, int]] = field(default_factory=set)  # (page, id) not answered yet
     changed: float | None = None  # since when the account does not have everything
+    unsaved: bool = False  # the last saving did not succeed
     saved: dict[str, str] = field(default_factory=dict)  # its projects, by digest
     saving: threading.Lock = field(default_factory=threading.Lock)
 
     def write(self, number: int, text: str = "") -> None:
+        """Raises OSError when the container is gone, or has not read for a long time."""
+        if self.proc.poll() is not None:
+            raise BrokenPipeError("the container is gone")
+        try:
+            self.lines.put(f"{number} {text}".rstrip().encode() + b"\n", timeout=ASK_S)
+        except queue.Full:
+            raise TimeoutError("the container does not read") from None
+
+    def feed(self) -> None:
+        """Its thread: the lines, one after the other, until None or the container's end."""
         assert self.proc.stdin is not None
-        with self.writing:
-            self.proc.stdin.write(f"{number} {text}".rstrip().encode() + b"\n")
-            self.proc.stdin.flush()
+        with contextlib.suppress(OSError, ValueError):
+            while (line := self.lines.get()) is not None:
+                self.proc.stdin.write(line)
+                self.proc.stdin.flush()
 
 
 class Server(editor.Site):
@@ -183,6 +198,11 @@ class Server(editor.Site):
                 return
             visitor.pages.pop(number, None)
             visitor.sessions.pop(number, None)
+            # What it asked and will not hear the answer of may have changed a project
+            unheard = {key for key in visitor.changing if key[0] == number}
+            if unheard:
+                visitor.changing -= unheard
+                visitor.changed = time.monotonic()
             if not visitor.pages:
                 visitor.away = time.monotonic()
         with contextlib.suppress(OSError, ValueError):
@@ -228,7 +248,7 @@ class Server(editor.Site):
             if visitor.account and message.get("cmd") in CHANGES and isinstance(mid, int):
                 visitor.changing.add((number, mid))
             visitor.write(number, json.dumps(message))
-        except (editor.EditorError, ValueError, RecursionError) as exc:
+        except (editor.EditorError, accounts.AccountError, ValueError, RecursionError) as exc:
             conn.send(json.dumps({"msg": "reply", "id": mid, "ok": False, "error": str(exc)}))
         except OSError:  # the container is gone
             conn.close()
@@ -327,6 +347,7 @@ class Server(editor.Site):
         self.visitors[visitor.token] = visitor
         threading.Thread(target=self._errors, args=(visitor,), daemon=True).start()
         threading.Thread(target=self._read, args=(visitor,), daemon=True).start()
+        threading.Thread(target=visitor.feed, daemon=True).start()
         return visitor
 
     def _errors(self, visitor: Visitor) -> None:
@@ -388,11 +409,21 @@ class Server(editor.Site):
         with contextlib.suppress(OSError):
             visitor.proc.kill()
         visitor.proc.wait()
+        with contextlib.suppress(queue.Full):  # full: its thread stops at the closed pipe
+            visitor.lines.put_nowait(None)
+        if visitor.proc.stdin is not None:
+            with contextlib.suppress(OSError):  # what was not sent is not sent now
+                visitor.proc.stdin.close()
 
     def _save_and_end(self, visitor: Visitor, why: str = "") -> None:
         if self.members is not None:
             self.members.save(visitor)
         self.end(visitor, why)
+
+    def _end_apart(self, visitor: Visitor, why: str = "") -> None:
+        """On its own thread: saving asks the container, which may not answer."""
+        visitor.ending = True
+        threading.Thread(target=self._save_and_end, args=(visitor, why), daemon=True).start()
 
     def dismiss(self, visitor: Visitor, session: str) -> None:
         """The pages of a session that logged out; the container goes with the last one."""
@@ -446,11 +477,13 @@ class Server(editor.Site):
         with self.lock:
             visitors = list(self.visitors.values())
         for v in visitors:
+            if v.ending:
+                continue
             left = min(v.started + self.limits.visit_s, v.last + self.limits.idle_s) - now
             if v.away is not None and now - v.away > self.limits.away_s:
-                self._save_and_end(v)
+                self._end_apart(v)
             elif left <= 0:
-                self._save_and_end(v, "time")
+                self._end_apart(v, "time")
             elif left > self.limits.warning_s:
                 v.warned = False
             elif not v.warned:

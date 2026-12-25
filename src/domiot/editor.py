@@ -76,6 +76,13 @@ ART = {f"/art/{p.name}": p for p in sorted((UI_FOLDER / "art").glob("*.svg"))}
 RUN_COMMANDS = (
     "state", "pause", "resume", "run_until", "speed", "trigger", "set", "type", "extend"
 )  # fmt: skip
+# The commands of the studio alone
+PROJECT_COMMANDS = (
+    "projects", "prepare", "new_project", "open", "export_project", "import_project",
+    "rename_project", "duplicate_project", "delete_project", "restore_project", "empty_trash",
+)  # fmt: skip
+SYSTEM_COMMANDS = ("new_system", "open_system", "write_system", "add_device", "run_system")
+FILE_COMMANDS = ("files", "read_file", "write_file", "delete_file", "new_scenario")
 RUN_START_S = 3600  # building the firmware the first time can be long
 
 
@@ -1022,92 +1029,86 @@ class Server(Site):
     def _studio(
         self, cmd: str, message: dict[str, Any], conn: wsock.Connection | None
     ) -> dict[str, Any] | None:
-        """The studio's commands: the list of projects and a project's text files."""
-        systems = ("new_system", "open_system", "write_system", "add_device", "run_system")
-        listed = ("rename_project", "duplicate_project", "delete_project", "restore_project",
-                  "empty_trash")  # fmt: skip
-        if (
-            cmd
-            in (
-                "projects",
-                "prepare",
-                "new_project",
-                "open",
-                "export_project",
-                "import_project",
-                *listed,
-                *systems,
-            )
-            and self.workspace is None
-        ):
-            raise EditorError("this is domiot edit, on one project: domiot studio lists them")
-        if self.visitor and (cmd == "prepare" or cmd in systems):
-            raise EditorError("not in the online studio")
+        """The studio's commands: on its projects, its systems and a project's text files.
+        None: it is another command."""
+        if cmd in FILE_COMMANDS:
+            return self._files(cmd, message, conn)
         if self.visitor and cmd in ("digests", "take_in"):  # members.py asks, not the page
-            assert self.workspace is not None
-            if cmd == "digests":
-                return {"projects": self.workspace.digests()}
-            self.workspace.take_in(
-                str(message.get("name")), str(message.get("zip")), float(message["changed"])
-            )
-            return {}
+            return self._for_account(cmd, message)
+        if cmd not in PROJECT_COMMANDS and cmd not in SYSTEM_COMMANDS:
+            return None
+        if self.workspace is None:
+            raise EditorError("this is domiot edit, on one project: domiot studio lists them")
+        if self.visitor and (cmd == "prepare" or cmd in SYSTEM_COMMANDS):
+            raise EditorError("not in the online studio")
+        if cmd in SYSTEM_COMMANDS:
+            return self._systems(self.workspace, cmd, message)
+        return self._projects(self.workspace, cmd, message, conn)
+
+    def _for_account(self, cmd: str, message: dict[str, Any]) -> dict[str, Any]:
+        assert self.workspace is not None
+        if cmd == "digests":
+            return {"projects": self.workspace.digests()}
+        self.workspace.take_in(
+            str(message.get("name")), str(message.get("zip")), float(message["changed"])
+        )
+        return {}
+
+    def _projects(
+        self, workspace: studio.Workspace, cmd: str, message: dict[str, Any],
+        conn: wsock.Connection | None,
+    ) -> dict[str, Any]:  # fmt: skip
+        name = str(message.get("name") or "")
         if cmd == "projects":
-            assert self.workspace is not None
             return self._list()
-        if cmd in listed:
-            return self._change_list(cmd, message)
         if cmd == "prepare":
             return {"tools": self.preparer.start(str(message.get("firmware") or "arduino"))}
-        if cmd == "new_project":
-            assert self.workspace is not None
-            name = str(message.get("name") or "")
-            firmware = str(message.get("firmware") or "esphome")
-            chip = str(message.get("chip") or "c3")
-            starter = str(message.get("starter") or "led")
-            if self.visitor and firmware != "arduino":
-                raise EditorError("in the online studio, a project is in C++")
-            buildcache.remember(self.workspace.create(name, chip, firmware, starter))
+        if cmd == "open":
             return self._open(name, conn)
         if cmd == "export_project":
-            assert self.workspace is not None
-            return {"name": str(message.get("name")).replace("/", "-"),
-                    "zip": self.workspace.export(str(message.get("name") or ""))}  # fmt: skip
+            return {"name": name.replace("/", "-"), "zip": workspace.export(name)}
         if cmd == "import_project":
-            assert self.workspace is not None
-            name = str(message.get("name") or "")
-            self.workspace.bring(name, str(message.get("zip") or ""))
+            workspace.bring(name, str(message.get("zip") or ""))
             return self._open(name, conn)
-        if cmd == "open":
-            return self._open(str(message.get("name") or ""), conn)
-        if cmd in systems:
-            assert self.workspace is not None
-            name = str(message.get("name") or "")
-            chip = str(message.get("chip") or "c3")
-            if cmd == "new_system":
-                devices = message.get("devices")
-                if not isinstance(devices, list):
-                    raise EditorError("new_system needs the devices' names")
-                made = studio.create_system(self.workspace, name, devices, chip)
-                return {**made.view(), "projects": self.workspace.projects()}
-            one = studio.System(self.workspace, name)
-            if cmd == "open_system":
-                return {**one.view(), "running": self.system_runner.running}
-            if cmd == "write_system":
-                return one.write(str(message.get("text") or ""))
-            if cmd == "add_device":
-                view = one.add_device(str(message.get("device") or ""), chip)
-                return {**view, "projects": self.workspace.projects()}
-            if self.runner.running:
-                raise EditorError("a project's run is going: stop it first")
-            view = one.view()
-            if view["errors"]:
-                raise EditorError("fix the system first: " + "; ".join(view["errors"]))
-            scenario = message.get("scenario")
-            return self.system_runner.start(
-                one.name, one.folder, str(scenario) if scenario else None
-            )
-        if cmd not in ("files", "read_file", "write_file", "delete_file", "new_scenario"):
-            return None
+        if cmd == "new_project":
+            firmware = str(message.get("firmware") or "esphome")
+            if self.visitor and firmware != "arduino":
+                raise EditorError("in the online studio, a project is in C++")
+            chip, starter = str(message.get("chip") or "c3"), str(message.get("starter") or "led")
+            buildcache.remember(workspace.create(name, chip, firmware, starter))
+            return self._open(name, conn)
+        return self._change_list(cmd, message)
+
+    def _systems(
+        self, workspace: studio.Workspace, cmd: str, message: dict[str, Any]
+    ) -> dict[str, Any]:
+        name = str(message.get("name") or "")
+        chip = str(message.get("chip") or "c3")
+        if cmd == "new_system":
+            devices = message.get("devices")
+            if not isinstance(devices, list):
+                raise EditorError("new_system needs the devices' names")
+            made = studio.create_system(workspace, name, devices, chip)
+            return {**made.view(), "projects": workspace.projects()}
+        one = studio.System(workspace, name)
+        if cmd == "open_system":
+            return {**one.view(), "running": self.system_runner.running}
+        if cmd == "write_system":
+            return one.write(str(message.get("text") or ""))
+        if cmd == "add_device":
+            view = one.add_device(str(message.get("device") or ""), chip)
+            return {**view, "projects": workspace.projects()}
+        if self.runner.running:
+            raise EditorError("a project's run is going: stop it first")
+        view = one.view()
+        if view["errors"]:
+            raise EditorError("fix the system first: " + "; ".join(view["errors"]))
+        scenario = message.get("scenario")
+        return self.system_runner.start(one.name, one.folder, str(scenario) if scenario else None)
+
+    def _files(
+        self, cmd: str, message: dict[str, Any], conn: wsock.Connection | None
+    ) -> dict[str, Any]:
         project = self._current(conn)
         if project is None:
             raise EditorError("open a project first")
@@ -1306,12 +1307,11 @@ class Server(Site):
                 buildcache.remember(current.folder)
                 self.ahead.cancel(current.folder)
                 return self.runner.start(str(scenario) if scenario else None, _broker(project))
-        raise EditorError(
-            f"unknown command {cmd!r} (hello, check, insert_example, save, run_start, run_cmd, run_stop, "
-            "import_wokwi, projects, prepare, new_project, "
-            "export_project, import_project, rename_project, duplicate_project, delete_project, restore_project, empty_trash, open, files, read_file, write_file, "
-            "delete_file, new_scenario)"
-        )
+        known = (
+            "hello", "check", "insert_example", "save", "run_start", "run_cmd", "run_stop",
+            "import_wokwi", *PROJECT_COMMANDS, *FILE_COMMANDS,
+        )  # fmt: skip
+        raise EditorError(f"unknown command {cmd!r} ({', '.join(known)})")
 
     def import_wokwi(self, text: Any, project: Project | None) -> dict[str, Any]:
         """A Wokwi diagram.json's wiring, for the page to show; nothing is written."""

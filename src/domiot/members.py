@@ -26,6 +26,7 @@ CHANGES = frozenset(
     ("save", "write_file", "delete_file", "new_scenario", "new_project", "import_project",
      "rename_project", "duplicate_project", "delete_project", "restore_project", "run_start")
 )  # fmt: skip
+MAX_LISTED = 100  # projects of a container: what a hostile one can make this server ask
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 
 # What a command gives the page, and what to do once the page has it
@@ -145,16 +146,18 @@ class Members:
                     visitor.saved[project.name] = project.digest
 
     def save(self, visitor: Visitor) -> str:
-        """The account gets what changed in the container. Returns why it could not."""
+        """The account gets what changed in the container. Returns why it could not: it is
+        tried again at the next change, and when the visit ends."""
         account = visitor.account
-        if account is None or visitor.changed is None:
+        if account is None or (visitor.changed is None and not visitor.unsaved):
             return ""
         with visitor.saving:
-            visitor.changed = None
+            visitor.changed, visitor.unsaved = None, True
             try:
                 self._copy(visitor, account)
             except (editor.EditorError, accounts.AccountError, OSError) as exc:
                 return str(exc)
+            visitor.unsaved = False
         return ""
 
     def _copy(self, visitor: Visitor, account: accounts.Account) -> None:
@@ -189,6 +192,8 @@ class Members:
         said: Any = self.server.ask(visitor, "digests").get("projects")
         out: dict[str, tuple[str, float]] = {}
         try:
+            if len(said) > MAX_LISTED:
+                raise ValueError("too many projects")
             for name, (digest, changed) in said.items():
                 if not studio.valid_name(name) or not _DIGEST.fullmatch(digest):
                     raise ValueError(name)

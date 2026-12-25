@@ -6,9 +6,9 @@
 // Arduino's functions: [name, what to insert (${} are the places to fill), what it does]
 const ARDUINO = [
   ["pinMode", "pinMode(${broche}, ${OUTPUT});", T("Dit si une broche est une entrée (INPUT, INPUT_PULLUP, INPUT_PULLDOWN) ou une sortie (OUTPUT).")],
-  ["digitalWrite", "digitalWrite(${broche}, ${HIGH});", T("Met une sortie à HIGH (3,3 V) ou à LOW (0 V).")],
+  ["digitalWrite", "digitalWrite(${broche}, ${HIGH});", T("Met une sortie à HIGH (3,3 V, 5 V sur un Arduino) ou à LOW (0 V).")],
   ["digitalRead", "digitalRead(${broche})", T("Lit une entrée : HIGH ou LOW.")],
-  ["analogRead", "analogRead(${broche})", T("Lit une tension sur une broche analogique : de 0 à 4095.")],
+  ["analogRead", "analogRead(${broche})", T("Lit une tension sur une broche analogique : de 0 à 4095 sur un ESP32, à 1023 sur un Arduino ou un Pico.")],
   ["analogReadMilliVolts", "analogReadMilliVolts(${broche})", T("Lit une tension sur une broche analogique, en millivolts.")],
   ["analogWrite", "analogWrite(${broche}, ${128});", T("Règle la puissance d'une sortie (PWM) : de 0 à 255.")],
   ["ledcAttach", "ledcAttach(${broche}, ${5000}, ${8});", T("Prépare une sortie PWM : fréquence en Hz, puis nombre de bits.")],

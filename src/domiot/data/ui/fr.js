@@ -154,6 +154,7 @@ const RULES = [
   ["the password needs (\\d+) characters or more", "le mot de passe doit avoir $1 caractères ou plus"],
   ["this password is too easy to guess", "ce mot de passe est trop facile à deviner"],
   ["wrong name or password", "pseudo ou mot de passe incorrect"],
+  ["the accounts do not answer: try again in a moment", "les comptes ne répondent pas : réessaie dans un instant"],
   ["wrong name or code", "pseudo ou code incorrect"],
   ["a name is 3 to 32 letters.*", "un pseudo a 3 à 32 lettres et chiffres, avec - . ou _ au milieu si tu veux"],
   ["too many new accounts from this address today", "trop de comptes créés aujourd'hui depuis ta connexion"],

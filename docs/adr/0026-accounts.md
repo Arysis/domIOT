@@ -27,17 +27,17 @@ be asked for an account to try domIOT.
   checked (names, digests, sizes) and can only change its own member's projects.
 - **What was made before the account goes into it**, under another name if that one is
   taken.
-- **Guessing is slowed down**: ten wrong passwords in ten minutes from one address or on
-  one account, and five new accounts a day from one address.
+- **Guessing is slowed down**: ten wrong passwords in ten minutes from one address, a
+  hundred on one account, and five new accounts a day from one address.
 - **Erasing is immediate**: the account, its sessions and its projects leave the file, whose
-  free pages are rewritten.
+  free pages are rewritten. Its number is never given to another account.
 
 ## Consequences
 
 - A project from someone else runs with the member's other projects in reach, as a program
   does on one's own computer: it could change or delete them.
-- Ten wrong passwords on an account shut its owner out for ten minutes too: a stranger who
-  knows the name can annoy, not enter.
+- A stranger alone cannot shut an owner out: that takes a hundred wrong passwords, from ten
+  addresses, and lasts ten minutes.
 - The operator keeps people's data: the file needs backups, and a word on the site about
   who runs it. Backups keep an erased account until they are thrown away.
 - `online.py` holds more than before, so the accounts are apart: `accounts.py` (the file)

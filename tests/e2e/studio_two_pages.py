@@ -87,6 +87,23 @@ def main() -> int:
             two.wait_for_selector("#state.saved")
             assert two.evaluate("project.parts.map((p) => p.id)") == [*start, "relay"]
 
+            # What is drawn while the plan is being saved is still to save
+            two.evaluate("""() => {
+              const real = window.call;
+              window.call = (cmd, args) => {
+                const reply = real(cmd, args);
+                if (cmd !== "save") return reply;
+                window.call = real;
+                return reply.then((r) => { project.name = "tardif"; changed(); return r; });
+              };
+              dirty = true;
+              return save();
+            }""")
+            assert two.locator("#state").get_attribute("class") == "dirty"
+            save(two)
+            two.wait_for_selector("#state.saved")
+            assert "name: tardif" in file.read_text(encoding="utf-8")
+
             # And keeping one's own, when that is what one wants
             add(two, "buzzer")
             save(two)

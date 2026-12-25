@@ -61,6 +61,12 @@ project files or the API, and says so here).
 
 ### Fixed
 
+- The code review of December 2026. In the studio: what is drawn while the plan is being saved
+  is still marked as to save. Online: a container that stops reading holds up nobody else, what
+  changed just before a page closed goes to the account, a saving that failed is tried again,
+  a stranger's wrong passwords no longer shut an account's owner out, and an erased account's
+  number is never given to another one. A WebSocket message in endless empty pieces is refused,
+  and so is a speed that is not finite.
 - A `domiot.yaml` whose parts, buses or power are not lists or mappings opens as text with the
   line to correct. The studio failed on it or, for `parts: {...}`, showed an empty plan without
   an error, and saving erased the file. `domiot check` no longer fails on a bus that is not a
