@@ -79,6 +79,8 @@ def wire(pid: str, kind: str, chip: str, project: dict[str, Any], free: FreePins
     if "uart" in spec.params and board.units:
         able = board.units["uart"][spec.params["uart"].get("default")]
         part["pins"] = {role: pins[0] for role, pins in able.items()}
+    if "uart" in spec.params and not board.has_uart(spec.params["uart"].get("default", 1)):
+        part["uart"] = 1
     if spec.bus:
         part["bus"] = f"{spec.bus}0"
         project["buses"] = {part["bus"]: {"type": spec.bus, **bus_pins(spec.bus, chip)}}

@@ -72,6 +72,10 @@ class Board:
                 return number
         return None
 
+    def has_uart(self, number: int) -> bool:
+        """The ESP32-C3 and C6 have two serial ports, UART0 and UART1."""
+        return number < 2 or not self.chip.startswith("esp32c")
+
     def pin_name(self, number: int) -> str:
         """What the board calls a pin: 5 is GPIO5 or D5, 100 is A0."""
         if number >= ANALOG:
