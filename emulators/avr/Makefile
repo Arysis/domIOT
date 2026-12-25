@@ -58,7 +58,17 @@ $(SIMAVR):
 
 sources: $(SIMAVR)
 
+# The test again, on a build that stops at the first read or write out of bounds
+CHECKED = $(BUILD)/checked
+checked: | $(BUILD) $(SIMAVR)
+	$(MAKE) BUILD=$(CHECKED) SIMAVR=$(SIMAVR) LDFLAGS="-fsanitize=address,undefined" \
+		CFLAGS="-O1 -g -std=gnu11 -fsanitize=address,undefined -fno-sanitize-recover=all"
+	python3 test/test.py $(CHECKED)/native/domiot-avr
+
+$(BUILD):
+	@mkdir -p $@
+
 clean:
 	rm -rf $(BUILD)/native $(BUILD)/windows
 
-.PHONY: all sources clean
+.PHONY: all sources checked clean

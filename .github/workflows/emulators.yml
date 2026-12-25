@@ -47,6 +47,9 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then make="mingw32-make SHELL=bash"; exe=.exe; fi
           $make CC="$cc" EXE=$exe
           python test/test.py "$(ls build/*/domiot-${{ matrix.name }}$exe)"
+      - name: No read or write out of bounds
+        if: matrix.system == 'x86_64-linux-gnu'
+        run: make -C "emulators/${{ matrix.name }}" checked
       - name: The archive
         run: |
           cd "emulators/${{ matrix.name }}"
