@@ -10,9 +10,64 @@ import argparse
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
+from typing import Any
 
 BOARDS = {"uno": "arduino-uno", "pico": "raspberry-pi-pico"}
+
+
+def play_the_button(page: Any) -> None:
+    """The drawn button follows the mouse, as a real one follows the finger. The program
+    turns the LED over at each press."""
+
+    def wait_until(what: str, script: str, expected: Any) -> None:
+        # Not wait_for_function: the page's security policy refuses its eval
+        deadline = time.monotonic() + 10
+        while (found := page.evaluate(script)) != expected:
+            assert time.monotonic() < deadline, f"{what}: {found}, not {expected}"
+            page.wait_for_timeout(50)
+
+    def wait_for(state: str) -> None:
+        script = "(live.parts || []).find((p) => p.id === 'bouton').state"
+        wait_until("the button", script, state)
+
+    def wait_for_presses(count: int) -> None:
+        script = "document.querySelector('#serial').textContent.split('LED ').length - 1"
+        wait_until("presses the program saw", script, count)
+
+    button = page.locator('[data-node="part:bouton"] .grab')
+    button.hover()
+    page.mouse.down()
+    wait_for_presses(1)
+    page.wait_for_timeout(1000)
+    wait_for("press")  # for as long as the mouse holds it
+    page.mouse.up()
+    wait_for("release")
+    assert page.locator("#inspector").is_hidden(), "a press opened the button's settings"
+    for count in (2, 3):  # a click too quick for a program that looks every 20 ms
+        button.click()
+        wait_for_presses(count)
+        wait_for("release")
+    # Let go beside the button
+    button.hover()
+    page.mouse.down()
+    page.mouse.move(5, 5)
+    page.mouse.up()
+    wait_for_presses(4)
+    wait_for("release")
+    # The page's own button, with the mouse then the keyboard
+    page.locator('#actions [data-action="bouton.press"]').click()
+    wait_for_presses(5)
+    wait_for("release")
+    page.locator('#actions [data-action="bouton.press"]').press("Space")
+    wait_for_presses(6)
+    wait_for("release")
+    # The name opens the settings, and presses nothing
+    page.locator("g.tag").filter(has_text="bouton").click()
+    page.wait_for_selector("#inspector:visible")
+    page.wait_for_timeout(500)
+    wait_for_presses(6)
 
 
 def main() -> int:
@@ -52,10 +107,7 @@ def main() -> int:
                 "#run-state[data-state=running]", state="attached", timeout=600_000
             )
             page.wait_for_selector("#serial:has-text('lx')", state="attached", timeout=60_000)
-            page.locator('[data-node="part:bouton"] .grab').hover()
-            page.mouse.down()
-            page.wait_for_selector("#serial:has-text('LED allumée')", state="attached")
-            page.mouse.up()
+            play_the_button(page)
             if args.screenshot:
                 args.screenshot.parent.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(args.screenshot))

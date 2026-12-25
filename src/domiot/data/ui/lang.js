@@ -208,6 +208,7 @@ const EN = {
   "Arrêter la simulation": "Stop the simulation",
   "Arrêter la simulation (Ctrl+Entrée)": "Stop the simulation (Ctrl+Enter)",
   "Reprendre": "Resume",
+  "Reste enfoncé tant que tu le tiens": "Pressed for as long as you hold it",
   "Mettre en pause": "Pause",
   "démarrage": "starting",
   "Scénario à jouer": "Scenario to play",
