@@ -1068,7 +1068,7 @@ jobs:
         run: |
           pip install platformio==6.2.0
           for chip in uno pico; do
-            domiot new $chip --chip $chip
+            domiot new $chip --chip $chip --firmware arduino
             mkdir $chip/scenarios
             printf '%s\n' 'format: 1' 'duration: 10s' 'events:' \
               '  - {at: 5s, do: bouton.press, for: 1s}' \
@@ -1135,7 +1135,7 @@ jobs:
           done
           for chip in $chips; do
             echo "=== $chip"
-            domiot new $chip --chip $chip
+            domiot new $chip --chip $chip --firmware arduino
             mkdir $chip/scenarios
             printf '%s\n' 'format: 1' 'duration: 10s' 'events:' \
               '  - {at: 5s, do: bouton.press, for: 1s}' \
