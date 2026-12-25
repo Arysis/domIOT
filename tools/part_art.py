@@ -1118,7 +1118,12 @@ def _small_boards(k: dict[str, Drawing]) -> None:
     ):  # fmt: skip
         d = k[name] = pcb(18.1, 23.4, "#17191b")
         x = d.w / 2
-        d.add(usb(x, -4, 26, 20), chip(x - 9, 20, 18, 18, text, 0, 3.6), button(x - 8, 82), button(x + 8, 82))
+        d.add(
+            usb(x, -4, 26, 20),
+            chip(x - 9, 20, 18, 18, text, 0, 3.6),
+            button(x - 8, 82),
+            button(x + 8, 82),
+        )
         pads(d, left, 5, 21, "l")
         pads(d, right, d.w - 5, 21, "r")
     inner(k["xiao-rp2040"], "", "12 17", 29.5, 48)
@@ -1132,10 +1137,22 @@ def _small_boards(k: dict[str, Drawing]) -> None:
     ):  # fmt: skip
         d = k[name] = pcb(size[0], size[1], "#17191b")
         x = d.w / 2
-        d.add(usb(x, -4, 26, 14), chip(x - 8, 22, 16, 16, text, 0, 3.6), button(x - 8, 48), button(x + 8, 48))
+        d.add(
+            usb(x, -4, 26, 14),
+            chip(x - 8, 22, 16, 16, text, 0, 3.6),
+            button(x - 8, 48),
+            button(x + 8, 48),
+        )
         pads(d, left, 5, 6, "l")
         pads(d, right, d.w - 5, 6, "r")
-    pads(k["waveshare-rp2040-zero"], "9 10 11 12 13", 14.8, k["waveshare-rp2040-zero"].h - 5, "b", gap=4.6)
+    pads(
+        k["waveshare-rp2040-zero"],
+        "9 10 11 12 13",
+        14.8,
+        k["waveshare-rp2040-zero"].h - 5,
+        "b",
+        gap=4.6,
+    )
     inner(k["waveshare-rp2040-zero"], "", "16", 34, 63)
     inner(k["waveshare-esp32-s3-zero"], "", "0 21", 29.5, 66)
 
