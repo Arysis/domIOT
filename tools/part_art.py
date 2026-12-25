@@ -639,28 +639,11 @@ def parts() -> dict[str, Drawing]:
     d["solar_panel"] = sun.add(
         path("M4 4H70L20 96H4z", "#fff", more="opacity='.08'"), rect(73.9, 98, 2.2, 14, "#d6281e")
     ).pin("+", "port:out", 75, 112)
-    usb = rect(20, -3, 22, 15, "#b5babf", 1.4) + rect(22, -1, 18, 11, "#d9dde0", 1)
-    d["tp4056"] = module(
-        62, 78, "#1c57a6", [("IN+", "port:in"), ("BAT+", "port:bat"), ("OUT+", "port:out")], usb, chip(20, 22, 18, 11, "4056", 4, 4.2), chip(44, 30, 9, 7), smd(8, 22), smd(8, 28, "l"), smd(8, 34, "l"), holes=False, step=17)  # fmt: skip
+    d["tp4056"] = _tp4056()
     d["cn3791"] = module(
         80, 74, "#1b6b45", [("SOL+", "port:in"), ("BAT+", "port:bat")], rect(8, 10, 18, 18, "#2b2f33", 2), disc(17, 19, 6, "#4a5057"), chip(34, 13, 16, 11, "CN3791", 5, 3.4),
         disc(64, 19, 8, "#1e2124"), disc(64, 19, 6.2, "#c2c7cb"), smd(36, 32), smd(46, 32, "c"), label(40, 6.6, "MPPT", 4.8, weight=600), holes=False, step=32)  # fmt: skip
-    for name, text in (
-        ("ldo_ht7333", "HT7333"),
-        ("ldo_ams1117", "AMS1117"),
-        ("ldo_me6211", "ME6211"),
-    ):
-        ldo = Drawing(46, 58)
-        for i, (n, to) in enumerate((("IN", "port:in"), ("GND", "gnd"), ("OUT", "port:out"))):
-            x = 23 + (i - 1) * 13
-            ldo.add(rect(x - 2, 34, 4, 24, "#b9bdc1")).pin(n, to, x, 58)
-        d[name] = ldo.add(
-            rect(10, 0, 26, 9, "#b9bdc1", 1),
-            rect(1, 7, 44, 30, "#1c1e21", 2),
-            rect(1, 7, 44, 5, "#33373b", 2),
-            label(23, 22, text, 7.4, "#dfe2e5"),
-            label(23, 31, "3.3 V", 6, "#aab0b6"),
-        )
+    d |= _regulators()
     plug = Drawing(56, 92)
     d["usb_power"] = plug.add(
         rect(3, 0, 50, 58, "#f3f4f4", 9, "stroke='#c3c8cc' stroke-width='1'"), rect(16, 54, 24, 17, "#c2c7cb", 1), rect(19, 57, 18, 5, "#3a3f44"), label(28, 24, "5 V", 12, "#4a5057"), label(28, 36, "USB", 8, "#7d848b"),
@@ -852,6 +835,46 @@ def _actuators(d: dict[str, Drawing]) -> None:
         rect(10, 40, 44, 28, "#f2f4f5", 8, "stroke='#c3c9ce' stroke-width='1'"), rect(10, 40, 44, 9, "#fff", 6),
         rect(27, 86, 10, 4, "#6d737a", 1), path("M0 60Q8 56 16 60M48 60Q56 56 64 60", stroke="#2f8fd6", w=2),
         pins=[("1", "rest"), ("2", "pin")], inks=("#33373b", "#33373b"))  # fmt: skip
+
+
+def _tp4056() -> Drawing:
+    """The usual blue module with protection: USB at one end, the wires' holes at the other."""
+    d = Drawing(66, 104)
+    d.add(rect(0, 4, 66, 100, "#1c57a6", 2), usb(33, 0, 24, 15),
+          chip(24, 34, 18, 12, "4056", 4, 4.2), chip(12, 62, 12, 9, "DW01", 3, 3), chip(34, 62, 18, 9, "8205A", 4, 3.4),
+          smd(8, 34), smd(8, 40, "c"), smd(52, 34, "l"), smd(52, 40, "l"), smd(28, 53, "c"))  # fmt: skip
+    for name, to, x, y in (("IN+", "port:in", 8, 14), ("IN-", "", 58, 14), ("OUT+", "port:out", 8, 97),
+                           ("B+", "port:bat", 24.6, 97), ("B-", "", 41.4, 97), ("OUT-", "gnd", 58, 97)):  # fmt: skip
+        d.add(hole(x, y), label(x, y + (9.5 if y < 50 else -6), name, 4.4)).pin(name, to, x, y)
+    return d
+
+
+def _regulators() -> dict[str, Drawing]:
+    """Each in its own case, its legs in their real order, the text towards you."""
+
+    def legs(d: Drawing, names: tuple[tuple[str, str], ...], step: float, width: float) -> None:
+        for i, (name, to) in enumerate(names):
+            x = d.w / 2 + (i - (len(names) - 1) / 2) * step
+            d.add(rect(x - width / 2, 34, width, 24, "#b9bdc1")).pin(name, to, x, 58)
+
+    # SOT-223: a flat black case, its wide tab behind is the output too
+    ams = Drawing(46, 58)
+    legs(ams, (("GND", "gnd"), ("OUT", "port:out"), ("IN", "port:in")), 13, 5)
+    ams.add(rect(10, 0, 26, 9, "#b9bdc1", 1), rect(1, 7, 44, 30, "#1c1e21", 2), rect(1, 7, 44, 5, "#33373b", 2),
+            label(23, 22, "AMS1117", 7.4, "#dfe2e5"), label(23, 31, "3.3", 6, "#aab0b6"))  # fmt: skip
+    # TO-92: the small round case of a transistor, its flat side towards you
+    ht = Drawing(46, 58)
+    legs(ht, (("GND", "gnd"), ("IN", "port:in"), ("OUT", "port:out")), 9.6, 2.6)
+    ht.add(path("M5 36V12a18 11 0 0 1 36 0V36z", "#1c1e21"), path("M5 14a18 11 0 0 1 36 0z", "#33373b"),
+           label(23, 24, "HT7333", 7.4, "#dfe2e5"), label(23, 32, "3.3 V", 5.4, "#aab0b6"))  # fmt: skip
+    # SOT-23-5: five legs, two of them on the other side; EN goes to the input
+    me = Drawing(46, 58)
+    legs(me, (("IN", "port:in"), ("GND", "gnd"), ("EN", "")), 13, 4)
+    for x, name, to in ((10, "OUT", "port:out"), (36, "NC", "")):
+        me.add(rect(x - 2, 0, 4, 14, "#b9bdc1")).pin(name, to, x, 0)
+    me.add(rect(3, 11, 40, 26, "#1c1e21", 2), disc(8, 32, 1.4, "#6a6f76"),
+           label(23, 24, "ME6211", 7.4, "#dfe2e5"), label(23, 32, "3.3 V", 5.4, "#aab0b6"))  # fmt: skip
+    return {"ldo_ams1117": ams, "ldo_ht7333": ht, "ldo_me6211": me}
 
 
 def _breadboard() -> Drawing:

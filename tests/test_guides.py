@@ -120,7 +120,11 @@ def test_what_cannot_be_inserted_says_why() -> None:
     with pytest.raises(guides.GuideError, match="to the board first"):
         _insert({"id": "x", "type": "bme280"})
     with pytest.raises(guides.GuideError, match="no example yet"):
-        _insert({"id": "x", "type": "gps", "pins": {"rx": "GPIO4", "tx": "GPIO5"}})
+        _insert({"id": "x", "type": "tp4056"})
+    with pytest.raises(guides.GuideError, match="does not work on"):
+        _insert(
+            {"id": "x", "type": "speaker", "pins": {"ws": "GPIO4", "sck": "GPIO5", "din": "GPIO6"}}
+        )
     with pytest.raises(guides.GuideError, match=r"void loop\(\)"):
         _insert({"id": "x", "type": "led", "pin": "GPIO4"}, "void setup() {}\n")
 

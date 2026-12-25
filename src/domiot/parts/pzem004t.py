@@ -47,10 +47,11 @@ class Model(UartPart):
         ]  # fmt: skip
 
     def device(self, t_ns: int) -> dict[str, Any]:
-        request = frame(bytes([self.address, 0x04, 0, 0, 0, 10]))
+        # Its own address, or the general one, which any meter alone on the line answers
+        requests = [frame(bytes([a, 0x04, 0, 0, 0, 10])) for a in (self.address, 0xF8)]
         data = b"".join(r.to_bytes(2, "big") for r in self.registers(t_ns))
         reply = frame(bytes([self.address, 0x04, len(data)]) + data)
-        return {"replies": {request.hex(): reply.hex()}, "delay_us": 2000}
+        return {"replies": {r.hex(): reply.hex() for r in requests}, "delay_us": 2000}
 
     def readings(self, t_ns: int) -> dict[str, float]:
         return {"power": self.power(t_ns), "voltage": self.voltage}

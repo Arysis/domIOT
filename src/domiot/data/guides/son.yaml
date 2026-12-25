@@ -40,6 +40,36 @@ speaker:
   wiring: >-
     Trois broches (WS, SCK, DIN), plus le 5 V et la masse. Dans le simulateur, il marche sur
     l'ESP32-S3, et ce qu'il joue est gardé dans un fichier son.
+  code:
+    chips: [esp32s3]
+    includes: [ESP_I2S.h]
+    globals: |
+      I2SClass $id;
+      const int FREQUENCE_$ID = 16000;  // valeurs par seconde
+      unsigned long joue_$id = 0;
+
+      void note_$id(int hertz, int duree) {  // durée en ms
+        int16_t son[256];
+        int reste = FREQUENCE_$ID / 1000 * duree;
+        for (long n = 0; reste > 0; reste -= 256) {
+          for (int i = 0; i < 256; i++, n++) {
+            son[i] = 6000 * sinf(2 * PI * hertz * n / FREQUENCE_$ID);  // 6000 : le volume
+          }
+          $id.write((uint8_t*)son, sizeof(son));
+        }
+      }
+    setup: |
+      $id.setPins($pin_sck, $pin_ws, $pin_din);
+      $id.begin(I2S_MODE_STD, FREQUENCE_$ID, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO);
+    loop: |
+      if (millis() - joue_$id >= 5000) {  // do, mi, sol toutes les 5 s
+        joue_$id = millis();
+        for (int hertz : {262, 330, 392}) note_$id(hertz, 200);
+        Serial.println("$id : do, mi, sol");
+      }
+  test:
+    output: "^played [1-9]"
+    serial: ["essai : do, mi, sol"]
 microphone:
   use: >-
     Il capte vraiment le son, pour une commande vocale ou une mesure de bruit. À ne pas
@@ -47,6 +77,29 @@ microphone:
   wiring: >-
     Trois broches (WS, SCK, SD), plus le 3,3 V et la masse. Dans le simulateur, il marche sur
     l'ESP32-S3 et entend les fichiers son du scénario.
+  code:
+    chips: [esp32s3]
+    includes: [ESP_I2S.h]
+    globals: |
+      I2SClass $id;
+      long fort_$id = 0;
+      unsigned long mesure_$id = 0;
+    setup: |
+      $id.setPins($pin_sck, $pin_ws, -1, $pin_sd);
+      $id.begin(I2S_MODE_STD, 16000, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO);
+    loop: |
+      int16_t son_$id[256];
+      size_t lus_$id = $id.readBytes((char*)son_$id, sizeof(son_$id)) / 2;
+      for (size_t i = 0; i < lus_$id; i++) fort_$id = max(fort_$id, labs(son_$id[i]));
+      if (millis() - mesure_$id >= 1000) {  // le son le plus fort de la dernière seconde
+        mesure_$id = millis();
+        Serial.printf("$id : niveau %ld %%\n", fort_$id * 100 / 32768);
+        fort_$id = 0;
+      }
+  test:
+    sound: bip
+    events: [{at: 5s, do: essai.say_bip}]
+    serial: ["essai : niveau 0 %", "essai : niveau (4\\d|5\\d) %"]
 dfplayer:
   use: >-
     Il lit les MP3 d'une carte microSD sur un petit haut-parleur : boîte à musique, sonnette
@@ -54,3 +107,26 @@ dfplayer:
   wiring: >-
     Une liaison série à deux fils, et du 5 V. Une résistance de 1 kΩ sur son fil RX enlève le
     grésillement. Les fichiers se nomment 0001.mp3, 0002.mp3, et ainsi de suite.
+  code:
+    libraries: [dfrobot/DFRobotDFPlayerMini@^1.0.6]
+    includes: [HardwareSerial.h, DFRobotDFPlayerMini.h]
+    globals: |
+      // Les broches de la carte : son RX va sur le TX du module
+      const int RX_$ID = $pin_rx, TX_$ID = $pin_tx;
+      HardwareSerial serie_$id($uart);
+      DFRobotDFPlayerMini $id;
+      int morceau_$id = 0;
+      unsigned long change_$id = 0;
+    setup: |
+      serie_$id.begin(9600, SERIAL_8N1, RX_$ID, TX_$ID);
+      $id.begin(serie_$id, false, false);  // sans attendre de réponse
+      $id.volume(20);  // de 0 à 30
+    loop: |
+      if (millis() - change_$id >= 5000) {  // 0001.mp3, puis 0002.mp3 et 0003.mp3
+        change_$id = millis();
+        morceau_$id = morceau_$id % 3 + 1;
+        $id.play(morceau_$id);
+        Serial.printf("$id : morceau %d\n", morceau_$id);
+      }
+  test:
+    output: "^playing track 2, volume 20"

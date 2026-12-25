@@ -24,11 +24,12 @@ bh1750:
     with: [{id: sol, type: soil_moisture}]   # other parts, on one pin each, with their example
     world: {light: 300 lx}
     events: [{at: 5s, do: essai.press, for: 1s}]
+    sound: bip         # a WAV file for a microphone, which say_bip plays
     serial: ["300 lx"] # regular expressions, each found in what the program prints
     output: "on"       # and in what the emulated part shows
 ```
 
-`code` can be a list: the first item whose `when` matches the part's settings is used.
+`code` can be a list: the first item whose `when` matches the part's settings is used. An item with `chips: [esp32s3]` is for these chips only.
 
 In the code, `$id` and `$ID` are the part's name, `$pin` its GPIO, `$pin_red` the one of a
 role, `$address`, `$count`… its settings (`${min_pulse*1e6}`: in microseconds), `$sda`,

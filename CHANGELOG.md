@@ -12,6 +12,9 @@ project files or the API, and says so here).
 - Arduino Uno, Nano, Pro Mini and Mega 2560, played by an emulator of ours, `domiot-avr`
   (ADR 0025): in the studio, `domiot new --firmware arduino --chip uno|nano|mega`, and
   Wokwi's diagrams. The parts' C++ examples adapt to them.
+- C++ examples for the 13 parts that had none: GPS, infrared and 433 MHz remotes, MP3
+  player, speaker, microphone, battery gauge, energy meter, e-paper, Nextion and Minitel.
+- The MAX17048 battery gauge answers on I2C, from the run's battery.
 
 ### Changed
 
@@ -25,8 +28,11 @@ project files or the API, and says so here).
   supply wires are drawn by themselves; Ctrl+Z undoes. During a run the LEDs light up,
   the screens show their picture, a click presses the drawn button and the log is at the
   bottom. ▶ plays at once, in real time unless told otherwise. Parts placed with the
-  older editor are placed again (their places were for plain boxes). The command line and
-  the run page (`domiot run --ui`) stay in English.
+  older editor are placed again (their places were for plain boxes). The command line
+  stays in English.
+- The run's page (`domiot run --ui`) is in French or in English, like the studio, and the
+  comments of a new ESPHome project are in French, like those of a C++ one.
+- The three regulators and the TP4056 are drawn with their real cases and pins.
 - Saving the plan writes only the lines of `domiot.yaml` that changed: its comments, blank
   lines and order stay.
 - Building is quicker. A run whose firmware did not change starts without asking the build
