@@ -1,6 +1,6 @@
 /*
  * domiot-avr: what simavr calls and this program does not have, its debugger's server
- * and its trace files. License: GPL-3.0-or-later, see domiot.h.
+ * and its trace files. License: GPL-3.0-or-later, see avr.h.
  */
 
 #include "sim_avr.h"
