@@ -363,8 +363,17 @@ WAITING = "Waiting for the build that is already going"
 class _Pio:
     """PlatformIO on one environment of a firmware, and what its last build was made of."""
 
-    def __init__(self, pio: str, firmware: Path, env: str, cache: Path, chip: Chip):
+    def __init__(
+        self,
+        pio: str,
+        firmware: Path,
+        env: str,
+        cache: Path,
+        chip: Chip,
+        say: Callable[[str], None],
+    ):
         self.pio, self.firmware, self.env, self.chip = pio, firmware, env, chip
+        self.waiting = lambda: say(WAITING)
         self.record = buildcache.Record(cache / env / "build.json")
         self.tools = [buildcache.tool(pio), buildcache.environment("PLATFORMIO_"), env]
         self.settings = buildcache.fingerprint(firmware, *self.tools, settings=True)
@@ -382,6 +391,13 @@ class _Pio:
             return (self.firmware / ".pio" / "build" / "project.checksum").read_text("utf-8")
         except (OSError, ValueError):
             return None
+
+    def _alone(self) -> contextlib.AbstractContextManager[None]:
+        """No other project builds with the shared objects meanwhile: SCons fails when two
+        builds write their index together."""
+        if self.shared is None:
+            return contextlib.nullcontext()
+        return buildcache.alone(self.shared.with_name(f"{self.shared.name}.lock"), self.waiting)
 
     def _shared(self) -> Path | None:
         """The objects shared by the projects. PlatformIO starts a build over when this
@@ -401,10 +417,11 @@ class _Pio:
         except libraries.LibraryError as exc:
             raise SetupError(str(exc)) from None
         cmd = [self.pio, "run", "-e", self.env]
-        if subprocess.run(cmd, cwd=self.firmware, env=self.environ, check=False).returncode:
-            raise SetupError(f"the firmware build failed (pio run -e {self.env})")
-        if self.shared is not None:
-            buildcache.prune(self.shared)
+        with self._alone():
+            if subprocess.run(cmd, cwd=self.firmware, env=self.environ, check=False).returncode:
+                raise SetupError(f"the firmware build failed (pio run -e {self.env})")
+            if self.shared is not None:
+                buildcache.prune(self.shared)
 
     def last_parts(self) -> list[tuple[int, Path]]:
         """The images of the last build, as they were written down."""
@@ -420,7 +437,8 @@ class _Pio:
         same = self.record.matches("settings", self.settings) and parts
         if same and all(path.is_file() for _, path in parts):
             return parts
-        metadata = pio_metadata(self.pio, self.firmware, self.env, self.environ)
+        with self._alone():
+            metadata = pio_metadata(self.pio, self.firmware, self.env, self.environ)
         return flash_parts(metadata, self.chip)
 
     def done(self, sources: str | None, parts: list[tuple[int, Path]]) -> None:
@@ -459,7 +477,7 @@ def build_firmware(
             "can build the firmware, or give a ready flash image with --flash"
         )
     with buildcache.alone(cache / "lock", lambda: say(WAITING)):
-        pio = _Pio(found, firmware, env, cache, chip)
+        pio = _Pio(found, firmware, env, cache, chip, say)
         sources = pio.sources() if build else None
         if build:
             same = not always and pio.record.matches("sources", sources)
