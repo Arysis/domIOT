@@ -359,6 +359,12 @@ class _Pio:
         return buildcache.shared_objects(self.firmware.glob("*.ini"))
 
     def run(self) -> None:
+        from . import libraries
+
+        try:
+            libraries.bring(self.firmware, self.env)
+        except libraries.LibraryError as exc:
+            raise SetupError(str(exc)) from None
         cmd = [self.pio, "run", "-e", self.env]
         if subprocess.run(cmd, cwd=self.firmware, env=self.environ, check=False).returncode:
             raise SetupError(f"the firmware build failed (pio run -e {self.env})")

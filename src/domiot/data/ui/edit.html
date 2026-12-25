@@ -45,6 +45,17 @@
   </header>
   <div id="message" role="alert" hidden><span id="message-text"></span><span id="message-choices"></span><button id="message-close" aria-label="Fermer"><svg><use href="#i-close"/></svg></button></div>
 
+  <aside id="visitor" class="visitor" hidden>
+    <p><strong>Sans compte, rien n'est enregistré.</strong> <span>Ton projet disparaît quand tu fermes cette page. Pour le garder, télécharge-le : tu pourras le rouvrir ici. Pour l'enregistrer en ligne, il faudra un compte (pas encore disponible).</span></p>
+    <button id="visitor-keep" type="button" hidden>Télécharger mon projet</button>
+  </aside>
+  <section id="full" class="login" hidden>
+    <div class="card">
+      <h1>Pas encore de place</h1>
+      <p id="full-text" class="muted" role="status"></p>
+    </div>
+  </section>
+
   <section id="login" class="login" hidden>
     <form id="login-form" class="card">
       <h1>Atelier domIOT</h1>
@@ -79,7 +90,7 @@
         <button id="ahead-arduino" type="button">Installer les outils C++</button>
         <button id="ahead-esphome" type="button">Installer les outils ESPHome</button>
       </section>
-      <p class="muted where">Dossier des projets : <span id="root"></span></p>
+      <p id="where" class="muted where">Dossier des projets : <span id="root"></span></p>
     </div>
     <div class="home-new">
       <form id="new-form" class="card">
@@ -103,8 +114,10 @@
           <option value="esp32">ESP32 classique</option>
         </select></label>
         <button class="primary" type="submit">Créer le projet</button>
+        <button id="bring" type="button">Ouvrir un projet téléchargé (.zip)</button>
+        <input id="bring-file" type="file" accept=".zip,application/zip" hidden>
       </form>
-      <details class="card">
+      <details id="new-system-card" class="card">
       <summary>Nouveau système de plusieurs appareils</summary>
       <form id="new-system">
         <p class="muted">Plusieurs appareils à la même heure, avec un seul Home Assistant pour tous.</p>

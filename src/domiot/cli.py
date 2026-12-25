@@ -284,6 +284,37 @@ def _cmd_studio(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_visitor(args: argparse.Namespace) -> int:
+    from . import stopping, visitor
+
+    stopping.as_interrupt()
+    with contextlib.suppress(KeyboardInterrupt):
+        return visitor.main(Path(args.dir).resolve(), args.tools, shlex.split(args.run_args or ""))
+    return 0
+
+
+def _cmd_online(args: argparse.Namespace) -> int:
+    from . import editor, online
+
+    limits = online.Limits(
+        visitors=args.visitors, by_address=args.by_address, memory=args.memory, cpus=args.cpus
+    )
+    try:
+        server = online.serve(
+            args.public_url, args.image, args.port, limits, args.runtime, args.without_container
+        )
+    except (editor.EditorError, OSError) as exc:
+        print(f"Cannot start the online studio: {exc}", file=sys.stderr)
+        return 1
+    if args.without_container:
+        print("WITHOUT CONTAINERS: visitors' code runs on this computer. Tests only.",
+              file=sys.stderr)  # fmt: skip
+    print(f"The online studio listens on http://127.0.0.1:{server.port} for {args.public_url}, "
+          f"{limits.visitors} visitors at once. Ctrl+C to stop.", flush=True)  # fmt: skip
+    _serve(server.close)
+    return 0
+
+
 def _cmd_edit(args: argparse.Namespace) -> int:
     import webbrowser
 
@@ -756,6 +787,33 @@ def build_parser() -> argparse.ArgumentParser:
             help="build only when a run starts, not when a project is opened or saved",
         )
     studio_cmd.set_defaults(func=_cmd_studio)
+    online = sub.add_parser(
+        "online",
+        help="on a server: the studio for anyone, without an account, one container each",
+        description="Serves the studio to visitors: each gets a container of their own, "
+        "without network, and nothing is kept when they leave (docs/en/online.md). It "
+        "listens on 127.0.0.1, for an HTTPS proxy.",
+    )
+    online.add_argument("--public-url", required=True, metavar="URL",
+                        help="the address the proxy serves (https://domiot.example.org)")  # fmt: skip
+    online.add_argument("--port", type=int, default=8765, help="the local port (default: 8765)")
+    online.add_argument("--image", default="domiot-visitor",
+                        help="the visitors' Docker image (default: domiot-visitor)")  # fmt: skip
+    online.add_argument("--visitors", type=int, default=4, help="at once (default: 4)")
+    online.add_argument("--by-address", type=int, default=2,
+                        help="visits at once from one address (default: 2)")  # fmt: skip
+    online.add_argument("--memory", default="2g", help="of one visitor (default: 2g)")
+    online.add_argument("--cpus", type=float, default=2.0, help="of one visitor (default: 2)")
+    online.add_argument("--runtime", default="",
+                        help="another container runtime, like gVisor's runsc")  # fmt: skip
+    online.add_argument("--without-container", default="", help=argparse.SUPPRESS)
+    online.set_defaults(func=_cmd_online)
+    visit = sub.add_parser("visitor", description="A visitor's studio, inside its container "
+                           "(started by domiot online).")  # fmt: skip
+    visit.add_argument("dir")
+    visit.add_argument("--tools", type=Path, help="the image's tools")
+    visit.add_argument("--run-args", metavar="ARGS")
+    visit.set_defaults(func=_cmd_visitor)
     example = sub.add_parser(
         "example",
         help="copy an example project that comes with domIOT (without a name: list them)",

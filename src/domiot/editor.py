@@ -744,23 +744,14 @@ def _static(name: str) -> tuple[bytes, str, bytes]:
     return _STATIC[name][1]
 
 
-class Server:
-    """The editor's server: one project (domiot edit), or the studio's folder of
-    projects (domiot studio), where each page opens one project after another. What a
-    page saves goes to the project that page opened, whatever the others opened since."""
+class Site:
+    """The page's files, for this server's own addresses only: the computer's, and the
+    public one that a proxy serves."""
 
-    MAX_WAITING = 50  # connections that have not logged in; past it the oldest goes
+    port = 0
 
-    def __init__(
-        self, project: Project | None, port: int = 0, run_args: list[str] | None = None,
-        workspace: studio.Workspace | None = None, public_url: str | None = None,
-        password: str | None = None, build_ahead: bool = False,
-    ):  # fmt: skip
-        """public_url: where an HTTPS proxy serves this server (https://host), whose
-        Host and Origin are then accepted too; password: log in with it instead of the
-        link's token. The server itself still listens on 127.0.0.1 only."""
-        if project is None and workspace is None:
-            raise EditorError("the editor needs a project or a studio folder")
+    def __init__(self, public_url: str | None = None):
+        self.marks: dict[bytes, bytes] = {}  # what this server changes in the page
         self.public: tuple[str, str] | None = None  # (host, origin)
         if public_url:
             parsed = urlsplit(public_url)
@@ -773,6 +764,100 @@ class Server:
                     f"{public_url!r}: the public address is like https://domiot.example.org"
                 )
             self.public = (parsed.netloc.lower(), f"{parsed.scheme}://{parsed.netloc.lower()}")
+
+    def _hosts(self) -> set[str]:
+        hosts = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
+        return hosts | {self.public[0]} if self.public else hosts
+
+    def _origins(self) -> set[str]:
+        local = {f"http://{h}" for h in (f"127.0.0.1:{self.port}", f"localhost:{self.port}")}
+        return local | {self.public[1]} if self.public else local
+
+    def _refused(self, path: str, headers: dict[str, str]) -> str | None:
+        """Why this connection is not one of the page's, or None."""
+        if path != PATH:
+            return f"the editor is at {PATH}"
+        if headers.get("host", "").lower() not in self._hosts():
+            return "the Host header must be 127.0.0.1 or localhost on the editor's port"
+        origin = headers.get("origin")
+        if origin is not None and origin.lower() not in self._origins():
+            return "connections from web pages of other origins are refused"
+        return None
+
+    def _page(self, method: str, path: str, headers: dict[str, str]) -> wsock.Page | None:
+        if headers.get("host", "").lower() not in self._hosts():
+            return ("403 Forbidden", {"Content-Type": "text/plain"}, b"bad Host header\n")
+        nonce = secrets.token_urlsafe(16)
+        if method == "GET" and path in ART:
+            headers_ = {
+                "Content-Type": "image/svg+xml",
+                "Cache-Control": "max-age=3600",  # the sheet shows them again and again
+                "X-Content-Type-Options": "nosniff",
+                # Only a picture: its own styles, nothing else
+                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+            }
+            return ("200 OK", headers_, ART[path].read_bytes())
+        if method != "GET" or path not in PAGES:
+            return ("404 Not Found", {"Content-Type": "text/plain"}, b"not found\n")
+        name, kind = PAGES[path]
+        data, tag, packed = _static(name)
+        if path != "/" and tag in headers.get("if-none-match", ""):
+            return ("304 Not Modified", {"ETag": tag, "Cache-Control": "no-cache"}, b"")
+        encoding = {}
+        if path == "/":
+            data = data.replace(b"{{nonce}}", nonce.encode())
+            for old, new in self.marks.items():
+                data = data.replace(old, new)
+        elif "gzip" in headers.get("accept-encoding", ""):
+            data, encoding = packed, {"Content-Encoding": "gzip"}
+        origins = f"ws://127.0.0.1:{self.port} ws://localhost:{self.port}"
+        if self.public:
+            scheme = "wss" if self.public[1].startswith("https") else "ws"
+            origins += f" {scheme}://{self.public[0]}"
+        return (
+            "200 OK",
+            {
+                "Content-Type": kind,
+                # Asked again each time, sent only when it changed; the page has its number
+                **(
+                    {"Cache-Control": "no-store"}
+                    if path == "/"
+                    else {"Cache-Control": "no-cache", "ETag": tag, "Vary": "Accept-Encoding"}
+                ),
+                **encoding,
+                "X-Content-Type-Options": "nosniff",
+                "Referrer-Policy": "no-referrer",
+                "Content-Security-Policy": (
+                    f"default-src 'self'; connect-src {origins}; img-src 'self' data:; "
+                    # The code editor's own <style>, with this page's number
+                    f"style-src 'self' 'nonce-{nonce}'; "
+                    "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+                ),
+            },
+            data,
+        )
+
+
+class Server(Site):
+    """The editor's server: one project (domiot edit), or the studio's folder of
+    projects (domiot studio), where each page opens one project after another. What a
+    page saves goes to the project that page opened, whatever the others opened since."""
+
+    MAX_WAITING = 50  # connections that have not logged in; past it the oldest goes
+
+    def __init__(
+        self, project: Project | None, port: int = 0, run_args: list[str] | None = None,
+        workspace: studio.Workspace | None = None, public_url: str | None = None,
+        password: str | None = None, build_ahead: bool = False, visitor: bool = False,
+    ):  # fmt: skip
+        """public_url: where an HTTPS proxy serves this server (https://host), whose
+        Host and Origin are then accepted too; password: log in with it instead of the
+        link's token. visitor: this is a stranger's studio (visitor.py), without the tools'
+        installation, the systems and the server's paths. The server itself still listens on 127.0.0.1 only."""
+        if project is None and workspace is None:
+            raise EditorError("the editor needs a project or a studio folder")
+        super().__init__(public_url)
+        self.visitor = visitor
         self.logins = Logins(password) if password else None
         self.authed: set[wsock.Connection] = set()  # with a password: the logged-in pages
         self.project = project  # domiot edit's
@@ -875,8 +960,8 @@ class Server:
             out["catalogue"] = catalogue_data(lang)
         if self.workspace is not None:
             out["projects"] = self.workspace.projects()
-            out["root"] = str(self.workspace.root.resolve())
-            out["tools"] = self.preparer.view()
+            out["root"] = "" if self.visitor else str(self.workspace.root.resolve())
+            out["tools"] = self._tools()
             out["trash"] = self.workspace.trash()
         project = self._current(conn)
         if project is None:
@@ -895,8 +980,12 @@ class Server:
         return {
             "projects": self.workspace.projects(),
             "trash": self.workspace.trash(),
-            "tools": self.preparer.view(),
+            "tools": self._tools(),
         }
+
+    def _tools(self) -> dict[str, Any] | None:
+        """None for a visitor: what the image has is what there is."""
+        return None if self.visitor else self.preparer.view()
 
     def _change_list(self, cmd: str, message: dict[str, Any]) -> dict[str, Any]:
         """Rename, copy, delete: "made" is the project it gives, "key" where it went."""
@@ -937,10 +1026,22 @@ class Server:
         listed = ("rename_project", "duplicate_project", "delete_project", "restore_project",
                   "empty_trash")  # fmt: skip
         if (
-            cmd in ("projects", "prepare", "new_project", "open", *listed, *systems)
+            cmd
+            in (
+                "projects",
+                "prepare",
+                "new_project",
+                "open",
+                "export_project",
+                "import_project",
+                *listed,
+                *systems,
+            )
             and self.workspace is None
         ):
             raise EditorError("this is domiot edit, on one project: domiot studio lists them")
+        if self.visitor and (cmd == "prepare" or cmd in systems):
+            raise EditorError("not without an account")
         if cmd == "projects":
             assert self.workspace is not None
             return self._list()
@@ -954,7 +1055,18 @@ class Server:
             firmware = str(message.get("firmware") or "esphome")
             chip = str(message.get("chip") or "c3")
             starter = str(message.get("starter") or "led")
+            if self.visitor and firmware != "arduino":
+                raise EditorError("without an account, a project is in C++")
             buildcache.remember(self.workspace.create(name, chip, firmware, starter))
+            return self._open(name, conn)
+        if cmd == "export_project":
+            assert self.workspace is not None
+            return {"name": str(message.get("name")).replace("/", "-"),
+                    "zip": self.workspace.export(str(message.get("name") or ""))}  # fmt: skip
+        if cmd == "import_project":
+            assert self.workspace is not None
+            name = str(message.get("name") or "")
+            self.workspace.bring(name, str(message.get("zip") or ""))
             return self._open(name, conn)
         if cmd == "open":
             return self._open(str(message.get("name") or ""), conn)
@@ -1034,75 +1146,12 @@ class Server:
             raise EditorError(str(exc)) from exc
         return {"sketch": sketch, "ini": ini}
 
-    def _hosts(self) -> set[str]:
-        hosts = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
-        return hosts | {self.public[0]} if self.public else hosts
-
-    def _origins(self) -> set[str]:
-        local = {f"http://{h}" for h in (f"127.0.0.1:{self.port}", f"localhost:{self.port}")}
-        return local | {self.public[1]} if self.public else local
-
-    def _page(self, method: str, path: str, headers: dict[str, str]) -> wsock.Page | None:
-        if headers.get("host", "").lower() not in self._hosts():
-            return ("403 Forbidden", {"Content-Type": "text/plain"}, b"bad Host header\n")
-        nonce = secrets.token_urlsafe(16)
-        if method == "GET" and path in ART:
-            headers_ = {
-                "Content-Type": "image/svg+xml",
-                "Cache-Control": "max-age=3600",  # the sheet shows them again and again
-                "X-Content-Type-Options": "nosniff",
-                # Only a picture: its own styles, nothing else
-                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
-            }
-            return ("200 OK", headers_, ART[path].read_bytes())
-        if method != "GET" or path not in PAGES:
-            return ("404 Not Found", {"Content-Type": "text/plain"}, b"not found\n")
-        name, kind = PAGES[path]
-        data, tag, packed = _static(name)
-        if path != "/" and tag in headers.get("if-none-match", ""):
-            return ("304 Not Modified", {"ETag": tag, "Cache-Control": "no-cache"}, b"")
-        encoding = {}
-        if path == "/":
-            data = data.replace(b"{{nonce}}", nonce.encode())
-        elif "gzip" in headers.get("accept-encoding", ""):
-            data, encoding = packed, {"Content-Encoding": "gzip"}
-        origins = f"ws://127.0.0.1:{self.port} ws://localhost:{self.port}"
-        if self.public:
-            scheme = "wss" if self.public[1].startswith("https") else "ws"
-            origins += f" {scheme}://{self.public[0]}"
-        return (
-            "200 OK",
-            {
-                "Content-Type": kind,
-                # Asked again each time, sent only when it changed; the page has its number
-                **(
-                    {"Cache-Control": "no-store"}
-                    if path == "/"
-                    else {"Cache-Control": "no-cache", "ETag": tag, "Vary": "Accept-Encoding"}
-                ),
-                **encoding,
-                "X-Content-Type-Options": "nosniff",
-                "Referrer-Policy": "no-referrer",
-                "Content-Security-Policy": (
-                    f"default-src 'self'; connect-src {origins}; img-src 'self' data:; "
-                    # The code editor's own <style>, with this page's number
-                    f"style-src 'self' 'nonce-{nonce}'; "
-                    "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-                ),
-            },
-            data,
-        )
-
     def _accept(
         self, path: str, query: dict[str, list[str]], headers: dict[str, str]
     ) -> str | None:
-        if path != PATH:
-            return f"the editor is at {PATH}"
-        if headers.get("host", "").lower() not in self._hosts():
-            return "the Host header must be 127.0.0.1 or localhost on the editor's port"
-        origin = headers.get("origin")
-        if origin is not None and origin.lower() not in self._origins():
-            return "connections from web pages of other origins are refused"
+        why = self._refused(path, headers)
+        if why is not None:
+            return why
         if self.logins is not None:
             return None  # the page logs in on the connection: nothing passes before
         given = (query.get("token") or [""])[0]
@@ -1251,7 +1300,7 @@ class Server:
         raise EditorError(
             f"unknown command {cmd!r} (hello, check, insert_example, save, run_start, run_cmd, run_stop, "
             "import_wokwi, projects, prepare, new_project, "
-            "rename_project, duplicate_project, delete_project, restore_project, empty_trash, open, files, read_file, write_file, "
+            "export_project, import_project, rename_project, duplicate_project, delete_project, restore_project, empty_trash, open, files, read_file, write_file, "
             "delete_file, new_scenario)"
         )
 

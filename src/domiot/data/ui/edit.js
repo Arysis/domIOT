@@ -57,7 +57,21 @@ function icon(name) {
 let lost = 0;              // tries since the connection was cut
 let met = false;         // this page has been connected: it comes back by itself
 
+// The online studio (domiot online): no account, nothing kept
+const VISITOR = "visitor" in document.documentElement.dataset;
+let visiting = false;      // this page has its visit
+let over = false;          // the visit ended: no connecting again by itself
+let toKeep = false;        // a project that is only here, not downloaded since it changed
+let moving = false;        // the page is reloaded by its own button
+
 function connect() {
+  if (VISITOR) {
+    const scheme = location.protocol === "https:" ? "wss" : "ws";
+    socket = new WebSocket(`${scheme}://${location.host}/editor`);
+    socket.onopen = visit;
+    listen();
+    return;
+  }
   const token = new URLSearchParams(location.hash.slice(1)).get("token")
     || sessionStorage.getItem("domiot-editor-token");
   const scheme = location.protocol === "https:" ? "wss" : "ws";
@@ -78,6 +92,66 @@ function connect() {
     socket.onerror = () => { if (!met) fail(T("Cette page a besoin du lien complet affiché par domiot studio (ou domiot edit).")); };
   }
   listen();
+}
+
+function visit() {
+  const before = sessionStorage.getItem("domiot-visitor") || "";
+  call("visit", { visitor: before }).then((r) => {
+    visiting = true;
+    sessionStorage.setItem("domiot-visitor", r.visitor);
+    if (view === "full") show("home");
+    $("visitor").hidden = false;
+    greet();
+  }, (e) => {
+    if (socket.readyState !== WebSocket.OPEN) return;  // cut: listen() tries again
+    if (project) { fail(e.message); return; }
+    $("full-text").textContent = `${e.message[0].toUpperCase()}${e.message.slice(1)}.`;
+    show("full");
+    setTimeout(() => { if (socket.readyState === WebSocket.OPEN) visit(); }, 10000);
+  });
+}
+
+// Too long without anyone, or the longest visit
+function visitOver() {
+  over = true;
+  toKeep = false;
+  sessionStorage.removeItem("domiot-visitor");
+  sessionStorage.removeItem("domiot-studio-open");
+  setRunning(false);
+  fail(T("Ta visite est terminée et le projet est effacé du serveur. Copie d'ici le code que tu veux garder."),
+    [[T("Recommencer"), () => { moving = true; location.reload(); }]]);
+}
+
+const zipBytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+function download(name) {
+  return call("export_project", { name }).then((r) => {
+    const url = URL.createObjectURL(new Blob([zipBytes(r.zip)], { type: "application/zip" }));
+    const a = make("a", { href: url, download: `${r.name}.zip` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toKeep = false;
+  }).catch((e) => fail(e.message));
+}
+
+// The visitor's button: what is on the page, then the file
+async function keep() {
+  if (unsaved()) await save();
+  if (!unsaved()) await download(sessionStorage.getItem("domiot-studio-open"));
+}
+
+async function bring(file) {
+  if (!file) return;
+  fail("");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes.length > 700 * 1024) { fail(T("Ce fichier est trop gros pour un projet de l'atelier.")); return; }
+  let text = "";
+  for (const b of bytes) text += String.fromCharCode(b);
+  const name = freeName(slug(file.name.replace(/( ?\(\d+\))?\.zip$/i, "")) || T("mon-projet"));
+  call("import_project", { name, zip: btoa(text) }).then((r) => {
+    projectsList = r.projects || projectsList;
+    loadProject(r);
+  }, (e) => fail(e.message));
 }
 
 function greet() {
@@ -145,7 +219,7 @@ function listen() {
     waiting.clear();
     for (const w of runWaiting.values()) w.reject(new Error(CUT));
     runWaiting.clear();
-    if (!met) { setState(T("déconnecté"), "failed"); return; }
+    if (over || (!met && !VISITOR)) { setState(T("déconnecté"), "failed"); return; }
     setState(T("reconnexion…"), "dirty");
     lost++;
     if (lost === 5) fail(T("L'atelier ne répond plus. Ton travail reste dans cette page, qui se reconnecte toute seule. Si tu l'as arrêté, relance-le et ouvre son nouveau lien."));
@@ -182,9 +256,10 @@ function showState() {
   const typed = [...buffers.values()].some(isTyped);
   if (runActive) setState(T("Simulation en cours"), "running");
   else if (broken && !typed) setState(T("domiot.yaml à corriger"), "failed");
-  else if (saving) setState(T("Enregistrement…"), "dirty");
-  else if (dirty || typed) setState(T("Non enregistré"), "dirty");
-  else setState(T("Enregistré"), "saved");
+  else if (saving) setState(VISITOR ? T("Un instant…") : T("Enregistrement…"), "dirty");
+  else if (dirty || typed) setState(VISITOR ? T("Modifié") : T("Non enregistré"), "dirty");
+  else setState(VISITOR ? T("Temporaire") : T("Enregistré"), VISITOR ? "saved temporary" : "saved");
+  if (VISITOR && project && (dirty || typed)) toKeep = true;
   $("save").disabled = false;
 }
 
@@ -226,6 +301,7 @@ function loadProject(msg) {
   savedProject = msg.exists ? JSON.stringify([project, header]) : "";
   document.title = `${msg.opened || project.name || "projet"} · domIOT`;
   if (msg.opened) sessionStorage.setItem("domiot-studio-open", msg.opened);
+  if (VISITOR) toKeep = true;
   show("workshop");
   setRunning(!!msg.running);
   if (!runActive) { $("panel").hidden = true; setNote(""); }
@@ -254,16 +330,18 @@ function changeLanguage() {
     return;
   }
   localStorage.setItem("domiot-lang", LANG === "fr" ? "en" : "fr");
+  moving = true;
   location.reload();
 }
 
 function show(which) {
   view = which;
-  for (const id of ["login", "home", "system", "workshop"]) $(id).hidden = which !== id;
+  for (const id of ["login", "full", "home", "system", "workshop"]) $(id).hidden = which !== id;
+  $("visitor-keep").hidden = which !== "workshop";
   const inProject = which === "workshop";
   for (const id of ["name", "board", "import", "save"]) $(id).hidden = !inProject;
   $("state").hidden = !inProject && socket.readyState === WebSocket.OPEN;
-  $("go-home").hidden = !studio || which === "home" || which === "login";
+  $("go-home").hidden = !studio || which === "home" || which === "login" || which === "full";
   if (which === "home") { document.title = T("Atelier domIOT"); fillProjects(); }
 }
 
@@ -351,7 +429,7 @@ function closeMenus() {
 }
 
 function projectMenu(row, name) {
-  const more = make("button", { type: "button", class: "more", title: T("Renommer, dupliquer, supprimer") });
+  const more = make("button", { type: "button", class: "more", title: T("Renommer, dupliquer, télécharger, supprimer") });
   more.setAttribute("aria-label", T`Actions sur ${name}`);
   more.setAttribute("aria-expanded", "false");
   more.append(icon("dots"));
@@ -368,6 +446,7 @@ function projectMenu(row, name) {
     row.append(make("div", { class: "menu" },
       item(T("Renommer"), () => renameForm(row, name)),
       item(T("Dupliquer"), () => call("duplicate_project", { name }).then((r) => { listed(r); homeNote(T`« ${name} » est copié dans « ${r.made} ».`); }, (e) => fail(e.message))),
+      item(T("Télécharger"), () => download(name)),
       item(T("Supprimer"), () => call("delete_project", { name }).then((r) => {
         listed(r);
         homeNote(T`« ${name} » est dans la corbeille.`, T("Annuler"), () => restore(r.key));
@@ -2553,6 +2632,11 @@ function stopRun() {
 
 function pushed(msg) {
   switch (msg.msg) {
+    case "visit_ending":
+      fail(T`Ta visite se termine dans ${msg.minutes} min : télécharge ton projet pour le garder.`,
+        project ? [[T("Télécharger mon projet"), keep]] : []);
+      return;
+    case "visit_over": visitOver(); return;
     case "system_line":
       if (sys && msg.system === sys.system) appendOut(msg.line + "\n");
       return;
@@ -2999,10 +3083,17 @@ function setup() {
   // The plan's focus ring is for the keyboard: a click puts the focus there too
   window.addEventListener("keydown", (e) => { if (e.key === "Tab") document.body.classList.add("tabbing"); });
   window.addEventListener("pointerdown", () => document.body.classList.remove("tabbing"), true);
-  window.addEventListener("beforeunload", (e) => { if ((project && unsaved()) || sysDirty) e.preventDefault(); });
+  window.addEventListener("beforeunload", (e) => { if (!moving && ((project && unsaved() && !over) || sysDirty || toKeep)) e.preventDefault(); });
   const on = (id, what, fn) => $(id).addEventListener(what, fn);
   on("message-close", "click", () => fail(""));
   on("go-home", "click", goHome);
+  on("visitor-keep", "click", keep);
+  on("bring", "click", () => $("bring-file").click());
+  on("bring-file", "change", (e) => { bring(e.target.files[0]); e.target.value = ""; });
+  if (VISITOR) {
+    $("new-firmware").closest("label").hidden = $("new-system-card").hidden = $("where").hidden = true;
+    $("save").textContent = T("Appliquer");
+  }
   on("login-form", "submit", login);
   on("new-form", "submit", createProject);
   on("new-system", "submit", createSystem);

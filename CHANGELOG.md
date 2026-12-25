@@ -51,6 +51,9 @@ project files or the API, and says so here).
 
 ### Added
 
+- The studio online, without an account (`domiot online`, `deploy/online/`, ADR 0024): each
+  visitor gets a container without network, and nothing is saved, which the page says.
+- A project can be downloaded as a .zip and opened again, from the studio's first page.
 - The studio in English: a button goes from one language to the other, and a browser that is not
   in French starts in English. The parts' explanations are translated; the C++ examples and the
   new project's program keep their French comments.

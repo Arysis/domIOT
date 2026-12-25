@@ -11,11 +11,14 @@ the editor's security (ADR 0012): 127.0.0.1, a token, the Host and Origin checke
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import hashlib
+import io
 import re
 import shutil
 import time
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +40,7 @@ TRASH = ".trash"
 SKIP_FILES = {"editor.json"}  # the drawing's positions: the editor writes it
 MAX_BYTES = 512 * 1024
 MAX_FILES = 400
+MAX_ZIP = 700 * 1024  # a page's message is 1 MiB at most, in base64
 _NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}[a-z0-9]$|^[a-z0-9]$")
 _TRASHED = re.compile(r"^(\d{13})-(.+)$")
 _SCENARIO_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,40}$")
@@ -226,6 +230,45 @@ class Workspace:
         if any(item["key"] in keys for item in self.trash()):
             raise StudioError("some files of the trash could not be deleted: a program uses them")
 
+    # A project as one file, for the person to keep: its text files and its drawing
+
+    def export(self, name: str) -> str:
+        """The zip, in base64."""
+        folder = self.own(name)
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as out:
+            drawing = folder / "editor.json"
+            if drawing.is_file() and _inside(drawing, folder):
+                out.write(drawing, f"{name}/editor.json")
+            for file in Files(folder).list():
+                out.write(folder / file["path"], f"{name}/{file['path']}")
+        return base64.b64encode(packed.getvalue()).decode()
+
+    def bring(self, name: str, packed: str) -> Path:
+        """A project from such a zip: only the files the studio edits."""
+        dest = self._new(name)
+        try:
+            data = base64.b64decode(packed, validate=True)
+            if len(data) > MAX_ZIP:
+                raise StudioError(f"this file is too big ({MAX_ZIP // 1024} KB at most)")
+            texts = _unpack(data)
+        except (ValueError, zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError):
+            raise StudioError("this file is not a project downloaded from the studio") from None
+        dest.mkdir(parents=True)
+        try:
+            for path, text in texts.items():
+                if path == "editor.json":
+                    (dest / path).write_text(text, encoding="utf-8", newline="\n")
+                else:
+                    Files(dest).write(path, text)
+        except (StudioError, OSError):
+            shutil.rmtree(dest, ignore_errors=True)
+            raise
+        old = re.search(r"(?m)^name:[ \t]*['\"]?([\w-]+)", texts[PROJECT_FILE])
+        if old:
+            _renamed(dest, old[1], name)
+        return dest
+
     def create(
         self, name: str, chip: str = "c3", firmware: str = "esphome", starter: str = "led"
     ) -> Path:
@@ -238,6 +281,31 @@ class Workspace:
         except newproject.NewProjectError as exc:
             raise StudioError(str(exc)) from None
         return dest
+
+
+def _unpack(data: bytes) -> dict[str, str]:
+    """A zip's text files by path, from the folder that holds domiot.yaml. What it says of
+    its sizes is not believed: a small file can unpack to gigabytes."""
+    with zipfile.ZipFile(io.BytesIO(data)) as packed:
+        names = [n for n in packed.namelist() if not n.endswith("/")]
+        roots = sorted((n for n in names if n.split("/")[-1] == PROJECT_FILE), key=len)
+        if not roots:
+            raise ValueError("no domiot.yaml")
+        base = roots[0][: -len(PROJECT_FILE)]
+        out: dict[str, str] = {}
+        total = 0
+        for name in names:
+            path = name.removeprefix(base)
+            wanted = path == "editor.json" or _editable(Path(path))
+            if not name.startswith(base) or not wanted:
+                continue
+            with packed.open(name) as file:
+                content = file.read(MAX_BYTES + 1)
+            total += len(content)
+            if len(content) > MAX_BYTES or total > 8 * MAX_BYTES or len(out) >= MAX_FILES:
+                raise ValueError("too big")
+            out[path] = content.decode("utf-8")
+    return out
 
 
 def _move(source: Path, dest: Path) -> None:

@@ -90,6 +90,13 @@ header .source:hover { color: var(--bar-ink); }
 #message > button { background: transparent; width: 34px; padding: 0; }
 
 /* Login, projects, systems */
+.visitor { flex: none; display: flex; align-items: center; gap: 16px; padding: 8px 16px;
+  background: #fff1d6; color: #4a3200; border-bottom: 1px solid #ecd3a0; }
+.visitor p { flex: 1; }
+.visitor button { flex: none; width: auto; padding: 0 14px; background: #4a3200; color: #fff; }
+#state.temporary::before { background: #e0a030; }
+#full .card { width: min(440px, 92vw); padding: 24px; display: grid; gap: 8px; }
+body:has(#workshop:not([hidden])) .visitor span { display: none; }  /* read on the first page */
 .login { flex: 1; display: grid; place-items: center; background: var(--plan); }
 form label { display: flex; flex-direction: column; gap: 5px; }
 form label > span { color: var(--mut); font-size: 13px; }
@@ -334,6 +341,7 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 @media (max-width: 760px) {
   body > header { padding: 0 10px; gap: 6px; }
   #brand, #import, #go-home span { display: none; }
+  .visitor { padding: 8px 12px; gap: 10px; font-size: 13px; }
   header:has(#go-home[hidden]) #brand { display: inline; }
   header:has(#name:not([hidden])) #lang { display: none; }  /* it is on the first page */
   header #name { flex: 1; width: 0; }
