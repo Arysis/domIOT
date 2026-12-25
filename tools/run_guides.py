@@ -13,11 +13,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
 import sys
 import time
+import wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -68,6 +70,17 @@ def switch(part: dict[str, Any], via: dict[str, Any]) -> dict[str, Any]:
     return relay
 
 
+def _tone(path: Path) -> None:
+    """Two seconds of 440 Hz at half the full scale."""
+    path.parent.mkdir()
+    samples = [round(16384 * math.sin(2 * math.pi * 440 * n / 16000)) for n in range(32000)]
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"".join(s.to_bytes(2, "little", signed=True) for s in samples))
+
+
 def write(folder: Path, name: str, chip: str) -> Path:
     """The project of a type's example."""
     test = guides.guides()[name]["test"]
@@ -88,6 +101,9 @@ def write(folder: Path, name: str, chip: str) -> Path:
     if test.get("battery"):
         project["parts"] += BATTERY["parts"]
         project["power"] = BATTERY["power"]
+    if sound := test.get("sound"):
+        part["sounds"] = {sound: f"sons/{sound}.wav"}
+        _tone(where / part["sounds"][sound])
     (where / "domiot.yaml").write_text(to_yaml(project), encoding="utf-8")
     sketch, ini = where / "firmware/src/main.cpp", where / "firmware/platformio.ini"
     names = json.loads(NAMES.read_text(encoding="utf-8"))["parts"]

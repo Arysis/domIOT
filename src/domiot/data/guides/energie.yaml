@@ -51,8 +51,26 @@ max17048:
     Une jauge de batterie : elle donne directement le pourcentage restant, plus juste qu'un
     simple calcul à partir de la tension.
   wiring: >-
-    Elle se branche sur la batterie, et en I2C à la carte. Le simulateur calcule la batterie,
-    mais ne répond pas encore au programme sur ce bus.
+    Elle se branche sur la batterie, et en I2C à la carte. Sans batterie reliée,
+    elle ne répond pas : c'est la batterie qui la fait marcher.
+  code:
+    libraries: ["sparkfun/SparkFun MAX1704x Fuel Gauge Arduino Library@^1.0.4"]
+    includes: [Wire.h, SparkFun_MAX1704x_Fuel_Gauge_Arduino_Library.h]
+    globals: |
+      SFE_MAX1704X $id(MAX1704X_MAX17048);
+      unsigned long lecture_$id = 0;
+    setup: |
+      $begin_bus
+      if (!$id.begin($wire)) Serial.println("$id : jauge introuvable");
+    loop: |
+      if (millis() - lecture_$id >= 2000) {
+        lecture_$id = millis();
+        Serial.printf("$id : %.0f %%, ", $id.getSOC());
+        Serial.printf("%.2f V\n", $id.getVoltage());
+      }
+  test:
+    battery: true
+    serial: ["essai : (100|99) %, 4\\.[012]\\d V"]
 pzem004t:
   use: >-
     Un compteur électrique : tension, courant, puissance et énergie d'un appareil ou de toute
@@ -60,6 +78,35 @@ pzem004t:
   wiring: >-
     Une liaison série à deux fils vers la carte. Son autre côté est relié au 230 V, qui peut
     tuer : coupe au disjoncteur, enferme-le dans un boîtier, et fais-toi aider si tu as un doute.
+  code:
+    - chips: [atmega328p, atmega2560]
+      libraries: [mandulaj/PZEM-004T-v30@^1.1.2]
+      includes: [SoftwareSerial.h, PZEM004Tv30.h]
+      globals: |
+        // Les broches de la carte : son RX va sur le TX du module
+        const int RX_$ID = $pin_rx, TX_$ID = $pin_tx;
+        HardwareSerial serie_$id($uart);
+        PZEM004Tv30 $id(serie_$id, $address);
+        unsigned long lecture_$id = 0;
+      loop: &pzem_loop |
+        if (millis() - lecture_$id >= 2000) {
+          lecture_$id = millis();
+          float volts_$id = $id.voltage(), watts_$id = $id.power();
+          if (isnan(volts_$id)) Serial.println("$id : pas de réponse");
+          else Serial.printf("$id : %.0f V, %.0f W\n", volts_$id, watts_$id);
+        }
+    - libraries: [mandulaj/PZEM-004T-v30@^1.1.2]
+      includes: [HardwareSerial.h, PZEM004Tv30.h]
+      globals: |
+        // Les broches de la carte : son RX va sur le TX du module
+        const int RX_$ID = $pin_rx, TX_$ID = $pin_tx;
+        HardwareSerial serie_$id($uart);
+        PZEM004Tv30 $id(serie_$id, RX_$ID, TX_$ID, $address);
+        unsigned long lecture_$id = 0;
+      loop: *pzem_loop
+  test:
+    world: {power: 1500 W}
+    serial: ["essai : 230 V, 1500 W"]
 li_ion_18650:
   use: >-
     La batterie rechargeable des objets sans fil : 3,7 V, de 2000 à 3500 mAh. Le simulateur

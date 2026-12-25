@@ -115,6 +115,43 @@ epaper:
   wiring: >-
     Il se branche en SPI : MOSI, SCLK, CS et DC, plus BUSY et RESET. Un changement d'image prend
     une à plusieurs secondes et clignote : c'est normal.
+  code:
+    libraries: [zinggjm/GxEPD2@^1.6.4, "adafruit/Adafruit GFX Library@^1.11.11"]
+    includes: [SPI.h, GxEPD2_BW.h]
+    globals: |
+      // 1,54 pouce, 200 x 200. Pour un autre écran, prends son nom dans les exemples de GxEPD2.
+      // Page par page (HEIGHT / 8) : toute l'image ne tient pas dans une petite carte.
+      GxEPD2_BW<GxEPD2_154_D67, GxEPD2_154_D67::HEIGHT / 8> $id(
+          GxEPD2_154_D67($pin_cs, $pin_dc, ${pin_reset|-1}, ${pin_busy|-1}));
+      unsigned long dessin_$id = 0;
+      int dessins_$id = 0;
+
+      void dessine_$id() {
+        $id.firstPage();
+        do {
+          $id.fillScreen(GxEPD_WHITE);
+          $id.setCursor(10, 40);
+          $id.print("Bonjour !");
+          $id.setCursor(10, 90);
+          $id.print("Image ");
+          $id.print(dessins_$id);
+        } while ($id.nextPage());
+        $id.hibernate();  // il garde son image sans courant
+      }
+    setup: |
+      $begin_bus
+      $id.init();
+      $id.setTextColor(GxEPD_BLACK);
+      $id.setTextSize(3);
+      dessine_$id();
+    loop: |
+      if (millis() - dessin_$id >= 10000) {  // pour l'essai ; en vrai, quelques fois par heure
+        dessin_$id = millis();
+        dessins_$id++;
+        dessine_$id();
+      }
+  test:
+    screen: true
 nextion:
   use: >-
     Un écran tactile qui dessine lui-même ses pages : on les prépare sur ordinateur avec le
@@ -122,13 +159,60 @@ nextion:
   wiring: >-
     Une liaison série à deux fils, et du 5 V. Le TX de l'écran va sur le RX de la carte, et
     l'inverse.
+  code:
+    includes: [HardwareSerial.h]
+    globals: |
+      // Les broches de la carte : son RX va sur le TX de l'écran
+      const int RX_$ID = $pin_rx, TX_$ID = $pin_tx;
+      HardwareSerial serie_$id($uart);
+      unsigned long affiche_$id = 0;
+
+      void fin_$id() {  // trois octets FF finissent chaque ordre
+        for (int i = 0; i < 3; i++) serie_$id.write(0xFF);
+      }
+    setup: |
+      serie_$id.begin(9600, SERIAL_8N1, RX_$ID, TX_$ID);
+      fin_$id();
+      serie_$id.print("t0.txt=\"Bonjour\"");  // t0 : un texte de la page, dans Nextion Editor
+      fin_$id();
+    loop: |
+      if (millis() - affiche_$id >= 1000) {
+        affiche_$id = millis();
+        serie_$id.print("n0.val=");  // n0 : un nombre de la page
+        serie_$id.print(millis() / 1000);
+        fin_$id();
+      }
+  test:
+    output: "n0=\\d+, t0=Bonjour"
 minitel:
   use: >-
     Le terminal français des années 80, avec son écran et son clavier. Sa prise au dos permet
     de le transformer en écran de domotique.
   wiring: >-
     Il parle en 5 V sur sa prise DIN : il faut un adaptateur de niveau vers le 3,3 V de la carte,
-    comme le module iodeo. L'exemple « minitel » de domIOT montre un programme complet.
+    comme le module iodeo. L'exemple « minitel » de domIOT montre un programme complet, avec Home Assistant.
+  code:
+    chips: [esp32, esp32c3, esp32s3]
+    includes: [HardwareSerial.h]
+    globals: |
+      // Les broches de la carte : son RX reçoit le clavier, son TX écrit à l'écran
+      const int RX_$ID = $pin_rx, TX_$ID = $pin_tx;
+      HardwareSerial $id($uart);
+    setup: |
+      $id.begin(1200, SERIAL_7E1, RX_$ID, TX_$ID);  // lent : 120 caractères par seconde
+      $id.write(0x0C);  // efface l'écran
+      $id.print("BONJOUR DEPUIS LA CARTE");
+    loop: |
+      while ($id.available()) {
+        int touche_$id = $id.read() & 0x7F;
+        if (touche_$id == 0x13) continue;  // il annonce une touche de fonction
+        if (touche_$id == 'A') Serial.println("$id : touche Envoi");
+        else Serial.printf("$id : touche %c\n", touche_$id);
+      }
+  test:
+    events: [{at: 5s, do: essai.key_1}, {at: 6s, do: essai.envoi}]
+    serial: ["essai : touche 1", "essai : touche Envoi"]
+    output: "BONJOUR DEPUIS LA CARTE"
 sh1107:
   use: >-
     Un écran OLED carré, plus grand que le SSD1306 : de la place pour un texte et un petit dessin.

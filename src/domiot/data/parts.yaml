@@ -602,6 +602,8 @@ parts:
     ports: {in: in}
     pin: none
     bus: i2c
+    model: max17048
+    addresses: [0x36]
     params:
       address: {type: integer, minimum: 0, maximum: 127, default: 0x36}
     quantities: {soc: "%", voltage: V}

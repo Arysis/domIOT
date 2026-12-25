@@ -32,8 +32,8 @@ def test_the_pzem_answers_its_read_from_the_world() -> None:
     world = World({"power": {"points": {"00:00": "0 W", "01:00": "1150 W"}}})
     pzem = _part("pzem004t", world, pins={"rx": "GPIO17", "tx": "GPIO18"})
     table = pzem.device(H)
-    [(request, reply)] = table["replies"].items()
-    assert request == "01040000000a700d"
+    reply = table["replies"]["01040000000a700d"]
+    assert table["replies"]["f8040000000a6464"] == reply  # the general address
     data = bytes.fromhex(reply)
     assert data[:3] == bytes([1, 4, 20]) and crc16_modbus(data[:-2]) == data[-2:]
     regs = [int.from_bytes(data[3 + 2 * i : 5 + 2 * i], "big") for i in range(10)]

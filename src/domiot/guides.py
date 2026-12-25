@@ -49,23 +49,29 @@ def guides() -> dict[str, dict[str, Any]]:
     return found
 
 
-def example(part: dict[str, Any]) -> dict[str, Any] | None:
-    """The example for this part's settings, or None when it has none."""
+def _suits(variant: dict[str, Any], chip: str) -> bool:
+    """Whether this chip has what the example needs."""
+    return chip in variant.get("chips", [chip]) and chip not in (variant.get("not_on") or [])
+
+
+def example(part: dict[str, Any], chip: str) -> dict[str, Any] | None:
+    """The example for this part's settings on this chip, or None when it has none."""
     guide = guides().get(str(part.get("type"))) or {}
     code = guide.get("code")
     params = catalogue.part_types()[str(part["type"])].params if code else {}
     for variant in code if isinstance(code, list) else [code] if code else []:
         when = variant.get("when") or {}
-        if all(part.get(k, params[k].get("default")) == v for k, v in when.items()):
+        settings = all(part.get(k, params[k].get("default")) == v for k, v in when.items())
+        if settings and _suits(variant, chip):
             return dict(variant)
     return None
 
 
 def runs_on(name: str, chip: str) -> bool:
-    """Whether the type has an example that this chip has the memory for."""
+    """Whether the type has an example for this chip."""
     code = (guides().get(name) or {}).get("code") or []
     variants = code if isinstance(code, list) else [code]
-    return any(chip not in (variant.get("not_on") or []) for variant in variants)
+    return any(_suits(variant, chip) for variant in variants)
 
 
 # --- The part's own values ----------------------------------------------------------------
@@ -321,14 +327,14 @@ def insert(
 ) -> tuple[str, str]:
     """(the program, platformio.ini) with the part's example. names: the studio's French
     names of the types."""
-    code = example(part)
-    if code is None:
+    board = catalogue.board_of(project)
+    if "code" not in (guides().get(str(part.get("type"))) or {}):
         raise GuideError("this part has no example yet")
+    code = example(part, board.chip)
+    if code is None:
+        raise GuideError(f"the example of {part['id']} does not work on {board.name}")
     if inserted(str(part["id"]), sketch):
         raise GuideError(f"the program already deals with {part['id']}")
-    board = catalogue.board_of(project)
-    if board.chip in (code.get("not_on") or []):
-        raise GuideError(f"the example of {part['id']} needs more memory than {board.name} has")
     v = values(part, project)
     everything = "".join(str(code.get(k) or "") for k in ("globals", "setup", "loop"))
     if v.get("wire", "Wire") != "Wire" and "$wire" not in everything:
@@ -353,7 +359,8 @@ def insert(
     if board.arduino:
         _check_interrupts(part, board, [*before_setup, *setup_lines])
         before_setup, setup_lines, loop_lines = (
-            avr.sketch("\n".join(x)).splitlines() for x in (before_setup, setup_lines, loop_lines)
+            avr.sketch("\n".join(x), board).splitlines()
+            for x in (before_setup, setup_lines, loop_lines)
         )
         headers = [avr.HEADERS.get(x, x) for x in headers]
         libraries = [avr.LIBRARIES.get(x, x) for x in libraries]

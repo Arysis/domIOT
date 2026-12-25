@@ -66,7 +66,7 @@ def _buses(project: dict[str, Any]) -> list[Any]:
 # --- The examples (domiot.guides) ------------------------------------------------------------
 
 LIBRARIES = {"madhephaestus/ESP32Servo@^3.0.6": "arduino-libraries/Servo@^1.2.2"}
-HEADERS = {"ESP32Servo.h": "Servo.h"}
+HEADERS = {"ESP32Servo.h": "Servo.h", "HardwareSerial.h": "SoftwareSerial.h"}
 _PRINTF = re.compile(r"""(?P<out>\w+)\.printf\((?P<format>"(?:\\.|[^"\\])*")""")
 _FIELD = re.compile(r"%(?:%|0(?P<width>\d)(?P<padded>[dX])|(?:\.(?P<digits>\d))?(?:lu|[dufsX]))")
 
@@ -132,13 +132,28 @@ def _prints(out: str, form: str, arguments: list[str]) -> list[str]:
     return lines
 
 
-def sketch(text: str) -> str:
+def _serial_ports(text: str, board: catalogue.Board) -> str:
+    """The ESP32's UARTs go to any pins. Here, the chip's own are Serial1 and on, on their
+    pins, and SoftwareSerial plays the others, on two pins that the program names."""
+
+    def port(m: re.Match[str]) -> str:
+        name, uart = m["name"], int(m["uart"])
+        if uart in board.uarts:
+            return f"HardwareSerial& {name} = Serial{uart};"
+        suffix = name.removeprefix("serie_").upper()
+        return f"SoftwareSerial {name}(RX_{suffix}, TX_{suffix});"
+
+    text = re.sub(r"HardwareSerial (?P<name>\w+)\((?P<uart>\d)\);", port, text)
+    return re.sub(r"\.begin\((\d+), SERIAL_8N1, \w+, \w+\);", r".begin(\1);", text)
+
+
+def sketch(text: str, board: catalogue.Board) -> str:
     """The example's lines for this chip: no printf, no reading in millivolts, and a memory
     of 2 KB, which F() keeps the texts out of."""
     text = re.sub(
         r"^.*(\.setPeriodHertz|\banalogWriteFrequency)\(.*\n?", "", text, flags=re.MULTILINE
     )
-    text = text.replace("IRAM_ATTR ", "")
+    text = _serial_ports(text.replace("IRAM_ATTR ", ""), board)
     text = re.sub(r"analogReadMilliVolts\((\w+)\)", r"analogRead(\1) * 5000L / 1023", text)
     text = re.sub(r'Serial\.println\(("(?:\\.|[^"\\])*")\)', r"Serial.println(F(\1))", text)
     while call := _PRINTF.search(text):

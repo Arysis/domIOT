@@ -70,6 +70,9 @@ def wire(pid: str, kind: str, chip: str, project: dict[str, Any], free: FreePins
         part["pins"] = {
             role: free.take(role in spec.adc_roles) for role in spec.roles if not role.endswith("?")
         }
+    board = catalogue.boards()[newproject.TEMPLATES[chip].board]
+    if "uart" in spec.params and (own := board.uarts.get(spec.params["uart"].get("default"))):
+        part["pins"] = dict(own)  # a Mega's serial ports have their own pins
     if spec.bus:
         part["bus"] = f"{spec.bus}0"
         project["buses"] = {part["bus"]: {"type": spec.bus, **bus_pins(spec.bus, chip)}}

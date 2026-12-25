@@ -35,6 +35,7 @@ class Env:
     world: World
     # The energy model's battery voltage and current at the last pause, or None
     electric: Callable[[], tuple[float, float]] | None = None
+    soc: Callable[[], float] | None = None  # and its charge, in %
     chip: str = "esp32c3"  # its analog inputs differ (domiot.adc)
     supply: float = 3.3  # V, of the board's pins and of the parts between them and ground
 

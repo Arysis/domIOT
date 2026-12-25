@@ -262,6 +262,9 @@ def rest_levels(project: dict) -> dict[int, bool]:
     for part in project.get("parts") or []:
         if part.get("type") in PIN_ACTIONS and "pin" in part:
             levels[catalogue.pin_number(part["pin"])] = not active_high(part)
+        if part.get("type") == "ir_receiver" and catalogue.board_of(project).arduino:
+            # An ESP32's emulator does so itself: the module's output is high between marks
+            levels[catalogue.pin_number(part["pin"])] = True
         levels.update(controls.rest(part))
     return levels
 
@@ -831,7 +834,10 @@ class _Player:
         electric = None
         if model is not None:
             electric = lambda: (model.voltage(), model.battery_current())
-        env = Env(self.world, electric, self.chip_spec.name, self.board.supply)
+        env = Env(
+            self.world, electric, model.soc if model is not None else None,
+            self.chip_spec.name, self.board.supply,
+        )  # fmt: skip
         try:
             parts = outputs.Outputs(the_plan.project, env)
         except outputs.OutputError as exc:

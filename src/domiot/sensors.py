@@ -32,7 +32,10 @@ class Sensors:
         if energy is not None:
             electric = lambda: (energy.voltage(), energy.battery_current())
         self.board = catalogue.board_of(project)
-        env = Env(world, electric, adc.chip_name(project), self.board.supply)
+        env = Env(
+            world, electric, energy.soc if energy is not None else None,
+            adc.chip_name(project), self.board.supply,
+        )  # fmt: skip
         types = catalogue.part_types()
         self.parts: list[I2cPart | WirePart | SpiPart | AnalogPart] = []
         for part in project.get("parts") or []:

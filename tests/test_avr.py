@@ -11,10 +11,12 @@ from domiot.newproject import create
 from domiot.project import check_project
 from domiot.yamltext import to_yaml
 
+UNO = catalogue.boards()["arduino-uno"]
+
 
 def test_printf_becomes_prints() -> None:
     text = '  Serial.printf("%d min %02d, %.1f °C\\n", a, b % 60, t);\n'
-    assert avr.sketch(text).splitlines() == [
+    assert avr.sketch(text, UNO).splitlines() == [
         "  Serial.print(a);",
         '  Serial.print(F(" min "));',
         "  if (b % 60 < 10) Serial.print('0');",
@@ -27,7 +29,7 @@ def test_printf_becomes_prints() -> None:
 
 def test_a_printf_after_an_if_stays_one_statement() -> None:
     text = 'if (x) Serial.printf("%d, %s\\n", f(x, 1), s ? "a, b" : "c");'
-    assert avr.sketch(text) == (
+    assert avr.sketch(text, UNO) == (
         'if (x) { Serial.print(f(x, 1)); Serial.print(F(", ")); Serial.println(s ? "a, b" : "c"); }'
     )
 
@@ -36,7 +38,18 @@ def test_the_esp32s_own_calls_go() -> None:
     text = (
         "void IRAM_ATTR f() {}\n  s.setPeriodHertz(50);\n  int mv = analogReadMilliVolts(BROCHE);\n"
     )
-    assert avr.sketch(text) == "void f() {}\n  int mv = analogRead(BROCHE) * 5000L / 1023;\n"
+    assert avr.sketch(text, UNO) == "void f() {}\n  int mv = analogRead(BROCHE) * 5000L / 1023;\n"
+
+
+def test_the_serial_ports() -> None:
+    text = (
+        "HardwareSerial serie_ecran(1);\n  serie_ecran.begin(9600, SERIAL_8N1, RX_ECRAN, TX_ECRAN);"
+    )
+    assert avr.sketch(text, UNO) == (
+        "SoftwareSerial serie_ecran(RX_ECRAN, TX_ECRAN);\n  serie_ecran.begin(9600);"
+    )
+    mega = catalogue.boards()["arduino-mega-2560"]
+    assert avr.sketch(text, mega).startswith("HardwareSerial& serie_ecran = Serial1;")
 
 
 def test_what_the_emulator_is_told() -> None:

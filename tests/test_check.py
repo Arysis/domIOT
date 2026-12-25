@@ -109,7 +109,7 @@ def test_pin_used_twice_through_pins_and_a_bus(tmp_path):
         BASE
         + """  - {id: custom, type: my_sensor, pins: {data: GPIO3}}
   - {id: gauge, type: max17048, bus: i2c0}
-  - {id: gauge2, type: max17048, bus: i2c0}
+  - {id: air, type: sht31, bus: i2c0}
   - {id: led, type: led, pin: GPIO6}
 buses:
   i2c0: {type: i2c, sda: GPIO6, scl: GPIO7}
