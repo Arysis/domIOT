@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -249,6 +250,30 @@ def test_two_builds_of_a_firmware_wait_for_each_other(tmp_path: Path) -> None:
         order.append("first")
     thread.join(5)
     assert order == ["first", "second"]
+
+
+def test_two_projects_do_not_write_the_shared_objects_together(
+    tmp_path: Path, pio: FakePio, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = pio.run
+    going: list[str] = []
+    together: list[list[str]] = []
+
+    def slow(cmd: list[str], cwd: Path, env: dict, **more: object) -> object:
+        going.append(str(cwd))
+        time.sleep(0.05)
+        if len(going) > 1:
+            together.append(list(going))
+        done = real(cmd, cwd=cwd, env=env, **more)
+        going.remove(str(cwd))
+        return done
+
+    monkeypatch.setattr(emulator.subprocess, "run", slow)
+    projects = [_project(tmp_path / name) for name in "abc"]
+    with ThreadPoolExecutor() as pool:
+        list(pool.map(_build, projects))
+    assert pio.calls.count("run") == 3
+    assert together == []
 
 
 @pytest.fixture

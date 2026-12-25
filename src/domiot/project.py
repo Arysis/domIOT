@@ -439,6 +439,7 @@ class _ProjectChecker:
             parts[pid] = part_type
             if part_type is not None:
                 self._params(where, part, part_type)
+                self._uart(where, part, part_type)
             if type_name == "microphone":
                 self._sounds(where, part)
             if type_name in ("ir_receiver", "rf_receiver", "rc522"):
@@ -729,6 +730,16 @@ class _ProjectChecker:
             and not (self.folder / config / "configuration.yaml").is_file()
         ):
             self.file.error(path, f"{config}/configuration.yaml does not exist")
+
+    def _uart(self, where: list, part: dict, part_type: catalogue.PartType) -> None:
+        if self.board is None or "uart" not in part_type.params:
+            return
+        uart = part.get("uart", part_type.params["uart"].get("default"))
+        if isinstance(uart, int) and not self.board.has_uart(uart):
+            self.file.error(
+                where + (["uart"] if "uart" in part else []),
+                f"{self.board.name} has no UART{uart}: write uart: 1",
+            )
 
     def _no_network(self, board: catalogue.Board) -> None:
         """What only an ESP32 has (ADR 0025 and 0027)."""

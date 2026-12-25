@@ -15,6 +15,7 @@ import argparse
 import json
 import math
 import os
+import queue
 import re
 import subprocess
 import sys
@@ -153,7 +154,16 @@ def where_it_crashed(where: Path, panic: str) -> list[str]:
     return [done.stdout or done.stderr]
 
 
-def run(where: Path, extra: list[str]) -> tuple[str, list[str], float]:
+def run(where: Path, extra: list[str], caches: queue.Queue[Path]) -> tuple[str, list[str], float]:
+    """Builds and runs one example, with a cache that no other build is using."""
+    cache = caches.get()
+    try:
+        return _run(where, extra, {**os.environ, "PLATFORMIO_BUILD_CACHE_DIR": str(cache)})
+    finally:
+        caches.put(cache)
+
+
+def _run(where: Path, extra: list[str], env: dict[str, str]) -> tuple[str, list[str], float]:
     name = where.name
     started = time.monotonic()
 
@@ -161,6 +171,7 @@ def run(where: Path, extra: list[str]) -> tuple[str, list[str], float]:
         done = subprocess.run(
             [sys.executable, "-m", "domiot", *command],
             check=False, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            env=env,
         )  # fmt: skip
         with (where / "log.txt").open("a", encoding="utf-8") as log:
             log.write(done.stdout + done.stderr)
@@ -205,8 +216,11 @@ def main() -> int:
         subprocess.run([sys.executable, "-m", "domiot", "check", str(where)], check=True)
     if args.write_only:
         return 0
-    # The framework is the same for all: compiled once, then taken from this cache
-    os.environ.setdefault("PLATFORMIO_BUILD_CACHE_DIR", str((args.out / ".cache").resolve()))
+    # The framework is the same for all: compiled once, then taken from a cache. One for
+    # each build at a time: SCons fails when two of them write its index together
+    caches: queue.Queue[Path] = queue.LifoQueue()
+    for number in range(2):
+        caches.put((args.out / f".cache-{number}").resolve())
     bad = 0
 
     def tell(result: tuple[str, list[str], float]) -> int:
@@ -216,9 +230,9 @@ def main() -> int:
             print("       " + text.replace("\n", "\n       "), flush=True)
         return bool(found)
 
-    bad += tell(run(places[0], args.run_args))  # alone: it installs the tools
+    bad += tell(run(places[0], args.run_args, caches))  # alone: it installs the tools
     with ThreadPoolExecutor(2) as pool:
-        for result in pool.map(lambda p: run(p, args.run_args), places[1:]):
+        for result in pool.map(lambda p: run(p, args.run_args, caches), places[1:]):
             bad += tell(result)
     print(
         f"{len(places) - bad} of {len(places)} examples do what their guide says on the {args.chip}"
