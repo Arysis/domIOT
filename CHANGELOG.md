@@ -71,6 +71,8 @@ project files or the API, and says so here).
   number is never given to another one. A WebSocket message in endless empty pieces is refused,
   and so is a speed that is not finite. Two projects built at the same time take turns: they
   could fail on the objects they share.
+- About one new ESPHome project in 200 was built again at each run: its random key read like a
+  path outside the project.
 - A `domiot.yaml` whose parts, buses or power are not lists or mappings opens as text with the
   line to correct. The studio failed on it or, for `parts: {...}`, showed an empty plan without
   an error, and saving erased the file. `domiot check` no longer fails on a bus that is not a

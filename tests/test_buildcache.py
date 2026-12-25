@@ -105,6 +105,14 @@ def test_a_file_saved_during_the_build_is_built_next_time(
     assert _build(firmware).startswith(b"// saved meanwhile")
 
 
+def test_an_encryption_key_is_not_a_path(tmp_path: Path) -> None:
+    config = tmp_path / "a.yaml"
+    config.write_text(f'key: "/ab/{"c" * 39}="\n', encoding="utf-8")
+    assert buildcache.fingerprint(tmp_path) is not None
+    config.write_text(f'path: "/ab/{"c" * 39}"\n', encoding="utf-8")
+    assert buildcache.fingerprint(tmp_path) is None
+
+
 def test_projects_share_their_objects(
     tmp_path: Path, pio: FakePio, monkeypatch: pytest.MonkeyPatch
 ) -> None:

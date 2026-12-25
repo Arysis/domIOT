@@ -37,6 +37,8 @@ _AWAY = re.compile(
     r"|\burl:\s*\S*://|\bextra_scripts\b"
 )
 _ABSOLUTE = re.compile(r"""(?:^|[\s"'=:])(?:/[A-Za-z][\w.-]*/|[A-Za-z]:[\\/])""", re.MULTILINE)
+# ESPHome's encryption key: 32 random bytes, which may read like /a/path/
+_KEY = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{43}=")
 
 MAX_SHARED_BYTES = 3 << 30
 _KEPT_SHARED_BYTES = 2 << 30
@@ -67,7 +69,7 @@ def fingerprint(folder: Path, *extra: Any, settings: bool = False) -> str | None
             if total > _MAX_BYTES:
                 return None
             if path.suffix.lower() in _TEXT:
-                text = data.decode("utf-8", errors="replace")
+                text = _KEY.sub("", data.decode("utf-8", errors="replace"))
                 config = path.suffix.lower() in {".ini", ".yaml", ".yml"}
                 if _AWAY.search(text) or (config and _ABSOLUTE.search(text)):
                     return None
