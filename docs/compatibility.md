@@ -56,5 +56,6 @@ given to this repository.
 The Arduino 4 build sometimes misses one MQTT send in a week (see the
 [changelog](../CHANGELOG.md)); its job does not block.
 
-Last update: 2026-12-24 (after domIOT 0.3.0, emulator v9.2.2-domiot.15; its macOS build
-failed for want of a runner, so macOS has no emulator release for 0.3.0).
+Last update: 2026-12-25 (after domIOT 0.3.0, emulator v9.2.2-domiot.16). Two of its four Mac
+builds are missing for want of a runner: the ESP32-C3's for Apple Silicon, and the classic
+ESP32's and the ESP32-S3's for Intel Macs. `domiot emulator install` says which.

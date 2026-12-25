@@ -16,7 +16,7 @@ concurrency:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: 05fbd91c1403d80b68dfe91744213f2ec7833673
+  QEMU_REF: b8d9632bf6c65f731ad915148c8a1606e26f3a11
 
 jobs:
   python:
@@ -1125,9 +1125,14 @@ jobs:
         run: |
           pip install platformio==6.2.0
           chips="uno pico"
-          if python -c "from domiot import emulator_release as r; exit(r.platform_key() not in r.assets('riscv32'))"; then
-            chips="$chips c3 esp32"
-          fi
+          # A Mac's emulator is missing from a release when GitHub had no Mac to build it
+          for one in riscv32:c3 xtensa:esp32; do
+            if python -c "from domiot import emulator_release as r; exit(r.platform_key() not in r.assets('${one%:*}'))"; then
+              chips="$chips ${one#*:}"
+            else
+              echo "::warning::no ${one%:*} emulator for this system in the pinned release"
+            fi
+          done
           for chip in $chips; do
             echo "=== $chip"
             domiot new $chip --chip $chip
