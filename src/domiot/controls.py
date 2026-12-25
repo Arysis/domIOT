@@ -17,6 +17,8 @@ from . import catalogue
 MS = 1_000_000
 # A detent of a KY-040: CLK then DT fall, CLK then DT rise (DT first the other way)
 STEP_NS = 3 * MS
+# The shortest time a button is held: programs often look at it every 10 to 50 ms
+CLICK_NS = 100 * MS
 # In % of the supply on X and Y: left and up are the high voltages, as on Wokwi's
 JOYSTICK = {
     "center": (50.0, 50.0), "left": (100.0, 50.0), "right": (0.0, 50.0),
@@ -65,6 +67,11 @@ def actions(part: dict[str, Any]) -> list[str]:
     if kind == "touch_ft6206":
         return ["touch_120_160", "release"]
     return []
+
+
+def springs_back(action: str) -> bool:
+    """A push on something that springs back when the hand lets go, or the letting go."""
+    return action in ("press", "touch", "release", *JOYSTICK) or bool(_TOUCH.fullmatch(action))
 
 
 def undo(action: str) -> str | None:

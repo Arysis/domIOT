@@ -357,6 +357,35 @@ def test_the_ui_gets_the_parts_and_the_battery_curve(tmp_path: Path) -> None:
     assert "  ui        http://127.0.0.1:" in the_run.out.getvalue()
 
 
+def test_a_quick_click_holds_the_button_long_enough_to_be_seen(tmp_path: Path) -> None:
+    """arysis, 2026-12-25: the studio's click pressed and released between two stops of the
+    machine, and the program saw nothing."""
+    project, flash = _example(tmp_path)
+    described = project / "domiot.yaml"
+    button = "parts:\n  - id: bouton\n    type: push_button\n    pin: GPIO6\n    pull: up\n"
+    text = described.read_text(encoding="utf-8")
+    described.write_text(text.replace("parts:\n", button, 1), encoding="utf-8")
+    the_run = _Run(project, flash, tmp_path / "api", api=True, paused=True)
+    client = the_run.client
+    client.wait("hello")
+    for action in ("press", "release", "press", "release"):
+        client.call("trigger", action=f"bouton.{action}")
+    client.call("resume")
+    assert client.wait("end")["code"] == 0
+    assert the_run.join() == 0
+    log = (tmp_path / "api" / "events.jsonl").read_text(encoding="utf-8")
+    events = [json.loads(line) for line in log.splitlines()]
+    played = [
+        (e["t_ns"] // 1_000_000, e["action"])
+        for e in events
+        if str(e.get("action", "")).startswith("bouton.")
+    ]
+    assert played == [
+        (0, "bouton.press"), (100, "bouton.release"),
+        (200, "bouton.press"), (300, "bouton.release"),
+    ]  # fmt: skip
+
+
 def test_the_ui_goes_on_after_the_end_of_the_scenario(tmp_path: Path) -> None:
     """arysis, 2026-12-10: past the scenario's last day, the page could not go on."""
     project, flash = _example(tmp_path)

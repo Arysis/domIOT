@@ -1536,7 +1536,7 @@ function restOf(part, t) {
 }
 
 // The parts a click on their drawing acts on, during a run
-const HANDS = new Set(["push_button", "slide_switch", "dip_switch", "rotary_encoder", "joystick", "potentiometer", "slide_potentiometer", "touch_ft6206"]);
+const HANDS = new Set(["push_button", "limit_switch", "touch_sensor", "slide_switch", "dip_switch", "rotary_encoder", "joystick", "potentiometer", "slide_potentiometer", "touch_ft6206"]);
 
 function drawPart(layers, part, bad, supplies) {
   const t = type(part);
@@ -1640,6 +1640,9 @@ function drawPosition(g, part) {
     el("rect", { x: x - 9, y: 18.9, width: 18, height: 71.8, fill: "#4d5053" }, g);
     el("rect", { x: x - 1.1, y: 18.9, width: 2.2, height: 71.8, fill: "#efefef" }, g);
   }
+  if (part.type === "push_button" && (held.has(part.id) || now.state === "press")) {
+    el("circle", { cx: 33.6, cy: 22.4, r: 14.5, fill: "#000", opacity: .45, class: "pushed" }, g);
+  }
   if (part.type === "slide_switch" && now.state === "on") el("circle", { cx: 16, cy: 14, r: 2.6, fill: "#39e07a", class: "halo" }, g);
   for (const n of now.closed || []) el("rect", { x: 5.3 + (n - 1) * 9.6, y: 20, width: 5.8, height: 6, fill: "#ffd23b", class: "halo" }, g);
   const joy = part.type === "joystick" && live && live.sensors && live.sensors[part.id];
@@ -1655,12 +1658,29 @@ function knobAt(part) {
   return now ? now.position : Math.min(100, Math.max(0, parseFloat(part.position ?? "50") || 0));
 }
 
+// What letting go of a part does: a button springs back, a stick goes back to its middle
+const SPRINGS = { press: "release", touch: "release", left: "center", right: "center", up: "center", down: "center" };
+const held = new Map();  // part -> the action a hand holds it in
+
+// A part held in a position for as long as the hand stays on it. Gives how to let go
+function hold(part, down, up) {
+  trigger(`${part.id}.${down}`);
+  held.set(part.id, down);
+  draw();
+  return () => {
+    trigger(`${part.id}.${up}`);
+    held.delete(part.id);
+    draw();
+  };
+}
+
 // What a press on a part's drawing does during a run. at: its place on the drawing
 function handOn(part, at) {
   const now = (live && (live.parts || []).find((x) => x.id === part.id)) || {};
   const pins = part.pins || {};
-  const held = (down, up) => { trigger(`${part.id}.${down}`); return { up: () => trigger(`${part.id}.${up}`) }; };
-  if (part.type === "push_button") return held("press", "release");
+  const holding = (down) => ({ up: hold(part, down, SPRINGS[down] || "release") });
+  if (["push_button", "limit_switch"].includes(part.type)) return holding("press");
+  if (part.type === "touch_sensor") return holding("touch");
   if (part.type === "slide_switch") trigger(`${part.id}.${now.state === "on" ? "off" : "on"}`);
   if (part.type === "dip_switch") {
     const n = Math.min(8, Math.max(1, Math.round((at.x - 8.1) / 9.6) + 1));
@@ -1668,18 +1688,18 @@ function handOn(part, at) {
   }
   if (part.type === "rotary_encoder") {
     if (at.x > 10 && at.x < 62) {
-      if (pins.sw && Math.hypot(at.x - 37, at.y - 29) < 10) return held("press", "release");
+      if (pins.sw && Math.hypot(at.x - 37, at.y - 29) < 10) return holding("press");
       trigger(`${part.id}.turn_${at.x > 37 ? "right" : "left"}`);
     }
   }
   if (part.type === "joystick") {
     const [x, y] = [at.x - 51.4, at.y - 50];
-    if (Math.hypot(x, y) < 14) return pins.sw ? held("press", "release") : null;
-    return held(Math.abs(x) > Math.abs(y) ? (x < 0 ? "left" : "right") : y < 0 ? "up" : "down", "center");
+    if (Math.hypot(x, y) < 14) return pins.sw ? holding("press") : null;
+    return holding(Math.abs(x) > Math.abs(y) ? (x < 0 ? "left" : "right") : y < 0 ? "up" : "down");
   }
   if (part.type === "touch_ft6206" && at.y < 220) {
     const [x, y] = [Math.round((at.x - 5) * 1.5), Math.round((at.y - 5) * 1.5)];
-    return held(`touch_${Math.min(239, Math.max(0, x))}_${Math.min(319, Math.max(0, y))}`, "release");
+    return holding(`touch_${Math.min(239, Math.max(0, x))}_${Math.min(319, Math.max(0, y))}`);
   }
   if (isKnob(part)) {
     const turn = (p) => setKnob(part.id, part.type === "potentiometer"
@@ -2036,11 +2056,21 @@ function follow(e, move, end) {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", up);
+    window.removeEventListener("blur", up);
     end(ev);
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", up);
+  window.addEventListener("blur", up);  // another window took the mouse: nothing stays held
+}
+
+// A hand on a part, until it lets go
+function handle(e, key, part) {
+  const place = $("canvas").querySelector(`[data-node="${key}"] > g`).getScreenCTM().inverse();
+  const onDrawing = (ev) => new DOMPoint(ev.clientX, ev.clientY).matrixTransform(place);
+  const hand = handOn(part, onDrawing(e));
+  if (hand) follow(e, (ev) => { if (hand.move) hand.move(onDrawing(ev)); }, () => { if (hand.up) hand.up(); });
 }
 
 function startMove(e, key, select) {
@@ -2048,17 +2078,17 @@ function startMove(e, key, select) {
   $("canvas").focus();
   closePicker();
   const part = select.kind === "part" ? partById(select.id) : null;
+  // During a run, a press on the drawn button is a press on the button: no settings open.
+  // Its name still opens them
+  if (runActive && part && HANDS.has(part.type) && e.currentTarget.classList.contains("grab")) {
+    if (e.button === 0) handle(e, key, part);
+    return;
+  }
   const again = selected && selected.kind === select.kind && selected.id === select.id;
   selected = select;
   if (!again) showForm();
   if (runActive) {
     draw();
-    // A press on the drawn button is a press on the button
-    if (!part) return;
-    const place = $("canvas").querySelector(`[data-node="${key}"] > g`).getScreenCTM().inverse();
-    const onDrawing = (ev) => new DOMPoint(ev.clientX, ev.clientY).matrixTransform(place);
-    const hand = handOn(part, onDrawing(e));
-    if (hand) follow(e, (ev) => { if (hand.move) hand.move(onDrawing(ev)); }, () => { if (hand.up) hand.up(); });
     return;
   }
   const p = layout.nodes[key];
@@ -2614,7 +2644,7 @@ function runCall(cmd, args = {}) {
 const quietly = (cmd, args) => runCall(cmd, args).catch(() => {});
 // While the firmware is built, no run listens yet: it takes neither actions nor values
 const isStarting = () => runActive && $("run-state").dataset.state === "starting";
-const trigger = (action) => { if (!isStarting()) quietly("trigger", { action }); };
+const trigger = (action) => { if (runActive && !isStarting()) quietly("trigger", { action }); };
 
 function refresh() {
   if (stateTimer) return;
@@ -2855,6 +2885,7 @@ function actionsOf(part) {
   const names = { rc522: "cards", ir_receiver: "codes", rf_receiver: "codes", microphone: "sounds" }[part.type];
   return (t ? t.actions : []).flatMap((a) => {
     if (["press", "release"].includes(a) && "sw" in namedRoles(t) && !wired.sw) return [];
+    if (t.actions.some((b) => SPRINGS[b] === a)) return [];  // letting go of the other buttons does it
     const text = (cat.words.actions[a] || [a])[0];
     if (!["present", "receive", "say"].includes(a)) return [[a, text]];
     return Object.keys(part[names] || {}).map((n) => [`${a}_${n}`, T`${text} : ${n}`]);
@@ -2889,11 +2920,24 @@ function syncKnobs() {
   }
 }
 
+// A button of the page that acts like the real one: held as long as the mouse or the key is
+function holdButton(b, part, action) {
+  let letGo = null;
+  const down = () => { if (!letGo) letGo = hold(part, action, SPRINGS[action]); };
+  const up = () => { if (letGo) letGo(); letGo = null; };
+  b.title = T("Reste enfoncé tant que tu le tiens");
+  b.addEventListener("pointerdown", (e) => { if (e.button === 0) { b.focus(); down(); follow(e, () => {}, up); } });
+  b.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); down(); } });
+  b.addEventListener("keyup", up);
+  b.addEventListener("blur", up);
+}
+
 function actionButtons(part) {
   return actionsOf(part).map(([a, text]) => {
     const b = make("button", { type: "button", class: text.length < 3 ? "small" : "", data: { action: `${part.id}.${a}` } }, text);
     b.disabled = isStarting();
-    b.addEventListener("click", () => { if (a.startsWith("flip_")) flip(part, +a.slice(5)); else trigger(`${part.id}.${a}`); });
+    if (a in SPRINGS) holdButton(b, part, a);
+    else b.addEventListener("click", () => { if (a.startsWith("flip_")) flip(part, +a.slice(5)); else trigger(`${part.id}.${a}`); });
     return b;
   });
 }

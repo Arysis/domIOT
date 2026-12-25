@@ -301,6 +301,7 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 #actions .of { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #actions .of > span { width: 100%; color: var(--mut); font-size: 13px; }
 #actions button { background: var(--ink); color: var(--card); font-weight: 500; }
+#actions button:active, .actions-row button:active { transform: translateY(1px); opacity: .75; }
 #actions button.small { min-width: 40px; padding: 0 10px; }
 
 /* The drawing */

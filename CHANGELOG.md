@@ -64,6 +64,12 @@ project files or the API, and says so here).
 
 ### Fixed
 
+- A push button in the studio follows the mouse, as a real one follows the finger: pressed while
+  the left button is down, released when it is let go, without opening its settings (a click on
+  its name does). A quick click was lost: it pressed and released between two looks of the
+  program, so the button now stays pressed for 100 simulated milliseconds at least. The panel's
+  "Press" is held the same way, and "Release" is gone. The same goes for a limit switch, a
+  touch sensor, a joystick and an encoder's button.
 - The code review of December 2026. In the studio: what is drawn while the plan is being saved
   is still marked as to save. Online: a container that stops reading holds up nobody else, what
   changed just before a page closed goes to the account, a saving that failed is tried again,
