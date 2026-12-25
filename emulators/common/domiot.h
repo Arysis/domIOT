@@ -29,7 +29,7 @@ extern const char *const chip_program;   /* "domiot-avr" */
 
 int64_t now_ns(void);                    /* the virtual clock: a reset does not stop it */
 void chip_alarm(int64_t at_ns);          /* call timers_run() then; -1: never */
-void chip_step(void);                    /* some instructions, or a jump to the next event */
+int chip_step(void);                     /* some instructions, or a jump to the next event: about how many */
 void chip_reached(void);                 /* the clock is at the time gate: chip_step() returns */
 
 bool pin_exists(int64_t gpio);           /* as a digital pin of the board */

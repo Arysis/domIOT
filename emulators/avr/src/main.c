@@ -128,7 +128,7 @@ static void restarted(uint64_t before)
     chip_alarm(alarm_at);
 }
 
-void chip_step(void)
+int chip_step(void)
 {
     uint64_t before = avr->cycle;
 
@@ -159,6 +159,7 @@ void chip_step(void)
     } else if (asleep && avr->state == cpu_Running) {
         on_wake(false);
     }
+    return 1;
 }
 
 static void quiet_log(avr_t *a, const int level, const char *format, va_list args)

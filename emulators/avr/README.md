@@ -4,7 +4,8 @@ The emulator of the Arduino boards with an AVR chip: ATmega328P (Uno, Nano, Pro 
 ATmega2560 (Mega 2560). It is [simavr](https://github.com/buserror/simavr)'s processor and
 peripherals, with a program around them that speaks domIOT's bridge
 ([ADR 0011](../../docs/adr/0011-bridge.md)): the simulated time, the pins, the serial ports, the
-I2C and SPI devices, the timed signals. [ADR 0025](../../docs/adr/0025-arduino-avr.md) says why.
+I2C and SPI devices, the timed signals. What is not the chip's own is in `../common`, shared with
+[domiot-rp2040](../rp2040). [ADR 0025](../../docs/adr/0025-arduino-avr.md) says why.
 
 `domiot emulator install` downloads it. To build it: a C compiler, `make` and `git` (which gets
 simavr at the tested commit).

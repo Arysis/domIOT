@@ -1,6 +1,6 @@
 name: Emulators
 
-# The emulators of emulators/ (ADR 0025), built and tried on each system domIOT runs on.
+# The emulators of emulators/ (ADR 0025 and 0027), built and tried on each system domIOT runs on.
 # A push that raises the VERSION of a Makefile also publishes the archives, as a
 # pre-release domiot-<name>-<version> with the sources they were built from (GPL);
 # then `python tools/pin_emulator.py domiot-<name>-<version>` makes domiot use it.
@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [avr]
+        name: [avr, rp2040]
         system: [x86_64-linux-gnu, aarch64-linux-gnu, x86_64-w64-mingw32, universal-apple-darwin]
         include:
           - {system: x86_64-linux-gnu, os: ubuntu-24.04}
@@ -76,7 +76,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for folder in emulators/*/; do
+          for folder in emulators/avr/ emulators/rp2040/; do
             name=domiot-$(basename "$folder")
             version=$(sed -n 's/^VERSION = //p' "$folder/Makefile")
             tag=$name-$version
@@ -85,7 +85,7 @@ jobs:
             fi
             # With what it links to: the whole corresponding source (GPL, section 6)
             make -C "$folder" sources
-            tar -C emulators --exclude=.git -cJf "$tag-sources.tar.xz" "$(basename "$folder")"
+            tar -C emulators --exclude=.git -cJf "$tag-sources.tar.xz" common "$(basename "$folder")"
             gh release create "$tag" "archives/$tag"-*.tar.xz "$tag-sources.tar.xz" \
               --prerelease --target "$GITHUB_SHA" --title "$name $version" \
               --notes "An emulator domIOT installs by itself (domiot emulator install). License and sources: see COPYING and $tag-sources.tar.xz."

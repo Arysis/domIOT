@@ -45,7 +45,7 @@ static bool gate_reached;
 
 /* --- The timers ------------------------------------------------------------------------- */
 
-static Timer *timers[64];
+static Timer *timers[128];
 static int timer_count;
 
 static void timers_plan(void)
@@ -405,7 +405,7 @@ void link_run(int port, const char *machine)
         "\"features\":[\"run_until\",\"sleep\",\"pins\",\"serial\",\"power\",\"adc\",\"i2c\","
         "\"pwm\",\"rmt\",\"wire\",\"spi\",\"uart\",\"uart_dev\",\"spi_dev\",\"rmt_in\","
         "\"all_chips\"]}", BRIDGE_VERSION, machine);
-    for (int n = 0;; n++) {
+    for (int n = 0;;) {
         if (!running) {
             flush();
             listen_to(true);
@@ -416,7 +416,7 @@ void link_run(int port, const char *machine)
             stop();
             continue;
         }
-        chip_step();
+        n += chip_step();
         if (n >= POLL_STEPS) {
             n = 0;
             flush();
