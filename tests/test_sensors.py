@@ -495,9 +495,9 @@ def test_the_max17048_gives_the_battery_of_the_energy_model() -> None:
     from domiot.parts.max17048 import Model
 
     part = {"id": "j", "type": "max17048"}
-    gauge = Model(part, _env({}, electric=lambda: (3.7, 0.1), soc=lambda: 42.5))
+    gauge = Model(part, env({}, electric=lambda: (3.7, 0.1), soc=lambda: 42.5))
     regs = bytes.fromhex(gauge.device(0)["regs"])
     assert round((regs[2] << 8 | regs[3]) * 78.125e-6, 3) == 3.7
     assert regs[4:6] == bytes([42, 128])
     assert regs[9] & 0xF0 == 0x10  # the version a library looks for
-    assert Model(part, _env({})).device(0) == {"replies": {}}  # no battery, no answer
+    assert Model(part, env({})).device(0) == {"replies": {}}  # no battery, no answer

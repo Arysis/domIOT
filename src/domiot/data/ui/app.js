@@ -17,13 +17,35 @@ let paused = true;
 let polling = null;
 const mine = [];          // actions this page triggered, to tell them apart
 
+// --- Words -------------------------------------------------------------------------------
+
+const KIND_NAMES = { wake: T("réveil"), scenario: T("scénario"), chip: T("puce"), mqtt: "mqtt", ha: "ha",
+  output: T("sortie"), check: T("vérification"), extend: T("prolongation"), you: T("toi") };
+// The parts' and actions' names, in the catalogue's words
+let words = { parts: {}, actions: {} };
+const partName = (type) => words.parts[type]?.name || type.replaceAll("_", " ");
+const actionName = (name) => words.actions[name]?.[0] || name.replaceAll("_", " ");
+const kindName = (kind) => KIND_NAMES[kind] || kind;
+const CHECK_STATES = { ok: T("réussi"), failed: T("échoué"), later: T("plus tard"), none: T("non vérifié") };
+const CHIP_STATES = { active: T("active"), awake: T("active"), "light-sleep": T("en veille légère"),
+  "modem-sleep": T("en veille radio"), "deep-sleep": T("en veille profonde") };
+const chipState = (state) => CHIP_STATES[state] || state;
+const dayCount = (n) => n > 1 ? T`${n} jours` : T`${n} jour`;
+// The run's times ("day 2 07:00:00") and messages come in English
+const when = (time) => LANG === "fr" ? time.replace(/^day /, "jour ") : time;
+const said = (message) => LANG === "fr" ? fr(message) : message;
+
+function checkText(e) {
+  return `${CHECK_STATES[e.status] || e.status}${T(" : ")}${e.check}${e.detail ? ` (${e.detail})` : ""}`;
+}
+
 // --- Connection ------------------------------------------------------------------------
 
 function connect() {
   const token = new URLSearchParams(location.hash.slice(1)).get("token")
     || sessionStorage.getItem("domiot-token");
   if (!token) {
-    fail("This page needs the run's link with its token: domiot ctl ui prints it.");
+    fail(T("Cette page a besoin du lien de la simulation, avec son jeton : domiot ctl ui l'affiche."));
     return;
   }
   sessionStorage.setItem("domiot-token", token);
@@ -31,7 +53,7 @@ function connect() {
   socket = new WebSocket(`ws://${location.host}/api?token=${encodeURIComponent(token)}`);
   socket.onmessage = (e) => receive(JSON.parse(e.data));
   socket.onclose = () => {
-    if (!ended) setStatus("disconnected", "failed");
+    if (!ended) setStatus(T("déconnecté"), "failed");
     enable(false);
     clearInterval(polling);
   };
@@ -45,14 +67,14 @@ function call(cmd, args = {}) {
 
 function act(cmd, args) {
   $("message").textContent = "";
-  return call(cmd, args).catch((err) => { $("message").textContent = err.message; });
+  return call(cmd, args).catch((err) => { $("message").textContent = said(err.message); });
 }
 
 function receive(msg) {
   switch (msg.msg) {
     case "reply": {
       const w = waiting.get(msg.id);
-      if (!w) { if (!msg.ok) $("message").textContent = msg.error; return; }
+      if (!w) { if (!msg.ok) $("message").textContent = said(msg.error); return; }
       waiting.delete(msg.id);
       msg.ok ? w.resolve(msg) : w.reject(new Error(msg.error));
       return;
@@ -101,7 +123,7 @@ function enable(on) {
 function setPaused(value, atEnd = false) {
   paused = value;
   if (!ended) {
-    setStatus(atEnd ? "end of the scenario" : paused ? "paused" : "running",
+    setStatus(atEnd ? T("fin du scénario") : paused ? T("en pause") : T("en marche"),
       paused ? "paused" : "running");
   }
   $("play").disabled = ended || !paused || atEnd;
@@ -110,7 +132,7 @@ function setPaused(value, atEnd = false) {
   $("at-end").hidden = !atEnd || ended;
   if (atEnd && run) {
     const days = Math.round(run.duration_ns / (24 * NS_PER_H));
-    $("at-end-days").textContent = `${days} day${days > 1 ? "s" : ""}`;
+    $("at-end-text").textContent = T`Fin du scénario, après ${dayCount(days)}. Continue avec des jours de plus, ou termine la simulation pour voir ses vérifications :`;
   }
 }
 
@@ -134,32 +156,32 @@ $("speed").onchange = (e) => {
 $("goto").onsubmit = (e) => {
   e.preventDefault();
   const t = $("goto-time").value.trim();
-  if (t) { $("help").hidden = true; act("run_until", { t }); }
+  if (t) { $("help").hidden = true; act("run_until", { t: t.replace(/^jour\b/i, "day") }); }
 };
 
 // --- What the run shows ----------------------------------------------------------------
 
 function showState(state) {
   run = state;
-  $("project").textContent = `${state.project} · scenario ${state.scenario}`;
+  $("project").textContent = T`${state.project} · scénario ${state.scenario}`;
   document.title = `domIOT · ${state.project}`;
   setTime(state.t_ns, state.time);
-  $("chip").textContent = state.chip;
+  $("chip").textContent = chipState(state.chip);
   showParts(state.parts || []);
   showSensors(state.sensors);
   for (const [id, out] of Object.entries(state.outputs || {})) showOutput(id, out);
   for (const [id, frame] of Object.entries(state.displays || {})) drawScreen(id, frame);
   const next = state.next_actions || [];
   $("next").textContent = next.length
-    ? `Next in the scenario: ${next[0].action} at ${next[0].time}`
-    : (state.actions === "api" ? "The scenario's actions are left to you." : "");
+    ? T`Ensuite dans le scénario : ${next[0].action} à ${when(next[0].time)}`
+    : (state.actions === "api" ? T("Les actions du scénario sont à toi de jouer.") : "");
   if (state.battery) {
     const b = state.battery;
     if (b.samples_from <= samples.length) {
       samples = samples.slice(0, b.samples_from).concat(b.samples);
     }
     $("battery-figures").innerHTML =
-      `<span><b>${b.soc_pct.toFixed(1)} %</b> charge</span><span><b>${b.voltage_v.toFixed(3)} V</b></span>`;
+      `<span><b>${b.soc_pct.toFixed(1)} %</b> ${T("charge")}</span><span><b>${b.voltage_v.toFixed(3)} V</b></span>`;
     chart(state);
   }
 }
@@ -167,12 +189,12 @@ function showState(state) {
 // --- I2C sensors and screens (M8) --------------------------------------------------------
 
 const QUANTITY = {
-  temperature: ["temperature", (v) => `${v.toFixed(2)} °C`],
-  humidity: ["humidity", (v) => `${v.toFixed(1)} %`],
-  pressure: ["pressure", (v) => `${(v / 100).toFixed(1)} hPa`],
-  light: ["light", (v) => `${v.toFixed(0)} lx`],
-  voltage: ["voltage", (v) => `${v.toFixed(3)} V`],
-  current: ["current", (v) => `${(v * 1000).toFixed(2)} mA`],
+  temperature: [T("température"), (v) => `${v.toFixed(2)} °C`],
+  humidity: [T("humidité"), (v) => `${v.toFixed(1)} %`],
+  pressure: [T("pression"), (v) => `${(v / 100).toFixed(1)} hPa`],
+  light: [T("lumière"), (v) => `${v.toFixed(0)} lx`],
+  voltage: [T("tension"), (v) => `${v.toFixed(3)} V`],
+  current: [T("courant"), (v) => `${(v * 1000).toFixed(2)} mA`],
 };
 
 function showSensors(sensors) {
@@ -240,7 +262,7 @@ function drawScreen(id, frame) {
     canvas.id = `screen-${id}`;
     canvas.className = "screen";
     canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", `The screen ${id}`);
+    canvas.setAttribute("aria-label", T`L'écran ${id}`);
     const caption = document.createElement("figcaption");
     caption.textContent = id;
     figure.append(canvas, caption);
@@ -291,7 +313,7 @@ function drawVideotex(id, canvas, frame) {
   canvas.height = frame.chars.length * ch + 2 * pad;
   canvas.classList.add("minitel");
   const page = (frame.lines || []).filter((r) => r.trim());
-  canvas.setAttribute("aria-label", `The Minitel: ${page.join(" / ")}`);
+  canvas.setAttribute("aria-label", T`Le Minitel : ${page.join(" / ")}`);
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -333,8 +355,8 @@ function minitelKeyboard(id, canvas) {
   const input = document.createElement("input");
   input.type = "text";
   input.maxLength = 40;
-  input.placeholder = "Type on the Minitel";
-  input.setAttribute("aria-label", `Text to type on ${id}`);
+  input.placeholder = T("Écrire sur le Minitel");
+  input.setAttribute("aria-label", T`Texte à écrire sur ${id}`);
   const send = (text) => {
     if (!text) return Promise.resolve();
     mine.push(`${id}.type`);
@@ -351,7 +373,7 @@ function minitelKeyboard(id, canvas) {
     }).then(poll);
   };
   const typeButton = document.createElement("button");
-  typeButton.textContent = "type";
+  typeButton.textContent = T("Écrire");
   typeButton.onclick = () => { send(input.value); input.value = ""; };
   box.append(input, typeButton);
   for (const name of MINITEL_KEYS) {
@@ -370,7 +392,7 @@ function drawText(canvas, frame) {
   const columns = Math.max(...frame.lines.map((l) => l.length));
   canvas.width = columns * cw + 2 * pad;
   canvas.height = frame.lines.length * ch + 2 * pad;
-  canvas.setAttribute("aria-label", `The screen: ${frame.lines.join(" / ")}`);
+  canvas.setAttribute("aria-label", T`L'écran : ${frame.lines.join(" / ")}`);
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = frame.backlight ? "#3d7dd8" : "#1b2f4d";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -383,12 +405,12 @@ function drawText(canvas, frame) {
 }
 
 function setTime(t_ns, label) {
-  if (label) $("time").textContent = label.replace(/\.\d+$/, "");
+  if (label) $("time").textContent = when(label).replace(/\.\d+$/, "");
 }
 
 function showParts(parts) {
   const box = $("parts");
-  if (!parts.length) { box.textContent = "No part on a pin to act on."; return; }
+  if (!parts.length) { box.textContent = T("Aucun composant sur lequel agir."); return; }
   const key = parts.map((p) => `${p.id}:${p.state}`).join(",");
   if (box.dataset.key === key) return;
   box.dataset.key = key;
@@ -401,10 +423,10 @@ function showParts(parts) {
       <span class="meta"></span><span class="buttons"></span>`;
     row.querySelector(".name").textContent = p.id;
     row.querySelector(".state").textContent = stateWord(p.state) || "?";
-    row.querySelector(".meta").textContent = `${p.type.replaceAll("_", " ")}${p.pin === null ? "" : ` on ${p.pin_name}`}`;
+    row.querySelector(".meta").textContent = p.pin === null ? partName(p.type) : T`${partName(p.type)} sur ${p.pin_name}`;
     for (const name of p.actions) {
       const b = document.createElement("button");
-      b.textContent = name.replaceAll("_", " ");
+      b.textContent = actionName(name);
       b.disabled = ended || !socket || p.pin !== null && p.state === name;
       b.onclick = () => {
         mine.push(`${p.id}.${name}`);
@@ -417,8 +439,7 @@ function showParts(parts) {
 }
 
 function stateWord(action) {
-  return { open: "open", close: "closed", press: "pressed", release: "released",
-           magnet_near: "magnet near", magnet_away: "magnet away" }[action] || action;
+  return words.actions[action]?.[1] || action;
 }
 
 function chart(state) {
@@ -434,7 +455,7 @@ function chart(state) {
   for (let d = 0; d <= days; d++) {
     const tx = x(d * 24 * NS_PER_H);
     ticks += `<line class="axis" x1="${tx}" x2="${tx}" y1="${H - B}" y2="${H - B + 3}"/>`;
-    if (d < days) ticks += `<text x="${tx + 2}" y="${H - 6}">day ${d + 1}</text>`;
+    if (d < days) ticks += `<text x="${tx + 2}" y="${H - 6}">${T`jour ${d + 1}`}</text>`;
   }
   for (const v of [3.3, 3.7, 4.2]) {
     ticks += `<line class="axis" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>`
@@ -458,22 +479,22 @@ function pins(mask) {
 
 function describe(e) {
   switch (e.kind) {
-    case "wake": return e.cause === "timer" ? "woke up: timer" : `woke up: ${pins(e.pins) || e.cause}`;
+    case "wake": return T`réveil : ${e.cause === "timer" ? T("minuterie") : pins(e.pins) || e.cause}`;
     case "scenario": return e.action;
     case "chip": {
       const ways = [];
-      if (e.wake_deadline_ns >= 0) ways.push(`in ${span(e.wake_deadline_ns - e.t_ns)}`);
-      if (e.wake_gpio_high) ways.push(`when ${pins(e.wake_gpio_high)} goes high`);
-      if (e.wake_gpio_low) ways.push(`when ${pins(e.wake_gpio_low)} goes low`);
-      return `${e.state}, wakes ${ways.join(" or ") || "never"}`;
+      if (e.wake_deadline_ns >= 0) ways.push(T`dans ${span(e.wake_deadline_ns - e.t_ns)}`);
+      if (e.wake_gpio_high) ways.push(T`quand ${pins(e.wake_gpio_high)} passe à 1`);
+      if (e.wake_gpio_low) ways.push(T`quand ${pins(e.wake_gpio_low)} passe à 0`);
+      return T`${chipState(e.state)}, réveil ${ways.join(T(" ou ")) || T("jamais")}`;
     }
-    case "mqtt": return `${e.topic}${e.retain ? " (retained)" : ""} ${e.payload}`;
+    case "mqtt": return `${e.topic}${e.retain ? T(" (retenu)") : ""} ${e.payload}`;
     case "ha": return e.entity_id
       ? `${e.entity_id}: ${e.old || "–"} → ${e.new}`
-      : `notification: ${e.title ? e.title + ": " : ""}${e.message}`;
+      : T`notification : ${e.title ? e.title + ": " : ""}${e.message}`;
     case "output": return `${e.part} ${e.shows}`;
-    case "extend": return `${e.days} more day${e.days > 1 ? "s" : ""}`;
-    case "check": return `${e.status}: ${e.check}${e.detail ? " (" + e.detail + ")" : ""}`;
+    case "extend": return T`${dayCount(e.days)} de plus`;
+    case "check": return checkText(e);
     default: return "";
   }
 }
@@ -487,7 +508,7 @@ function span(ns) {
 
 function event(e) {
   setTime(e.t_ns, e.time);
-  if (e.kind === "firmware") return line($("console"), `${e.time}  ${e.line}`);
+  if (e.kind === "firmware") return line($("console"), `${when(e.time)}  ${e.line}`);
   if (!KINDS.includes(e.kind)) return;
   let kind = e.kind;
   if (kind === "scenario" && mine.length && mine[0] === e.action) { mine.shift(); kind = "you"; }
@@ -495,9 +516,9 @@ function event(e) {
   li.dataset.kind = e.kind;
   li.hidden = !SHOWN.has(e.kind);
   li.innerHTML = `<span class="t"></span><span class="k"></span><span class="x"></span>`;
-  li.querySelector(".t").textContent = e.time;
+  li.querySelector(".t").textContent = when(e.time);
   const k = li.querySelector(".k");
-  k.textContent = kind;
+  k.textContent = kindName(kind);
   k.className = `k k-${kind} ${e.status || ""}`;
   li.querySelector(".x").textContent = describe(e);
   append($("timeline"), li);
@@ -508,7 +529,7 @@ function check(e) {
   $("checks-card").hidden = false;
   const li = document.createElement("li");
   li.className = e.status;
-  li.textContent = `${e.status}: ${e.check}${e.detail ? " (" + e.detail + ")" : ""}`;
+  li.textContent = checkText(e);
   $("checks").append(li);
 }
 
@@ -529,17 +550,16 @@ function finish(code) {
   if (run) chart(run);
   clearInterval(polling);
   const failed = document.querySelectorAll("#checks .failed").length;
-  if (code === 0) setStatus("done: all checks passed", "ended");
-  else if (code === 130) setStatus("stopped", "paused");
-  else setStatus(failed ? `done: ${failed} check(s) failed` : `ended (code ${code})`, "failed");
+  if (code === 0) setStatus(T("fini : tout est vérifié"), "ended");
+  else if (code === 130) setStatus(T("arrêté"), "paused");
+  else setStatus(failed ? T`fini : ${failed} échec(s)` : T`arrêté (code ${code})`, "failed");
   enable(false);
   $("help").hidden = false;
-  $("help").textContent = "The run is over. Its log and battery curve are in the run's folder "
-    + "(events.jsonl, energy.csv).";
+  $("help").textContent = T("La simulation est finie. Son journal et la courbe de la batterie sont dans son dossier (events.jsonl, energy.csv).");
 }
 
 function fail(text) {
-  setStatus("no connection", "failed");
+  setStatus(T("pas de connexion"), "failed");
   $("message").textContent = text;
 }
 
@@ -554,10 +574,15 @@ function filters() {
       box_.checked ? SHOWN.add(kind) : SHOWN.delete(kind);
       for (const li of $("timeline").children) li.hidden = !SHOWN.has(li.dataset.kind);
     };
-    label.append(box_, " " + kind);
+    label.append(box_, ` ${kindName(kind)}`);
     box.append(label);
   }
 }
 
+$("lang").onclick = () => {
+  localStorage.setItem("domiot-lang", LANG === "fr" ? "en" : "fr");
+  location.reload();
+};
 filters();
-connect();
+// Without the words the names stay in English: the run still works
+fetch(`/${LANG}.json`).then((r) => r.json()).then((all) => { words = all; }).catch(() => {}).then(connect);

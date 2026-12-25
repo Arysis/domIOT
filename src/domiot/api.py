@@ -35,6 +35,10 @@ UI_FOLDER = Path(__file__).parent / "data" / "ui"
 UI_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/lang.js": ("lang.js", "text/javascript; charset=utf-8"),
+    "/fr.js": ("fr.js", "text/javascript; charset=utf-8"),
+    "/fr.json": ("fr.json", "application/json"),
+    "/en.json": ("en.json", "application/json"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
 COMMANDS = (
@@ -112,7 +116,7 @@ class Server:
                 "X-Content-Type-Options": "nosniff",
                 "Referrer-Policy": "no-referrer",
                 "Content-Security-Policy": (
-                    f"default-src 'self'; connect-src {origins}; img-src 'self' data:; "
+                    f"default-src 'self'; connect-src 'self' {origins}; img-src 'self' data:; "
                     "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
                 ),
             },

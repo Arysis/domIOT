@@ -111,22 +111,25 @@ def _copy_openeth_component(dest: Path) -> list[Path]:
     return sorted(p for p in target.rglob("*") if p.is_file())
 
 
+# The projects' comments are in French, like the studio: they are for its users
+
+
 def _domiot_yaml(name: str, t: _Template) -> str:
     return f"""\
-# {name}: an ESPHome device on an {t.chip}, made by domiot new.
-# A push button turns a LED on and off; Home Assistant sees both.
-# Add parts under parts: (domiot check lists the types and what they take).
+# {name} : le schéma d'un appareil ESPHome sur un {t.chip}.
+# Un bouton allume et éteint une LED ; Home Assistant voit les deux.
+# Ajoute tes composants sous parts: (domiot check vérifie leurs types et réglages).
 format: 1
 name: {name}
 board: {t.board}
 firmware:
   esphome: {name}.yaml
 parts:
-  - id: bouton             # a push button to ground, with the chip's pull-up
+  - id: bouton             # un bouton vers la masse, avec le pull-up de la puce
     type: push_button
     pin: {t.button}
     pull: up
-  - id: voyant             # a LED and its 330 ohm resistor, from the pin to ground
+  - id: voyant             # une LED et sa résistance de 330 ohms, de la broche à la masse
     type: led
     pin: {t.led}
     color: green
@@ -139,8 +142,8 @@ services:
 def _esphome_yaml(name: str, t: _Template, key: str) -> str:
     if t.network == "wifi":
         network = """\
-# The emulator's open access point. For the real device: your network and its
-# password (from secrets.yaml), and remove outgoing_connection: below.
+# Le Wi-Fi ouvert de l'émulateur. Sur la vraie carte : ton réseau et son mot de
+# passe (dans secrets.yaml), et retire outgoing_connection: plus bas.
 wifi:
   ssid: Espressif
   password: ""
@@ -149,21 +152,21 @@ wifi:
 """
     else:
         network = """\
-# The simulator's ESP32-S3 has no Wi-Fi: its network is the emulated OpenCores
-# Ethernet. For the real device: replace ethernet: and the two lines under it
-# with wifi: (your network and password, from secrets.yaml), and remove
-# outgoing_connection: below.
+# L'ESP32-S3 du simulateur n'a pas de Wi-Fi : son réseau est l'Ethernet OpenCores
+# émulé. Sur la vraie carte : remplace ethernet: et la ligne en dessous par wifi:
+# (ton réseau et son mot de passe, dans secrets.yaml), retire aussi
+# external_components:, openeth_s3: et outgoing_connection: plus bas.
 ethernet:
   type: OPENETH
 
-# ESPHome 2026.11 does not build OPENETH on the ESP32-S3 without this
+# Sans ceci, ESPHome 2026.11 ne compile pas OPENETH sur l'ESP32-S3
 external_components:
   - source: {type: local, path: components}
     components: [openeth_s3]
 openeth_s3:
 """
     return f"""\
-# {name}, for the simulator: a push button turns a LED on and off.
+# {name}, pour le simulateur : un bouton allume et éteint une LED.
 esphome:
   name: {name}
 
@@ -172,7 +175,7 @@ esp32:
   framework:
     type: esp-idf
 
-# The simulator reads the log on UART0
+# Le simulateur lit le journal sur UART0
 logger:
   hardware_uart: UART0
   baud_rate: 115200
@@ -180,9 +183,9 @@ logger:
 {network}
 api:
   encryption:
-    key: "{key}"   # made by domiot new
+    key: "{key}"   # créée par domiot new
   reboot_timeout: 0s
-  # The simulated network is closed: the device dials the run's Home Assistant
+  # Le réseau simulé est fermé : c'est l'appareil qui appelle Home Assistant
   outgoing_connection:
     host: 192.168.4.2
     delay: 0s
@@ -211,7 +214,7 @@ output:
 
 _SCENARIO = """\
 format: 1
-description: Ten minutes; at 8:05 someone presses the button, at 8:07 again.
+description: Dix minutes ; à 8 h 05 on appuie sur le bouton, à 8 h 07 encore.
 duration: 10min
 start: "2027-01-11T08:00:00+01:00"
 timezone: Europe/Paris
@@ -228,8 +231,8 @@ checks:
 """
 
 _HA = """\
-# Home Assistant of the simulation. The ESPHome integration is not set here: in
-# the simulator, domIOT adds the device, which dials in.
+# Le Home Assistant de la simulation. L'intégration ESPHome n'est pas réglée ici :
+# domIOT ajoute lui-même l'appareil, qui appelle Home Assistant.
 default_config:
 
 homeassistant:
@@ -250,22 +253,22 @@ def _readme(name: str, t: _Template) -> str:
     return f"""\
 # {name}
 
-Made by `domiot new`: an ESPHome device on an {t.board} ({t.chip}). A push
-button on {t.button} turns a LED on {t.led} on and off, and Home Assistant sees both.
+Un appareil ESPHome sur la carte {t.board} ({t.chip}), créé par `domiot new`.
+Un bouton sur {t.button} allume et éteint une LED sur {t.led} ; Home Assistant voit les deux.
 
 ```
-domiot check            # the project and its scenario
-domiot run --ui         # build, then run the scenario in your browser
+domiot check            # vérifie le projet et son scénario
+domiot run --ui         # compile, puis lance le scénario dans le navigateur
 ```
 
-- `domiot.yaml`: the board, the parts and their pins, the services of the run.
-- `{name}.yaml`: the firmware, in ESPHome.
-- `scenarios/essai.yaml`: what happens and when, and what to check.
-- `home-assistant/`: the configuration of the run's Home Assistant.
+- `domiot.yaml` : la carte, les composants et leurs broches, les services.
+- `{name}.yaml` : le programme, en ESPHome.
+- `scenarios/essai.yaml` : ce qui se passe et quand, et ce qu'on vérifie.
+- `home-assistant/` : la configuration du Home Assistant de la simulation.
 """
 
 
-# --- In C++: the usual Arduino project, its comments in French like the studio ----------
+# --- In C++: the usual Arduino project -------------------------------------------------
 
 
 def _arduino_domiot_yaml(name: str, t: _Template) -> str:

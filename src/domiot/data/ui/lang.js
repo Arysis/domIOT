@@ -1,5 +1,5 @@
 // The studio's language. The page is written in French; T() gives a text in the language
-// chosen: T("Fermer"), or T`Ligne ${n}` whose key is "Ligne {0}". edit.html's own texts
+// chosen: T("Fermer"), or T`Ligne ${n}` whose key is "Ligne {0}". the pages' own texts
 // go through the same list. The parts' names and explanations are in fr.json and en.json,
 // and the server's messages, in English, go through fr.js. tests/test_language.py checks
 // that no text is missing.
@@ -14,6 +14,88 @@ const LANG = (() => {
 const LOCALE = LANG === "fr" ? "fr-FR" : "en-GB";
 
 const EN = {
+  // domiot run --ui: the page of a run
+  "jour 1 00:00:00": "day 1 00:00:00",
+  "connexion": "connecting",
+  "Commandes de la simulation": "Run controls",
+  "▶ Lancer": "▶ Play",
+  "le plus vite possible": "as fast as possible",
+  "temps réel": "real time",
+  "1 heure par seconde": "1 hour per second",
+  "1 jour par seconde": "1 day per second",
+  "Aller jusqu'à": "Run until",
+  "jour 1 10:00": "day 1 10:00",
+  "Aller": "Go",
+  "+ 1 jour": "+ 1 day",
+  "+ 7 jours": "+ 7 days",
+  "Terminer la simulation": "End the run",
+  "La simulation t'attend. Appuie sur « Lancer » pour démarrer le scénario ; clique sur les boutons d'un composant pour agir dessus, à l'heure de la simulation.": "The simulation waits for you. Press “Play” to start the scenario; click a part's buttons to act on it, at the simulation's time.",
+  "Composants": "Parts",
+  "Sorties": "Outputs",
+  "Écran": "Screen",
+  "Capteurs": "Sensors",
+  "Batterie": "Battery",
+  "pas de batterie à suivre": "no battery to follow",
+  "Tension de la batterie pendant la simulation": "Battery voltage over the simulation",
+  "Vérifications": "Checks",
+  "Chronologie": "Timeline",
+  "Cette page a besoin du lien de la simulation, avec son jeton : domiot ctl ui l'affiche.": "This page needs the simulation's link with its token: domiot ctl ui prints it.",
+  "en marche": "running",
+  "Fin du scénario, après {0}. Continue avec des jours de plus, ou termine la simulation pour voir ses vérifications :": "End of the scenario, after {0}. Go on with more days, or end the simulation to see its checks:",
+  "{0} · scénario {1}": "{0} · scenario {1}",
+  "Ensuite dans le scénario : {0} à {1}": "Next in the scenario: {0} at {1}",
+  "Les actions du scénario sont à toi de jouer.": "The scenario's actions are left to you.",
+  "charge": "charge",
+  "température": "temperature",
+  "humidité": "humidity",
+  "pression": "pressure",
+  "lumière": "light",
+  "tension": "voltage",
+  "courant": "current",
+  "L'écran {0}": "The screen {0}",
+  "Le Minitel : {0}": "The Minitel: {0}",
+  "Écrire sur le Minitel": "Type on the Minitel",
+  "Texte à écrire sur {0}": "Text to type on {0}",
+  "Écrire": "Type",
+  "L'écran : {0}": "The screen: {0}",
+  "Aucun composant sur lequel agir.": "No part to act on.",
+  "{0} sur {1}": "{0} on {1}",
+  "jour {0}": "day {0}",
+  "réveil : {0}": "woke up: {0}",
+  "minuterie": "timer",
+  "dans {0}": "in {0}",
+  "quand {0} passe à 1": "when {0} goes high",
+  "quand {0} passe à 0": "when {0} goes low",
+  "{0}, réveil {1}": "{0}, wakes {1}",
+  " ou ": " or ",
+  "jamais": "never",
+  " (retenu)": " (retained)",
+  "notification : {0}{1}": "notification: {0}{1}",
+  "{0} de plus": "{0} more",
+  "fini : tout est vérifié": "done: all checks passed",
+  "arrêté": "stopped",
+  "fini : {0} échec(s)": "done: {0} check(s) failed",
+  "arrêté (code {0})": "ended (code {0})",
+  "La simulation est finie. Son journal et la courbe de la batterie sont dans son dossier (events.jsonl, energy.csv).": "The simulation is over. Its log and battery curve are in its folder (events.jsonl, energy.csv).",
+  "pas de connexion": "no connection",
+  "réveil": "wake",
+  "puce": "chip",
+  "sortie": "output",
+  "vérification": "check",
+  "prolongation": "extend",
+  "toi": "you",
+  "réussi": "ok",
+  "plus tard": "later",
+  "échoué": "failed",
+  "non vérifié": "not checked",
+  "{0} jours": "{0} days",
+  "{0} jour": "{0} day",
+  " : ": ": ",
+  "active": "awake",
+  "en veille légère": "light sleep",
+  "en veille radio": "modem sleep",
+  "en veille profonde": "deep sleep",
+  // The studio
   "Sans compte, rien n'est enregistré.": "Without an account, nothing is saved.",
   "Ton projet disparaît quand tu fermes cette page. Pour le garder, télécharge-le : tu pourras le rouvrir ici. Pour l'enregistrer en ligne, il faudra un compte (pas encore disponible).": "Your project disappears when you close this page. To keep it, download it: you can open it here again. To save it online, you will need an account (not available yet).",
   "Télécharger mon projet": "Download my project",
@@ -334,7 +416,7 @@ function T(text, ...values) {
   return values.length ? said.replace(/\{(\d)\}/g, (_, i) => values[+i]) : said;
 }
 
-// edit.html: its texts, and what is read or shown on hover
+// The page (edit.html, index.html): its texts, and what is read or shown on hover
 function translatePage() {
   document.documentElement.lang = LANG;
   const other = document.getElementById("lang");

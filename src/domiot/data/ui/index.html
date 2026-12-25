@@ -1,98 +1,100 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>domIOT</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/style.css">
+<script src="/lang.js" defer></script>
+<script src="/fr.js" defer></script>
 <script src="/app.js" defer></script>
 </head>
 <body>
 <header>
   <div class="title">
     <strong>domIOT</strong>
-    <span id="project">connecting…</span>
+    <span id="project">connexion…</span>
   </div>
   <div class="clock">
-    <span id="time" aria-live="off">day 1 00:00:00</span>
-    <span id="status" class="pill">connecting</span>
-    <a class="source" href="https://github.com/Arysis/domIOT" target="_blank" rel="noopener" title="domIOT is free software (AGPL-3.0): its source code">Source</a>
+    <span id="time" aria-live="off">jour 1 00:00:00</span>
+    <span id="status" class="pill">connexion</span>
+    <button id="lang" class="plain" type="button"></button>
+    <a class="source" href="https://github.com/Arysis/domIOT" target="_blank" rel="noopener" title="domIOT est un logiciel libre (AGPL-3.0) : son code source">Code source</a>
   </div>
 </header>
 
-<nav class="controls" aria-label="Run controls">
-  <button id="play" class="primary" disabled>▶ Play</button>
+<nav class="controls" aria-label="Commandes de la simulation">
+  <button id="play" class="primary" disabled>▶ Lancer</button>
   <button id="pause" disabled>⏸ Pause</button>
-  <label>Speed
+  <label>Vitesse
     <select id="speed" disabled>
-      <option value="max" selected>as fast as possible</option>
-      <option value="1">real time</option>
-      <option value="60">1 min per second</option>
-      <option value="3600">1 hour per second</option>
-      <option value="86400">1 day per second</option>
+      <option value="max" selected>le plus vite possible</option>
+      <option value="1">temps réel</option>
+      <option value="60">1 min par seconde</option>
+      <option value="3600">1 heure par seconde</option>
+      <option value="86400">1 jour par seconde</option>
     </select>
   </label>
   <form id="goto">
-    <label>Run until <input id="goto-time" placeholder="day 1 10:00" size="12" disabled></label>
-    <button id="goto-button" disabled>Go</button>
+    <label>Aller jusqu'à <input id="goto-time" placeholder="jour 1 10:00" size="12" disabled></label>
+    <button id="goto-button" disabled>Aller</button>
   </form>
-  <button id="stop" class="danger" disabled>Stop</button>
+  <button id="stop" class="danger" disabled>Arrêter</button>
   <span id="message" role="status"></span>
 </nav>
 
 <div id="at-end" class="at-end" hidden>
-  <span>End of the scenario, after <b id="at-end-days"></b>. Go on with more days, or end the run to see its checks:</span>
-  <button id="more-1">+ 1 day</button>
-  <button id="more-7">+ 7 days</button>
-  <button id="finish" class="primary">End the run</button>
+  <span id="at-end-text"></span>
+  <button id="more-1">+ 1 jour</button>
+  <button id="more-7">+ 7 jours</button>
+  <button id="finish" class="primary">Terminer la simulation</button>
 </div>
 
-<p id="help" class="help">The run waits for you. Press <b>Play</b> to start the scenario;
-click a part's buttons to act on it at the run's time (a letter in the flap, the door opened).</p>
+<p id="help" class="help">La simulation t'attend. Appuie sur « Lancer » pour démarrer le scénario ; clique sur les boutons d'un composant pour agir dessus, à l'heure de la simulation.</p>
 
 <main>
   <section class="side">
     <div class="card">
-      <h2>Parts</h2>
+      <h2>Composants</h2>
       <div id="parts"></div>
       <p class="next" id="next"></p>
     </div>
     <div class="card" id="outputs-card" hidden>
-      <h2>Outputs</h2>
+      <h2>Sorties</h2>
       <div id="outputs"></div>
     </div>
     <div class="card" id="screens-card" hidden>
-      <h2>Screen</h2>
+      <h2>Écran</h2>
       <div id="screens"></div>
     </div>
     <div class="card" id="sensors-card" hidden>
-      <h2>Sensors</h2>
+      <h2>Capteurs</h2>
       <table id="sensors" class="figures-table"></table>
     </div>
     <div class="card">
-      <h2>Battery</h2>
-      <div id="battery-figures" class="figures">no battery to follow</div>
-      <svg id="battery-chart" viewBox="0 0 320 140" role="img" aria-label="Battery voltage over the run"></svg>
+      <h2>Batterie</h2>
+      <div id="battery-figures" class="figures">pas de batterie à suivre</div>
+      <svg id="battery-chart" viewBox="0 0 320 140" role="img" aria-label="Tension de la batterie pendant la simulation"></svg>
     </div>
     <div class="card">
-      <h2>Chip</h2>
+      <h2>Puce</h2>
       <p id="chip">–</p>
     </div>
     <div class="card" id="checks-card" hidden>
-      <h2>Checks</h2>
+      <h2>Vérifications</h2>
       <ul id="checks"></ul>
     </div>
   </section>
   <section class="wide">
     <div class="card">
-      <h2>Timeline
+      <h2>Chronologie
         <span class="filters" id="filters"></span>
       </h2>
       <ol id="timeline" class="log"></ol>
     </div>
     <div class="card">
-      <h2>Serial console</h2>
+      <h2>Moniteur série</h2>
       <pre id="console" class="log"></pre>
     </div>
   </section>

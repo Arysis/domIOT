@@ -15,7 +15,7 @@ UI = editor.UI_FOLDER
 FRENCH = re.compile(r"[éèêàçùœÉÀ«]| (?:le|la|les|des|un|une|ne|est|pas) ")
 # Names, examples to type and marks: the same in both languages
 SAME = {"domIOT", "Arduino Uno", "Arduino Nano", "Arduino Mega 2560", "ESP32-C3", "ESP32-S3", "ESP32-C3 (Wi-Fi)", "Ctrl+S", "Code", "Plan", "Home Assistant",
-        "system.yaml", "src/main.cpp", "garage", "–", "0", ")"}  # fmt: skip
+        "system.yaml", "src/main.cpp", "⏸ Pause", "garage", "–", "0", ")"}  # fmt: skip
 
 
 def _english() -> dict[str, str]:
@@ -71,9 +71,10 @@ class _Page(HTMLParser):
 
 def test_every_text_of_the_page_has_its_english() -> None:
     page = _Page()
-    page.feed((UI / "edit.html").read_text(encoding="utf-8"))
+    for name in ("edit.html", "index.html"):
+        page.feed((UI / name).read_text(encoding="utf-8"))
     used = page.texts - SAME
-    for name in ("edit.js", "code.js", "breadboard.js"):
+    for name in ("app.js", "edit.js", "code.js", "breadboard.js"):
         used |= _script_texts(name)
     english = _english()
     assert used - set(english) == set()
