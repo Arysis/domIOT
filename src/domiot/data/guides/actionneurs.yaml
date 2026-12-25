@@ -288,7 +288,7 @@ latching_valve:
       void vanne_$id(bool ouvrir) {
         int broche = ouvrir ? OUVRE_$ID : FERME_$ID;
         digitalWrite(broche, HIGH);
-        delayMicroseconds(IMPULSION_$ID * 1000);
+        for (int ms = 0; ms < IMPULSION_$ID; ms++) delayMicroseconds(1000);
         digitalWrite(broche, LOW);  // plus de courant : elle reste où elle est
         ouverte_$id = ouvrir;
         Serial.println(ouvrir ? "$id : ouverte" : "$id : fermée");

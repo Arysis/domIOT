@@ -16,7 +16,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import examples
+from . import catalogue, examples
 
 
 class NewProjectError(Exception):
@@ -29,17 +29,20 @@ class _Template:
     chip: str
     button: str
     led: str
-    network: str  # "wifi" or "openeth"
+    network: str = "none"  # "wifi" or "openeth"
+    pio_board: str = ""  # PlatformIO's name, when it differs
 
 
 # The boards the firmware has been run on in the emulator (examples and CI)
 TEMPLATES = {
     "c3": _Template("esp32-c3-devkitm-1", "ESP32-C3", "GPIO3", "GPIO10", "wifi"),
     "s3": _Template("esp32-s3-devkitc-1", "ESP32-S3", "GPIO4", "GPIO5", "openeth"),
-    "esp32": _Template("esp32-devkitc-v4", "ESP32", "GPIO18", "GPIO19", "wifi"),
+    "esp32": _Template("esp32-devkitc-v4", "ESP32", "GPIO18", "GPIO19", "wifi", "esp32dev"),
+    "uno": _Template("arduino-uno", "ATmega328P", "D7", "D8", pio_board="uno"),
+    "nano": _Template("arduino-nano", "ATmega328P", "D7", "D8", pio_board="nanoatmega328"),
+    "mega": _Template("arduino-mega-2560", "ATmega2560", "D7", "D8", pio_board="megaatmega2560"),
 }
-FIRMWARES = {"esphome": ("c3", "s3"), "arduino": ("c3", "s3", "esp32")}
-_PIO_BOARDS = {"esp32-devkitc-v4": "esp32dev"}  # PlatformIO's name, when it differs
+FIRMWARES = {"esphome": ("c3", "s3"), "arduino": tuple(TEMPLATES)}
 
 _NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}[a-z0-9]$|^[a-z0-9]$")
 
@@ -287,24 +290,30 @@ parts:
 
 
 def _platformio_ini(t: _Template) -> str:
+    if catalogue.boards()[t.board].arduino:
+        env, platform, flash = t.pio_board, "atmelavr@5.1.0", ""
+    else:
+        env, platform = t.chip.lower(), "espressif32@8.0.0"
+        flash = """\
+; Le simulateur a 4 Mo de mémoire flash
+board_upload.flash_size = 4MB
+board_build.partitions = default.csv
+"""
     return f"""\
 ; La carte et les bibliothèques du programme.
 ; Pour ajouter une bibliothèque, une ligne sous lib_deps, par exemple :
 ;   adafruit/DHT sensor library@^1.4.6
-[env:{t.chip.lower()}]
-platform = espressif32@8.0.0
-board = {_PIO_BOARDS.get(t.board, t.board)}
+[env:{env}]
+platform = {platform}
+board = {t.pio_board or t.board}
 framework = arduino
 monitor_speed = 115200
-; Le simulateur a 4 Mo de mémoire flash
-board_upload.flash_size = 4MB
-board_build.partitions = default.csv
-lib_deps =
+{flash}lib_deps =
 """
 
 
 def _main_cpp(name: str, t: _Template) -> str:
-    button, led = t.button.removeprefix("GPIO"), t.led.removeprefix("GPIO")
+    button, led = catalogue.in_code(t.button), catalogue.in_code(t.led)
     return f"""\
 // {name} : un bouton allume et éteint une LED.
 #include <Arduino.h>

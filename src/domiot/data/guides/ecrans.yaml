@@ -136,6 +136,7 @@ sh1107:
     Quatre fils : 3,3 V, masse, SDA et SCL. Son adresse est 0x3C, plus rarement 0x3D. Les exemples
     écrits pour le SSD1306 ne marchent pas dessus : il lui faut sa bibliothèque.
   code:
+    not_on: [atmega328p]  # its picture takes 2 KB, all the memory of an Uno
     libraries: [adafruit/Adafruit SH110X@^2.1.10, "adafruit/Adafruit GFX Library@^1.11.11"]
     includes: [Wire.h, Adafruit_GFX.h, Adafruit_SH110X.h]
     globals: |

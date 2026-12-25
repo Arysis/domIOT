@@ -401,7 +401,7 @@ function showParts(parts) {
       <span class="meta"></span><span class="buttons"></span>`;
     row.querySelector(".name").textContent = p.id;
     row.querySelector(".state").textContent = stateWord(p.state) || "?";
-    row.querySelector(".meta").textContent = `${p.type.replaceAll("_", " ")}${p.pin === null ? "" : ` on GPIO${p.pin}`}`;
+    row.querySelector(".meta").textContent = `${p.type.replaceAll("_", " ")}${p.pin === null ? "" : ` on ${p.pin_name}`}`;
     for (const name of p.actions) {
       const b = document.createElement("button");
       b.textContent = name.replaceAll("_", " ");

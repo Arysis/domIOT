@@ -35,8 +35,14 @@ PIN_FILE = Path(__file__).parent / "data" / "emulator.json"
 BINARY = "qemu-system-riscv32"
 # DomIOT-qemu's archives, one per QEMU target: the ESP32-C3 (riscv32) and the
 # classic ESP32 (xtensa, M10). The pin file lists the first under "assets", the
-# second under "assets_xtensa".
-TARGETS = {"riscv32": "qemu-system-riscv32", "xtensa": "qemu-system-xtensa"}
+# second under "assets_xtensa". Each emulator of this repository's emulators/ has its own
+# release, under "own": domiot-avr for Arduino's boards.
+TARGETS = {
+    "riscv32": "qemu-system-riscv32",
+    "xtensa": "qemu-system-xtensa",
+    "avr": "domiot-avr",
+}
+OWN = ("avr",)
 MARKER = ".domiot-emulator.json"
 
 
@@ -59,6 +65,18 @@ class InstallError(Exception):
 def pin() -> dict[str, Any]:
     data: dict[str, Any] = json.loads(PIN_FILE.read_text(encoding="utf-8"))
     return data
+
+
+def _release(target: str) -> dict[str, Any]:
+    """The release a target's archives are in: its repository, tag and commit."""
+    if target not in OWN:
+        return pin()
+    release: dict[str, Any] = (pin().get("own") or {}).get(target) or {}
+    return release
+
+
+def repository(target: str = "riscv32") -> str:
+    return str(_release(target).get("repository") or "Arysis/domIOT")
 
 
 def platform_key(system: str | None = None, machine: str | None = None) -> str | None:
@@ -93,60 +111,59 @@ def data_home() -> Path:
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "domiot"
 
 
-def pinned_tag() -> str | None:
+def pinned_tag(target: str = "riscv32") -> str | None:
     """The pinned pre-release, None while this domiot pins none."""
-    tag = pin().get("tag")
+    tag = _release(target).get("tag")
     return str(tag) if tag else None
 
 
 def install_dir(tag: str | None = None, target: str = "riscv32") -> Path:
     suffix = "" if target == "riscv32" else f"-{target}"
-    return data_home() / "emulator" / f"{tag or pinned_tag()}{suffix}"
+    return data_home() / "emulator" / f"{tag or pinned_tag(target)}{suffix}"
 
 
 def binary_in(folder: Path, target: str = "riscv32") -> Path:
     name = TARGETS[target] + (".exe" if sys.platform == "win32" else "")
-    return folder / "qemu" / "bin" / name
+    return folder / ("domiot-emulators" if target in OWN else "qemu") / "bin" / name
 
 
 def assets(target: str = "riscv32") -> dict[str, dict[str, str]]:
     """The pinned archives of a target, by system ({} if none is pinned)."""
     found: dict[str, dict[str, str]] = (
-        pin().get("assets" if target == "riscv32" else f"assets_{target}") or {}
+        _release(target).get(f"assets_{target}" if target == "xtensa" else "assets") or {}
     )
     return found
 
 
 def _asset(target: str = "riscv32") -> dict[str, str]:
-    if pinned_tag() is None:
+    tag, source = pinned_tag(target), f"https://github.com/{repository(target)}"
+    if tag is None:
         raise InstallError(
-            "this domiot pins no DomIOT-qemu pre-release yet. Build qemu-system-riscv32 "
-            f"from https://github.com/{pin()['repository']} (branch domiot/main) and give "
-            "it with --qemu."
+            f"this domiot pins no {TARGETS[target]} yet. Build it from {source} and give it "
+            "with --qemu."
         )
     key = platform_key()
     pinned = assets(target)
     if key is None or key not in pinned:
         systems = ", ".join(sorted(pinned)) or "no system"
         raise InstallError(
-            f"DomIOT-qemu {pin()['tag']} has no build for this system "
-            f"({platform.system()} {platform.machine()}; built for {systems}). Build "
-            f"{TARGETS[target]} from https://github.com/{pin()['repository']} "
-            "(branch domiot/main) and give it with --qemu."
+            f"{TARGETS[target]} {tag} has no build for this system "
+            f"({platform.system()} {platform.machine()}; built for {systems}). Build it "
+            f"from {source} and give it with --qemu."
         )
     return pinned[key]
 
 
 def installed_binary(target: str = "riscv32") -> Path | None:
     """The pinned emulator, when ``domiot emulator install`` has put it here."""
-    if pinned_tag() is None:
+    if pinned_tag(target) is None:
         return None
     folder = install_dir(target=target)
     try:
         marker = json.loads((folder / MARKER).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if marker.get("tag") != pin()["tag"] or marker.get("sha256") != _asset_sha256(target):
+    if marker.get("tag") != pinned_tag(target) or marker.get("sha256") != _asset_sha256(target):
         return None
     binary = binary_in(folder, target)
     return binary if binary.is_file() else None
@@ -159,12 +176,14 @@ def _asset_sha256(target: str = "riscv32") -> str | None:
         return None
 
 
-def download_url(asset: dict[str, str]) -> str:
+def download_url(asset: dict[str, str], target: str = "riscv32") -> str:
     base = os.environ.get("DOMIOT_EMULATOR_URL")
     if base:
         return f"{base.rstrip('/')}/{asset['name']}"
+    release = _release(target)
     return (
-        f"https://github.com/{pin()['repository']}/releases/download/{pin()['tag']}/{asset['name']}"
+        f"https://github.com/{release['repository']}/releases/download/{release['tag']}/"
+        f"{asset['name']}"
     )
 
 
@@ -190,14 +209,14 @@ def install(
 ) -> Path:
     """Download, check and unpack the pinned emulator of a target; return its program."""
     asset = _asset(target)
-    tag = pin()["tag"]
+    tag, program = pinned_tag(target), TARGETS[target]
     if not force and (binary := installed_binary(target)) is not None:
-        say(f"DomIOT-qemu {tag} is already installed: {binary}")
+        say(f"{program} {tag} is already installed: {binary}")
         return binary
     folder = install_dir(tag, target)
     folder.parent.mkdir(parents=True, exist_ok=True)
-    url = download_url(asset)
-    say(f"Downloading DomIOT-qemu {tag} ({asset['name']})")
+    url = download_url(asset, target)
+    say(f"Downloading {program} {tag} ({asset['name']})")
     with tempfile.TemporaryDirectory(dir=folder.parent, prefix=".install-") as tmp:
         archive = Path(tmp) / asset["name"]
         sha256 = _download(url, archive, say)
@@ -214,8 +233,11 @@ def install(
         except (tarfile.TarError, OSError) as exc:
             raise InstallError(f"cannot unpack {asset['name']}: {exc}") from None
         if not binary_in(unpacked, target).is_file():
-            raise InstallError(f"{asset['name']} has no qemu/bin/{TARGETS[target]}")
-        marker = {"tag": tag, "commit": pin()["commit"], "sha256": sha256, "asset": asset["name"]}
+            raise InstallError(f"{asset['name']} has no {program}")
+        marker = {
+            "tag": tag, "commit": _release(target)["commit"], "sha256": sha256,
+            "asset": asset["name"],
+        }  # fmt: skip
         (unpacked / MARKER).write_text(json.dumps(marker, indent=2) + "\n", encoding="utf-8")
         if folder.exists():
             shutil.rmtree(folder)

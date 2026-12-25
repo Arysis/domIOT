@@ -31,7 +31,8 @@ class Sensors:
         electric = None
         if energy is not None:
             electric = lambda: (energy.voltage(), energy.battery_current())
-        env = Env(world, electric, adc.chip_name(project))
+        self.board = catalogue.board_of(project)
+        env = Env(world, electric, adc.chip_name(project), self.board.supply)
         types = catalogue.part_types()
         self.parts: list[I2cPart | WirePart | SpiPart | AnalogPart] = []
         for part in project.get("parts") or []:
@@ -53,13 +54,15 @@ class Sensors:
         return bool(self.parts)
 
     def text(self) -> str:
+        name = self.board.pin_name
+
         def where(p: I2cPart | WirePart | SpiPart | AnalogPart) -> str:
             if isinstance(p, AnalogPart):
-                return f"ADC GPIO{p.gpio}"
+                return f"ADC {name(p.gpio)}"
             if isinstance(p, WirePart):
-                return f"GPIO{p.gpio}"
+                return name(p.gpio)
             if isinstance(p, SpiPart):
-                return f"SPI, CS GPIO{p.pins.get('cs')}"
+                return f"SPI, CS {name(p.pins['cs'])}"
             return f"0x{p.address:02x}"
 
         return ", ".join(f"{p.id} ({p.type} {where(p)})" for p in self.parts)

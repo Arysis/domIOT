@@ -14,7 +14,7 @@ from domiot import editor
 UI = editor.UI_FOLDER
 FRENCH = re.compile(r"[éèêàçùœÉÀ«]| (?:le|la|les|des|un|une|ne|est|pas) ")
 # Names, examples to type and marks: the same in both languages
-SAME = {"domIOT", "ESP32-C3", "ESP32-S3", "ESP32-C3 (Wi-Fi)", "Ctrl+S", "Code", "Plan", "Home Assistant",
+SAME = {"domIOT", "Arduino Uno", "Arduino Nano", "Arduino Mega 2560", "ESP32-C3", "ESP32-S3", "ESP32-C3 (Wi-Fi)", "Ctrl+S", "Code", "Plan", "Home Assistant",
         "system.yaml", "src/main.cpp", "garage", "–", "0", ")"}  # fmt: skip
 
 

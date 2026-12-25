@@ -1495,7 +1495,7 @@ function drawBoard(layers) {
     // A wire goes round the board to a pin of its top or bottom edge (edge)
     const upright = pin.side === "t" || pin.side === "b";
     const at = { x: p.x + pin.x, y: p.y + pin.y, side: upright ? (pin.x < s.w / 2 ? "l" : "r") : pin.side, edge: upright ? pin.side : "", node: "board" };
-    if (/^GPIO/.test(pin.to)) {
+    if (/^(GPIO|D|A)\d/.test(pin.to)) {
       const note = pinNote((b && b.pins[pin.to]) || {});
       addConn(layers.pins, { key: `board:${pin.to}`, kind: "board", pin: pin.to, ...at }, note ? T`${pin.to} : ${note}` : pin.to);
     } else {
@@ -1765,14 +1765,17 @@ function drawWires(layers, supplies) {
   const box = { l: b.x, r: b.x + s.w, t: b.y, b: b.y + s.h };
   const used = new Set();
   const found = nets();
-  const colourOf = (gpio) => COLOURS[(3 * gpio + Math.floor(gpio / 7)) % COLOURS.length];
+  const colourOf = (pin) => {
+    const n = +pin.replace(/\D/g, "") + (pin.startsWith("A") ? 3 : 0);
+    return COLOURS[(3 * n + Math.floor(n / 7)) % COLOURS.length];
+  };
   const inBoard = netWires(found);
   layout.jumpers.forEach(([a, b], i) => {
     let [from, to] = [a, b].map((k) => (HOLE.test(k) ? holeConn(k) : conns.get(k)));
     if (!from || !to) return;  // another board
     if (from.node === "board") [from, to] = [to, from];
     const net = found.of(a);
-    const colour = net.gpios.length ? colourOf(+net.gpios[0].slice(10)) : net.rails.includes("gnd") ? "var(--wire-gnd)" : net.rails.length || net.outs.length ? "var(--wire-hot)" : COLOURS[i % COLOURS.length];
+    const colour = net.gpios.length ? colourOf(net.gpios[0].slice(6)) : net.rails.includes("gnd") ? "var(--wire-gnd)" : net.rails.length || net.outs.length ? "var(--wire-hot)" : COLOURS[i % COLOURS.length];
     used.add(a); used.add(b);
     list.push({ w: { kind: "jumper", a, b, jumper: i }, from, to, colour });
   });
@@ -1782,8 +1785,8 @@ function drawWires(layers, supplies) {
     const to = conns.get(w.b);
     if (!from || !to) continue;  // a pin the board doesn't have: the problems list says so
     used.add(w.a); used.add(w.b);
-    const gpio = to.kind === "board" ? +to.pin.slice(4) : null;
-    list.push({ w, from, to, colour: gpio === null ? "var(--wire-hot)" : colourOf(gpio) });
+    const pin = to.kind === "board" ? to.pin : null;
+    list.push({ w, from, to, colour: pin === null ? "var(--wire-hot)" : colourOf(pin) });
   }
   if (layout.supply !== false) {
     const taken = new Map();
@@ -2221,7 +2224,7 @@ function fillPicker() {
 function fillBoards() {
   const option = ([id, b]) => make("option", { value: id }, `${b.name}${b.emulated ? "" : T(" (pas encore simulée)")}`);
   const known = Object.entries(cat.boards).sort((x, y) => x[1].name.localeCompare(y[1].name));
-  const groups = Object.entries({ esp32: "ESP32", esp32s3: "ESP32-S3", esp32c3: "ESP32-C3", esp32c6: "ESP32-C6" })
+  const groups = Object.entries({ esp32: "ESP32", esp32s3: "ESP32-S3", esp32c3: "ESP32-C3", esp32c6: "ESP32-C6", atmega328p: "Arduino (ATmega328P)", atmega2560: "Arduino (ATmega2560)" })
     .map(([chip, name]) => make("optgroup", { label: name }, ...known.filter(([, b]) => b.chip === chip).map(option)));
   if (!cat.boards[project.board]) groups.unshift(option([project.board, { name: project.board, emulated: false }]));
   $("board").replaceChildren(...groups);

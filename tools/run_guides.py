@@ -4,7 +4,7 @@ a new C++ project on a chip, the part added, its example inserted by the studio'
 own code, built by PlatformIO and run in the emulator, then what the program prints and
 what the emulated part shows are compared with the guide's test.
 
-    python3 tools/run_guides.py OUT [--chip c3|s3|esp32] [--only TYPE ...] [--shard 1/3] [--write-only]
+    python3 tools/run_guides.py OUT [--chip c3|s3|esp32|uno|nano|mega] [--only TYPE ...] [--shard 1/3] [--write-only]
         [-- arguments of domiot run, like --qemu PATH]
 
 --write-only stops after writing and checking the projects (no PlatformIO, no emulator)."""
@@ -22,8 +22,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from domiot import guides, newproject, yaml12
-from domiot.starters import FREE, wire
+from domiot import catalogue, guides, newproject, yaml12
+from domiot.starters import FreePins, wire
 from domiot.yamltext import to_yaml
 
 NAMES = Path(guides.__file__).parent / "data" / "ui" / "fr.json"
@@ -74,13 +74,16 @@ def write(folder: Path, name: str, chip: str) -> Path:
     where = folder / name
     newproject.create(where, chip, name.replace("_", "-"), "arduino")
     project = yaml12.load((where / "domiot.yaml").read_text(encoding="utf-8"))
-    free = iter(FREE[chip])
+    free = FreePins(chip)
     part = wire("essai", name, chip, project, free)
     if name in OPTIONAL:
-        part.setdefault("pins", {}).update({role: next(free) for role in OPTIONAL[name]})
+        part.setdefault("pins", {}).update({role: free.take() for role in OPTIONAL[name]})
     behind = [switch(part, test["via"])] if test.get("via") else []
     part.update(test.get("part") or {})
-    others = [{**other, "pin": next(free)} for other in test.get("with") or []]
+    types = catalogue.part_types()
+    others = [
+        {**other, "pin": free.take(types[other["type"]].adc)} for other in test.get("with") or []
+    ]
     project["parts"] += [*behind, part, *others]
     if test.get("battery"):
         project["parts"] += BATTERY["parts"]
@@ -171,14 +174,15 @@ def run(where: Path, extra: list[str]) -> tuple[str, list[str], float]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build and run every C++ example.")
     parser.add_argument("out", type=Path)
-    parser.add_argument("--chip", choices=list(FREE), default="c3")
+    parser.add_argument("--chip", choices=list(newproject.TEMPLATES), default="c3")
     parser.add_argument("--only", nargs="*", help="these part types only")
     parser.add_argument("--shard", default="1/1", help="2/3: the second third of them")
     parser.add_argument("--write-only", action="store_true")
     parser.add_argument("run_args", nargs="*", help="after --: for domiot run")
     args = parser.parse_args()
     shard, shards = map(int, args.shard.split("/"))
-    names = [n for n, g in sorted(guides.guides().items()) if "code" in g]
+    board = catalogue.boards()[newproject.TEMPLATES[args.chip].board]
+    names = [n for n in sorted(guides.guides()) if guides.runs_on(n, board.chip)]
     names = args.only or names[shard - 1 :: shards]
     places = [write(args.out, name, args.chip) for name in names]
     for where in places:

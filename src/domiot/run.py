@@ -40,8 +40,8 @@ from pathlib import Path
 from typing import IO, Any
 
 from . import api as control
-from . import broker as mqtt
 from . import (
+    avr,
     catalogue,
     controls,
     emulator,
@@ -54,6 +54,7 @@ from . import (
     services,
     wsock,
 )
+from . import broker as mqtt
 from . import homeassistant as hass
 from . import scenario as grammar
 from .parts import Env, microphone, minitel, rc522, receiver
@@ -135,6 +136,12 @@ class PinAction:
     more: bool = False  # the rest of an action already told: an encoder's next edges
 
 
+def _gpios(msg: dict[str, Any]) -> int:
+    """The pins of a PWM or of a train of pulses, one bit each. An Arduino has one, whose
+    number can be over 31."""
+    return 1 << int(msg["gpio"]) if "gpio" in msg else int(msg["gpios"])
+
+
 class RunError(Exception):
     pass
 
@@ -149,10 +156,6 @@ class Stalled(Exception):
 
 class StoppedByApi(Exception):
     """A client of the API asked the run to stop."""
-
-
-def _gpio(pin: str) -> int:
-    return int(pin.removeprefix("GPIO"))
 
 
 def plan(project: dict, actions: list[Action]) -> tuple[list[PinAction], list[Action]]:
@@ -170,7 +173,9 @@ def plan(project: dict, actions: list[Action]) -> tuple[list[PinAction], list[Ac
         if part is not None and part.get("type") in ("ir_receiver", "rf_receiver"):
             line = receiver.pulses(part, action.action)
             if line is not None and "pin" in part:
-                on_pins.append(PinAction(action, -1, False, pulses=(_gpio(part["pin"]), line)))
+                on_pins.append(
+                    PinAction(action, -1, False, pulses=(catalogue.pin_number(part["pin"]), line))
+                )
                 continue
         if part is not None and part.get("type") == "rc522":
             uid = rc522.Model.card(part, action.action)
@@ -196,7 +201,7 @@ def plan(project: dict, actions: list[Action]) -> tuple[list[PinAction], list[Ac
             later.append(action)
             continue
         level = levels[action.action] == active_high(part)
-        on_pins.append(PinAction(action, _gpio(part["pin"]), level))
+        on_pins.append(PinAction(action, catalogue.pin_number(part["pin"]), level))
     on_pins.sort(key=lambda p: p.action.t_ns)
     return on_pins, later
 
@@ -256,7 +261,7 @@ def rest_levels(project: dict) -> dict[int, bool]:
     levels = {}
     for part in project.get("parts") or []:
         if part.get("type") in PIN_ACTIONS and "pin" in part:
-            levels[_gpio(part["pin"])] = not active_high(part)
+            levels[catalogue.pin_number(part["pin"])] = not active_high(part)
         levels.update(controls.rest(part))
     return levels
 
@@ -347,8 +352,9 @@ def _pick_scenario(scenarios: dict[str, dict], name: str | None) -> tuple[str, d
 def _firmware(opts: Options, project: dict, folder: Path, log: Log) -> tuple[Path, str]:
     """The flash image to boot and a description for the header."""
     cache = folder / ".domiot" / "build"
+    chip = emulator.chip_of(project)
     if opts.flash is not None:
-        image = emulator.ready_flash(opts.flash, cache)
+        image = emulator.ready_flash(opts.flash, cache, chip)
         padded = "" if image == opts.flash else f" (padded to 4 MB: {image})"
         return image, f"{opts.flash}{padded}"
     source = project.get("firmware") or {}
@@ -361,7 +367,7 @@ def _firmware(opts: Options, project: dict, folder: Path, log: Log) -> tuple[Pat
         return emulator.ready_flash(image, cache), f"{image} (ESPHome {config.path.name})"
     if "binary" in source:
         given = folder / str(source["binary"])
-        image = emulator.ready_flash(given, cache)
+        image = emulator.ready_flash(given, cache, chip)
         return image, f"{given} (flash image)"
     if "idf" in source:
         from . import idf
@@ -374,7 +380,7 @@ def _firmware(opts: Options, project: dict, folder: Path, log: Log) -> tuple[Pat
         return image, f"{image} (ESP-IDF, {emulator.describe_parts(parts)})"
     firmware = folder / str(source.get("platformio", "firmware"))
     env = opts.env or emulator.default_env(firmware)
-    image, parts = emulator.build_firmware(firmware, env, opts.build, cache, log.say)
+    image, parts = emulator.build_firmware(firmware, env, opts.build, cache, log.say, chip=chip)
     layout = f", {emulator.describe_parts(parts)}" if parts else ""
     return image, f"{image} (PlatformIO environment {env}{layout})"
 
@@ -674,7 +680,6 @@ def _run(opts: Options, the_plan: _Plan, log: Log) -> int:
     qemu = emulator.find_qemu(opts.qemu, chip)
     inbox: queue.Queue = queue.Queue()
     player = _Player(opts, the_plan, log, inbox)
-    player.chip_spec = chip
     # The firmware first: a build error shows before Home Assistant's start-up
     flash, firmware_text = _firmware(opts, the_plan.project, opts.project, log)
     setup = ha_setup(the_plan.project, opts.project, log.clock.start, log.say)
@@ -710,7 +715,8 @@ class _Player:
         self.duration = the_plan.duration
         self.log = log
         self.inbox = inbox
-        self.chip_spec = emulator.C3
+        self.board = catalogue.board_of(the_plan.project)
+        self.chip_spec = emulator.chip_of(the_plan.project)
         self.wifi_env, self.wifi_text = wifi_setup(the_plan.project)
         self.view = None if log.details else runview.Periods(log.say, log.clock.label)
         self.now = 0  # the latest virtual time seen
@@ -821,8 +827,9 @@ class _Player:
         electric = None
         if model is not None:
             electric = lambda: (model.voltage(), model.battery_current())
+        env = Env(self.world, electric, self.chip_spec.name, self.board.supply)
         try:
-            parts = outputs.Outputs(the_plan.project, Env(self.world, electric))
+            parts = outputs.Outputs(the_plan.project, env)
         except outputs.OutputError as exc:
             raise RunError(str(exc)) from None
         if not parts:
@@ -967,17 +974,17 @@ class _Player:
         t = int(msg["t"])
         if msg["msg"] == "pin":
             gpio, level = int(msg["gpio"]), int(msg["level"])
-            text = f"GPIO{gpio} {'high' if level else 'low'}"
+            text = f"{self.board.pin_name(gpio)} {'high' if level else 'low'}"
             self.log.event(t, "pin", text, show=False, gpio=gpio, level=level)
             self.out_levels[gpio] = bool(level)
             if self.outputs is not None:
                 self._outputs_changed(t, self.outputs.pin(t, gpio, bool(level)))
         elif msg["msg"] == "pwm" and self.outputs is not None:
-            mask, duty, freq = int(msg["gpios"]), float(msg["duty"]), float(msg["freq"])
+            mask, duty, freq = _gpios(msg), float(msg["duty"]), float(msg["freq"])
             self._outputs_changed(t, self.outputs.pwm(t, mask, duty, freq))
         elif msg["msg"] == "rmt" and self.outputs is not None:
             words = bytes.fromhex(str(msg["symbols"]))
-            mask, tick = int(msg["gpios"]), float(msg["tick_ns"])
+            mask, tick = _gpios(msg), float(msg["tick_ns"])
             self._outputs_changed(t, self.outputs.rmt(t, mask, words, tick))
         elif msg["msg"] == "power":
             cpu, radio = str(msg["cpu"]), str(msg["radio"])
@@ -1089,7 +1096,9 @@ class _Player:
             gpio, pulses = p.pulses
             self.machine.rmt_in(gpio, pulses)
             ms = sum(abs(x) for x in pulses) / 1e6
-            text = f"{p.action.ref} (GPIO{gpio}, {len(pulses)} pulses, {ms:.0f} ms)"
+            text = (
+                f"{p.action.ref} ({self.board.pin_name(gpio)}, {len(pulses)} pulses, {ms:.0f} ms)"
+            )
             self.applied.append((now, p.action.ref))
             self.log.event(now, "scenario", text, action=p.action.ref, pin=gpio,
                            pulses=len(pulses))  # fmt: skip
@@ -1133,7 +1142,7 @@ class _Player:
             self.energy.pin(now, p.pin, p.level)
         if p.more:
             return
-        text = f"{p.action.ref} (GPIO{p.pin} {'high' if p.level else 'low'})"
+        text = f"{p.action.ref} ({self.board.pin_name(p.pin)} {'high' if p.level else 'low'})"
         self.applied.append((now, p.action.ref))
         self.log.event(now, "scenario", text, action=p.action.ref, pin=p.pin, level=int(p.level))
         if self.view:
@@ -1372,7 +1381,9 @@ class _Player:
     def _loop(self) -> bool:
         """Play until the end (True) or until QEMU exits (False)."""
         machine = self.machine
-        machine.setup(self.opts.fast_idle, self.outputs.raw_uarts() if self.outputs else None)
+        raw_uarts = self.outputs.raw_uarts() if self.outputs else None
+        wiring = avr.wiring(self.plan.project) if self.chip_spec.avr else None
+        machine.setup(self.opts.fast_idle, raw_uarts, wiring)
         for pin, level in rest_levels(self.plan.project).items():
             machine.set_pin(pin, level)
             self.levels[pin] = level
@@ -1576,11 +1587,12 @@ class _Player:
                 continue
             actions = [Action(0, 0, str(part["id"]), name, -1) for name in names]
             on_pins, _ = plan(self.plan.project, actions)
-            pin = _gpio(str(part["pin"]))
+            pin = catalogue.pin_number(part["pin"])
             level = self.levels.get(pin)
             now = next((p.action.action for p in on_pins if p.level == level), None)
             parts.append({
-                "id": part["id"], "type": part["type"], "pin": pin, "actions": names,
+                "id": part["id"], "type": part["type"], "pin": pin,
+                "pin_name": part["pin"], "actions": names,
                 "level": None if level is None else int(level), "state": now,
             })  # fmt: skip
         return parts

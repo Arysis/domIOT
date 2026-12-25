@@ -63,6 +63,9 @@ WOKWI = {
     "slide_potentiometer": ("slide-potentiometer", {}),
     "slide_switch": ("slide-switch", {}),
     "relay_dpdt": ("ks2e-m-dc5", {}),
+    "arduino-uno": ("arduino-uno", {}),
+    "arduino-nano": ("arduino-nano", {}),
+    "arduino-mega-2560": ("arduino-mega", {}),
 }  # fmt: skip
 # part type: {the element's pin: what it is wired to}
 WOKWI_PINS = {
@@ -101,6 +104,15 @@ WOKWI_PINS = {
 }  # fmt: skip
 
 
+def arduino_pin(name: str) -> str | None:
+    """What a pin of Wokwi's Arduino boards is wired to: "13", "A4.2" (its second place)."""
+    text = name.split(".")[0] if name != "3.3V" else name
+    if re.fullmatch(r"A?\d+", text):
+        return text if text[0] == "A" else f"D{text}"
+    # VIN is no 5 V output: it is where 7 to 12 V go in
+    return {"5V": "5v", "3.3V": "3v3", "GND": "gnd"}.get(text)
+
+
 def take_wokwi(bundle: Path, art: dict) -> None:
     from playwright.sync_api import sync_playwright
 
@@ -133,6 +145,12 @@ def take_wokwi(bundle: Path, art: dict) -> None:
             svg = re.sub(r"^<svg[^>]*>", lambda m, r=r: _sized(m[0], r["sw"], r["sh"]), svg)
             if name == "slide_potentiometer":  # the page draws its handle where it is
                 svg = re.sub(r'<g id="tip".*?</g>', "", svg)
+            if name.startswith("arduino-"):  # its style sheet is not in the drawing
+                svg = svg.replace(
+                    "<svg ",
+                    f'<svg font-size="{1 if "nano" in name else 2}px" font-family="monospace" ',
+                    1,
+                )
             if name == "potentiometer":  # its style sheet is not in the drawing
                 svg = svg.replace("<text ", '<text font-size="1.1" fill="#fff" ')
                 svg = re.sub(r'<rect id="rotating"[^>]*/>', "", svg)  # the page turns it
@@ -140,7 +158,9 @@ def take_wokwi(bundle: Path, art: dict) -> None:
             (OUT / f"{name}.svg").write_text(f"{credit}{svg}\n", encoding="utf-8", newline="\n")
             kind = "led" if name.startswith("led-") else name
             if name == "led-red" or kind != "led":
-                wanted = WOKWI_PINS[kind]
+                wanted = WOKWI_PINS.get(kind) or {
+                    n: to for n, _x, _y in r["pins"] if (to := arduino_pin(n))
+                }
                 art[kind] = {
                     "w": round(r["w"], 1), "h": round(r["h"], 1),
                     "pins": [[n, wanted[n], round(x, 1), round(y, 1)]
@@ -977,8 +997,20 @@ def board(sides: tuple[str, str], name: str, shield: float, ports: int) -> Drawi
 
 
 MM = P / 2.54
-RAILS = {"3V3": "3v3", "3V": "3v3", "5V": "5v", "VIN": "5v", "VBUS": "5v", "GND": "gnd"}
+RAILS = {
+    "VCC": "5v",
+    "3V3": "3v3",
+    "3V": "3v3",
+    "5V": "5v",
+    "VIN": "5v",
+    "VBUS": "5v",
+    "GND": "gnd",
+}
 UNWIRED = {"RST", "EN", "NC", "BAT", "BAT+"}
+
+
+def _gpio(text: str) -> str:
+    return text if re.fullmatch(r"[DA]\d+", text) else f"GPIO{text}"
 
 
 def pads(d: Drawing, names: str, x: float, y: float, side: str, step: float = P,
@@ -998,7 +1030,7 @@ def pads(d: Drawing, names: str, x: float, y: float, side: str, step: float = P,
             d.add(label(0, 0, text, 5.2, ink, "end" if side == "b" else "start", 500,
                         f"transform='translate({px - 1.9:g} {to:g}) rotate(90)'"))  # fmt: skip
         if text not in UNWIRED and gpio != "-":
-            d.pin(text, RAILS.get(text) or f"GPIO{gpio or text}", px, py)
+            d.pin(text, RAILS.get(text) or _gpio(gpio or text), px, py)
     return d
 
 
@@ -1213,6 +1245,19 @@ def kits() -> dict[str, Drawing]:
     pads(d, "GND D0:1 D1:2 TX:43 RX:44 D4:42 D5:41 D6:40 D7:39 D8:38 D9:48 SDA:47 SCL:21 3V3 3V3 GND",
          d.w - 5, 40, "r")  # fmt: skip
     inner(d, "LED", "46", x + 4, 158)
+
+    d = k["arduino-pro-mini"] = pcb(18, 40, "#1d5fa8")
+    x = d.w / 2
+    d.add(chip(x - 12, 58, 24, 24, "328P", 5), label(x, 98, "PRO MINI", 5.6, weight=700),
+          label(x, 105, "5V 16 MHz", 4.2), button(x, 119), smd(x - 8, 44, "c"), smd(x + 3, 44))  # fmt: skip
+    pads(d, "TXO:D1 RXI:D0 RST GND 2:D2 3:D3 4:D4 5:D5 6:D6 7:D7 8:D8 9:D9", 5, 24, "l")
+    pads(d, "RAW:- GND RST VCC A3:A3 A2:A2 A1:A1 A0:A0 13:D13 12:D12 11:D11 10:D10", d.w - 5, 24, "r")  # fmt: skip
+    for i, name in enumerate(("A4", "A5", "A6", "A7")):
+        px = x + (i - 1.5) * P
+        d.pin(name, name, px, 144)
+        d.add(
+            disc(px, 144, 3.1, "#d3ac5a"), disc(px, 144, 1.5, "#1b1d1f"), label(px, 139, name, 4.2)
+        )
     return k
 
 

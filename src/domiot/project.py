@@ -180,7 +180,8 @@ class _File:
 
 
 _FRIENDLY_PATTERNS = {
-    "^GPIO[0-9]{1,2}$": "is not a pin name: write GPIO and a number, like GPIO5",
+    catalogue.PIN_PATTERN: "is not a pin name: write GPIO and a number, like GPIO5 (on an "
+    "Arduino D5 or A0)",
     "^[a-z][a-z0-9_]*$": "is not a valid name: lowercase letters, digits and _, starting with a letter",
     "^[a-z0-9][a-z0-9-]*$": "is not a valid project name: lowercase letters, digits and dashes",
     "^[0-9]+(\\.[0-9]+)?(us|ms|s|min|h|d)$": (
@@ -254,8 +255,9 @@ class _Project:
     moved: dict[str, dict] = field(default_factory=dict)
 
 
-def _pin_list(numbers: list[int]) -> str:
+def _pin_list(board: catalogue.Board, numbers: list[int]) -> str:
     """GPIO0 to GPIO5, GPIO8 for [0, 1, 2, 3, 4, 5, 8]."""
+    name = board.pin_name
     runs: list[list[int]] = []
     for n in sorted(numbers):
         if runs and n == runs[-1][-1] + 1:
@@ -263,8 +265,7 @@ def _pin_list(numbers: list[int]) -> str:
         else:
             runs.append([n])
     return ", ".join(
-        f"GPIO{r[0]} to GPIO{r[-1]}" if len(r) > 2 else ", ".join(f"GPIO{n}" for n in r)
-        for r in runs
+        f"{name(r[0])} to {name(r[-1])}" if len(r) > 2 else ", ".join(map(name, r)) for r in runs
     )
 
 
@@ -274,7 +275,7 @@ def _pins_where(board: catalogue.Board, **wanted: bool) -> str:
         for pin, info in board.pins.items()
         if all(bool(info.get(k)) == v for k, v in wanted.items())
     ]
-    return _pin_list([n for n in numbers if n is not None])
+    return _pin_list(board, [n for n in numbers if n is not None])
 
 
 def _pins_where_adc(board: catalogue.Board, avoid_unit: int) -> str:
@@ -283,7 +284,7 @@ def _pins_where_adc(board: catalogue.Board, avoid_unit: int) -> str:
         for pin, info in board.pins.items()
         if info.get("adc") and info.get("adc") != avoid_unit
     ]
-    return _pin_list([n for n in numbers if n is not None]) or "none"
+    return _pin_list(board, [n for n in numbers if n is not None]) or "none"
 
 
 def _free_pins(board: catalogue.Board, used: dict[str, str], wake: bool, adc: bool) -> str:
@@ -295,7 +296,7 @@ def _free_pins(board: catalogue.Board, used: dict[str, str], wake: bool, adc: bo
         if (wake and not info.get("wake")) or (adc and info.get("adc") != 1):
             continue
         numbers.append(catalogue.gpio_number(pin))
-    return _pin_list([n for n in numbers if n is not None]) or "none left"
+    return _pin_list(board, [n for n in numbers if n is not None]) or "none left"
 
 
 class _ProjectChecker:
@@ -316,6 +317,8 @@ class _ProjectChecker:
         self._services()
         self._firmware()
         self._wifi()
+        if self.board is not None and self.board.arduino:
+            self._arduino(self.board)
         actions, moved = {}, {}
         for part in _list(self.data.get("parts")):
             if isinstance(part, dict) and part.get("type") == "microphone":
@@ -722,6 +725,58 @@ class _ProjectChecker:
             and not (self.folder / config / "configuration.yaml").is_file()
         ):
             self.file.error(path, f"{config}/configuration.yaml does not exist")
+
+    def _arduino(self, board: catalogue.Board) -> None:
+        """What an Arduino with an AVR chip does not have (ADR 0025)."""
+        firmware = self.data.get("firmware")
+        for kind, name in {"esphome": "ESPHome", "idf": "ESP-IDF"}.items():
+            if isinstance(firmware, dict) and kind in firmware:
+                self.file.error(["firmware", kind], f"{name} does not run on {board.name}")
+        services = self.data.get("services")
+        for name in services if isinstance(services, dict) else ():
+            self.file.error(["services", name], f"{board.name} has no network")
+        if "wifi" in self.data:
+            self.file.error(["wifi"], f"{board.name} has no network")
+        buses = self.data.get("buses")
+        for name, bus in buses.items() if isinstance(buses, dict) else ():
+            fixed = board.buses.get(str(bus.get("type"))) if isinstance(bus, dict) else None
+            for role, pin in (fixed or {}).items():
+                if role in bus and bus[role] != pin:
+                    self.file.error(
+                        ["buses", name, role], f"on {board.name}, {role.upper()} is always {pin}"
+                    )
+        for index, part in enumerate(_list(self.data.get("parts"))):
+            if isinstance(part, dict):
+                self._arduino_part(board, ["parts", index], part)
+
+    def _arduino_part(self, board: catalogue.Board, where: list, part: dict) -> None:
+        part_type = catalogue.part_types().get(str(part.get("type")))
+        if part_type is None:
+            return
+        if part_type.name in ("microphone", "speaker", "minitel"):
+            self.file.error(where, f"{part_type.name} is not played on {board.name}")
+        if part.get("pull") == "down" and "pull_resistor" not in part:
+            self.file.error(
+                where + ["pull"],
+                f"{board.name} has no pull-down resistor inside: use pull: up, or add your own "
+                "with pull_resistor",
+            )
+        pins = part.get("pins")
+        pins = pins if isinstance(pins, dict) else {}
+        used: dict[tuple[str, ...], Any] = {("pin",): part.get("pin")}
+        used |= {("pins", role): pin for role, pin in pins.items()}
+        for path, pin in used.items():
+            analog = part_type.adc or path[-1] in part_type.adc_roles
+            if board.pins.get(str(pin), {}).get("analog_only") and not analog:
+                self.file.error(where + [*path], f"{pin} of {board.name} only reads analog levels")
+        ports = board.uarts.get(part.get("uart", 1), {}) if "uart" in part_type.params else {}
+        for role, port in {"rx": "tx", "tx": "rx"}.items():
+            if ports and role in pins and pins[role] != ports[port]:
+                self.file.error(
+                    where + ["pins", role],
+                    f"on {board.name}, {port.upper()} of UART{part.get('uart', 1)} is "
+                    f"always {ports[port]}",
+                )
 
     def _wifi(self) -> None:
         """The network the simulated firmware joins (phase 1 review, finding 24)."""

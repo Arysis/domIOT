@@ -231,7 +231,7 @@ ntc_thermistor:
   code:
     globals: |
       const int BROCHE_$ID = $pin;
-      const float PONT_$ID = $resistor;  // en ohms, du 3,3 V à la broche
+      const float PONT_$ID = $resistor;  // en ohms, du $supply_text à la broche
       const float R25_$ID = $r25;   // en ohms, à 25 °C
       const float B_$ID = $beta;
       unsigned long lecture_$id = 0;
@@ -239,7 +239,7 @@ ntc_thermistor:
       if (millis() - lecture_$id >= 2000) {
         lecture_$id = millis();
         float mv_$id = analogReadMilliVolts(BROCHE_$ID);
-        float ohms_$id = PONT_$ID * mv_$id / max(1.0f, 3300 - mv_$id);
+        float ohms_$id = PONT_$ID * mv_$id / max(1.0f, ${supply*1000} - mv_$id);
         float kelvins_$id = 1 / (1 / 298.15f + log(max(1.0f, ohms_$id) / R25_$ID) / B_$ID);
         Serial.printf("$id : %.1f °C\n", kelvins_$id - 273.15f);
       }

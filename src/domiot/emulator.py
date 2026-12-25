@@ -45,18 +45,27 @@ QEMU_SOURCE = "https://github.com/Arysis/DomIOT-qemu (branch domiot/main)"
 
 @dataclass(frozen=True)
 class Chip:
-    """What differs from one emulated chip to the other: the QEMU program, its
+    """What differs from one emulated chip to the other: the emulator, and for QEMU its
     machine, the ROM it loads and the names of its devices."""
 
     name: str  # the board file's chip
-    target: str  # DomIOT-qemu's archive: riscv32 or xtensa
+    target: str  # its archive (emulator_release.TARGETS)
     qemu: str
-    machine: str
-    rom: str
-    device: str  # the prefix of its QEMU devices (misc.<device>.rtc_cntl)
-    wifi_model: str
-    efuse: bool  # domiot writes its eFuse file (the MAC ESPHome needs)
+    machine: str = ""
+    rom: str = ""
+    device: str = ""  # the prefix of its QEMU devices (misc.<device>.rtc_cntl)
+    wifi_model: str = ""
+    efuse: bool = False  # domiot writes its eFuse file (the MAC ESPHome needs)
     sleep: bool = True  # its RTC skips deep sleeps on the virtual clock (domIOT's port)
+
+    @property
+    def avr(self) -> bool:
+        return self.target == "avr"
+
+    @property
+    def image(self) -> str:
+        """What its emulator boots: a flash image, or an Arduino's Intel HEX file."""
+        return "firmware.hex" if self.avr else "flash.bin"
 
 
 CHIPS = {
@@ -75,6 +84,9 @@ CHIPS = {
         "esp32s3", "xtensa", "qemu-system-xtensa", "esp32s3", "esp32s3_rev0_rom.bin",
         "esp32s3", "open_eth", True, sleep=False,
     ),
+    # Arduino's boards (ADR 0025): domiot-avr, in emulators/avr/
+    "atmega328p": Chip("atmega328p", "avr", "domiot-avr", sleep=False),
+    "atmega2560": Chip("atmega2560", "avr", "domiot-avr", sleep=False),
 }  # fmt: skip
 C3 = CHIPS["esp32c3"]
 QEMU_NAME = C3.qemu
@@ -173,7 +185,8 @@ def find_qemu(given: str | None, chip: Chip = C3) -> Path:
     raise SetupError(
         "emulator not found. Install the one this domiot was tested with: "
         f"domiot emulator install. Or give a {chip.qemu} built from "
-        "https://github.com/Arysis/DomIOT-qemu with --qemu, or set DOMIOT_QEMU."
+        f"https://github.com/{emulator_release.repository(chip.target)} with --qemu, "
+        "or set DOMIOT_QEMU."
     )
 
 
@@ -222,14 +235,16 @@ def _offset(text: object) -> int:
     return int(value, 16) if value.startswith("0x") else int(value)
 
 
-def flash_parts(metadata: dict[str, Any]) -> list[tuple[int, Path]]:
+def flash_parts(metadata: dict[str, Any], chip: Chip = C3) -> list[tuple[int, Path]]:
     """Where each image goes in flash, from PlatformIO's build metadata.
 
     The same images and addresses as PlatformIO's own upload: the bootloader, the
     partition table and what the framework adds (boot_app0.bin for Arduino,
     ota_data_initial.bin for an ESP-IDF project with OTA), then the application at
-    the offset of its partition.
+    the offset of its partition. An Arduino has its program only.
     """
+    if chip.avr:
+        return [(0, Path(metadata["prog_path"]).with_suffix(".hex"))]
     extra = metadata.get("extra") or {}
     parts = [(_offset(i["offset"]), Path(i["path"])) for i in extra.get("flash_images") or []]
     app = Path(metadata["prog_path"]).with_suffix(".bin")
@@ -253,11 +268,25 @@ def merge_flash(parts: list[tuple[int, Path]], out: Path) -> None:
     partial.replace(out)
 
 
-def ready_flash(image: Path, cache: Path) -> Path:
+def _copy_program(program: Path, out: Path) -> None:
+    if not program.is_file():
+        raise SetupError(f"{program.name} not found: {program}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    partial = out.with_name(out.name + ".part")
+    shutil.copyfile(program, partial)
+    partial.replace(out)
+
+
+def ready_flash(image: Path, cache: Path, chip: Chip = C3) -> Path:
     """A flash image QEMU accepts: exactly 4 MB. A smaller merged image (ESPHome's
-    firmware.factory.bin, idf.py merge-bin) is padded into the cache."""
+    firmware.factory.bin, idf.py merge-bin) is padded into the cache. An Arduino's is its
+    program in Intel HEX, as it is."""
     if not image.is_file():
         raise SetupError(f"flash image not found: {image}")
+    if chip.avr:
+        if image.suffix.lower() != ".hex":
+            raise SetupError(f"{image.name} is not a program for this board: give its .hex file")
+        return image
     size = image.stat().st_size
     if size == FLASH_SIZE:
         return image
@@ -328,8 +357,8 @@ WAITING = "Waiting for the build that is already going"
 class _Pio:
     """PlatformIO on one environment of a firmware, and what its last build was made of."""
 
-    def __init__(self, pio: str, firmware: Path, env: str, cache: Path):
-        self.pio, self.firmware, self.env = pio, firmware, env
+    def __init__(self, pio: str, firmware: Path, env: str, cache: Path, chip: Chip):
+        self.pio, self.firmware, self.env, self.chip = pio, firmware, env, chip
         self.record = buildcache.Record(cache / env / "build.json")
         self.tools = [buildcache.tool(pio), buildcache.environment("PLATFORMIO_"), env]
         self.settings = buildcache.fingerprint(firmware, *self.tools, settings=True)
@@ -385,7 +414,8 @@ class _Pio:
         same = self.record.matches("settings", self.settings) and parts
         if same and all(path.is_file() for _, path in parts):
             return parts
-        return flash_parts(pio_metadata(self.pio, self.firmware, self.env, self.environ))
+        metadata = pio_metadata(self.pio, self.firmware, self.env, self.environ)
+        return flash_parts(metadata, self.chip)
 
     def done(self, sources: str | None, parts: list[tuple[int, Path]]) -> None:
         self.record.write(
@@ -404,13 +434,15 @@ def build_firmware(
     cache: Path,
     say: Callable[[str], None],
     always: bool = False,
+    chip: Chip = C3,
 ) -> tuple[Path, list[tuple[int, Path]]]:
-    """Build with PlatformIO and merge the images into one 4 MB flash image.
+    """Build with PlatformIO and merge the images into one 4 MB flash image, or take the
+    program of an Arduino.
 
-    The image is kept in the cache (cache/<env>/flash.bin). When nothing changed since it
+    The image is kept in the cache (cache/<env>/). When nothing changed since it
     was built, it is used as it is, unless always; without PlatformIO the last one is.
     """
-    image = cache / env / "flash.bin"
+    image = cache / env / chip.image
     found = find_pio()
     if found is None:
         if image.is_file():
@@ -421,11 +453,12 @@ def build_firmware(
             "can build the firmware, or give a ready flash image with --flash"
         )
     with buildcache.alone(cache / "lock", lambda: say(WAITING)):
-        pio = _Pio(found, firmware, env, cache)
+        pio = _Pio(found, firmware, env, cache, chip)
         sources = pio.sources() if build else None
         if build:
             same = not always and pio.record.matches("sources", sources)
-            if same and image.is_file() and image.stat().st_size == FLASH_SIZE:
+            whole = image.is_file() and (chip.avr or image.stat().st_size == FLASH_SIZE)
+            if same and whole:
                 say("The firmware has not changed since its last build: using it")
                 return image, pio.last_parts()
             say(f"Building the firmware: pio run -e {env} (in {firmware})")
@@ -436,7 +469,10 @@ def build_firmware(
                 f"no firmware in {parts[-1][1].parent}: build it (domiot build), "
                 "or give a ready flash image with --flash"
             )
-        merge_flash(parts, image)
+        if chip.avr:
+            _copy_program(parts[-1][1], image)
+        else:
+            merge_flash(parts, image)
         # A file saved while it was built: the next run builds again
         pio.done(sources if build and pio.sources() == sources else None, parts)
         return image, parts
@@ -694,6 +730,10 @@ def qemu_command(
 ) -> list[str]:
     """QEMU's command line; it connects to domiot's port (QmpListener), for QMP or
     for the bridge."""
+    if chip.avr:
+        if link != "bridge":
+            raise SetupError("this board is played over the bridge only (--link bridge)")
+        return [str(qemu), "--mcu", chip.name, "--port", str(port), *(extra or []), str(flash)]
     dev = chip.device
     cmd = [
         str(qemu),
@@ -855,9 +895,16 @@ class Machine:
         return self.proc.poll() is None
 
     # The parts of the machine domIOT drives
-    def setup(self, fast_idle: bool, raw_uarts: list[int] | None = None) -> None:
+    def setup(
+        self,
+        fast_idle: bool,
+        raw_uarts: list[int] | None = None,
+        wiring: dict[str, Any] | None = None,
+    ) -> None:
         """Serial lines as stamped events; idle time at once or in real time. The
-        raw UARTs (a Minitel, M10) send their bytes as they are, over the bridge."""
+        raw UARTs (a Minitel, M10) send their bytes as they are, over the bridge.
+        wiring: what an Arduino's emulator wants to know of the parts (domiot.avr)."""
+        wiring = wiring or {}
         if self.bridge is not None:
             if raw_uarts:
                 if "uart" not in self.bridge.hello.get("features", []):
@@ -865,9 +912,9 @@ class Machine:
                         "this DomIOT-qemu has no raw UART for the Minitel: take a newer "
                         f"build from {QEMU_SOURCE}"
                     )
-                self.bridge.send("setup", fast_idle=fast_idle, raw_uarts=raw_uarts)
+                self.bridge.send("setup", fast_idle=fast_idle, raw_uarts=raw_uarts, **wiring)
             else:
-                self.bridge.send("setup", fast_idle=fast_idle)
+                self.bridge.send("setup", fast_idle=fast_idle, **wiring)
             return
         if raw_uarts:
             raise SetupError("the Minitel is played over the bridge (--link bridge)")

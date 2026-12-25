@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..catalogue import pin_number
 from . import Env, OutputPart
 
 # The eight half-step patterns of the coils (in1..in4), in the forward order
@@ -25,7 +26,7 @@ class Model(OutputPart):
         default = 4096 if self.uln else 200
         self.per_turn = int(part.get("steps_per_turn", default))
         pins = part.get("pins") or {}
-        self.gpios = {int(str(p).removeprefix("GPIO")): role for role, p in pins.items()}
+        self.gpios = {pin_number(p): role for role, p in pins.items()}
         self.levels: dict[str, bool] = {}
         self.position = 0
         self.phase: int | None = None

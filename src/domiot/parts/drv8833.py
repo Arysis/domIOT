@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..catalogue import pin_number
 from . import Env, OutputPart
 
 
@@ -14,7 +15,7 @@ class Model(OutputPart):
     def __init__(self, part: dict, env: Env):
         super().__init__(part, env)
         pins = part.get("pins") or {}
-        self.gpios = {int(str(p).removeprefix("GPIO")): role for role, p in pins.items()}
+        self.gpios = {pin_number(p): role for role, p in pins.items()}
         self.duty = dict.fromkeys(("ain1", "ain2", "bin1", "bin2"), 0.0)
         self.motors = ["A", "B"] if "bin1" in pins or "bin2" in pins else ["A"]
 

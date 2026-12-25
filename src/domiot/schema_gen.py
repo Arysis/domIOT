@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from . import catalogue
 
-_PIN = {"type": "string", "pattern": "^GPIO[0-9]{1,2}$"}
+_PIN = {"type": "string", "pattern": catalogue.PIN_PATTERN}
 _ENDPOINT = {
     "type": "string",
     "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)?$",

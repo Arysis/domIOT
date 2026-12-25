@@ -77,7 +77,7 @@ def test_install_checks_and_unpacks_the_archive(release: dict, tmp_path: Path) -
     assert emulator.rom_dir(binary) == folder / "qemu" / "share" / "qemu"
     said: list[str] = []
     assert emulator_release.install(say=said.append) == binary  # already there
-    assert said == [f"DomIOT-qemu v9.2.2-domiot.1 is already installed: {binary}"]
+    assert said == [f"qemu-system-riscv32 v9.2.2-domiot.1 is already installed: {binary}"]
 
 
 def test_a_wrong_checksum_installs_nothing(release: dict, tmp_path: Path) -> None:
@@ -114,7 +114,7 @@ def test_no_pin_yet(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixtu
     monkeypatch.setattr(emulator_release, "pin", lambda: {"repository": "a/b", "tag": None})
     assert emulator_release.installed_binary() is None
     assert main(["emulator", "install"]) == 1
-    assert "pins no DomIOT-qemu pre-release yet" in capsys.readouterr().err
+    assert "pins no qemu-system-riscv32 yet" in capsys.readouterr().err
 
 
 def test_platform_names() -> None:

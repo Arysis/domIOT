@@ -22,6 +22,9 @@ Curve = Sequence[tuple[int, float]]
 _PINS: dict[str, tuple[Sequence[int], Sequence[int]]] = {
     "esp32c3": (range(5), ()),
     "esp32s3": (range(1, 11), range(11, 21)),
+    # Arduino's boards: A0 and on
+    "atmega328p": (range(catalogue.ANALOG, catalogue.ANALOG + 8), ()),
+    "atmega2560": (range(catalogue.ANALOG, catalogue.ANALOG + 16), ()),
     "esp32": ((36, 37, 38, 39, 32, 33, 34, 35), (4, 0, 2, 15, 13, 12, 14, 27, 25, 26)),
 }
 
@@ -33,7 +36,11 @@ _C3: Curve = (
     (0, 0.0), (512, 355.0), (1024, 705.0), (1536, 1055.0), (2048, 1400.0),
     (2560, 1740.0), (3072, 2080.0), (3584, 2410.0), (4095, 2725.0),
 )  # fmt: skip
+# The chip has 10 bits; domiot-avr takes 12 and keeps the first ones
+_AVR: Curve = ((0, 0.0), (4095, 5000.0))
 _CURVES: dict[str, tuple[Curve, Curve]] = {
+    "atmega328p": (_AVR, _AVR),
+    "atmega2560": (_AVR, _AVR),
     "esp32c3": (_C3, _C3),
     # ESP-IDF's line fitting with the default reference of 1100 mV, computed from
     # adc_cali_line_fitting.c: below 142 mV (ADC1), a real chip reads 0 too

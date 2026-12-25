@@ -1,0 +1,89 @@
+# Arduino Mega 2560 Rev3 (A000067). Pins: the board's page on docs.arduino.cc and the
+# ATmega2560 datasheet (DS40002211A).
+format: 1
+id: arduino-mega-2560
+name: Arduino Mega 2560
+chip: atmega2560
+emulated: true
+rails: [3v3, 5v, gnd]
+supply: 5 V
+pins:
+  D0: {console: "the USB serial port, RX"}
+  D1: {console: "the USB serial port, TX"}
+  D2: {note: "PWM", interrupt: true}
+  D3: {note: "PWM", interrupt: true}
+  D4: {note: "PWM"}
+  D5: {note: "PWM"}
+  D6: {note: "PWM"}
+  D7: {note: "PWM"}
+  D8: {note: "PWM"}
+  D9: {note: "PWM"}
+  D10: {note: "PWM"}
+  D11: {note: "PWM"}
+  D12: {note: "PWM"}
+  D13: {board: "drives the board's LED (L)"}
+  D14: {}
+  D15: {}
+  D16: {}
+  D17: {}
+  D18: {interrupt: true}
+  D19: {interrupt: true}
+  D20: {interrupt: true}
+  D21: {interrupt: true}
+  D22: {}
+  D23: {}
+  D24: {}
+  D25: {}
+  D26: {}
+  D27: {}
+  D28: {}
+  D29: {}
+  D30: {}
+  D31: {}
+  D32: {}
+  D33: {}
+  D34: {}
+  D35: {}
+  D36: {}
+  D37: {}
+  D38: {}
+  D39: {}
+  D40: {}
+  D41: {}
+  D42: {}
+  D43: {}
+  D44: {note: "PWM"}
+  D45: {note: "PWM"}
+  D46: {note: "PWM"}
+  D47: {}
+  D48: {}
+  D49: {}
+  D50: {}
+  D51: {}
+  D52: {}
+  D53: {}
+  A0: {adc: 1}
+  A1: {adc: 1}
+  A2: {adc: 1}
+  A3: {adc: 1}
+  A4: {adc: 1}
+  A5: {adc: 1}
+  A6: {adc: 1}
+  A7: {adc: 1}
+  A8: {adc: 1}
+  A9: {adc: 1}
+  A10: {adc: 1}
+  A11: {adc: 1}
+  A12: {adc: 1}
+  A13: {adc: 1}
+  A14: {adc: 1}
+  A15: {adc: 1}
+# These buses have their own pins, whatever the program asks for
+buses:
+  i2c: {sda: D20, scl: D21}
+  spi: {sclk: D52, mosi: D51, miso: D50}
+# Its other serial ports, on their pins
+uarts:
+  1: {tx: D18, rx: D19}
+  2: {tx: D16, rx: D17}
+  3: {tx: D14, rx: D15}

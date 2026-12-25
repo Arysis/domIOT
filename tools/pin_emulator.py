@@ -7,6 +7,9 @@ with the archive and SHA-256 of each system, and sets QEMU_REF in
 .github/workflows/ci.yml to the commit the release was built from, so that the CI tests
 the emulator that `domiot emulator install` downloads.
 
+A tag like domiot-avr-1 is a release of this repository (.github/workflows/emulators.yml):
+it pins that emulator, and leaves the rest as it is.
+
 Usage: python tools/pin_emulator.py TAG [--release FILE] [--commit SHA]
 """
 
@@ -24,18 +27,22 @@ ROOT = Path(__file__).resolve().parents[1]
 PIN = ROOT / "src" / "domiot" / "data" / "emulator.json"
 CI = ROOT / ".github" / "workflows" / "ci.yml"
 REPOSITORY = "Arysis/DomIOT-qemu"
+OWN_REPOSITORY = "Arysis/domIOT"
+OWN_TAG = re.compile(r"^domiot-([a-z0-9]+)-\d+$")
 # Host triplet in the archive name -> domiot's name of the system
 SYSTEMS = {
     "x86_64-linux-gnu": "linux-x86_64",
     "x86_64-w64-mingw32": "windows-x86_64",
+    "aarch64-linux-gnu": "linux-arm64",
     "aarch64-apple-darwin": "macos-arm64",
+    "x86_64-apple-darwin": "macos-x86_64",
 }
 SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
-def _api(path: str) -> dict:
+def _api(path: str, repository: str = REPOSITORY) -> dict:
     request = urllib.request.Request(
-        f"https://api.github.com/repos/{REPOSITORY}/{path}",
+        f"https://api.github.com/repos/{repository}/{path}",
         headers={"Accept": "application/vnd.github+json", "User-Agent": "domiot"},
     )
     if token := os.environ.get("GITHUB_TOKEN"):
@@ -45,11 +52,12 @@ def _api(path: str) -> dict:
         return data
 
 
-def _archives(release: dict, target: str) -> dict:
+def _archives(release: dict, prefix: str) -> dict:
+    """The archives whose name holds ``prefix``, by system."""
     assets = {}
     for asset in release.get("assets") or []:
         name = asset["name"]
-        if f"-{target}-softmmu-" not in name or not name.endswith(".tar.xz"):
+        if prefix not in name or not name.endswith(".tar.xz"):
             continue
         system = next((k for t, k in SYSTEMS.items() if name.endswith(f"-{t}.tar.xz")), None)
         digest = str(asset.get("digest") or "")
@@ -64,7 +72,7 @@ def _archives(release: dict, target: str) -> dict:
 def pin(release: dict, commit: str) -> dict:
     """The ESP32-C3's archives (riscv32), which every release must have, and the
     classic ESP32's (xtensa, M10) when the release has them."""
-    assets = _archives(release, "riscv32")
+    assets = _archives(release, "-riscv32-softmmu-")
     missing = {"linux-x86_64", "windows-x86_64"} - set(assets)
     if missing:
         sys.exit(f"{release.get('tag_name')}: no archive for {', '.join(sorted(missing))}")
@@ -75,8 +83,23 @@ def pin(release: dict, commit: str) -> dict:
         "commit": commit,
         "assets": assets,
     }
-    if xtensa := _archives(release, "xtensa"):
+    if xtensa := _archives(release, "-xtensa-softmmu-"):
         data["assets_xtensa"] = xtensa
+    if own := json.loads(PIN.read_text(encoding="utf-8")).get("own"):
+        data["own"] = own
+    return data
+
+
+def pin_own(target: str, release: dict, commit: str) -> dict:
+    """One of this repository's emulators, beside DomIOT-qemu's pin."""
+    assets = _archives(release, f"domiot-{target}-")
+    if missing := set(SYSTEMS.values()) - set(assets):
+        sys.exit(f"{release['tag_name']}: no archive for {', '.join(sorted(missing))}")
+    data: dict = json.loads(PIN.read_text(encoding="utf-8"))
+    data.setdefault("own", {})[target] = {
+        "repository": OWN_REPOSITORY, "tag": release["tag_name"], "commit": commit,
+        "assets": assets,
+    }  # fmt: skip
     return data
 
 
@@ -86,20 +109,25 @@ def main() -> int:
     parser.add_argument("--release", type=Path, help="the release as GitHub's API gives it")
     parser.add_argument("--commit", help="the commit it was built from (default: from GitHub)")
     args = parser.parse_args()
+    own = OWN_TAG.match(args.tag)
+    repository = OWN_REPOSITORY if own else REPOSITORY
     if args.release:
         release = json.loads(args.release.read_text(encoding="utf-8"))
     else:
-        release = _api(f"releases/tags/{args.tag}")
+        release = _api(f"releases/tags/{args.tag}", repository)
     if release.get("tag_name") != args.tag:
         sys.exit(f"the release is {release.get('tag_name')}, not {args.tag}")
     commit = args.commit or str(release.get("target_commitish") or "")
     if not SHA.match(commit):
-        ref = _api(f"git/ref/tags/{args.tag}")["object"]
+        ref = _api(f"git/ref/tags/{args.tag}", repository)["object"]
         if ref["type"] == "tag":  # an annotated tag points at its commit
-            ref = _api(f"git/tags/{ref['sha']}")["object"]
+            ref = _api(f"git/tags/{ref['sha']}", repository)["object"]
         commit = ref["sha"]
-    data = pin(release, commit)
+    data = pin_own(own[1], release, commit) if own else pin(release, commit)
     PIN.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    if own:
+        print(f"Pinned {args.tag} ({commit[:8]}): {', '.join(data['own'][own[1]]['assets'])}")
+        return 0
     ci = CI.read_text(encoding="utf-8")
     ci, count = re.subn(r"(?m)^(  QEMU_REF: )[0-9a-f]{40}$", rf"\g<1>{commit}", ci)
     if count != 1:

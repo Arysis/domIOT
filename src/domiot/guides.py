@@ -14,7 +14,7 @@ from functools import cache
 from importlib import resources
 from typing import Any
 
-from . import catalogue, units, yaml12
+from . import avr, catalogue, units, yaml12
 from .run import active_high
 
 SKETCH = re.compile(r"\.(cpp|ino)$")
@@ -61,11 +61,14 @@ def example(part: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+def runs_on(name: str, chip: str) -> bool:
+    """Whether the type has an example that this chip has the memory for."""
+    code = (guides().get(name) or {}).get("code") or []
+    variants = code if isinstance(code, list) else [code]
+    return any(chip not in (variant.get("not_on") or []) for variant in variants)
+
+
 # --- The part's own values ----------------------------------------------------------------
-
-
-def _gpio(pin: Any) -> str:
-    return str(pin).removeprefix("GPIO")
 
 
 def _number(value: float) -> str:
@@ -126,21 +129,30 @@ def values(part: dict[str, Any], project: dict[str, Any]) -> dict[str, Any]:
             del wanted[f"pin_{name}"]
     if not all(wanted.values()):
         raise GuideError(f"wire {part['id']} to the board first: its pins are in the code")
-    out.update({name: _gpio(pin) for name, pin in wanted.items()})
+    out.update({name: catalogue.in_code(pin) for name, pin in wanted.items()})
     if spec.bus:
         kind, bus, rank = _bus(part, project)
-        out.update({role: _gpio(bus[role]) if bus.get(role) else "-1" for role in _ROLES[kind]})
+        out.update(
+            {role: catalogue.in_code(bus[role]) if bus.get(role) else "-1" for role in _ROLES[kind]}
+        )
         out["wire"] = "Wire" if rank == 0 else f"Wire{rank}"
     if "width" in out and "height" in out:  # a screen: 1 when it is wider than tall
         out["rotation"] = 1 if out["width"] > out["height"] else 0
         out["narrow"], out["wide"] = sorted((out["width"], out["height"]))
     out["on"], out["off"] = ("HIGH", "LOW") if high else ("LOW", "HIGH")
+    board = catalogue.board_of(project)
+    out["supply"], out["supply_text"] = board.supply, f"{board.supply:g} V".replace(".", ",")
+    # The highest voltage it reads well (mV): an ESP32's ADC is not straight above
+    out["adc_max"] = round(board.supply * 1000) if board.arduino else 2450
     pull = None if part.get("pull_resistor") else part.get("pull")
     out["mode"] = {"up": "INPUT_PULLUP", "down": "INPUT_PULLDOWN"}.get(str(pull), "INPUT")
     return out
 
 
-def _begin_bus(part: dict[str, Any], v: dict[str, Any]) -> str:
+def _begin_bus(part: dict[str, Any], v: dict[str, Any], board: catalogue.Board) -> str:
+    if board.arduino:  # its buses have their own pins
+        port = v["wire"] if catalogue.part_types()[part["type"]].bus == "i2c" else "SPI"
+        return f"{port}.begin();"
     if catalogue.part_types()[part["type"]].bus == "i2c":
         return f"{v['wire']}.begin({v['sda']}, {v['scl']});  // SDA, SCL"
     return f"SPI.begin({v['sclk']}, {v['miso']}, {v['mosi']});  // SCK, MISO, MOSI"
@@ -291,6 +303,19 @@ def add_libraries(ini: str, libraries: list[str]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _check_interrupts(part: dict[str, Any], board: catalogue.Board, lines: list[str]) -> None:
+    """An ESP32 is interrupted by any pin; an Arduino by a few."""
+    text = "\n".join(lines)
+    good = [pin for pin, info in board.pins.items() if info.get("interrupt")]
+    for name in re.findall(r"digitalPinToInterrupt\((\w+)\)", text):
+        pin = re.search(rf"\b{name} = (\w+)", text)
+        if pin and pin[1] not in map(catalogue.in_code, good):
+            raise GuideError(
+                f"the example of {part['id']} needs a pin with an interrupt for "
+                f"{name.split('_')[0]}: {', '.join(good)}"
+            )
+
+
 def insert(
     part: dict[str, Any], project: dict[str, Any], sketch: str, ini: str, names: dict[str, Any]
 ) -> tuple[str, str]:
@@ -301,6 +326,9 @@ def insert(
         raise GuideError("this part has no example yet")
     if inserted(str(part["id"]), sketch):
         raise GuideError(f"the program already deals with {part['id']}")
+    board = catalogue.board_of(project)
+    if board.chip in (code.get("not_on") or []):
+        raise GuideError(f"the example of {part['id']} needs more memory than {board.name} has")
     v = values(part, project)
     everything = "".join(str(code.get(k) or "") for k in ("globals", "setup", "loop"))
     if v.get("wire", "Wire") != "Wire" and "$wire" not in everything:
@@ -313,13 +341,24 @@ def insert(
     if _BEGIN_BUS in setup:
         port = v["wire"] if bus == "i2c" else "SPI"
         started = re.search(rf"\b{port}\s*\.\s*begin\s*\(", _code_only(text))
-        setup = setup.replace(f"{_BEGIN_BUS}\n", "" if started else _begin_bus(part, v) + "\n")
+        setup = setup.replace(
+            f"{_BEGIN_BUS}\n", "" if started else _begin_bus(part, v, board) + "\n"
+        )
     setup_lines = _fill(setup, v)
     if not re.search(r"\bSerial\s*\.\s*begin\s*\(", _code_only(text)) and "Serial." in everything:
         setup_lines.insert(0, "Serial.begin(115200);")
-    text = _append(text, "loop", _fill(str(code.get("loop") or ""), v), title)
+    before_setup = _fill(str(code.get("globals") or ""), v)
+    loop_lines = _fill(str(code.get("loop") or ""), v)
+    headers, libraries = list(code.get("includes") or []), list(code.get("libraries") or [])
+    if board.arduino:
+        _check_interrupts(part, board, [*before_setup, *setup_lines])
+        before_setup, setup_lines, loop_lines = (
+            avr.sketch("\n".join(x)).splitlines() for x in (before_setup, setup_lines, loop_lines)
+        )
+        headers = [avr.HEADERS.get(x, x) for x in headers]
+        libraries = [avr.LIBRARIES.get(x, x) for x in libraries]
+    text = _append(text, "loop", loop_lines, title)
     text = _append(text, "setup", setup_lines, title)
-    text = _before_setup(text, _fill(str(code.get("globals") or ""), v), title)
-    text = _include(text, list(code.get("includes") or []))
-    libraries = list(code.get("libraries") or [])
+    text = _before_setup(text, before_setup, title)
+    text = _include(text, headers)
     return text.replace("\n", "\r\n") if crlf else text, add_libraries(ini, libraries)

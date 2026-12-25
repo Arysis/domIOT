@@ -10,7 +10,10 @@ from importlib import resources
 
 from . import units, yaml12
 
-_GPIO = re.compile(r"^GPIO([0-9]{1,2})$")
+# GPIO5 on an ESP32 or a Pico; D5 and A0 on an Arduino, as printed on it
+PIN_PATTERN = "^(GPIO|D|A)[0-9]{1,2}$"
+_PIN = re.compile(r"^(GPIO|D|A)([0-9]{1,2})$")
+ANALOG = 100  # the number of A0, for the bridge and in the run: D0 is 0
 
 
 @dataclass(frozen=True)
@@ -43,6 +46,22 @@ class Board:
     pins: dict[str, dict] = field(default_factory=dict)
     power: dict = field(default_factory=dict)
     adc_units: dict[int, str] = field(default_factory=dict)
+    supply: float = 3.3  # V, of its pins and of the parts on them
+    # The buses and serial ports that only go on these pins: {"i2c": {"sda": "A4", ...}},
+    # {1: {"tx": "D18", "rx": "D19"}}; an ESP32 puts them on any pin
+    buses: dict[str, dict[str, str]] = field(default_factory=dict)
+    uarts: dict[int, dict[str, str]] = field(default_factory=dict)
+
+    @property
+    def arduino(self) -> bool:
+        """One of Arduino's AVR boards: D13, A0, 5 V, no Wi-Fi."""
+        return self.chip.startswith("atmega")
+
+    def pin_name(self, number: int) -> str:
+        """What the board calls a pin: 5 is GPIO5 or D5, 100 is A0."""
+        if number >= ANALOG:
+            return f"A{number - ANALOG}"
+        return f"D{number}" if self.arduino else f"GPIO{number}"
 
 
 def _read(*parts: str) -> str:
@@ -119,16 +138,43 @@ def boards() -> dict[str, Board]:
             pins={k: dict(v or {}) for k, v in (data.get("pins") or {}).items()},
             power=dict(data.get("power") or {}),
             adc_units=dict(data.get("adc_units") or {}),
+            supply=float(units.parse(str(data.get("supply", "3.3 V"))).to("V")),
+            buses=dict(data.get("buses") or {}),
+            uarts=dict(data.get("uarts") or {}),
         )
     return result
 
 
+DEFAULT_BOARD = "esp32-c3-devkitm-1"
+
+
+def board_of(project: dict) -> Board:
+    """The project's board (the ESP32-C3-DevKitM-1 when it names none that exists)."""
+    known = boards()
+    return known.get(str(project.get("board") or "")) or known[DEFAULT_BOARD]
+
+
 def gpio_number(pin: str) -> int | None:
-    match = _GPIO.match(pin)
-    return int(match.group(1)) if match else None
+    match = _PIN.match(pin)
+    if match is None:
+        return None
+    return int(match[2]) + (ANALOG if match[1] == "A" else 0)
 
 
-_PIN_SCHEMA = {"type": "string", "pattern": "^GPIO[0-9]{1,2}$"}
+def pin_number(pin: object) -> int:
+    """The number of a pin that domiot check accepted."""
+    number = gpio_number(str(pin))
+    if number is None:
+        raise ValueError(f"{pin!r} is not a pin name")
+    return number
+
+
+def in_code(pin: object) -> str:
+    """What a C++ program calls a pin: 5 for GPIO5 and D5, A0 for A0."""
+    return re.sub(r"^(GPIO|D)", "", str(pin))
+
+
+_PIN_SCHEMA = {"type": "string", "pattern": PIN_PATTERN}
 _FEED_SCHEMA = {
     "type": "string",
     "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
