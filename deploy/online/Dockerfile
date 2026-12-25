@@ -51,4 +51,4 @@ RUN apt-get update \
 COPY . /src
 RUN pip install --no-cache-dir /src
 EXPOSE 8765
-CMD ["sh", "-c", "exec domiot online --port 8765 --public-url \"$DOMIOT_PUBLIC_URL\" --visitors \"${DOMIOT_VISITORS:-4}\" --runtime \"$DOMIOT_RUNTIME\""]
+CMD ["sh", "-c", "exec domiot online --port 8765 --public-url \"$DOMIOT_PUBLIC_URL\" --visitors \"${DOMIOT_VISITORS:-4}\" --runtime \"$DOMIOT_RUNTIME\" ${DOMIOT_ACCOUNTS:+--accounts \"$DOMIOT_ACCOUNTS\"}"]

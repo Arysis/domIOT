@@ -96,11 +96,12 @@ function connect() {
 
 function visit() {
   const before = sessionStorage.getItem("domiot-visitor") || "";
-  call("visit", { visitor: before }).then((r) => {
+  call("visit", { visitor: before, session: session() }).then((r) => {
     visiting = true;
     sessionStorage.setItem("domiot-visitor", r.visitor);
     if (view === "full") show("home");
     $("visitor").hidden = false;
+    joined(r);
     greet();
   }, (e) => {
     if (socket.readyState !== WebSocket.OPEN) return;  // cut: listen() tries again
@@ -229,10 +230,15 @@ function listen() {
 
 const CUT = T("La connexion avec domIOT est coupée : la page se reconnecte toute seule, réessaie dans un instant.");
 
+// The commands after which the server copies the projects to the account (members.py)
+const SAVED_BY = new Set(["save", "write_file", "delete_file", "new_scenario", "new_project", "import_project",
+  "rename_project", "duplicate_project", "delete_project", "restore_project", "run_start"]);
+
 function call(cmd, args = {}) {
   const id = ++ids;
   if (socket.readyState !== WebSocket.OPEN) return Promise.reject(new Error(CUT));
   socket.send(JSON.stringify({ id, cmd, ...args }));
+  if (member && SAVED_BY.has(cmd)) saveWaits = true;
   return new Promise((resolve, reject) => waiting.set(id, { resolve, reject }));
 }
 
@@ -256,9 +262,9 @@ function showState() {
   const typed = [...buffers.values()].some(isTyped);
   if (runActive) setState(T("Simulation en cours"), "running");
   else if (broken && !typed) setState(T("domiot.yaml à corriger"), "failed");
-  else if (saving) setState(VISITOR ? T("Un instant…") : T("Enregistrement…"), "dirty");
-  else if (dirty || typed) setState(VISITOR ? T("Modifié") : T("Non enregistré"), "dirty");
-  else setState(VISITOR ? T("Temporaire") : T("Enregistré"), VISITOR ? "saved temporary" : "saved");
+  else if (saving || (member && saveWaits && !dirty && !typed)) setState(VISITOR && !member ? T("Un instant…") : T("Enregistrement…"), "dirty");
+  else if (dirty || typed) setState(VISITOR && !member ? T("Modifié") : T("Non enregistré"), "dirty");
+  else setState(VISITOR && !member ? T("Temporaire") : T("Enregistré"), VISITOR && !member ? "saved temporary" : "saved");
   if (VISITOR && project && (dirty || typed)) toKeep = true;
   $("save").disabled = false;
 }
@@ -301,7 +307,7 @@ function loadProject(msg) {
   savedProject = msg.exists ? JSON.stringify([project, header]) : "";
   document.title = `${msg.opened || project.name || "projet"} · domIOT`;
   if (msg.opened) sessionStorage.setItem("domiot-studio-open", msg.opened);
-  if (VISITOR) toKeep = true;
+  if (VISITOR && !member) toKeep = true;
   show("workshop");
   setRunning(!!msg.running);
   if (!runActive) { $("panel").hidden = true; setNote(""); }
@@ -2641,6 +2647,7 @@ function pushed(msg) {
       fail(T`Ta visite se termine dans ${msg.minutes} min : télécharge ton projet pour le garder.`,
         project ? [[T("Télécharger mon projet"), keep]] : []);
       return;
+    case "account_saved": accountSaved(msg); return;
     case "visit_over": visitOver(); return;
     case "system_line":
       if (sys && msg.system === sys.system) appendOut(msg.line + "\n");
@@ -3095,6 +3102,7 @@ function setup() {
   on("visitor-keep", "click", keep);
   on("bring", "click", () => $("bring-file").click());
   on("bring-file", "change", (e) => { bring(e.target.files[0]); e.target.value = ""; });
+  startAccounts();
   if (VISITOR) {
     $("new-firmware").closest("label").hidden = $("new-system-card").hidden = $("where").hidden = true;
     $("save").textContent = T("Appliquer");

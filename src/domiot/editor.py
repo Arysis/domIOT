@@ -67,6 +67,7 @@ PAGES = {
     "/code.js": ("code.js", "text/javascript; charset=utf-8"),
     "/codemirror.js": ("codemirror.js", "text/javascript; charset=utf-8"),
     "/breadboard.js": ("breadboard.js", "text/javascript; charset=utf-8"),
+    "/account.js": ("account.js", "text/javascript; charset=utf-8"),
     "/lang.js": ("lang.js", "text/javascript; charset=utf-8"),
     "/fr.js": ("fr.js", "text/javascript; charset=utf-8"),
 }
@@ -1041,7 +1042,15 @@ class Server(Site):
         ):
             raise EditorError("this is domiot edit, on one project: domiot studio lists them")
         if self.visitor and (cmd == "prepare" or cmd in systems):
-            raise EditorError("not without an account")
+            raise EditorError("not in the online studio")
+        if self.visitor and cmd in ("digests", "take_in"):  # members.py asks, not the page
+            assert self.workspace is not None
+            if cmd == "digests":
+                return {"projects": self.workspace.digests()}
+            self.workspace.take_in(
+                str(message.get("name")), str(message.get("zip")), float(message["changed"])
+            )
+            return {}
         if cmd == "projects":
             assert self.workspace is not None
             return self._list()
@@ -1056,7 +1065,7 @@ class Server(Site):
             chip = str(message.get("chip") or "c3")
             starter = str(message.get("starter") or "led")
             if self.visitor and firmware != "arduino":
-                raise EditorError("without an account, a project is in C++")
+                raise EditorError("in the online studio, a project is in C++")
             buildcache.remember(self.workspace.create(name, chip, firmware, starter))
             return self._open(name, conn)
         if cmd == "export_project":

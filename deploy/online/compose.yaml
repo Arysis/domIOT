@@ -16,9 +16,13 @@ services:
       DOMIOT_PUBLIC_URL: https://${DOMIOT_DOMAIN}
       DOMIOT_VISITORS: ${DOMIOT_VISITORS:-4}
       DOMIOT_RUNTIME: ${DOMIOT_RUNTIME:-}
+      DOMIOT_ACCOUNTS: ${DOMIOT_ACCOUNTS-/accounts/accounts.db}
+    # The members' last changes are saved when it stops
+    stop_grace_period: 60s
     volumes:
       # To start the visitors' containers. They never get it, and this one runs no project
       - /var/run/docker.sock:/var/run/docker.sock
+      - accounts:/accounts
 
   # Not a service that stays: its image, which the server starts once per visitor
   visitor:
@@ -41,5 +45,6 @@ services:
       - caddy-config:/config
 
 volumes:
+  accounts:
   caddy-data:
   caddy-config:

@@ -1,12 +1,13 @@
-# The studio online, without an account
+# The studio online
 
 `domiot online` opens the studio to anyone: a visitor makes a project, runs it and
-leaves. Nothing is saved, and the page says so; the project can be downloaded and opened
-again. (For a studio of your own on a server, with a password and your projects kept, see
+leaves, without an account. Nothing is then saved, and the page says so; the project can be
+downloaded and opened again. Who wants to can make an account, which keeps the projects. (For a studio of your own on a server, with a password and your projects kept, see
 [vps.md](vps.md).)
 
 Each visitor gets a container of their own, without network, without rights and with
-limits. Why it is built that way: [ADR 0024](../adr/0024-visitors.md).
+limits. Why it is built that way: [ADR 0024](../adr/0024-visitors.md), and
+[ADR 0026](../adr/0026-accounts.md) for the accounts.
 
 ## What you need
 
@@ -54,6 +55,25 @@ check above with it.
 | Time | 4 hours, 1 hour without doing anything, 15 minutes after a cut |
 | At once | 2 visits from one address, and `DOMIOT_VISITORS` in all |
 
+## The accounts
+
+An account is a name and a password, without an e-mail address. A recovery code, shown once,
+gives a new password. The projects save themselves; they are found again on any device, up
+to 30 of them. The person can erase everything from the page.
+
+They are in one file, in the Docker volume `accounts`. To back it up:
+
+```console
+$ docker compose -f deploy/online/compose.yaml exec online \
+    python3 -c "import sqlite3; sqlite3.connect('/accounts/accounts.db').execute('VACUUM INTO \'/accounts/copy.db\'')"
+$ docker compose -f deploy/online/compose.yaml cp online:/accounts/copy.db accounts-$(date +%F).db
+$ docker compose -f deploy/online/compose.yaml exec online rm /accounts/copy.db
+```
+
+Names and projects are other people's data: keep the copies safe, throw the old ones away,
+and say on your site who runs it. For a studio without accounts, set `DOMIOT_ACCOUNTS=` (empty)
+in `deploy/online/.env`.
+
 ## Update
 
 ```console
@@ -62,4 +82,4 @@ $ docker compose -f deploy/online/compose.yaml --profile image build
 $ docker compose -f deploy/online/compose.yaml up -d
 ```
 
-Restarting ends the visits going on.
+Restarting ends the visits going on; the accounts and their projects stay.

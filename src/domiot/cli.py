@@ -298,6 +298,8 @@ def _cmd_visitor(args: argparse.Namespace) -> int:
 
 
 def _cmd_online(args: argparse.Namespace) -> int:
+    import sqlite3
+
     from . import editor, online
 
     limits = online.Limits(
@@ -305,9 +307,15 @@ def _cmd_online(args: argparse.Namespace) -> int:
     )
     try:
         server = online.serve(
-            args.public_url, args.image, args.port, limits, args.runtime, args.without_container
+            args.public_url,
+            args.image,
+            args.port,
+            limits,
+            args.runtime,
+            args.without_container,
+            args.accounts,
         )
-    except (editor.EditorError, OSError) as exc:
+    except (editor.EditorError, OSError, sqlite3.Error) as exc:
         print(f"Cannot start the online studio: {exc}", file=sys.stderr)
         return 1
     if args.without_container:
@@ -799,9 +807,10 @@ def build_parser() -> argparse.ArgumentParser:
     studio_cmd.set_defaults(func=_cmd_studio)
     online = sub.add_parser(
         "online",
-        help="on a server: the studio for anyone, without an account, one container each",
+        help="on a server: the studio for anyone, one container each",
         description="Serves the studio to visitors: each gets a container of their own, "
-        "without network, and nothing is kept when they leave (docs/en/online.md). It "
+        "without network, and nothing is kept when they leave unless they have an account "
+        "(docs/en/online.md). It "
         "listens on 127.0.0.1, for an HTTPS proxy.",
     )
     online.add_argument("--public-url", required=True, metavar="URL",
@@ -816,6 +825,9 @@ def build_parser() -> argparse.ArgumentParser:
     online.add_argument("--cpus", type=float, default=2.0, help="of one visitor (default: 2)")
     online.add_argument("--runtime", default="",
                         help="another container runtime, like gVisor's runsc")  # fmt: skip
+    online.add_argument("--accounts", type=Path, metavar="FILE",
+                        help="let people make an account, which keeps their projects in this "
+                        "file (created if needed; default: no accounts)")  # fmt: skip
     online.add_argument("--without-container", default="", help=argparse.SUPPRESS)
     online.set_defaults(func=_cmd_online)
     visit = sub.add_parser("visitor", description="A visitor's studio, inside its container "

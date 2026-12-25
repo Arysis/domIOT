@@ -1,12 +1,13 @@
-# L'atelier en ligne, sans compte
+# L'atelier en ligne
 
 `domiot online` ouvre l'atelier à tout le monde : un visiteur fait son projet, le lance et
-s'en va. Rien n'est enregistré, et la page le dit ; le projet peut être téléchargé puis
-rouvert. (Pour ton propre atelier sur un serveur, avec un mot de passe et tes projets
+s'en va, sans compte. Rien n'est alors enregistré, et la page le dit ; le projet peut être
+téléchargé puis rouvert. Qui le veut peut créer un compte, qui garde ses projets. (Pour ton propre atelier sur un serveur, avec un mot de passe et tes projets
 gardés, voir [vps.md](vps.md).)
 
 Chaque visiteur a son propre conteneur, sans réseau, sans droits et avec des limites. Les
-raisons de ce choix : [ADR 0024](../adr/0024-visitors.md) (en anglais).
+raisons de ce choix : [ADR 0024](../adr/0024-visitors.md), et
+[ADR 0026](../adr/0026-accounts.md) pour les comptes (en anglais).
 
 ## Ce qu'il faut
 
@@ -57,6 +58,26 @@ vérification ci-dessus avec lui.
 | Durée | 4 heures, 1 heure sans rien faire, 15 minutes après une coupure |
 | En même temps | 2 visites par adresse, et `DOMIOT_VISITORS` en tout |
 
+## Les comptes
+
+Un compte, c'est un pseudo et un mot de passe, sans adresse e-mail. Un code de secours,
+affiché une seule fois, permet de changer le mot de passe oublié. Les projets s'enregistrent
+tout seuls et se retrouvent sur n'importe quel appareil, 30 au plus. La personne peut tout
+effacer depuis la page.
+
+Tout est dans un fichier, dans le volume Docker `accounts`. Pour le sauvegarder :
+
+```console
+$ docker compose -f deploy/online/compose.yaml exec online \
+    python3 -c "import sqlite3; sqlite3.connect('/accounts/accounts.db').execute('VACUUM INTO \'/accounts/copy.db\'')"
+$ docker compose -f deploy/online/compose.yaml cp online:/accounts/copy.db accounts-$(date +%F).db
+$ docker compose -f deploy/online/compose.yaml exec online rm /accounts/copy.db
+```
+
+Les pseudos et les projets sont les données d'autres personnes : range bien les copies,
+jette les anciennes, et dis sur ton site qui s'en occupe. Pour un atelier sans comptes,
+mets `DOMIOT_ACCOUNTS=` (vide) dans `deploy/online/.env`.
+
 ## Mettre à jour
 
 ```console
@@ -65,4 +86,4 @@ $ docker compose -f deploy/online/compose.yaml --profile image build
 $ docker compose -f deploy/online/compose.yaml up -d
 ```
 
-Le redémarrage met fin aux visites en cours.
+Le redémarrage met fin aux visites en cours ; les comptes et leurs projets restent.

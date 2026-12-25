@@ -30,3 +30,4 @@ To propose a new one, copy `template.md`, give it the next number, and open a pu
 | [0023](0023-wires-between-parts.md) | Wires between parts, and the breadboard | Accepted |
 | [0024](0024-visitors.md) | Visitors without an account, one container each | Accepted |
 | [0025](0025-arduino-avr.md) | Arduino boards with an AVR chip, on simavr | Accepted |
+| [0026](0026-accounts.md) | Optional accounts in the online studio | Accepted |

@@ -7,6 +7,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/edit.css">
   <script src="/lang.js" defer></script>
+  <script src="/account.js" defer></script>
   <script src="/fr.js" defer></script>
   <script src="/codemirror.js" defer></script>
   <script src="/code.js" nonce="{{nonce}}" defer></script>
@@ -39,6 +40,7 @@
     <span id="state" role="status">connexion…</span>
     <button id="import" class="plain" title="Reprendre le câblage d'un diagram.json de Wokwi" hidden>Importer de Wokwi</button>
     <input id="import-file" type="file" accept=".json,application/json" hidden>
+    <button id="account" class="plain" type="button" hidden>Se connecter</button>
     <button id="lang" class="plain" type="button"></button>
     <a class="source" href="https://github.com/Arysis/domIOT" target="_blank" rel="noopener" title="domIOT est un logiciel libre (AGPL-3.0) : son code source">Code source</a>
     <button id="save" class="light" disabled title="Ctrl+S" hidden>Enregistrer</button>
@@ -46,9 +48,25 @@
   <div id="message" role="alert" hidden><span id="message-text"></span><span id="message-choices"></span><button id="message-close" aria-label="Fermer"><svg><use href="#i-close"/></svg></button></div>
 
   <aside id="visitor" class="visitor" hidden>
-    <p><strong>Sans compte, rien n'est enregistré.</strong> <span>Ton projet disparaît quand tu fermes cette page. Pour le garder, télécharge-le : tu pourras le rouvrir ici. Pour l'enregistrer en ligne, il faudra un compte (pas encore disponible).</span></p>
+    <p><strong>Sans compte, rien n'est enregistré.</strong> <span>Ton projet disparaît quand tu fermes cette page. Pour le garder, télécharge-le : tu pourras le rouvrir ici.</span></p>
+    <button id="visitor-account" type="button" hidden>Créer un compte pour l'enregistrer</button>
     <button id="visitor-keep" type="button" hidden>Télécharger mon projet</button>
   </aside>
+  <dialog id="account-box" aria-labelledby="account-title">
+    <form id="account-form" class="card">
+      <h2 id="account-title"></h2>
+      <p id="account-text" class="muted"></p>
+      <label id="account-name-label"><span>Pseudo</span><input id="account-name" maxlength="32" spellcheck="false" autocapitalize="none" autocomplete="username"></label>
+      <label id="account-code-label"><span>Code de secours</span><input id="account-code" maxlength="40" spellcheck="false" autocapitalize="none" autocomplete="off"></label>
+      <label id="account-password-label"><span id="account-password-word"></span><input id="account-password" type="password" maxlength="200"></label>
+      <label id="account-new-label"><span>Nouveau mot de passe (10 caractères ou plus)</span><input id="account-new" type="password" maxlength="200" autocomplete="new-password"></label>
+      <p id="account-error" class="wrong" role="alert"></p>
+      <output id="account-secret" class="secret"></output>
+      <button id="account-go" class="primary" type="submit"></button>
+      <div id="account-links"></div>
+      <button id="account-close" type="button">Fermer</button>
+    </form>
+  </dialog>
   <section id="full" class="login" hidden>
     <div class="card">
       <h1>Pas encore de place</h1>

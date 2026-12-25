@@ -15,6 +15,7 @@ import base64
 import contextlib
 import hashlib
 import io
+import os
 import re
 import shutil
 import time
@@ -101,6 +102,10 @@ def _summary(folder: Path) -> dict[str, Any] | None:
             "parts": len(parts) if isinstance(parts, list) else 0,
         }
     return None
+
+
+def valid_name(name: object) -> bool:
+    return isinstance(name, str) and _NAME.match(name) is not None
 
 
 def _changed(folder: Path) -> float:
@@ -268,6 +273,30 @@ class Workspace:
         if old:
             _renamed(dest, old[1], name)
         return dest
+
+    # For the account of the person whose online studio this is (members.py)
+
+    def digests(self) -> dict[str, tuple[str, float]]:
+        """Each project by name: a digest of what export() packs, and when it changed."""
+        out = {}
+        for project in self.projects():
+            if project["kind"] != "project" or "system" in project:
+                continue
+            folder = self.root / project["name"]
+            digest = hashlib.sha256()
+            for path in ["editor.json", *(f["path"] for f in Files(folder).list())]:
+                with contextlib.suppress(OSError):
+                    data = (folder / path).read_bytes()
+                    digest.update(f"{path}\0{len(data)}\0".encode() + data)
+            out[project["name"]] = (digest.hexdigest(), project["changed"])
+        return out
+
+    def take_in(self, name: str, packed: str, changed: float) -> None:
+        """A project from the account, as old as it was there."""
+        folder = self.bring(name, packed)
+        for path in folder.rglob("*"):
+            if path.is_file():
+                os.utime(path, (changed, changed))
 
     def create(
         self, name: str, chip: str = "c3", firmware: str = "esphome", starter: str = "led"

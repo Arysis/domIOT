@@ -14,6 +14,8 @@ project files or the API, and says so here).
   Wokwi's diagrams. The parts' C++ examples adapt to them.
 - C++ examples for the 13 parts that had none: GPS, infrared and 433 MHz remotes, MP3
   player, speaker, microphone, battery gauge, energy meter, e-paper, Nextion and Minitel.
+- Optional accounts in the online studio (ADR 0026): a name and a password, without an e-mail
+  address, keep the projects from one device to the next. `domiot online --accounts FILE`.
 - The MAX17048 battery gauge answers on I2C, from the run's battery.
 
 ### Changed

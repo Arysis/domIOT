@@ -8,9 +8,10 @@ There are two exceptions. The first is `domiot studio --public-url`, behind an H
 password, as in [docs/en/vps.md](docs/en/vps.md): whoever has that password can run code
 as root on the server, so use a server for domIOT only.
 
-The second is `domiot online`, the studio for visitors without an account, as in
+The second is `domiot online`, the studio for visitors, as in
 [docs/en/online.md](docs/en/online.md): each visitor's code runs in a container without
-network and without rights. Use a server for that only.
+network and without rights. Use a server for that only. With accounts, it holds people's
+names, password digests and projects: back the file up, and keep it safe.
 
 To report a vulnerability, open a private
 [security advisory](../../security/advisories/new) instead of a public issue.
