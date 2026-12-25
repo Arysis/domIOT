@@ -2416,7 +2416,7 @@ function showForm() {
 }
 
 // The settings open at the bottom right, or in the corner where they hide the least of what is
-// selected when they would hide more than a third of it
+// selected: a cable has to be whole to be arranged, a third of a part may be hidden
 function placeForm() {
   const box = $("inspector");
   box.classList.remove("left", "high");
@@ -2437,7 +2437,7 @@ function placeForm() {
       return w < 0 || h < 0 ? sum : sum + (w + 1) * (h + 1);
     }, 0);
   };
-  const enough = pieces.reduce((sum, [x1, y1, x2, y2]) => sum + (x2 - x1 + 1) * (y2 - y1 + 1), 0) / 3;
+  const enough = cable ? 0 : pieces.reduce((sum, [x1, y1, x2, y2]) => sum + (x2 - x1 + 1) * (y2 - y1 + 1), 0) / 3;
   let best = null;
   for (const [left, high] of [[false, false], [true, false], [false, true], [true, true]]) {
     box.classList.toggle("left", left);
