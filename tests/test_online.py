@@ -85,7 +85,7 @@ def test_a_stranger_does_not_get_what_the_owner_has(server: online.Server) -> No
         page.ask("new_system", name="maison", devices=["a", "b"]),
         page.ask("new_project", name="x", firmware="esphome"),
     ):
-        assert not refused["ok"] and "account" in refused["error"]
+        assert not refused["ok"] and "online studio" in refused["error"]
 
 
 def test_places_are_limited(server: online.Server) -> None:

@@ -1,9 +1,11 @@
-"""`domiot online`: the studio open to anyone, without an account (ADR 0024).
+"""`domiot online`: the studio open to anyone, without an account (ADR 0024) or with one
+(members.py, ADR 0026).
 
 Building and running a project is running its author's code. So this server runs none of it:
 each visitor gets a container of their own (visitor.py), without network, without rights,
 on a read-only image, with a limit on its memory, its processors and its processes. Its
-projects are in memory; the container goes when the visitor does, and they go with it.
+projects are in memory; the container goes when the visitor does, and they go with it,
+unless they are in an account.
 
 This server serves the page and carries the messages between a visitor's pages and their
 container, over `docker run`'s standard input and output: no port is opened and no folder
@@ -17,6 +19,8 @@ import collections
 import contextlib
 import hmac
 import json
+import queue
+import re
 import secrets
 import shlex
 import socket
@@ -27,16 +31,20 @@ import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
-from . import editor, wsock
+from . import accounts, editor, wsock
+from .members import CHANGES, Members
 
 LABEL = "domiot.visitor"
 LINE_BYTES = 8 << 20  # the longest message of a container (the catalogue is under 1 MB)
 READY_S = 60.0
+ASK_S = 20.0  # for a container to answer the server itself
 PAGES = 4  # of one visitor: the page opened again while the old connection dies
 WAITING_PAGES = 100  # pages without a container: the place is full
 MESSAGES_S = 50  # of one page, in a second; past it, they wait
+_REPLY = re.compile(rb'\{"msg": "reply", "id": (\d{1,15})\b')
 IDLE = ("hello", "projects", "open", "files")  # looking around: nothing is lost by leaving
 
 
@@ -91,6 +99,17 @@ class Visitor:
     pages: dict[int, wsock.Connection] = field(default_factory=dict)
     ready: threading.Event = field(default_factory=threading.Event)
     writing: threading.Lock = field(default_factory=threading.Lock)
+    # The server's own questions to the container, one at a time: its number and the id
+    asking: threading.Lock = field(default_factory=threading.Lock)
+    asked: tuple[int, int] | None = None
+    answers: queue.Queue[dict[str, Any]] = field(default_factory=queue.Queue)
+    # With an account (members.py)
+    account: accounts.Account | None = None
+    sessions: dict[int, str] = field(default_factory=dict)  # by page
+    changing: set[tuple[int, int]] = field(default_factory=set)  # (page, id) not answered yet
+    changed: float | None = None  # since when the account does not have everything
+    saved: dict[str, str] = field(default_factory=dict)  # its projects, by digest
+    saving: threading.Lock = field(default_factory=threading.Lock)
 
     def write(self, number: int, text: str = "") -> None:
         assert self.proc.stdin is not None
@@ -109,12 +128,16 @@ class Server(editor.Site):
         stop: Callable[[str], None],
         port: int = 0,
         limits: Limits | None = None,
+        kept: accounts.Accounts | None = None,
     ):
-        """start(name): the command of a visitor's studio; stop(name) removes it."""
+        """start(name): the command of a visitor's studio; stop(name) removes it.
+        kept: the accounts, when this server has some."""
         super().__init__(public_url)
         self.start, self.stop = start, stop
         self.limits = limits or Limits()
         self.marks = {b'<html lang="fr">': b'<html lang="fr" data-visitor>'}
+        if kept is not None:
+            self.marks[b"data-visitor>"] = b"data-visitor data-accounts>"
         self.visitors: dict[str, Visitor] = {}
         self.of: dict[wsock.Connection, tuple[Visitor, int]] = {}
         self.waiting: dict[wsock.Connection, None] = {}  # no visitor yet, oldest first
@@ -122,6 +145,7 @@ class Server(editor.Site):
         self.numbers = 0
         self.lock = threading.Lock()
         self.closing = threading.Event()
+        self.members = Members(self, kept) if kept is not None else None
         self.ws = wsock.Server(
             self._accept, self._message, port=port, http=self._page,
             on_open=self._arrived, on_close=self._left,
@@ -158,6 +182,7 @@ class Server(editor.Site):
             if visitor is None:
                 return
             visitor.pages.pop(number, None)
+            visitor.sessions.pop(number, None)
             if not visitor.pages:
                 visitor.away = time.monotonic()
         with contextlib.suppress(OSError, ValueError):
@@ -183,8 +208,16 @@ class Server(editor.Site):
                 raise editor.EditorError("a command is a JSON object")
             mid = message.get("id")
             if message.get("cmd") == "visit":
-                reply = self._visit(conn, str(message.get("visitor") or ""))
+                reply = self._visit(
+                    conn, str(message.get("visitor") or ""), str(message.get("session") or "")
+                )
                 conn.send(json.dumps({"msg": "reply", "id": mid, "ok": True, **reply}))
+                return
+            if self.members is not None and message.get("cmd") in self.members.commands:
+                reply, after = self.members.answer(message, editor.client_address(conn.headers))
+                conn.send(json.dumps({"msg": "reply", "id": mid, "ok": True, **reply}))
+                if after is not None:
+                    after()
                 return
             with self.lock:
                 visitor, number = self.of.get(conn, (None, 0))
@@ -192,22 +225,66 @@ class Server(editor.Site):
                 raise editor.EditorError("this visit is over")
             visitor.last = time.monotonic()
             visitor.worked = visitor.worked or message.get("cmd") not in IDLE
+            if visitor.account and message.get("cmd") in CHANGES and isinstance(mid, int):
+                visitor.changing.add((number, mid))
             visitor.write(number, json.dumps(message))
         except (editor.EditorError, ValueError, RecursionError) as exc:
             conn.send(json.dumps({"msg": "reply", "id": mid, "ok": False, "error": str(exc)}))
         except OSError:  # the container is gone
             conn.close()
 
-    def _visit(self, conn: wsock.Connection, token: str) -> dict[str, Any]:
-        """This page's visitor: the one it was before, or a new one if there is room."""
+    def _visit(self, conn: wsock.Connection, token: str, session: str = "") -> dict[str, Any]:
+        """This page's visitor: the one it was before, the member's, or a new one if there is
+        room."""
+        account, moved, refused = self._member(token, session)
+        known, visitor = self._place(conn, token, account, session)
+        if not visitor.ready.wait(READY_S) or visitor.proc.poll() is not None:
+            self.end(visitor)
+            raise editor.EditorError("the studio did not start: try again in a moment")
+        reply: dict[str, Any] = {"visitor": visitor.token, "again": known}
+        if self.members is not None:
+            if account is not None:
+                self.members.fill(visitor)
+            reply |= {"account": account.name if account else None, "moved": moved}
+            if refused:
+                reply["refused"] = refused
+        return reply
+
+    def _member(
+        self, token: str, session: str
+    ) -> tuple[accounts.Account | None, dict[str, str], str]:
+        """Whose session it is; what this page made before goes to the account first."""
+        account = self.members.accounts.session(session) if self.members else None
+        if self.members is None or account is None:
+            return None, {}, ""
+        with self.lock:
+            stranger = self._known(token)
+        if stranger is None or stranger.account is not None or not stranger.worked:
+            return account, {}, ""
+        try:
+            return account, self.members.take_over(stranger, account), ""
+        except (editor.EditorError, accounts.AccountError) as exc:
+            return None, {}, str(exc)  # an account that is full: the visit goes on without it
+
+    def _known(self, token: str) -> Visitor | None:
+        given = token.encode()
+        every = self.visitors.values()
+        return next((v for v in every if hmac.compare_digest(v.token.encode(), given)), None)
+
+    def _place(
+        self, conn: wsock.Connection, token: str, account: accounts.Account | None, session: str
+    ) -> tuple[bool, Visitor]:
+        """The page joins its visitor: (was there one?, the visitor)."""
         address = editor.client_address(conn.headers)
         with self.lock:
             if conn in self.of:
                 raise editor.EditorError("this page already has its visit")
-            known = next(
-                (v for v in self.visitors.values()
-                 if hmac.compare_digest(v.token.encode(), token.encode())), None,
-            )  # fmt: skip
+            if account is not None:
+                known = next((v for v in self.visitors.values() if v.account == account), None)
+            else:
+                known = self._known(token)
+                if known is not None and known.account is not None:
+                    known = None  # a member's: it takes their session
             if known is None:
                 if len(self.visitors) >= self.limits.visitors:
                     raise editor.EditorError("every place is taken")
@@ -215,6 +292,7 @@ class Server(editor.Site):
                 if address and here >= self.limits.by_address:
                     raise editor.EditorError("too many visits from this address")
                 visitor = self._new(address)
+                visitor.account = account
             else:
                 visitor = known
             oldest = min(visitor.pages) if len(visitor.pages) >= PAGES else None
@@ -222,16 +300,15 @@ class Server(editor.Site):
             self.numbers += 1
             number = self.numbers
             visitor.pages[number] = conn
+            if account is not None:
+                visitor.sessions[number] = session
             visitor.away = None
             visitor.last = time.monotonic()
             self.of[conn] = (visitor, number)
             self.waiting.pop(conn, None)
         if dropped is not None:
             dropped.close()
-        if not visitor.ready.wait(READY_S) or visitor.proc.poll() is not None:
-            self.end(visitor)
-            raise editor.EditorError("the studio did not start: try again in a moment")
-        return {"visitor": visitor.token, "again": known is not None}
+        return known is not None, visitor
 
     # The containers
 
@@ -274,6 +351,14 @@ class Server(editor.Site):
             if number == 0:
                 visitor.ready.set()
                 continue
+            if visitor.asked is not None and visitor.asked[0] == number:
+                self._answered(visitor, text)
+                continue
+            if visitor.changing and (reply := _REPLY.match(text)):
+                key = (number, int(reply[1]))
+                if key in visitor.changing:
+                    visitor.changing.discard(key)
+                    visitor.changed = time.monotonic()
             with self.lock:
                 conn = visitor.pages.get(number)
             if conn is None:
@@ -304,6 +389,55 @@ class Server(editor.Site):
             visitor.proc.kill()
         visitor.proc.wait()
 
+    def _save_and_end(self, visitor: Visitor, why: str = "") -> None:
+        if self.members is not None:
+            self.members.save(visitor)
+        self.end(visitor, why)
+
+    def dismiss(self, visitor: Visitor, session: str) -> None:
+        """The pages of a session that logged out; the container goes with the last one."""
+        if self.members is not None:
+            self.members.save(visitor)
+        with self.lock:
+            leaving = [c for n, c in visitor.pages.items() if visitor.sessions.get(n) == session]
+            if len(leaving) == len(visitor.pages):
+                visitor.worked = False
+        for conn in leaving:
+            conn.close()
+
+    def tell(self, visitor: Visitor, message: dict[str, Any]) -> None:
+        for conn in list(visitor.pages.values()):
+            with contextlib.suppress(OSError, wsock.Closed):
+                conn.send(json.dumps(message))
+
+    def ask(self, visitor: Visitor, cmd: str, **more: Any) -> dict[str, Any]:
+        """A question of this server to the visitor's studio, as from one more page."""
+        with visitor.asking:
+            with self.lock:
+                self.numbers += 1
+                number = self.numbers
+            visitor.answers = queue.Queue()
+            visitor.asked = (number, number)
+            try:
+                visitor.write(number, json.dumps({"id": number, "cmd": cmd, **more}))
+                reply = visitor.answers.get(timeout=ASK_S)
+                visitor.write(number)
+            except (OSError, ValueError, queue.Empty):
+                raise editor.EditorError("the studio does not answer") from None
+            finally:
+                visitor.asked = None
+        if not reply.get("ok"):
+            raise editor.EditorError(str(reply.get("error"))[:500])
+        return reply
+
+    @staticmethod
+    def _answered(visitor: Visitor, text: bytes) -> None:
+        asked = visitor.asked
+        with contextlib.suppress(ValueError, RecursionError):
+            reply = json.loads(text)
+            if asked and isinstance(reply, dict) and reply.get("id") == asked[1]:
+                visitor.answers.put(reply)
+
     def _watch(self) -> None:
         while not self.closing.wait(min(5.0, self.limits.away_s / 4)):
             self.sweep(time.monotonic())
@@ -314,25 +448,27 @@ class Server(editor.Site):
         for v in visitors:
             left = min(v.started + self.limits.visit_s, v.last + self.limits.idle_s) - now
             if v.away is not None and now - v.away > self.limits.away_s:
-                self.end(v)
+                self._save_and_end(v)
             elif left <= 0:
-                self.end(v, "time")
+                self._save_and_end(v, "time")
             elif left > self.limits.warning_s:
                 v.warned = False
             elif not v.warned:
                 v.warned = True
-                minutes = max(1, round(left / 60))
-                for conn in list(v.pages.values()):
-                    with contextlib.suppress(OSError, wsock.Closed):
-                        conn.send(json.dumps({"msg": "visit_ending", "minutes": minutes}))
+                self.tell(v, {"msg": "visit_ending", "minutes": max(1, round(left / 60))})
 
     def close(self) -> None:
         self.closing.set()
         self.ws.close()
         with self.lock:
             visitors = list(self.visitors.values())
-        for visitor in visitors:
-            self.end(visitor)
+        last = [threading.Thread(target=self._save_and_end, args=(v,)) for v in visitors]
+        for thread in last:
+            thread.start()
+        for thread in last:
+            thread.join()
+        if self.members is not None:
+            self.members.accounts.close()
 
 
 def _docker(*args: str) -> subprocess.CompletedProcess[str]:
@@ -361,17 +497,20 @@ def check(image: str) -> None:
 
 
 def serve(
-    public_url: str, image: str, port: int, limits: Limits, runtime: str, command_line: str = ""
-) -> Server:
+    public_url: str, image: str, port: int, limits: Limits, runtime: str, command_line: str = "",
+    accounts_file: Path | None = None,
+) -> Server:  # fmt: skip
     """command_line: a studio without a container, for the tests of the page only."""
+    if not command_line:
+        check(image)
+    kept = accounts.Accounts(accounts_file) if accounts_file else None
     if command_line:
         cmd = shlex.split(command_line)
 
         def start(name: str) -> list[str]:
             return [part.replace("{name}", name) for part in cmd]
 
-        return Server(public_url, start, lambda name: None, port, limits)
-    check(image)
+        return Server(public_url, start, lambda name: None, port, limits, kept)
     return Server(
-        public_url, lambda name: command(image, name, limits, runtime), remove, port, limits
+        public_url, lambda name: command(image, name, limits, runtime), remove, port, limits, kept
     )

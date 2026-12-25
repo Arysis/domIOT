@@ -111,7 +111,7 @@ click ([data/guides](src/domiot/data/guides/)). A scenario is optional. Like the
 127.0.0.1 only, with a token in its link, and reaches only the projects' text files.
 On a server, behind HTTPS and with a password: [docs/en/vps.md](docs/en/vps.md)
 (`deploy/` has a Docker Compose with Caddy).
-Open to visitors without an account, one container each: [docs/en/online.md](docs/en/online.md).
+Open to visitors, with or without an account, one container each: [docs/en/online.md](docs/en/online.md).
 
 ## Project files (format v1, draft)
 

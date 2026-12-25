@@ -71,6 +71,9 @@ jobs:
       - name: The studio for visitors, without an account
         timeout-minutes: 10
         run: python3 tests/e2e/online_visitors.py --screenshot editor/visitors.png
+      - name: Optional accounts, from one device to the next
+        timeout-minutes: 10
+        run: python3 tests/e2e/online_accounts.py --screenshot editor/accounts.png
       - name: The studio in English, and back in French
         timeout-minutes: 10
         run: python3 tests/e2e/studio_english.py --screenshot editor/english.png
@@ -154,7 +157,8 @@ jobs:
         run: |
           docker run -d --name online --network host \
             -v /var/run/docker.sock:/var/run/docker.sock \
-            -e DOMIOT_PUBLIC_URL=https://studio.test domiot-online
+            -e DOMIOT_PUBLIC_URL=https://studio.test \
+            -e DOMIOT_ACCOUNTS=/tmp/accounts/accounts.db domiot-online
           python3 tests/e2e/online_isolation.py --port 8765 || { docker logs online; exit 1; }
 
   firmware:

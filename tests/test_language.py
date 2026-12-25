@@ -74,7 +74,7 @@ def test_every_text_of_the_page_has_its_english() -> None:
     for name in ("edit.html", "index.html"):
         page.feed((UI / name).read_text(encoding="utf-8"))
     used = page.texts - SAME
-    for name in ("app.js", "edit.js", "code.js", "breadboard.js"):
+    for name in ("app.js", "account.js", "edit.js", "code.js", "breadboard.js"):
         used |= _script_texts(name)
     english = _english()
     assert used - set(english) == set()
@@ -105,3 +105,21 @@ def test_the_catalogue_has_the_words_of_the_language(lang: str) -> None:
         for part, spec in words["parts"].items():
             assert spec["group"] == french["parts"][part]["group"]
             assert not FRENCH.search(spec["name"] + spec["text"]), part
+
+
+def test_the_scripts_of_a_page_do_not_name_a_thing_twice() -> None:
+    """They share one scope: a second `const` of a name stops its whole script."""
+    for page in ("edit.html", "index.html"):
+        scripts = re.findall(r'src="/([\w-]+\.js)"', (UI / page).read_text(encoding="utf-8"))
+        names = [
+            name
+            for script in scripts
+            if script != "codemirror.js"
+            for name in re.findall(
+                r"^(?:let|const|(?:async )?function) (\w+)",
+                (UI / script).read_text(encoding="utf-8"),
+                re.MULTILINE,
+            )
+        ]
+        assert len(names) > 50
+        assert sorted(names) == sorted(set(names))
