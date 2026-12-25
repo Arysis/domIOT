@@ -135,6 +135,7 @@ function dragCable(e, begin, click = () => {}) {
     if (!drag && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 4) return;
     drag = drag || begin();
     busy(true);
+    lastClick.key = "";  // a click, a drag, a click: not a double click
     const at = svgPoint(ev);
     const rest = [drag.look.from, drag.look.to, ...drag.look.points.filter((_, i) => !drag.move.includes(i))];
     const x = magnet(at.x, rest.map((p) => p[0])), y = magnet(at.y, rest.map((p) => p[1]));
