@@ -303,6 +303,8 @@ _PICO_CORE = """\
 board_build.core = earlephilhower
 platform_packages =
   framework-arduinopico@https://github.com/earlephilhower/arduino-pico/releases/download/6.5.0/rp2040-6.5.0.zip
+; Pour écrire et lire des nombres à virgule (%.1f), comme dans l'IDE Arduino
+build_flags = -Wl,-u,_printf_float -Wl,-u,_scanf_float
 """
 
 
