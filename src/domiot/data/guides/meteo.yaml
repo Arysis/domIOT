@@ -213,7 +213,7 @@ ld2410:
           dernier_$id = presence_$id;
           Serial.println(presence_$id ? "$id : quelqu'un" : "$id : personne");
         }
-    - libraries: [ncmreynolds/ld2410@^0.1.4]
+    - libraries: ["https://github.com/ncmreynolds/ld2410/archive/refs/tags/v0.2.2.zip"]
       includes: [HardwareSerial.h, ld2410.h]
       globals: |
         // Les broches de la carte : son RX va sur le TX du module

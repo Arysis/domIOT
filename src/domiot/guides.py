@@ -316,6 +316,9 @@ def _title(part: dict[str, Any], names: dict[str, Any]) -> str:
 
 def _library(line: str) -> str:
     """'adafruit/DHT sensor library@^1.4.6' -> 'dht sensor library'"""
+    if "://" in line:  # an archive of GitHub: https://github.com/owner/name/archive/...
+        steps = line.split("/")
+        return steps[min(4, len(steps) - 1)].strip().lower().removesuffix(".git")
     return line.split("@")[0].split("/")[-1].strip().lower()
 
 
