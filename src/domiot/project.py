@@ -320,7 +320,7 @@ class _ProjectChecker:
         self._wifi()
         if self.board is not None and not self.board.networked:
             self._no_network(self.board)
-        if self.board is not None and self.board.arduino:
+        if self.board is not None and (self.board.arduino or self.board.real_only):
             self._arduino(self.board)
         if self.board is not None and self.board.units:
             self._units(self.board)
@@ -356,7 +356,12 @@ class _ProjectChecker:
                 ["board"], f"unknown board {board_id!r}{hint} (known: {', '.join(sorted(boards))})"
             )
             return None
-        if not board.emulated:
+        if board.real_only:
+            self.file.warn(
+                ["board"],
+                f"{board.name} is not simulated: build the program and send it to the real board",
+            )
+        elif not board.emulated:
             emulated = ", ".join(sorted(b.id for b in boards.values() if b.emulated))
             self.file.error(
                 ["board"],
@@ -847,16 +852,22 @@ class _ProjectChecker:
             )
 
     def _no_network(self, board: catalogue.Board) -> None:
-        """What only an ESP32 has (ADR 0025 and 0027)."""
+        """What only an ESP32 has (ADR 0025, 0027 and 0028)."""
+        lacks = f"{board.name} has no network"
+        if board.real_only:
+            lacks = f"{board.name} is not simulated, so it has no simulated network: remove this"
         firmware = self.data.get("firmware")
         for kind, name in {"esphome": "ESPHome", "idf": "ESP-IDF"}.items():
             if isinstance(firmware, dict) and kind in firmware:
-                self.file.error(["firmware", kind], f"{name} does not run on {board.name}")
+                said = f"{name} does not run on {board.name}"
+                if board.real_only:
+                    said = f"domIOT does not build {name} for {board.name} yet: use C++"
+                self.file.error(["firmware", kind], said)
         services = self.data.get("services")
         for name in services if isinstance(services, dict) else ():
-            self.file.error(["services", name], f"{board.name} has no network")
+            self.file.error(["services", name], lacks)
         if "wifi" in self.data:
-            self.file.error(["wifi"], f"{board.name} has no network")
+            self.file.error(["wifi"], lacks)
         for index, part in enumerate(_list(self.data.get("parts"))):
             unplayed = part.get("type") if isinstance(part, dict) else None
             if unplayed in ("microphone", "speaker", "minitel"):
@@ -913,7 +924,7 @@ class _ProjectChecker:
         return unit
 
     def _arduino(self, board: catalogue.Board) -> None:
-        """What an Arduino with an AVR chip asks of the pins (ADR 0025)."""
+        """What an Arduino with an AVR chip, or an ESP8266, asks of the pins (ADR 0025)."""
         buses = self.data.get("buses")
         for name, bus in buses.items() if isinstance(buses, dict) else ():
             fixed = board.buses.get(str(bus.get("type"))) if isinstance(bus, dict) else None

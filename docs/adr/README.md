@@ -32,5 +32,6 @@ To propose a new one, copy `template.md`, give it the next number, and open a pu
 | [0025](0025-arduino-avr.md) | Arduino boards with an AVR chip, on simavr | Accepted |
 | [0026](0026-accounts.md) | Optional accounts in the online studio | Accepted |
 | [0027](0027-raspberry-pi-pico.md) | The Raspberry Pi Pico, in an emulator of ours | Accepted |
+| [0028](0028-real-boards.md) | The program on a real board, from the studio | Accepted |
 | [0029](0029-logic-and-expanders.md) | Resistors, transistors, shift registers and expanders | Accepted |
 | [0030](0030-parts-that-answer.md) | Parts that answer at once, and memory cards | Accepted |

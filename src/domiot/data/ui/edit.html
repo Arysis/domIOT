@@ -13,6 +13,9 @@
   <script src="/code.js" nonce="{{nonce}}" defer></script>
   <script src="/breadboard.js" defer></script>
   <script src="/cables.js" defer></script>
+  <script src="/flash.js" defer></script>
+  <script src="/send.js" defer></script>
+  <script src="/group.js" defer></script>
   <script src="/edit.js" defer></script>
 </head>
 <body>
@@ -23,11 +26,13 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path class="full" d="M7 4.5v15l12-7.5z"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><rect class="full" x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 3v11M7.5 9.5L12 14l4.5-4.5M5 15v4.5h14V15"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path class="thick" d="M9 6v12M15 6v12"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></symbol>
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></symbol>
     <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M15 5.5V4H4v11h1.5"/></symbol>
+    <symbol id="i-pick" viewBox="0 0 24 24"><path d="M4 8V4h4M12 4h4M20 4v4M4 12v4M4 20h4M20 12v.1M12 12l8 3-3.5 1.5L15 20z"/></symbol>
     <symbol id="i-help" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4.6 2.5c-1 .7-1.6 1.2-1.6 2.5M12 17.5v.1"/></symbol>
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
@@ -71,16 +76,31 @@
       <button id="account-close" type="button">Fermer</button>
     </form>
   </dialog>
+  <dialog id="send-box" aria-labelledby="send-title">
+    <form id="send-form" class="card">
+      <h2 id="send-title">Envoyer sur ma carte</h2>
+      <p id="send-text" role="status"></p>
+      <div id="send-fields"></div>
+      <progress id="send-bar" max="1" aria-label="Avancement" hidden></progress>
+      <pre id="send-out" hidden></pre>
+      <p id="send-error" class="wrong" role="alert"></p>
+      <button id="send-go" class="primary" type="submit" hidden></button>
+      <button id="send-close" type="button">Fermer</button>
+    </form>
+  </dialog>
   <dialog id="keys-box" aria-labelledby="keys-title">
     <form method="dialog" class="card">
       <h2 id="keys-title">Se servir du plan</h2>
       <dl>
         <dt>Relier deux broches</dt><dd>Tire de l'une à l'autre, ou clique sur l'une puis sur l'autre. Entre les deux, chaque clic pose un point du câble.</dd>
         <dt>Ranger un câble</dt><dd>Clique dessus, puis tire sur un tronçon ou sur un point. Un double-clic ajoute ou retire un point.</dd>
+        <dt>Changer la broche d'un câble</dt><dd>Tire son bout jusqu'à une autre broche.</dd>
         <dt>Retrouver un câble</dt><dd>Choisis un composant : ses câbles restent nets, les autres s'effacent.</dd>
+        <dt>Déplacer plusieurs composants</dt><dd>Garde Maj et trace un cadre autour, ou clique sur chacun. Tire ensuite sur l'un d'eux.</dd>
         <dt>Se déplacer</dt><dd>Tire le fond du plan, et zoome avec la molette ou deux doigts.</dd>
         <dt><kbd>Ctrl+Z</kbd> <kbd>Ctrl+Y</kbd></dt><dd>Annuler, rétablir</dd>
-        <dt><kbd>Ctrl+D</kbd></dt><dd>Dupliquer le composant choisi</dd>
+        <dt><kbd>Ctrl+D</kbd></dt><dd>Dupliquer ce qui est choisi</dd>
+        <dt><kbd>Ctrl+A</kbd></dt><dd>Tout choisir</dd>
         <dt><kbd>R</kbd></dt><dd>Tourner le composant choisi</dd>
         <dt><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></dt><dd>Déplacer un peu ce qui est choisi</dd>
         <dt><kbd>Suppr</kbd></dt><dd>Supprimer ce qui est choisi</dd>
@@ -157,6 +177,7 @@
           <option value="nano">Arduino Nano</option>
           <option value="mega">Arduino Mega 2560</option>
           <option value="pico">Raspberry Pi Pico</option>
+          <option value="esp8266">ESP8266 (NodeMCU) : envoi sur la carte, sans simulation</option>
         </select></label>
         <button class="primary" type="submit">Créer le projet</button>
         <button id="bring" type="button">Ouvrir un projet téléchargé (.zip)</button>
@@ -240,6 +261,7 @@
           <g id="pins"></g>
           <g id="tags"></g>
           <path id="drag-wire" class="wire dragging" d=""></path>
+          <path id="frame" d=""></path>
         </svg>
         <div id="tools">
           <button id="run" class="round go" disabled aria-label="Lancer la simulation" title="Lancer la simulation (Ctrl+Entrée)"><svg><use href="#i-play"/></svg></button>
@@ -257,10 +279,12 @@
               <option value="max">Le plus vite possible</option>
             </select>
           </div>
+          <button id="send" class="pill-box" title="Compiler le programme et l'écrire sur une vraie carte, branchée en USB"><svg><use href="#i-send"/></svg><span>Envoyer sur ma carte</span></button>
           <span class="grow"></span>
           <div class="group">
             <button id="undo" aria-label="Annuler" title="Annuler (Ctrl+Z)" disabled><svg><use href="#i-undo"/></svg></button>
             <button id="redo" aria-label="Rétablir" title="Rétablir (Ctrl+Y)" disabled><svg><use href="#i-redo"/></svg></button>
+            <button id="pick" aria-label="Choisir plusieurs composants" title="Choisir plusieurs composants (Maj)" aria-pressed="false"><svg><use href="#i-pick"/></svg></button>
             <button id="zoom-out" aria-label="Dézoomer" title="Dézoomer"><svg><use href="#i-minus"/></svg></button>
             <button id="zoom-in" aria-label="Zoomer" title="Zoomer"><svg><use href="#i-plus"/></svg></button>
             <button id="fit" aria-label="Tout voir" title="Tout voir"><svg><use href="#i-fit"/></svg></button>

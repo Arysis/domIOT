@@ -61,6 +61,12 @@ hangs on the Wi-Fi chip), `xiao-rp2040`, `waveshare-rp2040-zero` and
 `arduino-nano-rp2040-connect`. In a program built for a Pico, write the GPIO's number and not
 the board's own `D2`.
 
+`nodemcu-v2` and `wemos-d1-mini` carry an ESP8266: domIOT builds their C++ program and the studio
+sends it to the real board, but it does not simulate them.
+
+In the studio, "Send to my board" writes the program on the board plugged in over USB
+([ADR 0028](../adr/0028-real-boards.md)).
+
 The firmware is never changed: it only has to reach the run's closed network, where the
 broker, NTP and Home Assistant are at 192.168.4.2 (open Wi-Fi `Espressif`, log on UART0 at
 115200 baud, ESPHome's `api: outgoing_connection` to 192.168.4.2). The files that

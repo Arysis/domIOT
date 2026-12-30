@@ -218,6 +218,9 @@ form.card, section.card { display: flex; flex-direction: column; gap: 14px; padd
 #run-state { color: var(--mut); white-space: nowrap; }
 .group { display: flex; border-radius: 10px; background: var(--card); box-shadow: var(--shadow); }
 .group button { width: 40px; height: 40px; padding: 0; background: transparent; }
+.group button[aria-pressed=true] { background: var(--go); color: var(--on-go); }
+#canvas.picking, #canvas.picking:active { cursor: crosshair; }
+#frame { fill: var(--go); fill-opacity: .1; stroke: var(--go); stroke-width: 1.2; stroke-dasharray: 5 3; pointer-events: none; }
 #run-note { position: absolute; left: 20px; top: 78px; max-width: min(560px, calc(100% - 40px)); padding: 8px 14px; border-radius: 9px;
   background: var(--card); box-shadow: var(--shadow); }
 #run-note.building { padding-bottom: 14px; overflow: hidden; font-variant-numeric: tabular-nums; }
@@ -328,11 +331,16 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 .wire.high { stroke-width: 3.4; }
 .wire.selected, .wire.hover { stroke-width: 3.4; }
 .wire.glow { stroke: var(--go); stroke-opacity: .55; stroke-width: 8; }
-.wire.far { opacity: .25; }
+.wire.far, .wire.pulled { opacity: .25; }
 .wire.dragging { stroke: var(--go); stroke-dasharray: 5 4; pointer-events: none; }
 .wire-hit, .supply-hit { fill: none; stroke: transparent; stroke-width: 9; cursor: pointer; }
-.running .wire-hit, .running .supply-hit, .wiring .cable-point { pointer-events: none; }
+.running .wire-hit, .running .supply-hit { pointer-events: none; }
+.wiring .cable-point, .wiring .cable-end { display: none; }
 .wiring #tags { pointer-events: none; }
+.cable-end { cursor: crosshair; }
+.cable-end circle { fill: var(--go); stroke: var(--card); stroke-width: 1.6; }
+.cable-end:hover circle { stroke: var(--ink); }
+.cable-end .hit, .cable-end:hover .hit { fill: transparent; stroke: none; }
 .cable-point { cursor: move; }
 .cable-point circle { fill: var(--card); stroke: var(--go); stroke-width: 1.6; }
 .cable-point:hover circle, .cable-point.on circle { fill: var(--go); }
@@ -370,6 +378,7 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
   #tools { left: 12px; right: 12px; top: 12px; gap: 8px; }
   #run-note { left: 12px; top: 118px; max-width: calc(100% - 24px); }  /* under the two rows of tools */
   #tools .grow { display: none; }
+  #send { padding: 0 14px; } #send span { display: none; }
   #picker { left: 10px; top: 72px; width: calc(100% - 20px); height: calc(100% - 82px); padding: 12px; }
   .picker-body { flex-direction: column; gap: 10px; }
   #groups { width: 100%; display: flex; overflow-x: auto; }
@@ -396,6 +405,17 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 #account-box .wrong { color: var(--bad); font-weight: 600; }
 #account-box .secret { padding: 12px; border-radius: 8px; background: var(--plan); font: 600 17px/1.5 ui-monospace, Consolas, monospace; text-align: center; user-select: all; }
 #account { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The program on a real board (send.js) */
+#send { gap: 8px; padding: 0 16px 0 12px; border: 0; font-weight: 600; }
+#send svg { width: 20px; height: 20px; }
+#send-box { width: min(520px, 94vw); max-height: calc(100% - 24px); padding: 0; border: 0; border-radius: 12px; background: var(--card); color: inherit; }
+#send-box::backdrop { background: rgb(0 0 0 / .45); }
+#send-box p { margin: 0; } #send-box p:empty, #send-fields:empty { display: none; }
+#send-fields { display: grid; gap: 12px; }
+#send-box .wrong { color: var(--bad); font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
+#send-bar { width: 100%; height: 8px; accent-color: var(--go); }
+#send-out { height: 220px; margin: 0; padding: 12px; overflow: auto; border-radius: 8px; background: var(--code); font: 13px/19px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* The help of the plan */
 #keys-box { width: min(620px, calc(100% - 24px)); max-height: calc(100% - 24px); padding: 0; border: 0; border-radius: 12px; background: var(--card); color: var(--ink); box-shadow: var(--shadow); }

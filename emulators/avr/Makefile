@@ -65,10 +65,15 @@ checked: | $(BUILD) $(SIMAVR)
 		CFLAGS="-O1 -g -std=gnu11 -fsanitize=address,undefined -fno-sanitize-recover=all"
 	python3 test/test.py $(CHECKED)/native/domiot-avr
 
+# A board with its bootloader, for tests/e2e/studio_send.py
+bootloader: $(BUILD)/bootloader
+$(BUILD)/bootloader: test/bootloader.c $(PROGRAM)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -o $@ $< $(OBJ)/stubs.o $(filter $(OBJ)/simavr/%,$(OBJECTS)) -lm
+
 $(BUILD):
 	@mkdir -p $@
 
 clean:
 	rm -rf $(BUILD)/native $(BUILD)/windows
 
-.PHONY: all sources checked clean
+.PHONY: all bootloader sources checked clean

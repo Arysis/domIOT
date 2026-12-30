@@ -45,12 +45,17 @@ def test_every_part_is_explained() -> None:
         assert ("code" in guide) == ("test" in guide), name
 
 
-@pytest.mark.parametrize("chip", ["c3", "s3", "esp32", "uno", "mega", "pico"])
+@pytest.mark.parametrize("chip", ["c3", "s3", "esp32", "uno", "mega", "pico", "esp8266"])
 @pytest.mark.parametrize("name", WITH_CODE)
 def test_each_example_makes_a_project_the_check_takes(tmp_path: Path, name: str, chip: str) -> None:
     if not guides.runs_on(name, catalogue.boards()[TEMPLATES[chip].board].chip):
         pytest.skip(f"no example of {name} for this chip")
-    where = _tool().write(tmp_path, name, chip)
+    tool = _tool()
+    try:
+        where = tool.write(tmp_path, name, chip)
+    except tool.NoRoom:
+        assert chip == "esp8266"
+        pytest.skip(f"not enough pins for {name}")
     result = check_project(str(where))
     assert not [i for i in result.issues if i.severity == "error"]
     sketch = (where / "firmware/src/main.cpp").read_text(encoding="utf-8")

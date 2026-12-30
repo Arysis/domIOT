@@ -198,34 +198,33 @@ function addJumper(a, b) {
 }
 
 // A part dropped over a breadboard: its first leg there goes in the nearest hole
-function plug(part, x, y) {
+function intoHoles(part, x, y) {
   for (const pin of pinKeys(part)) {
     const hole = holeAt({ x: x + pin.x, y: y + pin.y }, 7);
     if (!hole) continue;
     const p = holePlace(hole);
     return [p.x - pin.x, p.y - pin.y];
   }
-  return [snap(x), snap(y)];
+  return null;
 }
 
-// The parts whose legs are in it move with it
-function pluggedIn(key) {
-  const ids = new Set();
-  for (const [leg, hole] of nets().plugged) if (hole.startsWith(`${key}:`)) ids.add(leg.split(":")[1]);
-  return [...ids].map((id) => layout.nodes[`part:${id}`]);
+const plug = (part, x, y) => intoHoles(part, x, y) || [snap(x), snap(y)];
+
+// The parts that have legs in a breadboard: "part:led" -> "bb:1"
+function pluggedIn() {
+  return new Map([...nets().plugged].map(([leg, hole]) => [leg.split(":").slice(0, 2).join(":"), HOLE.exec(hole)[1]]));
 }
 
 function drawBreadboard(layers, key) {
   const p = layout.nodes[key];
-  const on = selected && selected.kind === "breadboard" && selected.id === key;
-  const g = el("g", { class: `node breadboard${on ? " selected" : ""}`, transform: `translate(${p.x},${p.y})` }, layers.nodes);
+  const g = el("g", { class: `node breadboard${isChosen(key) ? " selected" : ""}`, transform: `translate(${p.x},${p.y})` }, layers.nodes);
   g.dataset.node = key;
   g.append(picture(key, "/art/breadboard.svg", 308, 184));
   el("rect", { class: "frame", x: -4, y: -4, width: 316, height: 192, rx: 5 }, g);
   const r = el("rect", { class: "grab", width: 308, height: 184, fill: "transparent" }, g);
   r.addEventListener("pointerdown", (e) => {
-    const hole = runActive ? null : holeAt(svgPoint(e), 3.4);
-    if (hole) startWire(e, holeConn(hole)); else startMove(e, key, { kind: "breadboard", id: key });
+    const hole = runActive || multi(e) ? null : holeAt(svgPoint(e), 3.4);
+    if (hole) startWire(e, holeConn(hole)); else startMove(e, key);
   });
 }
 
