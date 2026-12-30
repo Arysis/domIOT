@@ -1,0 +1,31 @@
+# NodeMCU v2 and v3 (ESP-12E, ESP-12F). Pins: ESP8266 Arduino core 3.1.2, variant nodemcu,
+# and Espressif's ESP8266EX datasheet v7.0 (strapping pins, one ADC). Not simulated: no
+# emulator plays this chip; its program is built and sent to the real board (ADR 0028).
+format: 1
+id: nodemcu-v2
+name: NodeMCU v2 (ESP8266)
+chip: esp8266
+emulated: false
+rails: [3v3, 5v, gnd]
+pins:
+  GPIO0: {strapping: "low at reset, it waits for a program and does not start", board: "is wired to the FLASH button", interrupt: true}
+  GPIO1: {console: "UART0 TX, the serial console"}
+  GPIO2: {strapping: "must be high at reset", board: "drives the module's blue LED, lit when low", interrupt: true}
+  GPIO3: {console: "UART0 RX, the serial console"}
+  GPIO4: {note: "I2C SDA by default", interrupt: true}
+  GPIO5: {note: "I2C SCL by default", interrupt: true}
+  GPIO6: {reserved: "SPI flash"}
+  GPIO7: {reserved: "SPI flash"}
+  GPIO8: {reserved: "SPI flash"}
+  GPIO9: {reserved: "SPI flash"}
+  GPIO10: {reserved: "SPI flash"}
+  GPIO11: {reserved: "SPI flash"}
+  GPIO12: {interrupt: true}
+  GPIO13: {interrupt: true}
+  GPIO14: {interrupt: true}
+  GPIO15: {strapping: "must be low at reset, or the chip does not start", interrupt: true}
+  GPIO16: {note: "no interrupt; wired to RST, it ends a deep sleep"}
+  A0: {adc: 1, analog_only: true, note: "0 to 3.3 V: the board divides it for the chip"}
+# Its SPI has its own pins; its I2C is made by the program, on any pin
+buses:
+  spi: {sclk: GPIO14, mosi: GPIO13, miso: GPIO12}

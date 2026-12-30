@@ -57,12 +57,15 @@ def test_the_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None
     assert main(["new", str(tmp_path / "salon")]) == 1
 
 
-@pytest.mark.parametrize("chip", ["c3", "s3", "esp32", "uno", "nano", "mega", "pico"])
+@pytest.mark.parametrize("chip", ["c3", "s3", "esp32", "uno", "nano", "mega", "pico", "esp8266"])
 def test_a_new_cpp_project_is_the_usual_one(tmp_path: Path, chip: str) -> None:
     dest = tmp_path / "lampe"
     create(dest, chip=chip, firmware="arduino")
     result = check_project(dest)
-    assert not result.issues, [str(i) for i in result.issues]
+    messages = [str(i) for i in result.issues]
+    if chip == "esp8266":  # a warning: it is for the real board
+        assert "is not simulated" in messages.pop()
+    assert not messages
     assert result.scenarios == {}  # none is needed: the parts are played by hand
     files = sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file())
     assert files == [
@@ -74,7 +77,7 @@ def test_a_new_cpp_project_is_the_usual_one(tmp_path: Path, chip: str) -> None:
     pins = [p["pin"].removeprefix("GPIO").removeprefix("D") for p in parts]
     assert f"BOUTON = {pins[0]};" in code and f"VOYANT = {pins[1]};" in code
     env = {"c3": "esp32-c3", "s3": "esp32-s3", "nano": "nanoatmega328", "mega": "megaatmega2560"}
-    env["pico"] = "rpipico"
+    env |= {"pico": "rpipico", "esp8266": "nodemcuv2"}
     assert default_env(dest / "firmware") == env.get(chip, chip)
 
 

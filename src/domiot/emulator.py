@@ -61,7 +61,8 @@ class Chip:
 
     @property
     def own(self) -> bool:
-        """Played by an emulator of domIOT's, in emulators/, not by QEMU."""
+        """Its program is one file, not a flash image: played by an emulator of domIOT's, in
+        emulators/, not by QEMU, or by none (REAL_ONLY)."""
         return bool(self.program)
 
     @property
@@ -92,6 +93,8 @@ CHIPS = {
     # The Raspberry Pi Pico (ADR 0027): domiot-rp2040, in emulators/rp2040/
     "rp2040": Chip("rp2040", "rp2040", "domiot-rp2040", sleep=False, program=".bin"),
 }  # fmt: skip
+# Built and sent to the real board, never run here (ADR 0028)
+REAL_ONLY = {"esp8266": Chip("esp8266", "", "", sleep=False, program=".bin")}
 C3 = CHIPS["esp32c3"]
 QEMU_NAME = C3.qemu
 ROM_NAME = C3.rom
@@ -102,7 +105,7 @@ def chip_of(project: dict) -> Chip:
     from . import catalogue
 
     board = catalogue.boards().get(str(project.get("board") or ""))
-    return CHIPS.get(board.chip if board else "esp32c3", C3)
+    return (CHIPS | REAL_ONLY).get(board.chip if board else "esp32c3", C3)
 
 
 FLASH_SIZE = 4 * 1024 * 1024
@@ -500,6 +503,15 @@ def build_firmware(
         # A file saved while it was built: the next run builds again
         pio.done(sources if build and pio.sources() == sources else None, parts)
         return image, parts
+
+
+def built_parts(cache: Path, env: str) -> list[tuple[int, Path]]:
+    """The images of the last build_firmware, at their addresses: what a real board gets."""
+    record = buildcache.Record(cache / env / "build.json")
+    try:
+        return [(int(offset), Path(path)) for offset, path in record.data["parts"]]
+    except (KeyError, TypeError, ValueError):
+        raise SetupError("build the program first (domiot build)") from None
 
 
 def describe_parts(parts: list[tuple[int, Path]]) -> str:

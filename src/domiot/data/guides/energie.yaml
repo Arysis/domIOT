@@ -79,7 +79,7 @@ pzem004t:
     Une liaison série à deux fils vers la carte. Son autre côté est relié au 230 V, qui peut
     tuer : coupe au disjoncteur, enferme-le dans un boîtier, et fais-toi aider si tu as un doute.
   code:
-    - chips: [atmega328p, atmega2560]
+    - chips: [atmega328p, atmega2560, esp8266]
       libraries: [mandulaj/PZEM-004T-v30@^1.1.2]
       includes: [SoftwareSerial.h, PZEM004Tv30.h]
       globals: |

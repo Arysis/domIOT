@@ -46,6 +46,9 @@ dépend de la puce Wi-Fi), `xiao-rp2040`, `waveshare-rp2040-zero` et
 `arduino-nano-rp2040-connect`. Dans un programme compilé pour un Pico, écrivez le numéro du
 GPIO et non le `D2` de la carte.
 
+`nodemcu-v2` et `wemos-d1-mini` ont un ESP8266 : domIOT compile leur programme C++ et l'envoie sur
+la vraie carte, mais ne les simule pas.
+
 `esp32-c6-devkitc-1` est connue mais pas émulée (sa radio 802.15.4 non plus).
 
 ## Étape 1 : créer le dossier
@@ -53,7 +56,7 @@ GPIO et non le `D2` de la carte.
 ```
 domiot new mon-projet              # ESP32-C3 en Wi-Fi
 domiot new mon-projet --chip s3    # ESP32-S3, réseau par l'Ethernet émulé
-domiot new mon-projet --firmware arduino   # en C++ ; --chip c3, s3, esp32, uno, nano, mega ou pico
+domiot new mon-projet --firmware arduino   # en C++ ; --chip c3, s3, esp32, uno, nano, mega, pico ou esp8266
 cd mon-projet
 domiot check
 domiot run --ui
@@ -279,6 +282,19 @@ Assistant n'est jamais touché.
 4. `domiot run --ui` ouvre la page web, en pause : Lecture, puis les boutons de chaque pièce.
 5. `--serial` affiche chaque ligne série ; chaque run laisse `events.jsonl`, `serial.log`,
    `energy.csv` et `home-assistant.log` dans `.domiot/runs/`.
+
+## Étape 7 : l'envoyer sur la vraie carte
+
+Dans l'atelier (`domiot studio`), branchez la carte en USB et cliquez sur « Envoyer sur ma
+carte ». domIOT compile le programme, le navigateur l'écrit sur la carte, puis la fenêtre montre
+ce qu'elle écrit sur son port série. Il faut Chrome, Edge ou Firefox (151 ou plus récent), sur un
+ordinateur. Pour un Pico, l'atelier donne un fichier `.uf2` à copier sur la carte.
+
+- Un projet relié au réseau simulé demande d'abord votre Wi-Fi. Vos fichiers ne changent pas : la
+  version pour la vraie carte est dans `.domiot/board/`, que git et le zip de l'atelier ignorent.
+- La liste des ports est vide ? Certains câbles USB ne font que charger, et certaines cartes
+  demandent un pilote (CP210x ou CH340).
+- La carte ne passe pas en mode envoi ? Tenez son bouton BOOT (ou FLASH) pendant la connexion.
 
 ## Pièges connus
 

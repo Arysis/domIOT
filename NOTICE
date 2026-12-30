@@ -25,3 +25,7 @@ under the MIT License: see src/domiot/data/ui/art/LICENSE.wokwi-elements.
 The studio's code editor, src/domiot/data/ui/codemirror.js, is CodeMirror
 (https://codemirror.net) and its parsers, Copyright (C) Marijn Haverbeke and others, under the
 MIT License: see src/domiot/data/ui/LICENSE.codemirror.
+
+What writes on a real ESP board, src/domiot/data/ui/esptool.js, is esptool-js
+(https://github.com/espressif/esptool-js), Copyright (C) Espressif Systems, under the Apache
+License 2.0, with its flasher stubs and pako: see src/domiot/data/ui/LICENSE.esptool.

@@ -226,7 +226,12 @@ def _cmd_new(args: argparse.Namespace) -> int:
         f"Created the project in {dest}: a push button and a LED on an "
         f"{newproject.TEMPLATES[args.chip].board}, in "
         f"{'C++ (Arduino): firmware/src/main.cpp' if args.firmware == 'arduino' else 'ESPHome'}.\n"
-        f"Check it with: domiot check {dest}\nRun it with: domiot run {dest} --ui"
+        f"Check it with: domiot check {dest}\n"
+        + (
+            f"Send it to the board from: domiot studio {dest.resolve().parent}"
+            if args.chip == "esp8266"
+            else f"Run it with: domiot run {dest} --ui"
+        )
     )
     return 0
 
@@ -737,7 +742,8 @@ def build_parser() -> argparse.ArgumentParser:
         default="c3",
         help="c3: ESP32-C3-DevKitM-1 over Wi-Fi (the default); s3: ESP32-S3-DevKitC-1 "
         "over the emulated Ethernet; in C++, also esp32: ESP32-DevKitC V4, "
-        "uno, nano, mega: Arduino's boards; and pico: Raspberry Pi's",
+        "uno, nano, mega: Arduino's boards; pico: Raspberry Pi's; and esp8266: NodeMCU v2, "
+        "which is not simulated: the studio sends the program to the real board",
     )
     new.add_argument(
         "--firmware",
