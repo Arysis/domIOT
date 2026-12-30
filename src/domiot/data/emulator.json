@@ -1,46 +1,46 @@
 {
   "about": "The DomIOT-qemu pre-release this domiot is tested with (domiot emulator install). Written by tools/pin_emulator.py; the CI's QEMU_REF is its commit.",
   "repository": "Arysis/DomIOT-qemu",
-  "tag": "v9.2.2-domiot.16",
-  "commit": "b8d9632bf6c65f731ad915148c8a1606e26f3a11",
+  "tag": "v9.2.2-domiot.17",
+  "commit": "ad607bfa9ba1df95cf1f43e804451b7632757a78",
   "assets": {
     "linux-arm64": {
-      "name": "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.16-aarch64-linux-gnu.tar.xz",
-      "sha256": "005063440c7b05905570b4e065e883bc64b07b5e49b9a42e8df1f7b674329819"
+      "name": "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.17-aarch64-linux-gnu.tar.xz",
+      "sha256": "49c950eb4ffe399bbc635dee5aa510ecdfd840fd6ea3fffc26dc25492d40dc75"
     },
     "linux-x86_64": {
-      "name": "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.16-x86_64-linux-gnu.tar.xz",
-      "sha256": "5d9a6191cda7d61fc90dea0ce29a6a34c7adcc77a0c0fb96b08bf5f1f2ea3bbf"
+      "name": "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.17-x86_64-linux-gnu.tar.xz",
+      "sha256": "31ce284811c5ed5a95c517827b8c50160462a4d60d827176004cd9ba8e023e2b"
     },
     "macos-x86_64": {
-      "name": "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.16-x86_64-apple-darwin.tar.xz",
-      "sha256": "2200b635144680e71978530becbc0a62903edbf898cfd792a6ee06bfacab79f3"
+      "name": "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.17-x86_64-apple-darwin.tar.xz",
+      "sha256": "cfab8bab606dcfabc58aa99955a7a33b942b623d44bf1995f2df517ec8bf1647"
     },
     "windows-x86_64": {
-      "name": "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.16-x86_64-w64-mingw32.tar.xz",
-      "sha256": "855857dfa386bc67c6c79e4392c781e51e70163700ec57064d370e6ff430c926"
+      "name": "DomIOT-qemu-riscv32-softmmu-v9.2.2_domiot.17-x86_64-w64-mingw32.tar.xz",
+      "sha256": "14687003ac7bc5f87241d7ffb5573e59fd9debfb97f5eb3e8dc8998f66168d8b"
     }
   },
   "assets_xtensa": {
     "linux-arm64": {
-      "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.16-aarch64-linux-gnu.tar.xz",
-      "sha256": "04889f3f054bed3c457a47cd4d29a6e3e3feecd790608cebd9dc50d3c2451ba0"
+      "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.17-aarch64-linux-gnu.tar.xz",
+      "sha256": "f86f8ff4db03372654a54a3f2cd435b94a4d02d536433c920a3122720c29c8bd"
     },
     "linux-x86_64": {
-      "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.16-x86_64-linux-gnu.tar.xz",
-      "sha256": "a26eee90d18d2b549dbab8938c7b3cb87e523b8407a00f2be0a7ba2159b74547"
+      "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.17-x86_64-linux-gnu.tar.xz",
+      "sha256": "084315872eabc46bc07d14ebe4892e61a72c0d2e428d9f4afa8e540067bd6a03"
     },
     "macos-arm64": {
-      "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.16-aarch64-apple-darwin.tar.xz",
-      "sha256": "d9477c963b7fcf258eacc201c26d596ad3ded75329b2f8bf1f398671494d6b92"
+      "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.17-aarch64-apple-darwin.tar.xz",
+      "sha256": "2457d10489ecb37f762c08df8c774c5a327a09fb24a754de85c9422326dd4775"
     },
     "macos-x86_64": {
-      "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.16-x86_64-apple-darwin.tar.xz",
-      "sha256": "49a2d2314ef8ffba1cf57d3774a37c15b4308d3eee3e72f7fc82cba8a2701fa3"
+      "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.17-x86_64-apple-darwin.tar.xz",
+      "sha256": "7735199d28cea234ae6e14075961817fe0bd6f080cb6cf6e09f26736e0618ae6"
     },
     "windows-x86_64": {
-      "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.16-x86_64-w64-mingw32.tar.xz",
-      "sha256": "04177ffaf9ecc58f51b2debc1e89b3c0082ce54cce686c8da899e7cee85d3810"
+      "name": "DomIOT-qemu-xtensa-softmmu-v9.2.2_domiot.17-x86_64-w64-mingw32.tar.xz",
+      "sha256": "0da0fec7c6844f2d7ec83599b1ffe511a3981174047281c70902bcbd9f8eb806"
     }
   },
   "own": {
