@@ -33,8 +33,23 @@ class PartType:
     roles: tuple[str, ...] = ()  # a part on several pins: their names under `pins`
     adc_roles: tuple[str, ...] = ()  # those of its pins that are ADC inputs
     outputs: tuple[str, ...] = ()  # a switch: what it feeds, its default first (ADR 0023)
-    load: bool = False  # a switch can feed it, instead of a GPIO
+    # A switch can feed these of its roles ("pin" for a part with one), instead of a GPIO
+    loads: tuple[str, ...] = ()
+    logic: bool = False  # its outputs are logic levels, like a GPIO's, not a supply
+    # An expander (ADR 0029): what it reads ("contact" or "analog"), and on which channels
+    reads: str | None = None
+    channels: tuple[str, ...] = ()
+    signal: str | None = None  # "contact" or "analog": such an expander can read it
     wire: bool = False  # bit-banged on its pin, played from the virtual clock (M9)
+
+    @property
+    def load(self) -> bool:
+        return bool(self.loads)
+
+    @property
+    def fed_roles(self) -> tuple[str, ...]:
+        """The roles that `through` can name."""
+        return ("pin",) if self.signal else self.loads
 
 
 @dataclass(frozen=True)
@@ -87,6 +102,16 @@ def _read(*parts: str) -> str:
     return resources.files("domiot").joinpath("data", *parts).read_text(encoding="utf-8")
 
 
+def _loads(spec: dict) -> tuple[str, ...]:
+    """``load: true`` is each pin the part cannot go without; else its roles."""
+    load = spec.get("load", False)
+    if isinstance(load, list):
+        return tuple(load)
+    if not load:
+        return ()
+    return tuple(r for r in spec.get("pins") or ("pin",) if not r.endswith("?"))
+
+
 @cache
 def part_types() -> dict[str, PartType]:
     data = yaml12.load(_read("parts.yaml"))
@@ -107,7 +132,11 @@ def part_types() -> dict[str, PartType]:
             addresses=tuple(spec.get("addresses") or ()),
             roles=tuple(spec.get("pins") or ()),
             outputs=tuple(spec.get("outputs") or ()),
-            load=bool(spec.get("load", False)),
+            loads=_loads(spec),
+            logic=bool(spec.get("logic", False)),
+            reads=spec.get("reads"),
+            channels=tuple(spec.get("channels") or ()),
+            signal=spec.get("signal"),
             wire=bool(spec.get("wire", False)),
         )
     return types
@@ -211,6 +240,9 @@ _FEED_SCHEMA = {
     "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
     "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3.",
 }
+_READ_SCHEMA = _FEED_SCHEMA | {
+    "description": "The expander that reads it instead of a GPIO: extension.a0.",
+}
 
 
 def feeds(part: dict) -> dict[str, tuple[str, str]]:
@@ -237,30 +269,27 @@ def part_schema(part_type: PartType) -> dict:
     required = ["id", "type"]
     if part_type.pin != "none":
         properties["pin"] = dict(_PIN_SCHEMA)
-        if part_type.pin == "required" and not part_type.load:  # else domiot check says it
+        if part_type.pin == "required" and not part_type.fed_roles:  # else domiot check says it
             required.append("pin")
     if part_type.roles:
-        # A role ending in ? may be left out
+        # A role ending in ? may be left out; domiot check says what a load misses
+        needed = [r for r in part_type.roles if not r.endswith("?") and r not in part_type.loads]
         properties["pins"] = {
             "type": "object",
             "description": "One GPIO per role.",
-            "required": []
-            if part_type.load
-            else [r for r in part_type.roles if not r.endswith("?")],
+            "required": needed,
             "properties": {r.rstrip("?"): dict(_PIN_SCHEMA) for r in part_type.roles},
             "additionalProperties": False,
         }
-        if not part_type.load:
+        if needed or not part_type.load:
             required.append("pins")
-    if part_type.load:
-        properties["through"] = dict(_FEED_SCHEMA)
+    if part_type.fed_roles:
+        properties["through"] = dict(_READ_SCHEMA if part_type.signal else _FEED_SCHEMA)
         if part_type.roles:
             properties["through"] = {
                 "type": "object",
                 "description": "The switch that feeds a role, instead of its GPIO.",
-                "properties": {
-                    r: dict(_FEED_SCHEMA) for r in part_type.roles if not r.endswith("?")
-                },
+                "properties": {r: dict(_FEED_SCHEMA) for r in part_type.loads},
                 "additionalProperties": False,
             }
     if part_type.bus:

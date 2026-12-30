@@ -10,6 +10,7 @@
   "son": "Son",
   "radio": "Radio et badges",
   "energie": "Alimentation",
+  "composants": "Électronique",
   "montage": "Montage"
  },
  "parts": {
@@ -612,6 +613,108 @@
    "text": "Niveau d'eau d'une cuve",
    "group": "contacts",
    "words": "eau cuve niveau réservoir"
+  },
+  "transistor": {
+   "name": "Transistor",
+   "text": "En interrupteur : 2N2222, BC547…",
+   "group": "composants",
+   "words": "npn pnp mosfet 2n2222 bc547 s8050 2n7000 interrupteur"
+  },
+  "resistor": {
+   "name": "Résistance",
+   "text": "En série devant une LED",
+   "group": "composants",
+   "words": "ohm limiter courant"
+  },
+  "shift_register": {
+   "name": "Registre 74HC595",
+   "text": "Huit sorties pour trois broches",
+   "group": "composants",
+   "words": "registre décalage extension broches sorties puce logique"
+  },
+  "mcp23017": {
+   "name": "MCP23017",
+   "text": "Seize broches de plus, en I2C",
+   "group": "composants",
+   "words": "extension broches entrées sorties gpio"
+  },
+  "pcf8574": {
+   "name": "PCF8574",
+   "text": "Huit broches de plus, en I2C",
+   "group": "composants",
+   "words": "extension broches entrées sorties gpio"
+  },
+  "pca9685": {
+   "name": "PCA9685",
+   "text": "Seize servos ou LED, en I2C",
+   "group": "composants",
+   "words": "pwm servomoteur variateur extension"
+  },
+  "ads1115": {
+   "name": "ADS1115",
+   "text": "Quatre entrées analogiques, en I2C",
+   "group": "composants",
+   "words": "convertisseur adc 16 bits tension"
+  },
+  "seven_segment": {
+   "name": "Afficheur 7 segments",
+   "text": "De 1 à 4 chiffres, en direct",
+   "group": "ecrans",
+   "words": "chiffres compteur horloge led"
+  },
+  "ds3231": {
+   "name": "Horloge DS3231",
+   "text": "Précise, avec sa pile",
+   "group": "energie",
+   "words": "heure date rtc temps réel"
+  },
+  "sht40": {
+   "name": "SHT40",
+   "text": "Température, humidité",
+   "group": "air",
+   "words": "thermomètre sensirion"
+  },
+  "bme680": {
+   "name": "BME680",
+   "text": "Air, pression et gaz",
+   "group": "air",
+   "words": "thermomètre humidité pression cov qualité air"
+  },
+  "vl53l0x": {
+   "name": "Distance laser VL53L0X",
+   "text": "Jusqu'à 2 m",
+   "group": "meteo",
+   "words": "distance tof télémètre laser niveau"
+  },
+  "ld2410": {
+   "name": "Radar de présence LD2410",
+   "text": "Voit même quelqu'un d'immobile",
+   "group": "meteo",
+   "words": "mouvement humain mmwave radar"
+  },
+  "fingerprint": {
+   "name": "Lecteur d'empreintes",
+   "text": "R307, AS608",
+   "group": "radio",
+   "words": "doigt biométrie serrure accès"
+  },
+  "linky": {
+   "name": "Compteur Linky",
+   "text": "Sortie TIC (téléinfo)",
+   "group": "energie",
+   "words": "téléinformation électricité consommation edf enedis tic"
+  },
+  "lm2596": {
+   "name": "Convertisseur LM2596",
+   "text": "Abaisse la tension",
+   "group": "energie",
+   "words": "buck régulateur alimentation 12 v"
+  },
+  "mt3608": {
+   "name": "Convertisseur MT3608",
+   "text": "Élève la tension",
+   "group": "energie",
+   "words": "boost régulateur alimentation 5 v"
   }
  },
  "params": {
@@ -681,7 +784,7 @@
   ],
   "kind": [
    "Modèle",
-   "Actif : il bipe tout seul. Passif : il joue la fréquence reçue."
+   "Buzzer actif : il bipe tout seul ; passif : il joue la fréquence reçue. Transistor NPN ou canal N : il conduit à l'état haut ; PNP ou canal P : à l'état bas."
   ],
   "r_top": [
    "Résistance du haut",
@@ -870,6 +973,38 @@
   "full_pulse": [
    "Impulsion à fond",
    ""
+  ],
+  "value": [
+   "Valeur",
+   "Par exemple 330 ohm."
+  ],
+  "output": [
+   "Tension de sortie",
+   "Celle que règle la vis du module."
+  ],
+  "clean_air": [
+   "Résistance dans l'air pur",
+   "Elle baisse quand il y a des gaz."
+  ],
+  "distance": [
+   "Distance de la personne",
+   "Par exemple 2 m."
+  ],
+  "fingers": [
+   "Doigts connus",
+   "Un par ligne : nom: numéro dans le lecteur, de 1 à 127."
+  ],
+  "mode": [
+   "Mode",
+   "Historique : le mode d'origine du compteur. Standard : à demander à ton fournisseur."
+  ],
+  "subscribed": [
+   "Intensité souscrite",
+   "En ampères, celle du contrat."
+  ],
+  "index": [
+   "Index au départ",
+   "Ce que le compteur a déjà compté."
   ]
  },
  "values": {
@@ -890,7 +1025,13 @@
   "active": "actif",
   "passive": "passif",
   "battery": "la batterie",
-  "fixed": "une valeur fixe"
+  "fixed": "une valeur fixe",
+  "npn": "NPN",
+  "pnp": "PNP",
+  "nmos": "MOSFET canal N",
+  "pmos": "MOSFET canal P",
+  "historic": "historique",
+  "standard": "standard"
  },
  "actions": {
   "open": [
@@ -966,12 +1107,12 @@
    "branché"
   ],
   "present": [
-   "Présenter un badge",
-   "badge"
+   "Présenter",
+   "présenté :"
   ],
   "remove": [
-   "Retirer le badge",
-   "pas de badge"
+   "Retirer",
+   "retiré"
   ],
   "receive": [
    "Recevoir",
@@ -1144,6 +1285,18 @@
   "fall": [
    "Faire baisser l'eau",
    "eau en bas"
+  ],
+  "move": [
+   "Passer devant",
+   "en mouvement"
+  ],
+  "stay": [
+   "Rester immobile",
+   "immobile"
+  ],
+  "leave": [
+   "Partir",
+   "parti"
   ]
  },
  "world": {
@@ -1226,6 +1379,15 @@
    0,
    9000,
    10,
+   0
+  ],
+  "distance": [
+   "Distance",
+   "cm",
+   100,
+   0,
+   400,
+   1,
    0
   ]
  },
@@ -1314,6 +1476,11 @@
    "z ",
    "g",
    1
+  ],
+  "distance": [
+   "",
+   "cm",
+   100
   ]
  },
  "notes": {
@@ -1383,7 +1550,10 @@
   "unlocked": "déverrouillé",
   "not armed": "pas armé",
   "armed": "armé, à l'arrêt",
-  "no signal": "pas de signal"
+  "no signal": "pas de signal",
+  "nobody": "personne",
+  "moving": "en mouvement",
+  "still": "immobile"
  },
  "defaults": {
   "temperature": 20,
@@ -1394,6 +1564,7 @@
   "rain": 0,
   "co2": 420,
   "gas": 0,
-  "power": 0
+  "power": 0,
+  "distance": 1
  }
 }

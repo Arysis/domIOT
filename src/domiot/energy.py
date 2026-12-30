@@ -9,6 +9,8 @@ currents and integrates them over simulated time:
   measured on the bench is "not calibrated" (ADR 0003, docs/bench.md);
 - a regulator (LDO) adds its quiescent current and passes the load current on; its
   output falls below 3.3 V when the cell is too low for its dropout;
+- a switching converter (LM2596, MT3608) draws the power it gives, divided by its
+  efficiency, and its quiescent current; a step-down one needs 1.2 V above its output;
 - a voltage divider draws V / (r_top + r_bottom) for ever, and puts V * r_bottom /
   (r_top + r_bottom) on its pin, which the firmware reads through the bridge's ADC;
 - a pull resistor draws current while its switch holds the pin against it;
@@ -52,6 +54,12 @@ REGULATORS = {
     "ldo_ht7333": (4e-6, 0.09),  # Holtek HT73xx, 4 uA, 90 mV at 40 mA
     "ldo_me6211": (40e-6, 0.10),  # Microne ME6211, 40 uA, 100 mV at 100 mA
     "ldo_ams1117": (5e-3, 1.10),  # AMS1117, 5 mA, 1.1 V
+}
+# Switching converters: quiescent current (A), efficiency, and how far above its output a
+# step-down one needs its input (V; None for a step-up one)
+CONVERTERS: dict[str, tuple[float, float, float | None]] = {
+    "lm2596": (5e-3, 0.80, 1.2),  # 5 mA, 80 % at 3.3 V, 1.2 V of dropout
+    "mt3608": (1.6e-3, 0.90, None),  # 1.6 mA at 1.2 MHz, about 90 %
 }
 # Chargers: efficiency from the panel to the cell
 CHARGERS = {"cn3791": 0.85, "tp4056": 0.75}  # MPPT; linear (no MPPT)
@@ -169,6 +177,8 @@ class Model:
     start: datetime | None
     battery_id: str
     chip: str  # its analog inputs differ (domiot.adc)
+    # A switching converter: (quiescent A, efficiency, dropout V or None, output V)
+    converter: tuple[float, float, float | None, float] | None = None
     t_ns: int = 0
     cpu: str = "run"
     radio: str = "off"
@@ -213,6 +223,9 @@ class Model:
         if self.regulator is not None:
             load += self.regulator[0]
         v = self.ocv()
+        if self.converter is not None:
+            quiescent, efficiency, _, output = self.converter
+            load = load * output / (max(v, 1.0) * efficiency) + quiescent
         load += sum(v / (top + bottom) for _, _, top, bottom in self.dividers)
         if self.loads is not None and (rail_5v := self.loads()[1]):
             load += rail_5v * BOOST_V / (v * BOOST_EFF)  # the 5 V boost from the cell
@@ -232,6 +245,10 @@ class Model:
 
     def rail_voltage(self) -> float:
         dropout = self.regulator[1] if self.regulator is not None else 0.0
+        if self.converter is not None:
+            if self.converter[2] is None:
+                return RAIL_V  # it steps up: the board's own regulator has enough
+            dropout = self.converter[2]
         return min(RAIL_V, self.voltage() - dropout)
 
     def voltage(self, current: float | None = None) -> float:
@@ -379,12 +396,15 @@ def build(
     if not board.power.get("measured"):
         calibrated = False  # datasheet values: not measured on the bench
     links = _ports(project)
-    regulator = None
+    regulator = converter = None
     dividers = []
     panel_w, charger_eff, limit = 0.0, 0.0, 0.0
     for src, dst in links:
         if src == cell["id"] and types.get(dst) in REGULATORS:
             regulator = REGULATORS[str(types[dst])]
+        if src == cell["id"] and types.get(dst) in CONVERTERS:
+            output = _value(parts[dst], "output", "V") or RAIL_V
+            converter = (*CONVERTERS[str(types[dst])], output)
         if src == cell["id"] and types.get(dst) == "voltage_divider":
             d = parts[dst]
             dividers.append((dst, catalogue.pin_number(d["pin"]),
@@ -423,6 +443,7 @@ def build(
         weather=weather,
         start=start,
         battery_id=str(cell["id"]),
+        converter=converter,
         chip=adc.chip_name(project),
     )
 

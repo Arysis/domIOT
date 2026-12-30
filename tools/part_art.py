@@ -644,6 +644,9 @@ def parts() -> dict[str, Drawing]:
         80, 74, "#1b6b45", [("SOL+", "port:in"), ("BAT+", "port:bat")], rect(8, 10, 18, 18, "#2b2f33", 2), disc(17, 19, 6, "#4a5057"), chip(34, 13, 16, 11, "CN3791", 5, 3.4),
         disc(64, 19, 8, "#1e2124"), disc(64, 19, 6.2, "#c2c7cb"), smd(36, 32), smd(46, 32, "c"), label(40, 6.6, "MPPT", 4.8, weight=600), holes=False, step=32)  # fmt: skip
     d |= _regulators()
+    d |= _expanders()
+    d |= _bench()
+    d |= _more_sensors()
     plug = Drawing(56, 92)
     d["usb_power"] = plug.add(
         rect(3, 0, 50, 58, "#f3f4f4", 9, "stroke='#c3c8cc' stroke-width='1'"), rect(16, 54, 24, 17, "#c2c7cb", 1), rect(19, 57, 18, 5, "#3a3f44"), label(28, 24, "5 V", 12, "#4a5057"), label(28, 36, "USB", 8, "#7d848b"),
@@ -875,6 +878,186 @@ def _regulators() -> dict[str, Drawing]:
     me.add(rect(3, 11, 40, 26, "#1c1e21", 2), disc(8, 32, 1.4, "#6a6f76"),
            label(23, 24, "ME6211", 7.4, "#dfe2e5"), label(23, 32, "3.3 V", 5.4, "#aab0b6"))  # fmt: skip
     return {"ldo_ams1117": ams, "ldo_ht7333": ht, "ldo_me6211": me}
+
+
+def _header(
+    d: Drawing, pins: list[tuple[str, str]], x0: float, y: float = 5.0, step: float = P
+) -> Drawing:
+    """A row of holes along the top edge of a module, their names below them."""
+    d.add(rect(x0 - 4.4, y - 3.2, step * (len(pins) - 1) + 8.8, 6.4, "#1b1d20", 0.6))
+    for i, (name, to) in enumerate(pins):
+        x = x0 + i * step
+        d.add(disc(x, y, 2, "#dcbb6c"), disc(x, y, 0.9, "#5b4a1d"),
+              label(0, 0, name, 4.6, "#fff", "end",
+                    more=f"transform='translate({x + 1.7:g} {y + 5:g}) rotate(-90)'")).pin(name, to, x, y)  # fmt: skip
+    return d
+
+
+def _dip(top: list[tuple[str, str]], bottom: list[tuple[str, str]], text: str) -> Drawing:
+    """A chip in its DIP case: the half-moon on the left, pin 1 under it."""
+    w = P * len(bottom)
+    d = Drawing(w, 50)
+    for i in range(len(bottom)):
+        x = P * (i + 0.5)
+        d.add(rect(x - 1.6, 0, 3.2, 12, "#c3c7cb"), rect(x - 1.6, 38, 3.2, 12, "#c3c7cb"))
+    d.add(rect(0, 9, w, 32, "#1f2124", 1.5), rect(0, 9, w, 3, "#33373b", 1.5),
+          path("M0 21a4.4 4.4 0 0 1 0 8.8z", "#0c0d0e"), disc(5, 36, 1.3, "#6a6f76"))  # fmt: skip
+    for names, y, ty in ((top, 0, 17), (bottom, 50, 37.4)):
+        for i, (name, to) in enumerate(names):
+            x = P * (i + 0.5)
+            d.pin(name, to, x, y)
+            if i or y == 0:
+                d.add(label(x, ty, name, 3.2, "#aab0b6"))
+    return d.add(label(w / 2, 27.6, text, 7, "#dfe2e5", weight=600))
+
+
+def _expanders() -> dict[str, Drawing]:
+    """The chips that give more pins; each channel has its hole."""
+    q = [(f"Q{n}", f"out:q{n}") for n in range(8)]
+    d = {
+        "shift_register": _dip(
+            [("VCC", "3v3"), q[0], ("DS", "role:data"), ("OE", "role:oe"), ("ST", "role:latch"),
+             ("SH", "role:clock"), ("MR", "3v3"), ("Q7S", "out:q7s")],
+            [*q[1:], ("GND", "gnd")], "74HC595")}  # fmt: skip
+    mcp = module(172, 74, "#15324f", [*I2C, ("INTA", ""), ("INTB", "")],
+                 chip(56, 30, 60, 14, "MCP23017", 14, 5), smd(20, 34, "c"), smd(144, 34), smd(144, 40), holes=False)  # fmt: skip
+    ports = [(f"{p}{n}".upper(), f"out:{p}{n}") for p in "ab" for n in range(8)]
+    d["mcp23017"] = _header(mcp, ports, 14)
+    pcf = module(92, 70, "#1c57a6", [*I2C, ("INT", "")], chip(28, 28, 36, 13, "PCF8574", 8, 4.6),
+                 smd(10, 32, "c"), smd(76, 32), holes=False)  # fmt: skip
+    d["pcf8574"] = _header(pcf, [(f"P{n}", f"out:p{n}") for n in range(8)], 12.4)
+    pca = module(176, 82, "#1b3f7a", [("GND", "gnd"), ("OE", ""), ("SCL", "bus:scl"), ("SDA", "bus:sda"), ("VCC", "3v3"), ("V+", "5v")],
+                 chip(68, 36, 40, 14, "PCA9685", 14, 4.8), terminals(14, 42, 2, 11, "#2f9a55"),
+                 disc(146, 48, 8, "#33373b"), disc(146, 48, 7, "#c9ced2"), smd(122, 44, "c"), holes=False)  # fmt: skip
+    d["pca9685"] = _header(pca, [(str(n), f"out:ch{n}") for n in range(16)], 16)
+    ads = module(66, 70, "#1d5aa8", [*I2C, ("ADDR", ""), ("ALRT", "")], chip(23, 28, 20, 13, "ADS1115", 5, 3.8),
+                 smd(8, 32, "c"), smd(52, 32), holes=False)  # fmt: skip
+    d["ads1115"] = _header(ads, [(f"A{n}", f"out:a{n}") for n in range(4)], 18.6)
+    return d
+
+
+def _bench() -> dict[str, Drawing]:
+    """What one puts on a breadboard oneself, and the converters' modules."""
+    res = Drawing(76, 18)
+    res.add(path("M0 9H76", stroke="#b7bcc1", w=2), rect(17, 2.5, 42, 13, "#dcc49a", 5), rect(16, 1, 11, 16, "#dcc49a", 4),
+            rect(49, 1, 11, 16, "#dcc49a", 4),
+            *[rect(x, y, 3.2, 18 - 2 * y, c) for x, y, c in ((20, 1, "#e8790c"), (29.5, 2.5, "#e8790c"), (36.5, 2.5, "#6b3d1c"), (52.5, 1, "#c9a227"))])  # fmt: skip
+    res.pin("1", "pin", 0, 9).pin("2", "out:out", 76, 9)
+    npn = Drawing(46, 58)
+    for x, name, to in ((13.4, "E", "rest"), (23, "B", "pin"), (32.6, "C", "out:out")):
+        npn.add(rect(x - 1.3, 34, 2.6, 24, "#b9bdc1"), label(x, 33, name, 5, "#aab0b6"))
+        npn.pin(name, to, x, 58)
+    npn.add(path("M5 36V12a18 11 0 0 1 36 0V36z", "#1c1e21"), path("M5 14a18 11 0 0 1 36 0z", "#33373b"),
+            label(23, 24, "2N2222", 7, "#dfe2e5"),
+            *[label(x, 33, name, 5, "#aab0b6") for x, name in ((13.4, "E"), (23, "B"), (32.6, "C"))])  # fmt: skip
+    top = [
+        ("D1", "role:d1"),
+        ("A", "role:a"),
+        ("F", "role:f"),
+        ("D2", "role:d2"),
+        ("D3", "role:d3"),
+        ("B", "role:b"),
+    ]
+    bottom = [("E", "role:e"), ("D", "role:d"), ("DP", "role:dp"), ("C", "role:c"), ("G", "role:g"), ("D4", "role:d4")]  # fmt: skip
+    seven = Drawing(136, 78)
+    for names, y in ((top, 0), (bottom, 78)):
+        for i, (name, to) in enumerate(names):
+            x = 44 + i * P
+            seven.add(rect(x - 1.2, 0 if y == 0 else 66, 2.4, 12, "#b9bdc1")).pin(name, to, x, y)
+    seven.add(rect(0, 9, 136, 60, "#1c1e21", 2), rect(2, 11, 132, 56, "#101214", 1.5),
+              *[path(p, "#33302f") for n in range(4) for p in _segments(8 + n * 32, 16)],
+              *[disc(31.5 + n * 32, 60, 2, "#33302f") for n in range(4)])  # fmt: skip
+    out: dict[str, Drawing] = {"resistor": res, "transistor": npn, "seven_segment": seven}
+    for kind, text, color in (("lm2596", "LM2596S", "#1c57a6"), ("mt3608", "MT3608", "#17448a")):
+        d = Drawing(112, 56).add(rect(0, 0, 112, 56, color, 2))
+        if kind == "lm2596":
+            d.add(chip(40, 24, 24, 16, text, 0, 4.4), rect(40, 40, 24, 6, "#c9ccd0", 0.6), pot(42, 6, 12),
+                  disc(26, 28, 9, "#33373b"), disc(26, 28, 8, "#c9ced2"), disc(84, 28, 9, "#33373b"), disc(84, 28, 8, "#c9ced2"))  # fmt: skip
+        else:
+            d.add(
+                chip(56, 32, 14, 9, text, 3, 2.9),
+                pot(54, 8, 14),
+                smd(78, 34, "c"),
+                smd(78, 40, "c"),
+            )
+        d.add(
+            rect(
+                68 if kind == "lm2596" else 26,
+                14,
+                8 if kind == "lm2596" else 20,
+                28 if kind == "lm2596" else 20,
+                "#2a2d31",
+                2,
+            )
+        )
+        for name, to, x, y in (
+            ("IN+", "port:in", 6, 8),
+            ("IN-", "gnd", 6, 48),
+            ("OUT+", "port:out", 106, 8),
+            ("OUT-", "gnd", 106, 48),
+        ):
+            d.add(
+                hole(x, y),
+                label(
+                    x + (6 if x < 50 else -6),
+                    y + 1.7,
+                    name,
+                    4.8,
+                    anchor="start" if x < 50 else "end",
+                ),
+            )
+            d.pin(name, to, x, y)
+        out[kind] = d
+    return out
+
+
+def _segments(x: float, y: float) -> list[str]:
+    """The seven segments of a digit, a to g, as edit.js lights them (SEGMENTS there)."""
+    w, h, t = 20.0, 46.0, 4.0
+    m = y + h / 2
+    across = "M{0:g} {1:g}l2 -2h{2:g}l2 2l-2 2h-{2:g}z"
+    down = "M{0:g} {1:g}l2 2v{2:g}l-2 2l-2 -2v-{2:g}z"
+    long, tall = w - t - 1, h / 2 - t - 1
+    return [across.format(x + 0.5, y, long), down.format(x + w, y + 0.5, tall), down.format(x + w, m + 0.5, tall),
+            across.format(x + 0.5, y + h, long), down.format(x, m + 0.5, tall), down.format(x, y + 0.5, tall),
+            across.format(x + 0.5, m, long)]  # fmt: skip
+
+
+def _more_sensors() -> dict[str, Drawing]:
+    d = {}
+    d["ds3231"] = module(
+        74, 62, "#1c57a6", [("SQW", ""), ("SCL", "bus:scl"), ("SDA", "bus:sda"), ("VCC", "3v3"), ("GND", "gnd")],
+        disc(24, 17, 13, "#8d949b"), disc(24, 17, 11.8, "#d3d7da"), label(24, 16, "CR2032", 4.2, "#5b6167"), label(24, 22, "+", 6, "#5b6167"),
+        chip(47, 16, 20, 12, "DS3231", 6, 4), smd(54, 34, "c"), holes=False)  # fmt: skip
+    d["sht40"] = module(
+        52, 46, "#17191c", I2C, metal(22, 9, 8, 8), smd(37, 12, "c"), smd(9, 12),
+        label(26, 5.4, "SHT40", 4.6, weight=600))  # fmt: skip
+    d["bme680"] = module(
+        62, 50, "#5b2d8e", [*I2C, ("SDO", ""), ("CS", "")], metal(24, 8, 14, 13), smd(44, 14, "c"), smd(12, 14),
+        label(31, 5.2, "BME680", 4.6, weight=600))  # fmt: skip
+    d["vl53l0x"] = module(
+        62, 46, "#1d5aa8", [*I2C, ("GPIO", ""), ("XSHUT", "")], rect(21, 8, 20, 9, "#1b1d20", 1.4),
+        disc(26, 12.5, 2.4, "#4a1f2a"), disc(35.6, 12.5, 1.7, "#6b2130"), smd(46, 13, "c"),
+        label(31, 5.4, "VL53L0X", 4.4, weight=600))  # fmt: skip
+    d["ld2410"] = module(
+        70, 74, "#14532d", [("OUT", "role:out"), ("TX", "role:rx"), ("RX", "role:tx"), ("GND", "gnd"), ("VCC", "5v")],
+        *[rect(12 + c * 15, 7 + r * 13, 9, 9, "#d8b45f", 0.6) for r in range(2) for c in range(2)],
+        path("M16 32V38M31 32V38", stroke="#d8b45f", w=1.4), chip(44, 12, 14, 14, "S5", 4, 4.6), smd(44, 34, "c"), smd(54, 34),
+        label(35, 45, "HLK-LD2410", 4.8, weight=600), holes=False)  # fmt: skip
+    finger = _wired(
+        74, 88, rect(2, 14, 70, 72, "#26292c", 5), rect(12, 0, 50, 64, "#33373b", 6), rect(18, 6, 38, 48, "#0f2f4a", 3),
+        rect(20, 8, 34, 44, "#17507d", 3), *[path(f"M{37 - r:g} 34a{r} {r * 1.25:g} 0 0 1 {2 * r} 0v{6 - r / 4:g}", stroke="#5fb4ea", w=1.3) for r in (3, 6.4, 9.8, 13.2)],
+        label(37, 76, "R307", 6, "#aab0b6"),
+        pins=[("TX", "role:rx"), ("RX", "role:tx"), ("GND", "gnd"), ("VCC", "3v3")], inks=("#e2b21d", "#2f9a55", "#33373b", "#d6281e"))  # fmt: skip
+    d["fingerprint"] = finger
+    d["linky"] = _wired(
+        84, 116, rect(2, 0, 80, 112, "#c4d600", 6), rect(6, 4, 72, 60, "#eef0e4", 4), rect(14, 12, 56, 22, "#a9b89a", 1.5),
+        label(42, 27, "012345", 11, "#2a3024", weight=600), label(42, 45, "Linky", 9, "#5c6a00", weight=700),
+        disc(66, 54, 2, "#d6281e"), rect(10, 70, 64, 18, "#9dab00", 3), terminals(25, 73, 3, 11, "#5c6a00"),
+        *[label(30.5 + i * 11, 95.6, t, 4.8, "#3d4600") for i, t in enumerate(("I1", "I2", "A"))],
+        label(42, 105, "TIC + optocoupleur", 5, "#3d4600"),
+        pins=[("VCC", "3v3"), ("RX", "role:rx"), ("GND", "gnd")], inks=("#d6281e", "#e2b21d", "#33373b"))  # fmt: skip
+    return d
 
 
 def _breadboard() -> Drawing:

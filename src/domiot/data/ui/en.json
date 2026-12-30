@@ -10,6 +10,7 @@
   "son": "Sound",
   "radio": "Radio and badges",
   "energie": "Power supply",
+  "composants": "Electronics",
   "montage": "Assembly"
  },
  "parts": {
@@ -612,6 +613,108 @@
    "text": "Water level of a tank",
    "group": "contacts",
    "words": "reservoir"
+  },
+  "transistor": {
+   "name": "Transistor",
+   "text": "As a switch: 2N2222, BC547…",
+   "group": "composants",
+   "words": "npn pnp mosfet 2n2222 bc547 s8050 2n7000 switch"
+  },
+  "resistor": {
+   "name": "Resistor",
+   "text": "In series before a LED",
+   "group": "composants",
+   "words": "ohm limit current"
+  },
+  "shift_register": {
+   "name": "74HC595 shift register",
+   "text": "Eight outputs for three pins",
+   "group": "composants",
+   "words": "shift expander outputs logic chip"
+  },
+  "mcp23017": {
+   "name": "MCP23017",
+   "text": "Sixteen more pins, on I2C",
+   "group": "composants",
+   "words": "expander pins inputs outputs gpio"
+  },
+  "pcf8574": {
+   "name": "PCF8574",
+   "text": "Eight more pins, on I2C",
+   "group": "composants",
+   "words": "expander pins inputs outputs gpio"
+  },
+  "pca9685": {
+   "name": "PCA9685",
+   "text": "Sixteen servos or LEDs, on I2C",
+   "group": "composants",
+   "words": "pwm servo dimmer expander"
+  },
+  "ads1115": {
+   "name": "ADS1115",
+   "text": "Four analog inputs, on I2C",
+   "group": "composants",
+   "words": "converter adc 16 bits voltage"
+  },
+  "seven_segment": {
+   "name": "7-segment display",
+   "text": "1 to 4 digits, driven directly",
+   "group": "ecrans",
+   "words": "digits counter clock led"
+  },
+  "ds3231": {
+   "name": "DS3231 clock",
+   "text": "Precise, with its battery",
+   "group": "energie",
+   "words": "time date rtc real time"
+  },
+  "sht40": {
+   "name": "SHT40",
+   "text": "Temperature, humidity",
+   "group": "air",
+   "words": "thermometer sensirion"
+  },
+  "bme680": {
+   "name": "BME680",
+   "text": "Air, pressure and gas",
+   "group": "air",
+   "words": "thermometer humidity pressure voc air quality"
+  },
+  "vl53l0x": {
+   "name": "VL53L0X laser distance",
+   "text": "Up to 2 m",
+   "group": "meteo",
+   "words": "distance tof range laser level"
+  },
+  "ld2410": {
+   "name": "LD2410 presence radar",
+   "text": "Sees even someone who stays still",
+   "group": "meteo",
+   "words": "motion human mmwave radar"
+  },
+  "fingerprint": {
+   "name": "Fingerprint reader",
+   "text": "R307, AS608",
+   "group": "radio",
+   "words": "finger biometric lock access"
+  },
+  "linky": {
+   "name": "Linky meter",
+   "text": "TIC output (French electricity meter)",
+   "group": "energie",
+   "words": "electricity consumption teleinfo tic"
+  },
+  "lm2596": {
+   "name": "LM2596 converter",
+   "text": "Steps the voltage down",
+   "group": "energie",
+   "words": "buck regulator supply 12 v"
+  },
+  "mt3608": {
+   "name": "MT3608 converter",
+   "text": "Steps the voltage up",
+   "group": "energie",
+   "words": "boost regulator supply 5 v"
   }
  },
  "params": {
@@ -681,7 +784,7 @@
   ],
   "kind": [
    "Model",
-   "Active: it beeps by itself. Passive: it plays the frequency it receives."
+   "Active buzzer: it beeps on its own; passive: it plays the frequency it gets. NPN or N-channel transistor: it conducts while the pin is high; PNP or P-channel: while it is low."
   ],
   "r_top": [
    "Top resistor",
@@ -870,6 +973,38 @@
   "full_pulse": [
    "Pulse at full speed",
    ""
+  ],
+  "value": [
+   "Value",
+   "For example 330 ohm."
+  ],
+  "output": [
+   "Output voltage",
+   "What the module's screw is set to."
+  ],
+  "clean_air": [
+   "Resistance in clean air",
+   "It falls when there is gas."
+  ],
+  "distance": [
+   "Distance of the person",
+   "For example 2 m."
+  ],
+  "fingers": [
+   "Known fingers",
+   "One a line: name: number in the reader, 1 to 127."
+  ],
+  "mode": [
+   "Mode",
+   "Historic: how the meter is delivered. Standard: ask your supplier for it."
+  ],
+  "subscribed": [
+   "Subscribed current",
+   "In amperes, from the contract."
+  ],
+  "index": [
+   "Index at the start",
+   "What the meter has already counted."
   ]
  },
  "values": {
@@ -890,7 +1025,13 @@
   "active": "active",
   "passive": "passive",
   "battery": "the battery",
-  "fixed": "a fixed value"
+  "fixed": "a fixed value",
+  "npn": "NPN",
+  "pnp": "PNP",
+  "nmos": "N-channel MOSFET",
+  "pmos": "P-channel MOSFET",
+  "historic": "historic",
+  "standard": "standard"
  },
  "actions": {
   "open": [
@@ -966,12 +1107,12 @@
    "plugged in"
   ],
   "present": [
-   "Present a badge",
-   "badge"
+   "Present",
+   "presented:"
   ],
   "remove": [
-   "Take the badge away",
-   "no badge"
+   "Take away",
+   "taken away"
   ],
   "receive": [
    "Receive",
@@ -1144,6 +1285,18 @@
   "fall": [
    "Lower the water",
    "water low"
+  ],
+  "move": [
+   "Walk in front",
+   "moving"
+  ],
+  "stay": [
+   "Stay still",
+   "still"
+  ],
+  "leave": [
+   "Leave",
+   "gone"
   ]
  },
  "world": {
@@ -1226,6 +1379,15 @@
    0,
    9000,
    10,
+   0
+  ],
+  "distance": [
+   "Distance",
+   "cm",
+   100,
+   0,
+   400,
+   1,
    0
   ]
  },
@@ -1314,6 +1476,11 @@
    "z ",
    "g",
    1
+  ],
+  "distance": [
+   "",
+   "cm",
+   100
   ]
  },
  "notes": {},
@@ -1327,7 +1494,8 @@
   "rain": 0,
   "co2": 420,
   "gas": 0,
-  "power": 0
+  "power": 0,
+  "distance": 1
  },
  "guides": {
   "water_pump": {
@@ -1729,6 +1897,74 @@
   "dfplayer": {
    "use": "It plays the MP3s of a microSD card on a small speaker: music box, custom doorbell, talking toy.",
    "wiring": "A two-wire serial link, and 5 V. A 1 kΩ resistor on its RX wire removes the crackling. The files are named 0001.mp3, 0002.mp3, and so on."
+  },
+  "transistor": {
+   "use": "A small switch driven by a pin: the pin gives only a few milliamps, the transistor lets hundreds through. For a buzzer, a small motor, a bare relay or a piece of LED strip.",
+   "wiring": "The pin goes to the base (B) of an NPN through a 1 kΩ resistor, the emitter (E) to ground, and the load between its supply and the collector (C). A MOSFET is wired the same way: gate, source, drain. A PNP conducts while its pin is low. With a motor or a coil, add a diode. The simulator opens or closes it, but does not compute its gain."
+  },
+  "resistor": {
+   "use": "It limits the current. A LED must have one: without it, the LED or the pin gets damaged.",
+   "wiring": "In series, either way round, between the pin and the LED. 330 Ω suits almost always; with a larger one the LED is dimmer. The pull resistor of a button, or the divider of a battery measurement, need not be drawn: they are settings of these parts."
+  },
+  "shift_register": {
+   "use": "Eight outputs with three pins of the board: LEDs, relays or a 7-segment display. In a chain, two registers give sixteen with the same three pins.",
+   "wiring": "DS takes the data, SH the clock, ST shows it all. MR goes to 3.3 V and OE to ground, or nothing lights up. For a chain: Q7S goes to the DS of the next one, SH and ST are shared. Each LED keeps its resistor, and the whole chip gives no more than 70 mA."
+  },
+  "mcp23017": {
+   "use": "Sixteen more pins with the two I2C wires, each an input or an output: many buttons, LEDs or relays on a small board. Up to eight modules on the same wires.",
+   "wiring": "3.3 V, ground, SDA and SCL. A0, A1 and A2 choose the address. On the plan, pull a wire from one of its pins to a LED or a button. A button goes between the pin and ground (pull \"to 3V3\"). It does not read voltages: take an ADS1115 for that."
+  },
+  "pcf8574": {
+   "use": "Eight more pins with the two I2C wires, inputs or outputs. Simpler and cheaper than the MCP23017; it is also the one on the back of LCD 1602 screens.",
+   "wiring": "3.3 V, ground, SDA and SCL. Its outputs pull hard to ground but hardly to 3.3 V: a LED goes between 3.3 V and the pin, with its \"active when low\" setting. A button goes between the pin and ground. The PCF8574A version answers from 0x38."
+  },
+  "pca9685": {
+   "use": "Sixteen servos or dimmable LEDs with the two I2C wires. It makes the signal on its own: the board stays free. For a robot, a jointed arm, the shutters of a model house.",
+   "wiring": "3.3 V, ground, SDA and SCL for the chip. The servos are fed by the V+ terminals, with a 5 V supply of their own: count 500 mA for each servo under strain. OE stays free or goes to ground."
+  },
+  "ads1115": {
+   "use": "Four precise analog inputs (16 bits) with the two I2C wires. Useful when the board has too few, or when its own are not precise enough.",
+   "wiring": "Feed it with 3.3 V, like the board: its inputs take no more than its supply. The ADDR leg chooses the address. On the plan, pull a wire from an input (A0 to A3) to a potentiometer or an analog sensor."
+  },
+  "seven_segment": {
+   "use": "Bright digits that one reads from afar: counter, timer, thermometer. Driven directly, it takes many pins; a 74HC595 shift register saves some.",
+   "wiring": "One pin and one 330 Ω resistor for each segment (A to G, and DP for the point). With a single digit, its common leg goes to ground (cathode) or to 3.3 V (anode). With several, wire D1 to D4 too: the program lights the digits in turn, too fast for the eye. The \"Common\" setting must match your display."
+  },
+  "sht40": {
+   "use": "Temperature and humidity, with a good precision (0.2 °C) and very little current. The successor of the SHT31, for an indoor station or an object on a battery.",
+   "wiring": "3.3 V, ground, SDA and SCL. Its address depends on the version of the chip: almost always 0x44. Keep it away from the board, which warms up and spoils the reading."
+  },
+  "bme680": {
+   "use": "Temperature, humidity, pressure and gas with a single module. The resistance of its gas part falls when the air gets loaded: cooking, solvents, a stuffy room.",
+   "wiring": "3.3 V, ground, SDA and SCL. The address is 0x77, or 0x76 with SDO to ground. A real sensor needs a day or two to warm up before its gas reading settles, and it heats itself a little: its temperature is a degree or two too high."
+  },
+  "vl53l0x": {
+   "use": "The distance to an object, by laser, from 3 cm to 2 m: level of a tank, a car in the garage, a hand in front of a dispenser.",
+   "wiring": "3.3 V, ground, SDA and SCL; XSHUT and GPIO stay free. It gets it wrong behind a window, on a black surface and in full sun. Two modules have the same address: one of them must then be kept off by XSHUT at start-up."
+  },
+  "ld2410": {
+   "use": "A radar that detects a person even sitting still, whom a PIR sensor forgets. To keep the light on in an office or a bathroom.",
+   "wiring": "It is fed with 5 V but talks at 3.3 V: TX of the module to RX of the board, and RX to TX. Its OUT output is enough if you only want \"someone or nobody\". It sees through plaster and wood: set its range, or it reacts to the next room. It is too fast (256000 baud) for an Arduino Uno: use OUT there."
+  },
+  "fingerprint": {
+   "use": "It recognises a finger among those it was taught, and sends the board nothing but its number: lock, safe, starting a machine.",
+   "wiring": "A serial link: TX of the reader to RX of the board, and RX to TX. Check the voltage of yours: 3.3 V for most, 5 V for others. The fingers are taught with the library's \"enroll\" program and stay in the reader. For a front door, keep a key."
+  },
+  "ds3231": {
+   "use": "It keeps the date and time while the board is off, within a minute or two a year. Better than the DS1307. It also gives the temperature of the chip.",
+   "wiring": "Four wires: 3.3 V, ground, SDA and SCL. Many ZS-042 modules charge their cell: with a CR2032, which cannot be recharged, feed them with 3.3 V and not 5 V."
+  },
+  "linky": {
+   "use": "The consumption of the whole house, given by the French electricity meter itself, without touching the electrical panel: power at the moment and index. To follow your spending or shed a heater.",
+   "wiring": "The meter's I1 and I2 terminals, made for this, give a modulated signal: it takes an optocoupler (SFH620A, with a 1.2 kΩ resistor) or a small \"teleinfo\" module, whose output goes to RX. One wire is enough: the board listens and sends nothing. The historic mode is the original one; the standard mode must be requested from the electricity supplier."
+  },
+  "lm2596": {
+   "use": "It steps a voltage down without wasting it as heat: 12 V from a power supply or a car battery to the board's 5 V or 3.3 V.",
+   "wiring": "Set the screw with nothing connected, with a multimeter, BEFORE wiring the board: it often arrives set far too high. The input must be at least 1.2 V above the output. It draws about 5 mA even with nothing behind it: not ideal for an object that sleeps on a battery."
+  },
+  "mt3608": {
+   "use": "It steps a voltage up: the 3.7 V of a battery become 5 V for a LED strip or a relay, or 12 V for a small solenoid valve.",
+   "wiring": "Set the screw with nothing connected, with a multimeter, before wiring the rest (it often takes some twenty turns before anything moves). For 1 A at 5 V, it draws almost 1.5 A from the battery: beyond that, it heats up and cuts out."
   }
  }
 }

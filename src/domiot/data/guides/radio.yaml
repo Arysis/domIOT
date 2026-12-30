@@ -281,3 +281,38 @@ rf_receiver:
     part: {codes: {prise: "000101010001010101010100"}}
     events: [{at: 5s, do: essai.receive_prise}]
     serial: ["essai : code 1381716"]
+fingerprint:
+  use: >-
+    Il reconnaît un doigt parmi ceux qu'on lui a appris, sans rien envoyer à la carte que son
+    numéro : serrure, coffre, démarrage d'une machine.
+  wiring: >-
+    Une liaison série : TX du lecteur sur RX de la carte, et RX sur TX. Vérifie la tension du tien :
+    3,3 V pour la plupart, 5 V pour d'autres. Les doigts s'apprennent avec le programme « enroll » de
+    la bibliothèque et restent dans le lecteur. Pour une porte d'entrée, garde une clé.
+  code:
+    libraries: [adafruit/Adafruit Fingerprint Sensor Library@^2.1.3]
+    includes: [HardwareSerial.h, Adafruit_Fingerprint.h]
+    globals: |
+      // Les broches de la carte : son RX va sur le TX du lecteur
+      const int RX_$ID = $pin_rx, TX_$ID = $pin_tx;
+      HardwareSerial serie_$id($uart);
+      Adafruit_Fingerprint $id(&serie_$id);
+      bool pose_$id = false;  // un doigt est posé
+      unsigned long lecture_$id = 0;
+    setup: |
+      serie_$id.begin(57600, SERIAL_8N1, RX_$ID, TX_$ID);
+      if (!$id.verifyPassword()) Serial.println("$id : lecteur introuvable");
+    loop: |
+      if (millis() - lecture_$id >= 200) {
+        lecture_$id = millis();
+        bool doigt_$id = $id.getImage() == FINGERPRINT_OK;
+        if (doigt_$id && !pose_$id && $id.image2Tz() == FINGERPRINT_OK) {
+          if ($id.fingerSearch() == FINGERPRINT_OK) Serial.printf("$id : doigt %d reconnu\n", (int)$id.fingerID);
+          else Serial.println("$id : doigt inconnu");
+        }
+        pose_$id = doigt_$id;
+      }
+  test:
+    part: {fingers: {alice: 3}}
+    events: [{at: 8s, do: essai.present_alice, for: 2s}, {at: 16s, do: essai.present_unknown, for: 2s}]
+    serial: ["essai : doigt 3 reconnu", "essai : doigt inconnu"]

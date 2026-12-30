@@ -198,6 +198,7 @@ def test_every_part_and_board_has_its_drawing_and_its_pins() -> None:
         want = {f"role:{r.rstrip('?')}" for r in t["roles"]} | {f"port:{p}" for p in t["ports"]}
         if t["pin"] != "none":
             want.add("pin")
+        want |= {f"out:{o}" for o in t["outputs"] + t["channels"]}
         if t["bus"] == "i2c":
             want |= {"bus:sda", "bus:scl"}
         if t["bus"] == "spi":
