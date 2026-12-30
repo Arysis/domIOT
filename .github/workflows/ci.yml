@@ -91,6 +91,9 @@ jobs:
       - name: The cables of the plan, arranged with the mouse
         timeout-minutes: 10
         run: python3 tests/e2e/studio_cables.py --screenshot editor/cables.png
+      - name: Several parts moved together, and a cable's end pulled to another pin
+        timeout-minutes: 10
+        run: python3 tests/e2e/studio_moves.py --screenshot editor/moves.png
       - name: The studio installs the tools ahead and says what a build is doing
         timeout-minutes: 10
         run: |

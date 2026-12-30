@@ -84,14 +84,29 @@ function partUnder(e, found) {
   return node ? node.dataset.node : null;
 }
 
+// Its end near a point, "from" or "to": the pin there can be changed. The supply cables that
+// draw themselves only change of pin on the board
+const END = 12;
+const canPull = (item, end) => item.w.kind !== "supply" || (end === "to" && item.to.kind === "rail");
+
+function endAt(item, p) {
+  const far = (end) => Math.hypot(item[end].x - p.x, item[end].y - p.y);
+  const end = far("from") < far("to") ? "from" : "to";
+  // The middle of a short stretch still bends it
+  const [a, b] = end === "from" ? item.points : item.points.slice(-2);
+  const reach = item.curved ? END : Math.min(END, .45 * Math.hypot(a[0] - b[0], a[1] - b[1]));
+  return far(end) <= reach && canPull(item, end) ? end : null;
+}
+
 let hovered = "";
 
 function hoverCable(e) {
-  let found = e ? cableAt(svgPoint(e)) : null;
+  const at = e && svgPoint(e);
+  let found = e ? cableAt(at) : null;
   if (found && partUnder(e, found)) { e.target.style.cursor = "move"; found = null; }
   if (found) {
     const [a, b] = [found.item.points[found.segment], found.item.points[found.segment + 1]];
-    e.target.style.cursor = found.item.curved ? "move" : near(a[0], b[0]) ? "ew-resize" : near(a[1], b[1]) ? "ns-resize" : "move";
+    e.target.style.cursor = endAt(found.item, at) ? "crosshair" : found.item.curved ? "move" : near(a[0], b[0]) ? "ew-resize" : near(a[1], b[1]) ? "ns-resize" : "move";
   }
   const key = found ? found.key : "";
   if (key === hovered) return;
@@ -202,6 +217,11 @@ function cableDown(e) {
   const at = svgPoint(e);
   const found = cableAt(at);
   const { key, segment } = found;
+  if (multi(e)) {
+    const grab = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.matches(".grab"));
+    if (grab) startMove(e, grab.closest("[data-node]").dataset.node);
+    return;  // else the plan draws a frame
+  }
   const node = partUnder(e, found);
   const select = () => {
     e.stopPropagation();
@@ -211,8 +231,10 @@ function cableDown(e) {
   };
   const under = holeAt(at, 2.5);  // a cable passes over the holes of its column
   if (under && !isSelected(key)) { startWire(e, holeConn(under), select); return; }
-  if (node) { startMove(e, node, { kind: "part", id: node.slice(5) }); return; }
+  if (node) { startMove(e, node); return; }
+  const end = endAt(found.item, at);
   select();
+  if (end) { pullEnd(e, key, end, () => { if (twice(key)) addPoint(key, segment, at); }); return; }
   dragCable(e, () => takeSegment(key, segment, at), () => { if (twice(key)) addPoint(key, segment, at); });
 }
 
@@ -252,6 +274,28 @@ function drawPoints(layer) {
   });
 }
 
+// Its two ends, to pull them to another pin
+function drawEnds(layer) {
+  if (runActive || !selected || selected.kind !== "wire") return;
+  const key = selected.wire.key;
+  const item = drawn.get(key);
+  for (const end of ["from", "to"]) {
+    if (!item || !canPull(item, end)) continue;
+    const { x, y } = item[end];
+    const g = el("g", { class: "cable-end" }, layer);
+    g.dataset.end = end;
+    el("circle", { cx: x, cy: y, r: 4.6 }, g);
+    el("circle", { cx: x, cy: y, r: 7, class: "hit" }, g);
+    el("title", {}, g).textContent = T("Tire ce bout jusqu'à une autre broche");
+    g.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      $("canvas").focus();
+      pullEnd(e, key, end);
+    });
+  }
+}
+
 // --- Its settings ------------------------------------------------------------------------
 
 function cableForm(form) {
@@ -261,8 +305,7 @@ function cableForm(form) {
   $("form-title").textContent = T("Câble");
   $("form-kind").textContent = "";
   if (!item) return;
-  const rail = (c) => (c.net ? `${c.node.slice(5)} (${c.net.toUpperCase()})` : label(c));
-  form.append(make("p", { class: "wide" }, `${rail(item.from)} → ${rail(item.to)}`));
+  form.append(make("p", { class: "wide" }, `${nameOf(item.from)} → ${nameOf(item.to)}`));
   if (runActive) return;
   const row = make("div", { class: "wide swatches", role: "group" });
   row.setAttribute("aria-label", T("Couleur du câble"));
@@ -279,8 +322,8 @@ function cableForm(form) {
     row.append(b);
   }
   form.append(row, make("p", { class: "wide muted" }, w.kind === "supply"
-    ? T("Ce câble d'alimentation se pose tout seul. Tire dessus ou sur ses points pour le ranger ; un double-clic ajoute ou retire un point.")
-    : T("Tire sur le câble ou sur ses points pour le ranger ; un double-clic ajoute ou retire un point.")));
+    ? T("Ce câble d'alimentation se pose tout seul. Tire dessus ou sur ses points pour le ranger, ou sur son bout pour choisir une autre broche de la carte ; un double-clic ajoute ou retire un point.")
+    : T("Tire sur le câble ou sur ses points pour le ranger, ou sur un de ses bouts pour changer de broche ; un double-clic ajoute ou retire un point.")));
   const buttons = make("div", { class: "wide bar" });
   if (selected.point !== undefined) {
     const b = make("button", { type: "button", id: "point-remove" }, T("Retirer ce point"));
@@ -303,7 +346,8 @@ function cableForm(form) {
 
 // From a pin, either the button stays down until the other pin, or a click takes the cable,
 // each click on the plan puts a point and a click on the other pin ends it.
-let pulling = null;  // {conn, points, target, hole, waiting}
+// An end of a cable that is there already is pulled the same way: `end` says which (pullEnd).
+let pulling = null;  // {conn, points, target, hole, waiting, end}
 
 function aim(e) {
   const { conn } = pulling;
@@ -314,18 +358,19 @@ function aim(e) {
   pulling.target = g && g.dataset.conn !== conn.key ? g : null;
   if (pulling.target) pulling.target.classList.add("target");
   // Under a part too, when it is exactly there
-  pulling.hole = !g && under && conn.kind !== "power" ? holeAt(at, under.closest(".breadboard, .wire-hit, .supply-hit") ? 7 : 3) : null;
+  pulling.hole = !g && under && conn.kind !== "power" && !(pulling.end && ["power", "supply"].includes(pulling.end.w.kind)) ? holeAt(at, under.closest(".breadboard, .wire-hit, .supply-hit") ? 7 : 3) : null;
   if (pulling.hole === conn.key) pulling.hole = null;
   const other = pulledTo();
   const last = pulling.points[pulling.points.length - 1] || [conn.x, conn.y];
   const end = other ? [other.x, other.y] : pulling.waiting ? [magnet(at.x, [last[0]]), magnet(at.y, [last[1]])] : [at.x, at.y];
   $("drag-wire").setAttribute("d", `M${[[conn.x, conn.y], ...pulling.points, ...(other ? elbow(pulling.points, other) : []), end].map((p) => p.join(" ")).join("L")}`);
-  pulling.said = other ? `${label(conn)} → ${label(other)}`
+  pulling.said = other ? `${nameOf(conn)} → ${nameOf(other)}${pulling.end ? pulling.end.note(other) : ""}`
     : pulling.waiting ? T`${label(conn)} : clique sur la broche d'arrivée. Un clic à côté pose un point, Échap annule.` : "";
   showHint();
   return end;
 }
 
+const nameOf = (c) => (c.net ? `${c.node.slice(5)} (${c.net.toUpperCase()})` : label(c));
 const pulledTo = () => (pulling.hole ? holeConn(pulling.hole) : pulling.target ? conns.get(pulling.target.dataset.conn) : null);
 
 // The last corner before the pin: the cable arrives straight
@@ -338,6 +383,7 @@ function elbow(points, to) {
 function letGo() {
   if (!pulling) return;
   if (pulling.target) pulling.target.classList.remove("target");
+  for (const path of $("wires").querySelectorAll(".pulled")) path.classList.remove("pulled");
   pulling = null;
   $("drag-wire").setAttribute("d", "");
   $("canvas").classList.remove("wiring");
@@ -345,14 +391,20 @@ function letGo() {
   showHint();
 }
 
+const plain = (k) => k.replace(/#\d+$/, "");
+
+// The key of the last cable drawn between two connectors
+function cableBetween(one, other) {
+  return [...drawn.keys()].reverse().find((k) => {
+    const { w } = drawn.get(k);
+    return [[w.a, w.b], [w.b, w.a]].some(([a, b]) => a && plain(a) === plain(one.key) && plain(b) === plain(other.key));
+  });
+}
+
 function join(conn, other, points) {
   if (!wireUp(conn, other)) return;
   draw();
-  const plain = (k) => k.replace(/#\d+$/, "");
-  const key = [...drawn.keys()].reverse().find((k) => {
-    const { w } = drawn.get(k);
-    return [[w.a, w.b], [w.b, w.a]].some(([a, b]) => a && plain(a) === plain(conn.key) && plain(b) === plain(other.key));
-  });
+  const key = cableBetween(conn, other);
   if (key && points.length) {
     const { from } = drawn.get(key);
     const look = ownPoints(key);
@@ -419,4 +471,129 @@ function pullDown(e) {
     if (!moved) pulling.points.push(aim(ev));
   };
   window.addEventListener("pointerup", up, { once: true });
+}
+
+// --- Pulling one of its ends to another pin ----------------------------------------------
+
+// Whether a pin can take this end, the other one staying on `fixed`
+function takes(w, fixed, c) {
+  if (w.kind === "supply") return c.kind === "rail" && c.rail === fixed.net;
+  return fits(fixed, c);
+}
+
+function pullEnd(e, key, end, click = () => {}) {
+  const item = drawn.get(key);
+  const [fixed, old] = end === "to" ? [item.from, item.to] : [item.to, item.from];
+  let begun = false;
+  follow(e, (ev) => {
+    if (!begun) {
+      if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 4) return;
+      begun = true;
+      lastClick.key = "";
+      fail("");
+      if (locked()) return;
+      const corners = item.curved ? [] : item.points.slice(1, -1);
+      if (end === "from") corners.reverse();
+      // The bus is one line: its other parts go to the new pin too
+      const shared = item.w.kind === "bus" && end === "to" && project.parts.filter((p) => p.bus === partById(item.w.part).bus).length > 1;
+      const note = (c) => (shared && c.kind === "board" && c.key !== old.key ? T(", avec les autres composants du bus") : "");
+      pulling = { conn: fixed, points: corners, target: null, hole: null, waiting: false, end: { w: item.w, note } };
+      $("canvas").classList.add("wiring");
+      busy(true);
+      for (const c of conns.values()) c.g.classList.toggle("can", takes(item.w, fixed, c));
+      for (const hit of $("wires").querySelectorAll(".wire")) if (hit.dataset.key === key || hit.matches(".glow")) hit.classList.add("pulled");
+    }
+    if (pulling) aim(ev);
+  }, (ev) => {
+    if (!begun) { click(); return; }
+    if (!pulling) return;
+    const other = pulledTo();
+    letGo();
+    if (other && ev.type === "pointerup") moveEnd(key, end, other);
+  });
+}
+
+function moveEnd(key, end, other) {
+  const { w, from, to } = drawn.get(key);
+  const [fixed, old] = end === "to" ? [from, to] : [to, from];
+  if (other.key === old.key) return;
+  if (w.kind === "supply" && !takes(w, fixed, other)) {
+    fail(T`Ce câble d'alimentation va sur une broche ${fixed.net.toUpperCase()} de la carte.`);
+    return;
+  }
+  // Another pin of the same supply: only the drawing changes
+  if (w.kind !== "jumper" && old.kind === "rail" && other.kind === "rail" && old.rail === other.rail) {
+    keepLook(key, key, old, other);
+    (layout.wires[key] = layout.wires[key] || {}).rail = other.key;
+    cableChanged();
+    return;
+  }
+  const before = snapshot();
+  const partners = w.kind === "bus" ? project.parts.filter((p) => p.bus === partById(w.part).bus).map((p) => p.id) : [];
+  if (!rewire(w, fixed, other)) { putBack(before); draw(); showForm(); return; }
+  draw();
+  // The other cables of a bus that changed of pin
+  for (const id of end === "to" && other.kind === "board" ? partners : []) {
+    const pin = `part:${id}:bus:${w.role}`;
+    if (id !== w.part) keepLook(`${pin}|${old.key}`, `${pin}|${other.key}`, old, other);
+  }
+  const now = cableBetween(fixed, other);
+  if (now) {
+    keepLook(key, now, old, other, plain(drawn.get(now)[end].key) !== plain(other.key));
+    selected = { kind: "wire", wire: drawn.get(now).w };
+  } else selected = null;  // in the holes of a breadboard: no cable to draw
+  changed();
+  showForm();
+}
+
+// A cable whose end went from `old` to `other` keeps its colour, and its way when it reaches
+// the new pin from the same side; `turned`: it is now drawn from its other end
+function keepLook(key, now, old, other, turned = false) {
+  const look = layout.wires[key];
+  if (!look) return;
+  delete layout.wires[key];
+  if (old.side !== other.side || (old.edge || "") !== (other.edge || "")) for (const k of ["points", "from", "to"]) delete look[k];
+  if (look.points && turned) {
+    look.points.reverse();
+    [look.from, look.to] = [look.to, look.from];
+  }
+  delete look.rail;
+  if (other.kind === "rail") look.rail = other.key;
+  layout.wires[now] = look;
+}
+
+// What the project says of a cable, with one end on another pin
+function rewire(w, fixed, other) {
+  if (w.kind === "jumper" && (fixed.kind === "hole" || other.kind === "hole")) {
+    if (other.kind === "power") return wireUp(fixed, other);  // says why not
+    layout.jumpers[w.jumper] = [fixed.key, other.key];
+    syncNets();
+    return true;
+  }
+  // From the part's pin, a new wire takes the old one's place
+  if (w.part && fixed.owner === w.part && other.kind !== "hole") return wireUp(fixed, other);
+  const bus = w.kind === "bus" ? partById(w.part).bus : null;
+  const link = w.power !== undefined ? project.power[w.power] : null;
+  if (bus) leaveLine(w, other.kind === "partbus" && other.owner !== w.part); else unwire(w);
+  if (!wireUp(fixed, other)) return false;
+  if (link) project.power.splice(w.power, 0, { ...link, ...project.power.pop() });
+  if (bus) dropEmptyBus(bus);
+  return true;
+}
+
+// One line of the bus leaves the part, its others stay where they are. When the bus goes on
+// without it, the part has its own with what is left
+function leaveLine(w, goesOn) {
+  const part = partById(w.part);
+  const bus = part.bus;
+  const alone = project.parts.filter((p) => p.bus === bus).length === 1;
+  const left = { ...project.buses[bus] };
+  delete left[w.role];
+  const any = busRoles(left.type).some((r) => left[r]);
+  if (alone && !goesOn) {
+    project.buses[bus] = left;
+    if (any) return;
+  }
+  delete part.bus;
+  if (any) { part.bus = freshId(bus); project.buses[part.bus] = left; } else if (!goesOn) dropEmptyBus(bus);
 }

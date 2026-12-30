@@ -73,6 +73,7 @@ PAGES = {
     "/send.js": ("send.js", "text/javascript; charset=utf-8"),
     "/flash.js": ("flash.js", "text/javascript; charset=utf-8"),
     "/esptool.js": ("esptool.js", "text/javascript; charset=utf-8"),
+    "/group.js": ("group.js", "text/javascript; charset=utf-8"),
     "/account.js": ("account.js", "text/javascript; charset=utf-8"),
     "/lang.js": ("lang.js", "text/javascript; charset=utf-8"),
     "/fr.js": ("fr.js", "text/javascript; charset=utf-8"),
