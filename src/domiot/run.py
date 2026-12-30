@@ -700,7 +700,10 @@ def _run(opts: Options, the_plan: _Plan, log: Log) -> int:
     )
     if opts.api:
         player.api = control.Server(
-            inbox, [log.folder / control.FILE, opts.project / ".domiot" / control.FILE], ui=opts.ui
+            inbox,
+            # The run's own last: who waits for it finds the project's there too
+            [opts.project / ".domiot" / control.FILE, log.folder / control.FILE],
+            ui=opts.ui,
         )
         log.listeners.append(player.api.event)
     try:
