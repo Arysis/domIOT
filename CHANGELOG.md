@@ -33,6 +33,13 @@ project files or the API, and says so here).
   button that sums up how to use the plan. The cables of the selected part stand out from
   the others, and the settings no longer cover the part they are about.
 
+- In the studio, several parts at once: draw a frame around them with Shift held (or with the
+  toolbar's button), or Shift and click each one. They move, are duplicated and are deleted
+  together, with their breadboard or from hole to hole. Ctrl+A takes everything.
+- A cable's end is pulled to another pin: a GPIO, another part, a hole of the breadboard, or
+  another GND or 3V3 of the board for a supply. The cable keeps its colour, and `domiot.yaml`
+  follows.
+
 ### Changed
 
 - **License: AGPL-3.0** instead of Apache-2.0 (ADR 0021). The examples and the files of a

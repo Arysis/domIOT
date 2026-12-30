@@ -20,7 +20,7 @@ let header = "";           // comment lines at the top of domiot.yaml, kept as t
 let layout = freshLayout();
 let issues = [];
 let dirty = false;         // the drawing is not saved
-let selected = null;       // {kind: "part", id} | {kind: "wire", wire} | {kind: "board"}
+let selected = null;       // {kind: "part", id} | {kind: "wire", wire} | {kind: "board"} | {kind: "group", keys} (group.js)
 let checking = null;       // debounce timer
 let checkSeq = 0;
 let conns = new Map();     // connector key -> connector, filled by draw()
@@ -853,7 +853,7 @@ function afterFiles(r) {
     savedProject = JSON.stringify([project, header]);
     current = snapshot();
     dirty = false;
-    if (selected && selected.kind === "part" && !partById(selected.id)) selected = null;
+    dropMissing();
     $("name").value = project.name || "";
     fillBoards();
     draw();
@@ -1047,19 +1047,24 @@ function changed() {
 function undo() { step(past, future); }
 function redo() { step(future, past); }
 
-function step(from, to) {
-  if (!from.length || locked()) return;
-  letGo();
-  to.push(current);
-  const back = JSON.parse(from.pop());
+// The drawing as a snapshot has it
+function putBack(text) {
+  const back = JSON.parse(text);
   ({ project, header } = back);
   layout.nodes = back.nodes;
   layout.jumpers = back.jumpers;
   layout.wires = back.wires;
   throughBoard = netWires();
+}
+
+function step(from, to) {
+  if (!from.length || locked()) return;
+  letGo();
+  to.push(current);
+  putBack(from.pop());
   current = snapshot();
   showSteps();
-  if (selected && selected.kind === "part" && !partById(selected.id)) selected = null;
+  dropMissing();
   if (selected && selected.kind === "wire") selected = null;
   $("name").value = project.name || "";
   fillBoards();
@@ -1181,36 +1186,39 @@ function removeSelected() {
   if (!selected || selected.kind === "board" || locked()) return;
   if (selected.point !== undefined) { removePoint(selected.wire.key, selected.point); return; }
   if (selected.kind === "wire" && selected.wire.kind === "supply") { fail(T("Ce câble d'alimentation se pose tout seul : il part avec son composant.")); return; }
-  if (selected.kind === "part") removePart(selected.id);
-  else if (selected.kind === "breadboard") removeBreadboard(selected.id);
-  else unwire(selected.wire);
+  if (selected.kind === "wire") unwire(selected.wire);
+  // The board stays: a project always has one
+  for (const key of chosen()) if (isPart(key)) removePart(key.slice(5)); else if (isBreadboard(key)) removeBreadboard(key);
   selected = null;
   showForm();
   changed();
 }
 
-// The same part again, with its settings: its pins are still to wire
+// The same parts again, with their settings, below: their pins are still to wire
 function copySelected() {
-  if (!selected || selected.kind !== "part" || locked()) return;
-  const from = partById(selected.id);
-  const { pin, pins, through, ...rest } = structuredClone(from);
-  const part = { ...rest, id: freshId(from.id.replace(/_\d+$/, "")) };
-  const there = layout.nodes[`part:${from.id}`];
-  const { w, h } = sizeOf(`part:${from.id}`);
-  const at = { ...there, x: snap(there.x + 24), y: snap(there.y + h + 48) };
+  const from = chosen().filter(isPart);
+  if (!from.length || locked()) return;
+  const boxes = from.map((k) => ({ ...layout.nodes[k], ...sizeOf(k) }));
+  const down = Math.max(...boxes.map((b) => b.y + b.h)) - Math.min(...boxes.map((b) => b.y)) + 48;
+  const at = boxes.map((b) => ({ x: snap(b.x + 24), y: snap(b.y + down), w: b.w, h: b.h }));
   const taken = () => Object.entries(layout.nodes).some(([k, n]) => {
     const s = sizeOf(k);
-    return s && at.x < n.x + s.w + 8 && n.x < at.x + w + 8 && at.y < n.y + s.h + 24 && n.y < at.y + h + 24;
+    return s && at.some((a) => a.x < n.x + s.w + 8 && n.x < a.x + a.w + 8 && a.y < n.y + s.h + 24 && n.y < a.y + a.h + 24);
   });
-  while (taken()) at.y += 24;
-  project.parts.push(part);
-  layout.nodes[`part:${part.id}`] = at;
-  selected = { kind: "part", id: part.id };
+  while (taken()) for (const a of at) a.y += 24;
+  const copies = from.map((key, i) => {
+    const { pin, pins, through, ...rest } = structuredClone(partById(key.slice(5)));
+    const part = { ...rest, id: freshId(rest.id.replace(/_\d+$/, "")) };
+    project.parts.push(part);
+    layout.nodes[`part:${part.id}`] = { ...layout.nodes[key], x: at[i].x, y: at[i].y };
+    return `part:${part.id}`;
+  });
+  choose(copies);
   fail("");
   syncNets();
   changed();
   showForm();
-  reveal(`part:${part.id}`);
+  reveal(copies[copies.length - 1]);
 }
 
 // The arrows move what is selected; one Ctrl+Z takes back the whole move
@@ -1218,14 +1226,11 @@ let nudging = false;
 
 function nudge(key) {
   const [dx, dy] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[key];
-  const at = selected.kind === "board" ? "board" : selected.kind === "breadboard" ? selected.id : `part:${selected.id}`;
-  const n = layout.nodes[at];
-  const part = selected.kind === "part" ? partById(selected.id) : null;
-  const inHoles = part && [...nets().plugged.keys()].some((leg) => leg.startsWith(`${at}:`));
+  const keys = chosen();
+  const inBoard = pluggedIn();
+  const inHoles = keys.find((k) => inBoard.has(k) && !keys.includes(inBoard.get(k)));
   const by = inHoles ? PITCH : 8;
-  const [x, y] = part ? plug(part, n.x + dx * by, n.y + dy * by) : [n.x + dx * by, n.y + dy * by];
-  for (const c of selected.kind === "breadboard" ? pluggedIn(at) : []) { c.x += x - n.x; c.y += y - n.y; }
-  n.x = x; n.y = y;
+  mover(keys, inHoles || keys[0])(dx * by, dy * by);
   nudging = true;
   draw();
 }
@@ -1233,8 +1238,7 @@ function nudge(key) {
 function nudged() {
   if (!nudging) return;
   nudging = false;
-  if (breadboards().length && selected && selected.kind !== "board") { fail(""); syncNets(); changed(); showForm(); }
-  else { remember(); dirty = true; showState(); }
+  placed(chosen());
 }
 
 function turnSelected() {
@@ -1571,14 +1575,14 @@ function drawBoard(layers) {
   const b = board();
   const s = shape(project.board, 0);
   const p = layout.nodes.board;
-  const g = el("g", { class: `node board${selected && selected.kind === "board" ? " selected" : ""}`, transform: `translate(${p.x},${p.y})` }, layers.nodes);
+  const g = el("g", { class: `node board${isChosen("board") ? " selected" : ""}`, transform: `translate(${p.x},${p.y})` }, layers.nodes);
   g.dataset.node = "board";
   if (s.art.plain) {
     el("rect", { class: "box", width: s.w, height: s.h, rx: 4 }, g);
     el("text", { x: s.w / 2, y: s.h / 2 + 3, "text-anchor": "middle" }, g).textContent = project.board || T("carte ?");
   } else g.append(picture("board", `/art/${project.board}.svg`, s.w, s.h));
   el("rect", { class: "frame", x: -4, y: -4, width: s.w + 8, height: s.h + 8, rx: 5 }, g);
-  grab(g, "board", s, { kind: "board" });
+  grab(g, "board", s);
   const seen = {};
   for (const pin of s.pins) {
     if (s.art.plain || !pin.to) continue;
@@ -1619,8 +1623,7 @@ function drawPart(layers, part, bad, supplies) {
   const key = `part:${part.id}`;
   const p = layout.nodes[key];
   const s = shape(part.type, p.r || 0);
-  const on = selected && selected.kind === "part" && selected.id === part.id;
-  const g = el("g", { class: `node${on ? " selected" : ""}${bad ? " issue" : ""}${HANDS.has(part.type) ? " press" : ""}`, transform: `translate(${p.x},${p.y})` }, layers.nodes);
+  const g = el("g", { class: `node${isChosen(key) ? " selected" : ""}${bad ? " issue" : ""}${HANDS.has(part.type) ? " press" : ""}`, transform: `translate(${p.x},${p.y})` }, layers.nodes);
   g.dataset.node = key;
   const inside = el("g", { transform: s.move }, g);
   if (s.art.plain) {
@@ -1628,7 +1631,7 @@ function drawPart(layers, part, bad, supplies) {
     el("text", { x: s.w / 2, y: s.h / 2 + 3, "text-anchor": "middle" }, g).textContent = part.type;
   } else drawLook(inside, part, s.art);
   el("rect", { class: "frame", x: -4, y: -4, width: s.w + 8, height: s.h + 8, rx: 5 }, g);
-  grab(g, key, s, { kind: "part", id: part.id });
+  grab(g, key, s);
   for (const [i, pin] of pinKeys(part).entries()) {
     if (!pin.to || unusedRow(part, pin)) continue;
     const at = { x: p.x + pin.x, y: p.y + pin.y, side: pin.side, node: key, box: { x: p.x, y: p.y, w: s.w, h: s.h } };
@@ -1856,12 +1859,12 @@ function drawTag(layer, part, p, s, key) {
   t.textContent = part.id;
   if (where) el("tspan", { class: "on-pin", dx: 4 }, t).textContent = where;
   if (now) el("text", { x: 6, y: 21, class: "live" }, g).textContent = now;
-  g.addEventListener("pointerdown", (e) => startMove(e, key, { kind: "part", id: part.id }));
+  g.addEventListener("pointerdown", (e) => startMove(e, key));
 }
 
-function grab(g, key, s, select) {
+function grab(g, key, s) {
   const r = el("rect", { class: "grab", width: s.w, height: s.h, fill: "transparent" }, g);
-  r.addEventListener("pointerdown", (e) => startMove(e, key, select));
+  r.addEventListener("pointerdown", (e) => startMove(e, key));
 }
 
 // --- The wires' way: straight lines with round corners, side by side along the board ----
@@ -1892,7 +1895,10 @@ function drawWires(layers, supplies) {
   for (const w of wires()) {
     if (inBoard.get(w.a) === w.b) { used.add(w.a); used.add(w.b); continue; }  // in the holes
     const from = conns.get(w.a);
-    const to = conns.get(w.b);
+    let to = conns.get(w.b);
+    // The pin the person put it on, among those of the same supply
+    const kept = conns.get((layout.wires[`${w.a}|${w.b}`] || {}).rail);
+    if (kept && to && to.kind === "rail" && kept.rail === to.rail) to = kept;
     if (!from || !to) continue;  // a pin the board doesn't have: the problems list says so
     used.add(w.a); used.add(w.b);
     const pin = to.kind === "board" ? to.pin : null;
@@ -1958,15 +1964,16 @@ function drawWires(layers, supplies) {
     hit.addEventListener("pointerleave", () => hoverCable(null));
   }
   drawPoints(layers.tags);
+  drawEnds(layers.tags);
   for (const conn of conns.values()) conn.g.classList.toggle("free", !used.has(conn.key) && !["board", "rail", "out"].includes(conn.kind));
 }
 
-// Which cables are the selected part's, to show them among the others; null: no part selected
+// Which cables are the selected parts', to show them among the others; null: no part selected
 function partCables(found) {
-  if (!selected || selected.kind !== "part") return null;
-  const node = `part:${selected.id}`;
-  const nets = new Set([...found.plugged.keys()].filter((leg) => leg.startsWith(`${node}:`)).map((leg) => found.of(leg)));
-  return ({ w, from, to }) => from.node === node || to.node === node || (w.kind === "jumper" && nets.has(found.of(w.a)));
+  const nodes = chosen().filter(isPart);
+  if (!nodes.length) return null;
+  const nets = new Set([...found.plugged.keys()].filter((leg) => nodes.some((n) => leg.startsWith(`${n}:`))).map((leg) => found.of(leg)));
+  return ({ w, from, to }) => nodes.includes(from.node) || nodes.includes(to.node) || (w.kind === "jumper" && nets.has(found.of(w.a)));
 }
 
 function routes(list, box) {
@@ -2174,44 +2181,39 @@ function handle(e, key, part) {
   if (hand) follow(e, (ev) => { if (hand.move) hand.move(onDrawing(ev)); }, () => { if (hand.up) hand.up(); });
 }
 
-function startMove(e, key, select) {
+function startMove(e, key) {
   e.stopPropagation();
   $("canvas").focus();
   closePicker();
-  const part = select.kind === "part" ? partById(select.id) : null;
+  const part = isPart(key) ? partById(key.slice(5)) : null;
   // During a run, a press on the drawn button is a press on the button: no settings open.
   // Its name still opens them
   if (runActive && part && HANDS.has(part.type) && e.currentTarget.classList.contains("grab")) {
     if (e.button === 0) handle(e, key, part);
     return;
   }
-  const again = selected && selected.kind === select.kind && selected.id === select.id;
-  selected = select;
-  if (!again) showForm();
-  if (runActive) {
-    draw();
-    return;
-  }
-  const p = layout.nodes[key];
-  const from = svgPoint(e);
-  const at = { x: p.x, y: p.y };
-  const carried = select.kind === "breadboard" ? pluggedIn(key) : [];
-  let moved = false;
+  const adding = multi(e);
+  // The parts are on them: from there, a frame
+  if (adding && !part) { startFrame(e, key); return; }
+  let click = null;
+  if (isChosen(key)) {
+    if (adding) click = () => choose(toggled(key)); else if (selected.kind === "group") click = () => choose([key]);
+  } else { choose(adding ? toggled(key) : [key]); showForm(); }
   draw();
+  if (runActive) return;
+  const keys = chosen();
+  const from = svgPoint(e);
+  const move = mover(keys, key);
+  let moved = false;
   follow(e, (ev) => {
     const now = svgPoint(ev);
-    const to = [at.x + now.x - from.x, at.y + now.y - from.y];
-    const [x, y] = part ? plug(part, ...to) : to.map(snap);
-    if (x === p.x && y === p.y) return;
-    for (const n of carried) { n.x += x - p.x; n.y += y - p.y; }
-    p.x = x; p.y = y;
+    if (!move(now.x - from.x, now.y - from.y)) return;
     moved = true;
     busy(true);
     draw();
   }, () => {
     busy(false);
-    if (moved && breadboards().length && select.kind !== "board") { fail(""); syncNets(); changed(); showForm(); }
-    else if (moved) { remember(); dirty = true; showState(); placeForm(); }
+    if (moved) placed(keys); else if (click) { click(); draw(); showForm(); }
   });
 }
 
@@ -2230,6 +2232,7 @@ const fingers = new Map();  // two fingers zoom, one moves the plan
 
 function startPan(e) {
   if (e.button !== 0) return;
+  if (multi(e) && !pulling) { startFrame(e); return; }
   $("canvas").focus({ preventScroll: true });
   closePicker();
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -2425,11 +2428,11 @@ function placeForm() {
   const sheet = $("sheet").getBoundingClientRect();
   const onScreen = ([x1, y1], [x2, y2]) => [sheet.left + (Math.min(x1, x2) - v.x) * v.zoom, sheet.top + (Math.min(y1, y2) - v.y) * v.zoom,
     sheet.left + (Math.max(x1, x2) - v.x) * v.zoom, sheet.top + (Math.max(y1, y2) - v.y) * v.zoom];
-  const key = { board: "board", breadboard: selected.id, part: `part:${selected.id}` }[selected.kind];
-  const n = key && layout.nodes[key];
   const cable = selected.kind === "wire" ? drawn.get(selected.wire.key) : null;
-  const pieces = n ? [onScreen([n.x, n.y - 22], [n.x + sizeOf(key).w, n.y + sizeOf(key).h])]
-    : cable ? cable.points.slice(1).map((p, i) => onScreen(cable.points[i], p)) : [];
+  const pieces = cable ? cable.points.slice(1).map((p, i) => onScreen(cable.points[i], p)) : chosen().map((key) => {
+    const n = layout.nodes[key];
+    return onScreen([n.x, n.y - 22], [n.x + sizeOf(key).w, n.y + sizeOf(key).h]);
+  });
   const hidden = () => {
     const r = box.getBoundingClientRect();
     return pieces.reduce((sum, [x1, y1, x2, y2]) => {
@@ -2454,10 +2457,11 @@ function fillForm() {
   const form = $("form");
   form.replaceChildren();
   sliders = sliders.filter((s) => s.box !== form);
+  if (project) dropMissing();
   const part = selected && selected.kind === "part" ? partById(selected.id) : null;
-  if (selected && selected.kind === "part" && !part) selected = null;
   $("inspector").hidden = !selected;
-  $("turn").hidden = $("copy").hidden = !part || runActive;
+  $("turn").hidden = !part || runActive;
+  $("copy").hidden = !chosen().some(isPart) || runActive;
   $("remove").hidden = !selected || selected.kind === "board" || runActive || (selected.kind === "wire" && selected.wire.kind === "supply");
   if (!selected) return;
   if (selected.kind === "board") return boardForm(form);
@@ -2469,6 +2473,7 @@ function fillForm() {
     return;
   }
   if (selected.kind === "wire") return cableForm(form);
+  if (selected.kind === "group") return groupForm(form);
   const t = type(part);
   $("form-title").textContent = part.id;
   $("form-kind").textContent = `${named(part.type).name}, ${named(part.type).text.replace(/^\p{Lu}(?=\p{Ll}|[ '])/u, (c) => c.toLowerCase())}`;
@@ -2709,7 +2714,12 @@ async function startRun() {
 }
 
 function setRunning(on) {
-  if (on) letGo();
+  if (on) {
+    letGo();
+    setPicking(false);
+    if (selected && selected.kind === "group") selected = null;
+  }
+  $("pick").hidden = on;
   if (on && !runActive) {
     for (const id of ["events", "ha", "serial", "build"]) $(id).replaceChildren();
     coming.clear(); 
@@ -3221,12 +3231,13 @@ function keys(e) {
   if (ctrl && e.key === "Enter") { e.preventDefault(); if (runActive) stopRun(); else startRun(); return; }
   if (at.closest(".cm-editor")) return;  // Escape and the rest are the editor's
   if (e.key === "Escape" && pulling) { letGo(); return; }
-  if (e.key === "Escape") { closePicker(); selected = null; showForm(); draw(); return; }
+  if (e.key === "Escape") { closePicker(); setPicking(false); selected = null; showForm(); draw(); return; }
   if (typing) return;
   if ($("keys-box").open) return;
   const key = e.key.toLowerCase();
   if (ctrl && key === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
   if (ctrl && key === "y") { e.preventDefault(); redo(); }
+  if (ctrl && key === "a") { e.preventDefault(); chooseAll(); }
   if (ctrl && key === "d") { e.preventDefault(); copySelected(); }
   if (ctrl || e.altKey) return;
   if ((e.key === "Delete" || e.key === "Backspace") && selected) { e.preventDefault(); removeSelected(); }
@@ -3249,7 +3260,7 @@ function setup() {
   canvas.addEventListener("pointerdown", pullDown, true);
   canvas.addEventListener("pointerdown", startPan);
   canvas.addEventListener("pointermove", (e) => { if (pulling && pulling.waiting) aim(e); });
-  canvas.addEventListener("contextmenu", (e) => { if (pulling) { e.preventDefault(); letGo(); } });
+  canvas.addEventListener("contextmenu", (e) => { if (pulling) { e.preventDefault(); letGo(); } else if (e.ctrlKey) e.preventDefault(); });  // a Mac's Ctrl+click
   canvas.addEventListener("wheel", (e) => { e.preventDefault(); if (project) zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1, e); }, { passive: false });
   canvas.addEventListener("dragover", (e) => e.preventDefault());
   canvas.addEventListener("drop", (e) => {
@@ -3319,6 +3330,7 @@ function setup() {
   on("undo", "click", undo);
   on("redo", "click", redo);
   on("copy", "click", copySelected);
+  on("pick", "click", () => setPicking(!picking));
   on("help", "click", () => $("keys-box").showModal());
   on("ahead-arduino", "click", () => installTools("arduino"));
   on("ahead-esphome", "click", () => installTools("esphome"));

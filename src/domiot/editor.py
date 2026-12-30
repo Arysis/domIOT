@@ -68,6 +68,7 @@ PAGES = {
     "/codemirror.js": ("codemirror.js", "text/javascript; charset=utf-8"),
     "/breadboard.js": ("breadboard.js", "text/javascript; charset=utf-8"),
     "/cables.js": ("cables.js", "text/javascript; charset=utf-8"),
+    "/group.js": ("group.js", "text/javascript; charset=utf-8"),
     "/account.js": ("account.js", "text/javascript; charset=utf-8"),
     "/lang.js": ("lang.js", "text/javascript; charset=utf-8"),
     "/fr.js": ("fr.js", "text/javascript; charset=utf-8"),
