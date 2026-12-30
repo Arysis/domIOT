@@ -46,55 +46,55 @@
   "own": {
     "avr": {
       "repository": "Arysis/domIOT",
-      "tag": "domiot-avr-2",
-      "commit": "9a2113862c04b5b12cf51a60942d1dc3440c8e3f",
+      "tag": "domiot-avr-3",
+      "commit": "a270bb3a75d7abebc03ef1eda8159cebeb6ecf0f",
       "assets": {
         "linux-arm64": {
-          "name": "domiot-avr-2-aarch64-linux-gnu.tar.xz",
-          "sha256": "994a04575285da73fb7beacdc6558e67064708851070e7c06059d29f7a5ff6d1"
+          "name": "domiot-avr-3-aarch64-linux-gnu.tar.xz",
+          "sha256": "2f7143223fafdecd714a26bbb0e3632f9c17b026e18b441fcc2c709687e74329"
         },
         "linux-x86_64": {
-          "name": "domiot-avr-2-x86_64-linux-gnu.tar.xz",
-          "sha256": "872f2864b7e1df1bfcafb1f3084bdd86ef379205d0b1a3e0068ae36544c887b6"
+          "name": "domiot-avr-3-x86_64-linux-gnu.tar.xz",
+          "sha256": "bcbcf1a72bbce2e731eda1663985423d9d080dd7c72d64b4253b1124bb2c59ea"
         },
         "macos-arm64": {
-          "name": "domiot-avr-2-universal-apple-darwin.tar.xz",
-          "sha256": "e1f50c7d526a772628cf907b8e79e3d498977f3e5d98e5f5a86c79f90a43e53b"
+          "name": "domiot-avr-3-universal-apple-darwin.tar.xz",
+          "sha256": "8b718ef05b2b80ac9bbb29f799ef41570f1f08960ba4acbf0a1275044ec959d7"
         },
         "macos-x86_64": {
-          "name": "domiot-avr-2-universal-apple-darwin.tar.xz",
-          "sha256": "e1f50c7d526a772628cf907b8e79e3d498977f3e5d98e5f5a86c79f90a43e53b"
+          "name": "domiot-avr-3-universal-apple-darwin.tar.xz",
+          "sha256": "8b718ef05b2b80ac9bbb29f799ef41570f1f08960ba4acbf0a1275044ec959d7"
         },
         "windows-x86_64": {
-          "name": "domiot-avr-2-x86_64-w64-mingw32.tar.xz",
-          "sha256": "f06982b9278bb87810c7f986014030cef2ccb28938ee55a5735a02f91ced43b6"
+          "name": "domiot-avr-3-x86_64-w64-mingw32.tar.xz",
+          "sha256": "c931396c0bba043044656d0897db3427a03b4b5a6deb8751316f426b15542f68"
         }
       }
     },
     "rp2040": {
       "repository": "Arysis/domIOT",
-      "tag": "domiot-rp2040-1",
-      "commit": "9a2113862c04b5b12cf51a60942d1dc3440c8e3f",
+      "tag": "domiot-rp2040-2",
+      "commit": "a270bb3a75d7abebc03ef1eda8159cebeb6ecf0f",
       "assets": {
         "linux-arm64": {
-          "name": "domiot-rp2040-1-aarch64-linux-gnu.tar.xz",
-          "sha256": "efa48cc9027fe0163fecc0e387c4c58c765f42f64cac8c34cd7b02e9ff7a24d6"
+          "name": "domiot-rp2040-2-aarch64-linux-gnu.tar.xz",
+          "sha256": "a50acad0ccbb2cd4e3c67b2ec6eba5034298c2becf718dcc4e6ca1cd0c761f6d"
         },
         "linux-x86_64": {
-          "name": "domiot-rp2040-1-x86_64-linux-gnu.tar.xz",
-          "sha256": "e8b23610a6d9fda8f4294606a80470e333d3fa6d2c57a8d981e71618b7d99e3a"
+          "name": "domiot-rp2040-2-x86_64-linux-gnu.tar.xz",
+          "sha256": "a78734a4d59c52626559959a8dd65cacd0a9931077ed34f4cb3c61cdfbef388e"
         },
         "macos-arm64": {
-          "name": "domiot-rp2040-1-universal-apple-darwin.tar.xz",
-          "sha256": "199d7273af82d233ca4a84093122bce0fa6e64a313735cbd0fc935a0e807fc7a"
+          "name": "domiot-rp2040-2-universal-apple-darwin.tar.xz",
+          "sha256": "81a63264aab0d3d6c20236716b6574e5201bf48c412e900fcba203d7de1209e0"
         },
         "macos-x86_64": {
-          "name": "domiot-rp2040-1-universal-apple-darwin.tar.xz",
-          "sha256": "199d7273af82d233ca4a84093122bce0fa6e64a313735cbd0fc935a0e807fc7a"
+          "name": "domiot-rp2040-2-universal-apple-darwin.tar.xz",
+          "sha256": "81a63264aab0d3d6c20236716b6574e5201bf48c412e900fcba203d7de1209e0"
         },
         "windows-x86_64": {
-          "name": "domiot-rp2040-1-x86_64-w64-mingw32.tar.xz",
-          "sha256": "143df67efa5b27c066b4a2338ac7caa9ddba4b50f71035cb949a3e16fa6ff272"
+          "name": "domiot-rp2040-2-x86_64-w64-mingw32.tar.xz",
+          "sha256": "fdaf668b17506ee3945576311c15353b7c364e77427bdf057d0cd5c792db9af4"
         }
       }
     }
