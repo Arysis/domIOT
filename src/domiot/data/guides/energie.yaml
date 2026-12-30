@@ -348,7 +348,7 @@ sct013:
         float somme_$id = 0, carres_$id = 0;
         long mesures_$id = 0;
         while (millis() - lecture_$id < 200) {  // sans s'arrêter, pendant dix périodes du secteur
-          float ecart_$id = analogReadMilliVolts(BROCHE_$ID) - ${supply*500};  // autour du milieu, en mV
+          float ecart_$id = (float)analogReadMilliVolts(BROCHE_$ID) - ${supply*500};  // autour du milieu, en mV
           somme_$id += ecart_$id;
           carres_$id += ecart_$id * ecart_$id;
           mesures_$id++;
