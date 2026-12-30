@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from domiot import catalogue, sending, yaml12
+from domiot import catalogue, esp8266, sending, yaml12
 from domiot.newproject import create
 from domiot.project import check_project
 
@@ -151,6 +151,12 @@ def _built(folder: Path, env: str, parts: dict[int, bytes], suffix: str = ".bin"
 def _app(chip_id: int, entry: int = 0x40380000) -> bytes:
     head = b"\xe9\x01\x02\x20" + entry.to_bytes(4, "little") + bytes(4)
     return head + chip_id.to_bytes(2, "little") + bytes(50)
+
+
+def test_an_example_takes_what_the_libraries_have_on_an_esp8266() -> None:
+    board = catalogue.boards()["nodemcu-v2"]
+    text = esp8266.sketch("Adafruit_ILI9341 tft(&SPI, 5, 4, -1);\n", board)  # DC, CS
+    assert text == "Adafruit_ILI9341 tft(4, 5, -1);\n"
 
 
 def test_what_is_written_and_where(tmp_path: Path) -> None:
