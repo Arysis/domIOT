@@ -16,7 +16,7 @@ concurrency:
 env:
   # DomIOT-qemu commit whose emulator runs the end-to-end tests: the commit of the
   # pre-release pinned in src/domiot/data/emulator.json (tools/pin_emulator.py sets both)
-  QEMU_REF: 4faf4d11da78f5de6b077650fc2b74049f6765c4
+  QEMU_REF: 413e1bf6dd01bb1bd6f6bb6a88aa34e6f55f4fac
 
 jobs:
   python:
