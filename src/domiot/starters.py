@@ -14,15 +14,25 @@ from .yamltext import header_of, patch
 # By chip: the pins left by the new project's button and LED, and those of its buses. On an
 # ESP32, any of them reads a voltage; an Arduino has its own for that (ANALOG), and only some
 # of the others dim a LED or interrupt the chip: D3 does both
-_ARDUINO = ["D3", "D5", "D6", "D9", "D2", "D4", "D10"]
+_ARDUINO = ["D3", "D5", "D6", "D9", "D2", "D4", "D10", "D11", "D12"]
 FREE = {
-    "c3": ["GPIO4", "GPIO1", "GPIO5", "GPIO0"],
-    "s3": ["GPIO6", "GPIO7", "GPIO15", "GPIO16"],
-    "esp32": ["GPIO32", "GPIO33", "GPIO25", "GPIO26"],
+    "c3": ["GPIO4", "GPIO1", "GPIO5", "GPIO0", "GPIO6", "GPIO7", "GPIO18", "GPIO19"],
+    "s3": ["GPIO6", "GPIO7", "GPIO15", "GPIO16", "GPIO17", "GPIO18", "GPIO21", "GPIO1", "GPIO2"],
+    "esp32": [
+        "GPIO32",
+        "GPIO33",
+        "GPIO25",
+        "GPIO26",
+        "GPIO4",
+        "GPIO16",
+        "GPIO17",
+        "GPIO23",
+        "GPIO5",
+    ],
     "uno": _ARDUINO,
     "nano": _ARDUINO,
     "mega": _ARDUINO,
-    "pico": ["GPIO6", "GPIO7", "GPIO10", "GPIO11", "GPIO12", "GPIO13", "GPIO2"],
+    "pico": ["GPIO6", "GPIO7", "GPIO10", "GPIO11", "GPIO12", "GPIO13", "GPIO2", "GPIO8", "GPIO9"],
 }
 FREE["esp8266"] = ["GPIO13", "GPIO4", "GPIO5", "GPIO2", "GPIO0", "GPIO16", "GPIO15"]
 ANALOG = {chip: ["A0", "A1", "A2", "A3"] for chip in ("uno", "nano", "mega")}
@@ -79,10 +89,11 @@ def wire(pid: str, kind: str, chip: str, project: dict[str, Any], free: FreePins
         }
     board = catalogue.boards()[newproject.TEMPLATES[chip].board]
     if "uart" in spec.params and (own := board.uarts.get(spec.params["uart"].get("default"))):
-        part["pins"] = dict(own)  # a Mega's serial ports have their own pins
+        # A Mega's serial ports have their own pins; a part that only talks takes one
+        part["pins"] = {role: pin for role, pin in own.items() if role in spec.roles}
     if "uart" in spec.params and board.units:
         able = board.units["uart"][spec.params["uart"].get("default")]
-        part["pins"] = {role: pins[0] for role, pins in able.items()}
+        part["pins"] = {role: pins[0] for role, pins in able.items() if role in spec.roles}
     if "uart" in spec.params and not board.has_uart(spec.params["uart"].get("default", 1)):
         part["uart"] = 1
     if spec.bus:

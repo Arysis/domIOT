@@ -12,8 +12,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from . import catalogue
-from .parts import Env, OutputPart, model
+from . import catalogue, wiring
+from .parts import Env, OutputPart, UartPart, model
 
 
 class OutputError(Exception):
@@ -29,9 +29,6 @@ def rmt_symbols(words: bytes) -> list[tuple[int, int, int, int]]:
     return symbols
 
 
-SWITCHED_HZ = 1000.0  # a load only looks at the duty
-
-
 def _gpios(mask: int) -> list[int]:
     return [g for g in range(mask.bit_length()) if mask >> g & 1]
 
@@ -39,6 +36,7 @@ def _gpios(mask: int) -> list[int]:
 class Outputs:
     def __init__(self, project: dict, env: Env):
         types = catalogue.part_types()
+        by_id = {str(p.get("id")): p for p in project.get("parts") or []}
         self.board = catalogue.board_of(project)
         self.parts: list[OutputPart] = []
         for part in project.get("parts") or []:
@@ -52,7 +50,7 @@ class Outputs:
             ):
                 continue
             if catalogue.feeds(part):
-                part = {**part, "active": "high"}  # powered or not: no level to turn around
+                part = self._behind(part, by_id)
             try:
                 self.parts.append(model(part_type.model)(part, env))  # type: ignore[arg-type]
             except (ValueError, ImportError) as exc:
@@ -63,18 +61,50 @@ class Outputs:
                 self.by_gpio.setdefault(gpio, []).append((p, role))
         # (a switch's id, its output) -> the loads on it (ADR 0023)
         self.loads: dict[tuple[str, str], list[tuple[OutputPart, str]]] = {}
-        switches = {p.id: p for p in self.parts}
         for p in self.parts:
             for role, (name, output) in catalogue.feeds(p.part).items():
-                if name in switches:
-                    output = output or types[switches[name].type].outputs[0]
+                switch = types.get(str(by_id.get(name, {}).get("type")))
+                if switch is not None and switch.outputs:
+                    output = output or switch.outputs[0]
                     self.loads.setdefault((name, output), []).append((p, role))
+        self.given: dict[tuple[str, str], tuple[float, float]] = {}  # what each last gave
         self._feed_loads(0, self.parts)  # what a relay at rest feeds (nc)
         self.shown = {p.id: p.text() for p in self.parts}
+        # The UART parts that the board cannot talk to, too fast for its SoftwareSerial
+        self.deaf = {
+            p.id
+            for p in self.parts
+            if isinstance(p, UartPart) and not wiring.heard(p.part, self.board)
+        }
         self.sent: dict[str, dict[str, Any]] = {}  # UART device -> the tables last sent
 
     def __bool__(self) -> bool:
         return bool(self.parts)
+
+    @staticmethod
+    def _behind(part: dict, by_id: dict[str, dict]) -> dict:
+        """The part as its feeder makes it: a relay or a transistor gives it its supply or
+        not, so no level is turned around; a shift register gives it a level, as a GPIO
+        would (ADR 0029). A resistor in front of a LED is its series resistor."""
+        types = catalogue.part_types()
+        part = dict(part)
+        name = next(iter(catalogue.feeds(part).values()))[0]
+        seen = set()
+        while name in by_id and name not in seen:
+            seen.add(name)
+            feeder = by_id[name]
+            kind = types.get(str(feeder.get("type")))
+            if kind is None:
+                break
+            if kind.name != "resistor":
+                if not kind.logic:
+                    part["active"] = "high"
+                break
+            if "resistor" in types[str(part["type"])].params and "value" in feeder:
+                part.setdefault("resistor", feeder["value"])
+            behind = catalogue.feeds(feeder)
+            name = behind["pin"][0] if "pin" in behind else ""
+        return part
 
     def text(self) -> str:
         name = self.board.pin_name
@@ -103,17 +133,37 @@ class Outputs:
         return changed
 
     def _feed_loads(self, t_ns: int, switches: list[OutputPart]) -> list[OutputPart]:
-        """The loads behind these switches get what they give now; those loads."""
-        fed = []
-        for switch in dict.fromkeys(switches) if self.loads else ():
-            for output, duty in switch.feeds().items():
-                for p, role in self.loads.get((switch.id, output), ()):
-                    if 0 < duty < 100:
-                        p.pwm(t_ns, role, duty, SWITCHED_HZ)
-                    else:
-                        p.level(t_ns, role, duty >= 100)
-                    fed.append(p)
+        """The loads behind these switches get what they give now, and what those loads
+        feed in their turn; those loads."""
+        fed: list[OutputPart] = []
+        ahead = list(dict.fromkeys(switches)) if self.loads else []
+        while ahead and len(fed) < 1000:  # domiot check refuses a loop
+            switch = ahead.pop(0)
+            hit = self._give(t_ns, switch.id, switch.feeds(), switch.feed_hz)
+            fed += hit
+            ahead += dict.fromkeys(hit)
         return fed
+
+    def _give(self, t_ns: int, switch: str, feeds: dict[str, float], hz: float) -> list[OutputPart]:
+        """The loads of a switch whose output changed."""
+        fed = []
+        for output, duty in feeds.items():
+            key = (switch, output)
+            if key not in self.loads or self.given.get(key) == (duty, hz):
+                continue
+            self.given[key] = (duty, hz)
+            for p, role in self.loads[key]:
+                if 0 < duty < 100:
+                    p.pwm(t_ns, role, duty, hz)
+                else:
+                    p.level(t_ns, role, duty >= 100)
+                fed.append(p)
+        return fed
+
+    def drive(self, t_ns: int, switch: str, feeds: dict[str, float], hz: float) -> list[OutputPart]:
+        """What an I2C expander gives its outputs now (ADR 0029)."""
+        hit = self._give(t_ns, switch, feeds, hz)
+        return self._changed(hit + self._feed_loads(t_ns, hit))
 
     def pin(self, t_ns: int, gpio: int, high: bool) -> list[OutputPart]:
         """A GPIO level; the parts whose state a person would see change."""
@@ -141,6 +191,12 @@ class Outputs:
                 p.rmt(t_ns, role, symbols, tick_ns)
                 hit.append(p)
         return self._changed(hit)
+
+    def place(self, part_id: str, position: Any) -> None:
+        """A hand, or a person in front of it, changed what a part sees (domiot.controls)."""
+        for p in self.parts:
+            if p.id == part_id:
+                p.place(position)  # type: ignore[attr-defined]
 
     @property
     def slice_ns(self) -> int | None:
@@ -181,7 +237,8 @@ class Outputs:
 
     def terminals(self) -> list[Any]:
         """The parts on a UART, which take bytes and send keys (the Minitel)."""
-        return [p for p in self.parts if hasattr(p, "receive") and hasattr(p, "uart")]
+        spoken = [p for p in self.parts if hasattr(p, "receive") and hasattr(p, "uart")]
+        return [p for p in spoken if p.id not in self.deaf]
 
     def raw_uarts(self) -> list[int]:
         return sorted({p.uart for p in self.terminals()})

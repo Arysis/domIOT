@@ -269,3 +269,66 @@ bmp180:
   test:
     world: {temperature: 21.5 degC, pressure: 1005 hPa}
     serial: ["essai : 21\\.5 °C, 100[45]\\.\\d hPa"]
+sht40:
+  use: >-
+    La température et l'humidité, avec une bonne précision (0,2 °C) et très peu de courant. Le
+    successeur du SHT31, pour une station intérieure ou un objet sur batterie.
+  wiring: >-
+    3,3 V, masse, SDA et SCL. Son adresse dépend de la version de la puce : presque toujours 0x44.
+    Éloigne-le de la carte, qui chauffe et fausse la mesure.
+  code:
+    includes: [Wire.h]
+    globals: |
+      unsigned long lecture_$id = 0;
+      bool mesure_$id = false;  // une mesure est en cours
+    setup: |
+      $begin_bus
+    loop: |
+      if (!mesure_$id && millis() - lecture_$id >= 2000) {
+        lecture_$id = millis();
+        $wire.beginTransmission($address);
+        $wire.write(0xFD);  // mesure précise : prête 10 ms plus tard
+        mesure_$id = $wire.endTransmission() == 0;
+        if (!mesure_$id) Serial.println("$id : SHT40 introuvable");
+      }
+      if (mesure_$id && millis() - lecture_$id >= 10) {
+        mesure_$id = false;
+        byte octets_$id[6];  // température, contrôle, humidité, contrôle
+        $wire.requestFrom($address, 6);
+        for (byte& octet : octets_$id) octet = $wire.read();
+        float degres_$id = -45 + 175.0 * (octets_$id[0] * 256.0 + octets_$id[1]) / 65535;
+        float humidite_$id = -6 + 125.0 * (octets_$id[3] * 256.0 + octets_$id[4]) / 65535;
+        Serial.printf("$id : %.1f °C, %.0f %%\n", degres_$id, humidite_$id);
+      }
+  test:
+    world: {temperature: 21.5 degC, humidity: 60 %}
+    serial: ["essai : 21\\.5 °C, 60 %"]
+bme680:
+  use: >-
+    Température, humidité, pression et gaz avec un seul module. La résistance de sa partie gaz
+    baisse quand l'air se charge : cuisine, solvants, pièce mal aérée.
+  wiring: >-
+    3,3 V, masse, SDA et SCL. L'adresse est 0x77, ou 0x76 si SDO va à la masse. Un vrai capteur
+    demande un ou deux jours de chauffe avant une mesure de gaz stable, et il se réchauffe un peu :
+    sa température est trop haute d'un degré ou deux.
+  code:
+    libraries: [adafruit/Adafruit BME680 Library@^2.0.5]
+    includes: [Wire.h, Adafruit_BME680.h]
+    globals: |
+      Adafruit_BME680 $id(&$wire);
+      unsigned long lecture_$id = 0;
+    setup: |
+      $begin_bus
+      if (!$id.begin($address)) Serial.println("$id : BME680 introuvable");
+      $id.setGasHeater(320, 150);  // 320 °C pendant 150 ms
+    loop: |
+      if (millis() - lecture_$id >= 3000) {
+        lecture_$id = millis();
+        if ($id.performReading()) {
+          Serial.printf("$id : %.1f °C, %.0f %%, ", $id.temperature, $id.humidity);
+          Serial.printf("%.0f hPa, gaz %.0f kohm\n", $id.pressure / 100.0, $id.gas_resistance / 1000.0);
+        }
+      }
+  test:
+    world: {temperature: 21.5 degC, humidity: 60 %, pressure: 1005 hPa}
+    serial: ["essai : 21\\.[456] °C, (59|60|61) %, 1005 hPa, gaz (49|50|51) kohm"]

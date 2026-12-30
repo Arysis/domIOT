@@ -601,6 +601,54 @@
             "type": "object",
             "properties": {
               "type": {
+                "const": "transistor"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_transistor"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "resistor"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_resistor"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "shift_register"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_shift_register"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
                 "const": "relay"
               }
             },
@@ -1337,6 +1385,38 @@
             "type": "object",
             "properties": {
               "type": {
+                "const": "lm2596"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_lm2596"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "mt3608"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_mt3608"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
                 "const": "ldo_ht7333"
               }
             },
@@ -1497,6 +1577,54 @@
             "type": "object",
             "properties": {
               "type": {
+                "const": "sht40"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_sht40"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "bme680"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_bme680"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "vl53l0x"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_vl53l0x"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
                 "const": "bh1750"
               }
             },
@@ -1538,6 +1666,86 @@
           },
           "then": {
             "$ref": "#/$defs/part_mpu6050"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "mcp23017"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_mcp23017"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "pcf8574"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_pcf8574"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "pca9685"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_pca9685"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "ads1115"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_ads1115"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "ds3231"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_ds3231"
           }
         },
         {
@@ -1618,6 +1826,22 @@
           },
           "then": {
             "$ref": "#/$defs/part_dht11"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "seven_segment"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_seven_segment"
           }
         },
         {
@@ -1746,6 +1970,54 @@
           },
           "then": {
             "$ref": "#/$defs/part_pzem004t"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "ld2410"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_ld2410"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "fingerprint"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_fingerprint"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "linky"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_linky"
           }
         },
         {
@@ -1884,7 +2156,6 @@
       "required": [
         "id",
         "type",
-        "pin",
         "pull"
       ],
       "properties": {
@@ -1898,6 +2169,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "pull": {
           "enum": [
@@ -1933,7 +2209,6 @@
       "required": [
         "id",
         "type",
-        "pin",
         "pull"
       ],
       "properties": {
@@ -1947,6 +2222,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "pull": {
           "enum": [
@@ -1973,7 +2253,6 @@
       "required": [
         "id",
         "type",
-        "pin",
         "pull"
       ],
       "properties": {
@@ -1987,6 +2266,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "pull": {
           "enum": [
@@ -2019,7 +2303,6 @@
       "required": [
         "id",
         "type",
-        "pin",
         "pull"
       ],
       "properties": {
@@ -2033,6 +2316,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "pull": {
           "enum": [
@@ -2167,8 +2455,7 @@
       "description": "Rotary potentiometer between 3V3 and ground, on an analog pin; set_<0 to 100> turns it.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -2181,6 +2468,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "position": {
           "type": "string",
@@ -2197,8 +2489,7 @@
       "description": "Slide potentiometer (fader) between 3V3 and ground, on an analog pin; set_<0 to 100> moves it.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -2211,6 +2502,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "position": {
           "type": "string",
@@ -2269,8 +2565,7 @@
       "description": "LED with its series resistor, on a GPIO or a PWM channel.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -2283,6 +2578,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "color": {
           "enum": [
@@ -2318,8 +2618,7 @@
       "description": "Bar of ten LEDs, each on its pin with its resistor.",
       "required": [
         "id",
-        "type",
-        "pins"
+        "type"
       ],
       "properties": {
         "id": {
@@ -2377,6 +2676,63 @@
           },
           "additionalProperties": false
         },
+        "through": {
+          "type": "object",
+          "description": "The switch that feeds a role, instead of its GPIO.",
+          "properties": {
+            "led1": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "led2": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "led3": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "led4": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "led5": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "led6": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "led7": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "led8": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "led9": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "led10": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            }
+          },
+          "additionalProperties": false
+        },
         "resistor": {
           "type": "string",
           "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
@@ -2400,8 +2756,7 @@
       "description": "RGB LED, one pin per colour, common cathode or anode.",
       "required": [
         "id",
-        "type",
-        "pins"
+        "type"
       ],
       "properties": {
         "id": {
@@ -2414,11 +2769,7 @@
         "pins": {
           "type": "object",
           "description": "One GPIO per role.",
-          "required": [
-            "red",
-            "green",
-            "blue"
-          ],
+          "required": [],
           "properties": {
             "red": {
               "type": "string",
@@ -2431,6 +2782,28 @@
             "blue": {
               "type": "string",
               "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "through": {
+          "type": "object",
+          "description": "The switch that feeds a role, instead of its GPIO.",
+          "properties": {
+            "red": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "green": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "blue": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
             }
           },
           "additionalProperties": false
@@ -2732,13 +3105,141 @@
       },
       "additionalProperties": false
     },
+    "part_transistor": {
+      "type": "object",
+      "description": "Transistor used as a switch (2N2222, BC547, S8050, 2N7000, BC557), with the load on its collector or drain.",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "transistor"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+        },
+        "kind": {
+          "enum": [
+            "npn",
+            "pnp",
+            "nmos",
+            "pmos"
+          ],
+          "default": "npn",
+          "description": "npn and nmos conduct while the pin is high, pnp and pmos while it is low."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_resistor": {
+      "type": "object",
+      "description": "Resistor in series between a pin, or what drives it, and a load; its value gives the current of the LED behind it.",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "resistor"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm).",
+          "default": "330 ohm"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_shift_register": {
+      "type": "object",
+      "description": "74HC595 shift register, eight outputs for three pins; q7s feeds the data pin of the next one.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "shift_register"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "clock",
+            "latch"
+          ],
+          "properties": {
+            "data": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "clock": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "latch": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "oe": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "through": {
+          "type": "object",
+          "description": "The switch that feeds a role, instead of its GPIO.",
+          "properties": {
+            "data": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "part_relay": {
       "type": "object",
       "description": "Relay module; its coil draws from the 5 V rail while it is on.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -2751,6 +3252,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "active": {
           "enum": [
@@ -3147,8 +3653,7 @@
       "description": "MOSFET module (IRF520, IRLZ44N, AO3400) that switches or dims a DC load on its own supply.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -3161,6 +3666,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "active": {
           "enum": [
@@ -3177,8 +3687,7 @@
       "description": "Solid state relay (SSR-25DA, G3MB-202P), silent, for a mains load.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -3191,6 +3700,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "active": {
           "enum": [
@@ -3207,8 +3721,7 @@
       "description": "Board of up to 8 relays, one pin each; most boards are active low.",
       "required": [
         "id",
-        "type",
-        "pins"
+        "type"
       ],
       "properties": {
         "id": {
@@ -3221,9 +3734,7 @@
         "pins": {
           "type": "object",
           "description": "One GPIO per role.",
-          "required": [
-            "in1"
-          ],
+          "required": [],
           "properties": {
             "in1": {
               "type": "string",
@@ -3256,6 +3767,53 @@
             "in8": {
               "type": "string",
               "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "through": {
+          "type": "object",
+          "description": "The switch that feeds a role, instead of its GPIO.",
+          "properties": {
+            "in1": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "in2": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "in3": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "in4": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "in5": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "in6": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "in7": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "in8": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
             }
           },
           "additionalProperties": false
@@ -3842,7 +4400,6 @@
       "required": [
         "id",
         "type",
-        "pin",
         "pull"
       ],
       "properties": {
@@ -3856,6 +4413,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "pull": {
           "enum": [
@@ -3890,7 +4452,6 @@
       "required": [
         "id",
         "type",
-        "pin",
         "pull"
       ],
       "properties": {
@@ -3904,6 +4465,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "pull": {
           "enum": [
@@ -3937,8 +4503,7 @@
       "description": "Hobby servo (SG90, MG90S) on a PWM channel, 50 Hz.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -3951,6 +4516,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "min_pulse": {
           "type": "string",
@@ -3974,8 +4544,7 @@
       "description": "Buzzer, active (beeps while its pin is high) or passive (plays the PWM's frequency).",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -3988,6 +4557,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
         },
         "kind": {
           "enum": [
@@ -4004,8 +4578,7 @@
       "description": "PIR motion sensor (HC-SR501, AM312); its output is high while it sees motion.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -4019,6 +4592,11 @@
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
         },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
+        },
         "wake": {
           "type": "boolean",
           "description": "The firmware wakes the chip up on this pin."
@@ -4031,8 +4609,7 @@
       "description": "Vibration switch module (SW-420); its output is high while it shakes.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -4045,6 +4622,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "active": {
           "enum": [
@@ -4064,8 +4646,7 @@
       "description": "Capacitive touch module (TTP223); its output is high while it is touched.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -4078,6 +4659,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "active": {
           "enum": [
@@ -4098,8 +4684,7 @@
       "description": "Infrared flame sensor module (KY-026, digital output); its output is low while it sees a flame.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -4112,6 +4697,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "active": {
           "enum": [
@@ -4132,7 +4722,6 @@
       "required": [
         "id",
         "type",
-        "pin",
         "pull"
       ],
       "properties": {
@@ -4146,6 +4735,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "pull": {
           "enum": [
@@ -4170,8 +4764,7 @@
       "description": "Sound sensor module (KY-038, digital output); its output is high while the noise is above its threshold.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -4184,6 +4777,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "active": {
           "enum": [
@@ -4246,8 +4844,7 @@
       "description": "Photoresistor module (GL5528 and a 10 kohm resistor to 3V3), analog output; the voltage falls as the light grows.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -4260,6 +4857,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "r10": {
           "type": "string",
@@ -4290,8 +4892,7 @@
       "description": "NTC thermistor to ground and its resistor to 3V3, analog output; the voltage falls as it gets hotter.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -4304,6 +4905,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "r25": {
           "type": "string",
@@ -4334,8 +4940,7 @@
       "description": "Capacitive soil moisture sensor (v1.2), analog output; follows the world's soil_moisture.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -4348,6 +4953,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "dry": {
           "type": "string",
@@ -4371,8 +4981,7 @@
       "description": "Rain sensor plate with its board (YL-83, FC-37), analog output; follows the world's rain.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -4385,6 +4994,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "supply": {
           "type": "string",
@@ -4401,8 +5015,7 @@
       "description": "MQ-2 smoke and LPG sensor module, analog output; follows the world's gas.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -4415,6 +5028,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "supply": {
           "type": "string",
@@ -4438,8 +5056,7 @@
       "description": "MQ-135 air quality sensor module, analog output; follows the world's co2.",
       "required": [
         "id",
-        "type",
-        "pin"
+        "type"
       ],
       "properties": {
         "id": {
@@ -4452,6 +5069,11 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "through": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+          "description": "The expander that reads it instead of a GPIO: extension.a0."
         },
         "supply": {
           "type": "string",
@@ -4607,6 +5229,56 @@
           "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
           "x-unit": "V",
           "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0.5 V).",
+          "default": "5 V"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_lm2596": {
+      "type": "object",
+      "description": "LM2596 step-down converter module (up to 40 V in, 3 A out), set to its output voltage.",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "lm2596"
+        },
+        "output": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "V",
+          "description": "What its screw is set to; the input must be 1.2 V above. In V or the same unit with another prefix, like '3.3 V' (at least 1.23 V, at most 37 V).",
+          "default": "3.3 V"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_mt3608": {
+      "type": "object",
+      "description": "MT3608 step-up converter module (2 to 24 V in, up to 28 V out), set to its output voltage.",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "mt3608"
+        },
+        "output": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "V",
+          "description": "What its screw is set to. In V or the same unit with another prefix, like '3.3 V' (at least 3 V, at most 28 V).",
           "default": "5 V"
         }
       },
@@ -4856,6 +5528,102 @@
       },
       "additionalProperties": false
     },
+    "part_sht40": {
+      "type": "object",
+      "description": "SHT40 temperature and humidity sensor (Sensirion).",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "sht40"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 68,
+          "description": "Set by the version of the chip."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_bme680": {
+      "type": "object",
+      "description": "BME680 temperature, humidity, pressure and gas sensor (Bosch); its gas resistance falls with the world's gas.",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "bme680"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 119,
+          "description": "0x77 with SDO to 3V3, 0x76 to ground."
+        },
+        "clean_air": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "Its gas resistance in clean air. In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm).",
+          "default": "50 kohm"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_vl53l0x": {
+      "type": "object",
+      "description": "VL53L0X laser distance sensor (ST), up to 2 m; it reads the world's distance.",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "vl53l0x"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 41
+        }
+      },
+      "additionalProperties": false
+    },
     "part_bh1750": {
       "type": "object",
       "description": "BH1750 ambient light sensor (Rohm).",
@@ -4941,6 +5709,155 @@
           "maximum": 127,
           "default": 104,
           "description": "0x68 with AD0 to ground, 0x69 to 3V3."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_mcp23017": {
+      "type": "object",
+      "description": "MCP23017 I/O expander, sixteen more pins (a0 to b7), inputs or outputs.",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "mcp23017"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 32,
+          "description": "0x20 plus A0, A1 x 2 and A2 x 4."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_pcf8574": {
+      "type": "object",
+      "description": "PCF8574 I/O expander, eight more pins (p0 to p7); it lights a LED wired to 3V3 and reads a contact to ground.",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "pcf8574"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 32,
+          "description": "0x20 plus A0, A1 x 2 and A2 x 4; from 0x38 for a PCF8574A."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_pca9685": {
+      "type": "object",
+      "description": "PCA9685 PWM driver, sixteen outputs (ch0 to ch15) for servos or LEDs.",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "pca9685"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 64,
+          "description": "0x40 plus the soldered pads A0 to A5."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_ads1115": {
+      "type": "object",
+      "description": "ADS1115 16-bit analog-to-digital converter, four inputs (a0 to a3) for analog parts.",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "ads1115"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 72,
+          "description": "0x48 with ADDR to ground, 0x49 to 3V3, 0x4a to SDA, 0x4b to SCL."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_ds3231": {
+      "type": "object",
+      "description": "DS3231 real-time clock (Maxim), precise, with its coin cell and a thermometer; it starts at the scenario's date and time.",
+      "required": [
+        "id",
+        "type",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "ds3231"
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the i2c bus."
+        },
+        "address": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127,
+          "default": 104
         }
       },
       "additionalProperties": false
@@ -5102,6 +6019,171 @@
         "pin": {
           "type": "string",
           "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_seven_segment": {
+      "type": "object",
+      "description": "7-segment LED display of one to four digits, one pin per segment; the digits of a larger one are lit in turn by d1 to d4.",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "seven_segment"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [],
+          "properties": {
+            "a": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "b": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "c": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "d": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "e": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "f": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "g": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "dp": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "d1": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "d2": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "d3": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "d4": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "through": {
+          "type": "object",
+          "description": "The switch that feeds a role, instead of its GPIO.",
+          "properties": {
+            "a": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "b": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "c": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "d": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "e": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "f": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "g": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "dp": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "d1": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "d2": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "d3": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            },
+            "d4": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9]+)?$",
+              "description": "The switch that feeds it instead of a GPIO: relais, relais.nc, carte.k3."
+            }
+          },
+          "additionalProperties": false
+        },
+        "common": {
+          "enum": [
+            "cathode",
+            "anode"
+          ],
+          "default": "cathode"
+        },
+        "color": {
+          "enum": [
+            "red",
+            "yellow",
+            "green",
+            "blue",
+            "white"
+          ],
+          "default": "red"
+        },
+        "resistor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "ohm",
+          "description": "Each segment's series resistor. In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm).",
+          "default": "330 ohm"
         }
       },
       "additionalProperties": false
@@ -5534,6 +6616,179 @@
           "minimum": 0.01,
           "maximum": 1,
           "default": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_ld2410": {
+      "type": "object",
+      "description": "LD2410 presence radar (Hi-Link) at 256000 baud; it also sees someone who does not move.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "ld2410"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "rx",
+            "tx"
+          ],
+          "properties": {
+            "rx": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "tx": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "out": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "uart": {
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "default": 1,
+          "description": "The UART the firmware talks to it on (UART0 carries the log)."
+        },
+        "distance": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "m",
+          "description": "How far the person is. In m or the same unit with another prefix, like '1 m' (at least 0 m, at most 8 m).",
+          "default": "2 m"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_fingerprint": {
+      "type": "object",
+      "description": "Optical fingerprint reader (R307, AS608, FPM10A) at 57600 baud; present_<name> puts a finger on it, remove takes it away.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "fingerprint"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "rx",
+            "tx"
+          ],
+          "properties": {
+            "rx": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "tx": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "uart": {
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "default": 1,
+          "description": "The UART the firmware talks to it on (UART0 carries the log)."
+        },
+        "fingers": {
+          "type": "object",
+          "description": "The fingers it knows, name: number (1 to 127), for present_<name>; present_unknown is another one."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_linky": {
+      "type": "object",
+      "description": "Customer output (TIC) of a Linky, the French electricity meter, through an optocoupler; it follows the world's power.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "linky"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "rx"
+          ],
+          "properties": {
+            "rx": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "uart": {
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "default": 1,
+          "description": "The UART the firmware talks to it on (UART0 carries the log)."
+        },
+        "mode": {
+          "enum": [
+            "historic",
+            "standard"
+          ],
+          "default": "historic",
+          "description": "historic at 1200 baud, as delivered, or standard at 9600 baud."
+        },
+        "subscribed": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 60,
+          "default": 30,
+          "description": "The current of the contract, in A."
+        },
+        "index": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "x-unit": "Wh",
+          "description": "Its index at the start. In Wh or the same unit with another prefix, like '100 Wh' (at least 0 Wh).",
+          "default": "12345 kWh"
         }
       },
       "additionalProperties": false

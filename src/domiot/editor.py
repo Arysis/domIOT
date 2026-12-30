@@ -131,7 +131,11 @@ def catalogue_data(lang: str = "fr") -> dict[str, Any]:
             "ports": dict(t.ports),
             "roles": list(t.roles),
             "outputs": list(t.outputs),
-            "load": t.load,
+            "fed": list(t.fed_roles),  # its pins that can go to another part's output
+            "signal": t.signal,
+            "logic": t.logic,
+            "reads": t.reads,
+            "channels": list(t.channels),
             "addresses": list(t.addresses),
         }
     boards = {}

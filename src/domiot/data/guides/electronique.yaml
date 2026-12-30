@@ -1,0 +1,225 @@
+# Les composants qu'on pose soi-même, et les puces qui donnent des broches de plus
+transistor:
+  use: >-
+    Un petit interrupteur commandé par une broche : elle ne donne que quelques milliampères, le
+    transistor en laisse passer des centaines. Pour un buzzer, un petit moteur, un relais nu ou un
+    bout de ruban de LED.
+  wiring: >-
+    La broche va à la base (B) d'un NPN par une résistance de 1 kΩ, l'émetteur (E) à la masse, et
+    l'appareil entre son alimentation et le collecteur (C). Un MOSFET se branche pareil : grille,
+    source, drain. Un PNP conduit à l'état bas. Avec un moteur ou une bobine, ajoute une diode.
+    Le simulateur l'ouvre ou le ferme, mais ne calcule pas son gain.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      bool conduit_$id = false;
+      unsigned long change_$id = 0;
+    setup: |
+      digitalWrite(BROCHE_$ID, $off);
+      pinMode(BROCHE_$ID, OUTPUT);
+    loop: |
+      if (millis() - change_$id >= 2000) {  // passant 2 s, bloqué 2 s
+        change_$id = millis();
+        conduit_$id = !conduit_$id;
+        digitalWrite(BROCHE_$ID, conduit_$id ? $on : $off);
+        Serial.println(conduit_$id ? "$id : passant" : "$id : bloqué");
+      }
+  test:
+    with: [{id: temoin, type: led, through: essai}]
+    serial: ["essai : passant", "essai : bloqué"]
+    output: "^on$"
+    also: {temoin: "^on$"}
+resistor:
+  use: >-
+    Elle limite le courant. Devant une LED, elle est obligatoire : sans elle, la LED ou la broche
+    s'abîme.
+  wiring: >-
+    En série, dans n'importe quel sens, entre la broche et la LED. 330 Ω convient presque
+    toujours ; plus grande, la LED éclaire moins. Pour la résistance de tirage d'un bouton, ou le
+    pont d'une mesure de batterie, pas besoin de la dessiner : c'est un réglage de ces composants.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      bool allumee_$id = false;
+      unsigned long change_$id = 0;
+    setup: |
+      pinMode(BROCHE_$ID, OUTPUT);
+    loop: |
+      if (millis() - change_$id >= 1000) {  // ce qui est derrière clignote
+        change_$id = millis();
+        allumee_$id = !allumee_$id;
+        digitalWrite(BROCHE_$ID, allumee_$id ? HIGH : LOW);
+      }
+  test:
+    with: [{id: temoin, type: led, through: essai}]
+    also: {temoin: "^on$"}
+shift_register:
+  use: >-
+    Huit sorties avec trois broches de la carte : des LED, des relais ou un afficheur 7 segments.
+    En chaîne, deux registres en donnent seize avec les trois mêmes broches.
+  wiring: >-
+    DS reçoit les données, SH l'horloge, ST affiche le tout. MR va au 3,3 V et OE à la masse, sinon
+    rien ne s'allume. Pour la chaîne : Q7S va au DS du suivant, SH et ST sont communs. Chaque
+    LED garde sa résistance, et la puce entière ne donne pas plus de 70 mA.
+  code:
+    globals: |
+      const int DONNEES_$ID = $pin_data, HORLOGE_$ID = $pin_clock, AFFICHE_$ID = $pin_latch;
+      int sortie_$id = 0;
+      unsigned long change_$id = 0;
+
+      void ecris_$id(byte sorties) {  // un bit par sortie : B00000001 allume Q0
+        digitalWrite(AFFICHE_$ID, LOW);
+        shiftOut(DONNEES_$ID, HORLOGE_$ID, MSBFIRST, sorties);
+        digitalWrite(AFFICHE_$ID, HIGH);
+      }
+    setup: |
+      pinMode(DONNEES_$ID, OUTPUT);
+      pinMode(HORLOGE_$ID, OUTPUT);
+      pinMode(AFFICHE_$ID, OUTPUT);
+      ecris_$id(0);
+    loop: |
+      if (millis() - change_$id >= 500) {  // une sortie après l'autre
+        change_$id = millis();
+        ecris_$id(1 << sortie_$id);
+        sortie_$id = (sortie_$id + 1) % 8;
+      }
+  test:
+    with: [{id: temoin, type: led, through: essai.q5}]
+    output: "^q3 on$"
+    also: {temoin: "^on$"}
+mcp23017:
+  use: >-
+    Seize broches de plus avec les deux fils I2C, chacune en entrée ou en sortie : beaucoup de
+    boutons, de LED ou de relais sur une petite carte. Jusqu'à huit modules sur les mêmes fils.
+  wiring: >-
+    3,3 V, masse, SDA et SCL. A0, A1 et A2 choisissent l'adresse. Sur le plan, tire un fil d'une de
+    ses broches jusqu'à une LED ou un bouton. Un bouton va entre la broche et la masse (tirage
+    « vers le 3V3 »). Il ne lit pas les tensions : pour cela, prends un ADS1115.
+  code:
+    libraries: [adafruit/Adafruit MCP23017 Arduino Library@^2.3.2]
+    includes: [Wire.h, Adafruit_MCP23X17.h]
+    globals: |
+      Adafruit_MCP23X17 $id;
+      bool allumee_$id = false, dernier_$id = true;
+      unsigned long change_$id = 0, lecture_$id = 0;
+    setup: |
+      $begin_bus
+      if (!$id.begin_I2C($address, &$wire)) Serial.println("$id : MCP23017 introuvable");
+      $id.pinMode(0, OUTPUT);        // A0 : une LED (A0 à A7 : 0 à 7)
+      $id.pinMode(8, INPUT_PULLUP);  // B0 : un bouton vers la masse (B0 à B7 : 8 à 15)
+    loop: |
+      if (millis() - change_$id >= 1000) {  // la LED de A0 clignote
+        change_$id = millis();
+        allumee_$id = !allumee_$id;
+        $id.digitalWrite(0, allumee_$id ? HIGH : LOW);
+      }
+      if (millis() - lecture_$id >= 50) {  // le bouton de B0, vingt fois par seconde
+        lecture_$id = millis();
+        bool relache_$id = $id.digitalRead(8);
+        if (relache_$id != dernier_$id) Serial.println(relache_$id ? "$id : B0 relâché" : "$id : B0 appuyé");
+        dernier_$id = relache_$id;
+      }
+  test: &expander_test
+    with:
+      - {id: temoin, type: led, through: essai.a0}
+      - {id: poussoir, type: push_button, pull: up, through: essai.b0}
+    events: [{at: 8s, do: poussoir.press, for: 2s}]
+    serial: ["essai : B0 appuyé", "essai : B0 relâché"]
+    also: {temoin: "^on$"}
+pcf8574:
+  use: >-
+    Huit broches de plus avec les deux fils I2C, en entrée ou en sortie. Plus simple et moins cher
+    que le MCP23017 ; c'est aussi lui qu'on trouve au dos des écrans LCD 1602.
+  wiring: >-
+    3,3 V, masse, SDA et SCL. Ses sorties tirent fort vers la masse, mais presque pas vers le
+    3,3 V : une LED se branche entre le 3,3 V et la broche, avec son réglage « actif à l'état bas ».
+    Un bouton va entre la broche et la masse. La version PCF8574A répond à partir de 0x38.
+  code:
+    libraries: [robtillaart/PCF8574@^0.4.1]
+    includes: [Wire.h, PCF8574.h]
+    globals: |
+      PCF8574 $id($address, &$wire);
+      bool allumee_$id = false, dernier_$id = true;
+      unsigned long change_$id = 0, lecture_$id = 0;
+    setup: |
+      $begin_bus
+      if (!$id.begin()) Serial.println("$id : PCF8574 introuvable");
+    loop: |
+      if (millis() - change_$id >= 1000) {  // la LED de P0, allumée à l'état bas, clignote
+        change_$id = millis();
+        allumee_$id = !allumee_$id;
+        $id.write(0, allumee_$id ? LOW : HIGH);
+      }
+      if (millis() - lecture_$id >= 50) {  // le bouton de P7, vingt fois par seconde
+        lecture_$id = millis();
+        bool relache_$id = $id.read(7);
+        if (relache_$id != dernier_$id) Serial.println(relache_$id ? "$id : P7 relâché" : "$id : P7 appuyé");
+        dernier_$id = relache_$id;
+      }
+  test:
+    with:
+      - {id: temoin, type: led, active: low, through: essai.p0}
+      - {id: poussoir, type: push_button, pull: up, through: essai.p7}
+    events: [{at: 8s, do: poussoir.press, for: 2s}]
+    serial: ["essai : P7 appuyé", "essai : P7 relâché"]
+    also: {temoin: "^on$"}
+pca9685:
+  use: >-
+    Seize servomoteurs ou LED réglables avec les deux fils I2C. Il fait le signal tout seul : la
+    carte reste libre. Pour un robot, un bras articulé, des volets de maquette.
+  wiring: >-
+    3,3 V, masse, SDA et SCL pour la puce. Les servos se nourrissent par le bornier V+, avec leur
+    propre alimentation 5 V : compte 500 mA par servo qui force. OE reste libre ou va à la masse.
+  code:
+    libraries: [adafruit/Adafruit PWM Servo Driver Library@^3.0.2]
+    includes: [Wire.h, Adafruit_PWMServoDriver.h]
+    globals: |
+      Adafruit_PWMServoDriver $id($address, $wire);
+      int angle_$id = 0;
+      unsigned long change_$id = 0;
+
+      void tourne_$id(int sortie, int angle) {  // de 0 à 180 degrés
+        $id.writeMicroseconds(sortie, map(angle, 0, 180, 500, 2500));
+      }
+    setup: |
+      $begin_bus
+      $id.begin();
+      $id.setPWMFreq(50);  // 50 Hz : celle des servos. Pour des LED seules : 1000
+    loop: |
+      if (millis() - change_$id >= 1000) {  // le servo de la sortie 0 : 0, 90, 180 degrés
+        change_$id = millis();
+        tourne_$id(0, angle_$id);
+        Serial.printf("$id : %d degrés\n", angle_$id);
+        angle_$id = (angle_$id + 90) % 270;
+      }
+  test:
+    with: [{id: bras, type: servo, through: essai.ch0}]
+    serial: ["essai : 90 degrés"]
+    also: {bras: "^(89|9[01]) deg$"}
+ads1115:
+  use: >-
+    Quatre entrées analogiques précises (16 bits) avec les deux fils I2C. Utile quand la carte n'en
+    a pas assez, ou quand les siennes manquent de précision.
+  wiring: >-
+    Alimente-le en 3,3 V, comme la carte : ses entrées ne supportent pas plus que son alimentation.
+    La patte ADDR choisit l'adresse. Sur le plan, tire un fil d'une entrée (A0 à A3) jusqu'à un
+    potentiomètre ou un capteur analogique.
+  code:
+    libraries: [adafruit/Adafruit ADS1X15@^2.5.0]
+    includes: [Wire.h, Adafruit_ADS1X15.h]
+    globals: |
+      Adafruit_ADS1115 $id;
+      unsigned long lecture_$id = 0;
+    setup: |
+      $begin_bus
+      if (!$id.begin($address, &$wire)) Serial.println("$id : ADS1115 introuvable");
+    loop: |
+      if (millis() - lecture_$id >= 1000) {
+        lecture_$id = millis();
+        float volts_$id = $id.computeVolts($id.readADC_SingleEnded(0));  // l'entrée A0
+        Serial.printf("$id : A0 = %.2f V\n", volts_$id);
+      }
+  test:
+    with: [{id: curseur, type: potentiometer, position: 50 %, through: essai.a0}]
+    events: [{at: 15s, do: curseur.set_0}]
+    serial: ["essai : A0 = (1\\.6[4-6]|2\\.(49|50|51)) V", "essai : A0 = 0\\.00 V"]

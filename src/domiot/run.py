@@ -59,7 +59,7 @@ from . import homeassistant as hass
 from . import scenario as grammar
 from .parts import Env, microphone, minitel, rc522, receiver
 from .project import check_project
-from .timeline import ACTIVE_LOW, PIN_ACTIONS, Action, Clock, expand, span
+from .timeline import PIN_ACTIONS, Action, Clock, active_high, expand, span
 from .world import QUANTITIES, World, WorldError
 
 DOMIOT_PREFIX = "[domiot]"
@@ -198,28 +198,25 @@ def plan(project: dict, actions: list[Action]) -> tuple[list[PinAction], list[Ac
             if controls.fits(part, action.action):
                 continue
         levels = PIN_ACTIONS.get(part["type"], {}) if part else {}
-        if part is None or action.action not in levels or "pin" not in part:
+        expander = catalogue.feeds(part).get("pin") if part else None
+        if part is None or action.action not in levels or not (expander or "pin" in part):
             later.append(action)
             continue
         level = levels[action.action] == active_high(part)
+        if expander:  # on a pin of an expander, which the firmware reads (ADR 0029)
+            name, channel = expander
+            channel = channel or first_channel(parts.get(name))
+            on_pins.append(PinAction(action, -1, level, place=(name, (channel, level))))
+            continue
         on_pins.append(PinAction(action, catalogue.pin_number(part["pin"]), level))
     on_pins.sort(key=lambda p: p.action.t_ns)
     return on_pins, later
 
 
-def active_high(part: dict) -> bool:
-    """Whether the pin of an input the scenario drives is high while it is active:
-    a contact pulls against its pull resistor (and ``normally: closed`` turns that
-    around); a module drives its output, high unless ``active: low`` (or a module
-    that is active low by default, like the flame sensor)."""
-    if "pull" in part:
-        high = bool(part["pull"] == "down")
-    else:
-        default = "low" if part.get("type") in ACTIVE_LOW else "high"
-        high = bool(part.get("active", default) == "high")
-    if part.get("normally") == "closed":
-        high = not high
-    return high
+def first_channel(expander: dict[str, Any] | None) -> str:
+    """The channel of an expander when ``through`` names none."""
+    kind = catalogue.part_types().get(str((expander or {}).get("type")))
+    return kind.channels[0] if kind and kind.channels else ""
 
 
 def waits_for(project: dict, action: Action) -> str:
@@ -857,6 +854,8 @@ class _Player:
             return None, "none: the bridge tells what the firmware drives (--link bridge)"
         if model is not None:
             model.loads = parts.currents
+        for expander in self.sensors.expanders() if self.sensors is not None else ():
+            parts.drive(0, expander.id, expander.feeds(), expander.feed_hz)  # at power-on
         return parts, parts.text()
 
     def feed_i2c(self, t: int) -> None:
@@ -1021,6 +1020,10 @@ class _Player:
         elif msg["msg"] == "i2c" and self.sensors is not None:
             bus, addr, data = int(msg["bus"]), int(msg["addr"]), bytes.fromhex(str(msg["data"]))
             self._display(t, self.sensors.write(t, bus, addr, data))
+            chip = self.sensors.by_address.get((bus, addr))
+            if self.outputs is not None and chip is not None:
+                driven = self.outputs.drive(t, chip.id, chip.feeds(), chip.feed_hz)
+                self._outputs_changed(t, driven)
         elif msg["msg"] == "spi" and self.sensors is not None:
             data = bytes.fromhex(str(msg["data"]))
             self._display(t, self.sensors.spi(t, data, self.out_levels))
@@ -1131,10 +1134,12 @@ class _Player:
             self._played(now, ref, text, card=uid)
         elif p.place is not None:
             part_id, position = p.place
-            self.placed[part_id] = p.action.action
+            self.placed[p.action.target] = p.action.action
             if self.sensors is not None:
                 self.sensors.place(part_id, position)
-                self.sensors.feed(self.machine, now)
+            if self.outputs is not None:
+                self.outputs.place(part_id, position)
+            self.feed_i2c(now)
             self._played(now, ref, ref)
         elif p.uart >= 0:
             self.machine.uart_in(p.uart, p.data)
@@ -1596,16 +1601,22 @@ class _Player:
                 })  # fmt: skip
                 continue
             names = list(PIN_ACTIONS.get(str(part.get("type")), {}))
-            if not names or "pin" not in part:
+            through = catalogue.feeds(part).get("pin")
+            if not names or not (through or "pin" in part):
                 continue
             actions = [Action(0, 0, str(part["id"]), name, -1) for name in names]
             on_pins, _ = plan(self.plan.project, actions)
-            pin = catalogue.pin_number(part["pin"])
-            level = self.levels.get(pin)
+            pin = None if through else catalogue.pin_number(part["pin"])
+            level = self.levels.get(pin) if pin is not None else None
+            if through:  # as the last action left it, else at rest
+                moved = self.placed.get(str(part["id"]))
+                level = next((p.level for p in on_pins if p.action.action == moved),
+                             not active_high(part))  # fmt: skip
             now = next((p.action.action for p in on_pins if p.level == level), None)
             parts.append({
                 "id": part["id"], "type": part["type"], "pin": pin,
-                "pin_name": part["pin"], "actions": names,
+                "pin_name": ".".join(filter(None, through)) if through else part["pin"],
+                "actions": names,
                 "level": None if level is None else int(level), "state": now,
             })  # fmt: skip
         return parts

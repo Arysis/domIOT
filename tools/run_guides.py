@@ -56,6 +56,8 @@ OPTIONAL = {
     "relay_board": ["in2", "in3", "in4"],
     "cover_motor": ["top", "bottom"],
     "drv8833": ["bin1", "bin2"],
+    "ld2410": ["out"],
+    "seven_segment": ["d1", "d2"],
 }
 BATTERY: dict[str, Any] = {
     "parts": [
@@ -121,12 +123,13 @@ def _write(where: Path, name: str, chip: str, project: dict[str, Any], free: Fre
     test = guides.guides()[name]["test"]
     part = wire("essai", name, chip, project, free)
     if name in OPTIONAL:
-        part.setdefault("pins", {}).update({role: free.take() for role in OPTIONAL[name]})
+        part.setdefault("pins", {}).update(zip(OPTIONAL[name], free.digital, strict=False))
     behind = [switch(part, test["via"])] if test.get("via") else []
     part.update(test.get("part") or {})
     types = catalogue.part_types()
     others = [
-        {**other, "pin": free.take(types[other["type"]].adc)} for other in test.get("with") or []
+        other if "through" in other else {**other, "pin": free.take(types[other["type"]].adc)}
+        for other in test.get("with") or []
     ]
     project["parts"] += [*behind, part, *others]
     if test.get("battery"):
@@ -139,7 +142,7 @@ def _write(where: Path, name: str, chip: str, project: dict[str, Any], free: Fre
     sketch, ini = where / "firmware/src/main.cpp", where / "firmware/platformio.ini"
     names = json.loads(NAMES.read_text(encoding="utf-8"))["parts"]
     texts = (sketch.read_text(encoding="utf-8"), ini.read_text(encoding="utf-8"))
-    for one in (part, *others):
+    for one in (part, *(x for x in others if "through" not in x)):
         texts = guides.insert(one, project, *texts, names)
     for path, text in zip((sketch, ini), texts, strict=True):
         path.write_text(text, encoding="utf-8")
@@ -161,6 +164,10 @@ def problems(name: str, out: Path) -> list[str]:
     shown = [e["shows"] for e in events if e["kind"] == "output" and e.get("shows")]
     frames = [e for e in events if e["kind"] == "display"]
     shown += [" | ".join(x.rstrip() for x in e["lines"]) for e in frames if "lines" in e]
+    for other, wanted in (test.get("also") or {}).items():
+        texts = {e.get("shows") or "" for e in map(json.loads, log) if e.get("part") == other}
+        if not any(re.search(wanted, x) for x in texts):
+            found.append(f"{other} never showed {wanted!r}, but {sorted(texts)[:12]}")
     if "output" in test and not any(re.search(test["output"], x) for x in shown):
         found.append(f"the part never showed {test['output']!r}, but {sorted(set(shown))[:12]}")
     pictures = {e.get("bits") or e.get("png") for e in frames} - {None}

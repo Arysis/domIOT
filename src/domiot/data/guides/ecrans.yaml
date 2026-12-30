@@ -350,3 +350,57 @@ touch_ft6206:
   test:
     events: [{at: 5s, do: essai.touch_60_200, for: 1s}, {at: 10s, do: essai.touch_230_310, for: 1s}]
     serial: ["essai : touché en 60, 200", "essai : touché en 230, 310"]
+seven_segment:
+  use: >-
+    Des chiffres lumineux qu'on lit de loin : compteur, minuteur, thermomètre. Branché en direct, il
+    prend beaucoup de broches ; un registre 74HC595 en économise.
+  wiring: >-
+    Une broche et une résistance de 330 Ω par segment (A à G, et DP pour le point). Avec un seul
+    chiffre, sa patte commune va à la masse (cathode) ou au 3,3 V (anode). Avec plusieurs, relie
+    aussi D1 à D4 : le programme allume les chiffres un par un, trop vite pour l'œil. Le réglage
+    « Commun » doit suivre ton afficheur.
+  code:
+    globals: |
+      // Les broches des segments A à G, puis du point, et des chiffres ; -1 : pas reliée
+      const int SEGMENTS_$ID[8] = {$pin_a, $pin_b, $pin_c, $pin_d, $pin_e, $pin_f, $pin_g, ${pin_dp|-1}};
+      const int CHIFFRES_$ID[4] = {${pin_d1|-1}, ${pin_d2|-1}, ${pin_d3|-1}, ${pin_d4|-1}};
+      // Les segments de 0 à 9 : un bit chacun, A en premier
+      const byte FORMES_$ID[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
+      int nombre_$id = 0, rang_$id = 0;
+      unsigned long compte_$id = 0, tour_$id = 0;
+
+      void segments_$id(byte forme) {
+        for (int i = 0; i < 8; i++) {
+          if (SEGMENTS_$ID[i] >= 0) digitalWrite(SEGMENTS_$ID[i], forme >> i & 1 ? $on : $off);
+        }
+      }
+
+      void chiffre_$id(int rang, bool allume) {
+        if (CHIFFRES_$ID[rang] >= 0) digitalWrite(CHIFFRES_$ID[rang], allume ? $off : $on);
+      }
+    setup: |
+      for (int broche : SEGMENTS_$ID) {
+        if (broche >= 0) pinMode(broche, OUTPUT);
+      }
+      for (int rang = 0; rang < 4; rang++) {
+        if (CHIFFRES_$ID[rang] >= 0) pinMode(CHIFFRES_$ID[rang], OUTPUT);
+        chiffre_$id(rang, false);
+      }
+    loop: |
+      if (millis() - compte_$id >= 1000) {  // compte les secondes
+        compte_$id = millis();
+        nombre_$id = (nombre_$id + 1) % 10000;
+      }
+      if (millis() - tour_$id >= 4) {  // un chiffre après l'autre, toutes les 4 ms
+        tour_$id = millis();
+        int combien_$id = 0;
+        for (int broche : CHIFFRES_$ID) combien_$id += broche >= 0;
+        chiffre_$id(rang_$id, false);
+        rang_$id = combien_$id ? (rang_$id + 1) % combien_$id : 0;
+        int reste_$id = nombre_$id;  // le dernier chiffre du nombre est à droite
+        for (int i = rang_$id + 1; i < combien_$id; i++) reste_$id /= 10;
+        segments_$id(FORMES_$ID[reste_$id % 10]);
+        chiffre_$id(rang_$id, true);
+      }
+  test:
+    output: "^[0 ]?7$"

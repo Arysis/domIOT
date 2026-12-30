@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from domiot import catalogue, energy
 from domiot.outputs import Outputs, rmt_symbols
 from domiot.parts import Env, model
+from domiot.project import check_project
 from domiot.world import World
 
 ENV = Env(World(None, None, None))
@@ -174,10 +177,17 @@ def test_a_pir_is_driven_by_the_scenario() -> None:
     assert rest_levels(project) == {3: False}
 
 
-def test_a_rgb_led_needs_its_three_pins() -> None:
+def test_a_rgb_led_needs_its_three_pins(tmp_path: Path) -> None:
     schema = catalogue.part_schema(catalogue.part_types()["rgb_led"])
-    assert "pins" in schema["required"] and "pin" not in schema["properties"]
-    assert schema["properties"]["pins"]["required"] == ["red", "green", "blue"]
+    assert "pin" not in schema["properties"]
+    assert set(schema["properties"]["pins"]["properties"]) == {"red", "green", "blue"}
+    file = tmp_path / "domiot.yaml"
+    file.write_text(
+        "format: 1\nname: x\nboard: esp32-c3-devkitm-1\n"
+        "parts:\n  - {id: rvb, type: rgb_led, pins: {red: GPIO4, green: GPIO5}}\n"
+    )
+    errors = [i.message for i in check_project(tmp_path).issues]
+    assert [m for m in errors if "nothing drives its 'blue'" in m]
 
 
 def test_the_output_check() -> None:

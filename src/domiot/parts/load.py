@@ -75,6 +75,7 @@ class Model(OutputPart):
         self._drive(t_ns, 100.0 if high != self.active_low else 0.0)
 
     def pwm(self, t_ns: int, role: str, duty: float, freq: float) -> None:
+        self.hz = freq
         self._drive(t_ns, 100.0 - duty if self.active_low else duty)
 
     def feeds(self) -> dict[str, float]:

@@ -13,6 +13,7 @@ import re
 from typing import Any
 
 from . import catalogue
+from .parts import fingerprint, ld2410
 
 MS = 1_000_000
 # A detent of a KY-040: CLK then DT fall, CLK then DT rise (DT first the other way)
@@ -36,7 +37,8 @@ MOTION = {
     "still": ((0.0, 0.0, 1.0), (0.0, 0.0, 0.0)),
 }
 POTENTIOMETERS = ("potentiometer", "slide_potentiometer")
-TYPES = (*POTENTIOMETERS, "joystick", "dip_switch", "rotary_encoder", "mpu6050", "touch_ft6206")
+TYPES = (*POTENTIOMETERS, "joystick", "dip_switch", "rotary_encoder", "mpu6050", "touch_ft6206",
+         "ld2410", "fingerprint")  # fmt: skip
 
 _SET = re.compile(r"set_(\d{1,3})")
 _TOUCH = re.compile(r"touch_(\d{1,4})_(\d{1,4})")
@@ -66,6 +68,11 @@ def actions(part: dict[str, Any]) -> list[str]:
         return list(MOTION)
     if kind == "touch_ft6206":
         return ["touch_120_160", "release"]
+    if kind == "ld2410":
+        return list(ld2410.PLACES)
+    if kind == "fingerprint":
+        names = [*(part.get("fingers") or {}), fingerprint.UNKNOWN]
+        return [*(fingerprint.PRESENT + str(name) for name in names), fingerprint.REMOVE]
     return []
 
 
@@ -82,6 +89,10 @@ def undo(action: str) -> str | None:
         return "release"
     if action in ("left", "right", "up", "down"):
         return "center"
+    if action in ("move", "stay"):
+        return "leave"
+    if action.startswith(fingerprint.PRESENT):
+        return fingerprint.REMOVE
     if action == "upside_down" or action.startswith("tilt_"):
         return "level"
     return None
@@ -96,6 +107,10 @@ def position(part: dict[str, Any], action: str) -> Any | None:
         return JOYSTICK.get(action)
     if kind == "mpu6050":
         return MOTION.get(action)
+    if kind == "ld2410":
+        return ld2410.PLACES.get(action)
+    if kind == "fingerprint":
+        return fingerprint.held(part, action)
     if kind == "touch_ft6206":
         if action == "release":
             return ()
