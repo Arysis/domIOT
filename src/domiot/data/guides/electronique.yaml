@@ -255,7 +255,7 @@ sd_card:
           Serial.printf("$id : journal.txt, %d octets\n", (int)journal_$id.size());
           journal_$id.close();
         }
-    - chips: [rp2040]
+    - chips: [rp2040, esp8266]
       includes: [SPI.h, SD.h]
       globals: *sd_globals
       setup: *sd_setup
