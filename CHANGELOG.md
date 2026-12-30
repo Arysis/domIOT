@@ -29,6 +29,12 @@ project files or the API, and says so here).
   add or remove a point, choose its colour, or bring the automatic path back. The supply
   cables too. It is kept in `editor.json`; `domiot.yaml` does not change. A cable is also
   made in clicks: a pin, a click for each point, the other pin.
+- Seventeen more parts, 117 in all, most with a C++ example: 74HC595 shift register, MCP23017 and PCF8574
+  expanders, PCA9685 and ADS1115, transistors and resistors to place yourself (ADR 0028),
+  7-segment display, DS3231, SHT40, BME680, VL53L0X, LD2410 presence radar, fingerprint reader,
+  Linky meter, LM2596 and MT3608 converters. `through` now chains parts, and a button or a
+  potentiometer can be read by an expander: `through: extension.a0`.
+- The world has a `distance`, which the VL53L0X measures.
 - In the studio: redo (Ctrl+Y), duplicate a part (Ctrl+D), move it with the arrows, and a "?"
   button that sums up how to use the plan. The cables of the selected part stand out from
   the others, and the settings no longer cover the part they are about.
