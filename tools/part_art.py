@@ -1027,7 +1027,7 @@ def _more_sensors() -> dict[str, Drawing]:
     d = {}
     d["ds3231"] = module(
         74, 62, "#1c57a6", [("SQW", ""), ("SCL", "bus:scl"), ("SDA", "bus:sda"), ("VCC", "3v3"), ("GND", "gnd")],
-        disc(24, 27, 17, "#8d949b"), disc(24, 27, 15.6, "#d3d7da"), label(24, 26, "CR2032", 4.4, "#5b6167"), label(24, 32, "+", 6, "#5b6167"),
+        disc(24, 17, 13, "#8d949b"), disc(24, 17, 11.8, "#d3d7da"), label(24, 16, "CR2032", 4.2, "#5b6167"), label(24, 22, "+", 6, "#5b6167"),
         chip(47, 16, 20, 12, "DS3231", 6, 4), smd(54, 34, "c"), holes=False)  # fmt: skip
     d["sht40"] = module(
         52, 46, "#17191c", I2C, metal(22, 9, 8, 8), smd(37, 12, "c"), smd(9, 12),

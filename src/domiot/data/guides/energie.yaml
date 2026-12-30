@@ -223,3 +223,108 @@ ds1307:
       }
   test:
     serial: ["essai : 11/01/2027 08:00:0\\d", "essai : 11/01/2027 08:00:3\\d"]
+ds3231:
+  use: >-
+    Elle garde la date et l'heure quand la carte est éteinte, à une ou deux minutes près par an. À
+    préférer à la DS1307. Elle donne aussi la température de la puce.
+  wiring: >-
+    Quatre fils : 3,3 V, masse, SDA et SCL. Beaucoup de modules ZS-042 chargent leur pile : avec une
+    CR2032, qui ne se recharge pas, alimente-les en 3,3 V et pas en 5 V.
+  code:
+    libraries: [adafruit/RTClib@^2.1.4]
+    includes: [Wire.h, RTClib.h]
+    globals: |
+      RTC_DS3231 $id;
+      unsigned long lecture_$id = 0;
+    setup: |
+      $begin_bus
+      if (!$id.begin(&$wire)) Serial.println("$id : DS3231 introuvable");
+      // Pile neuve ou retirée : on met l'horloge à la date de la compilation
+      if ($id.lostPower()) $id.adjust(DateTime(F(__DATE__), F(__TIME__)));
+    loop: |
+      if (millis() - lecture_$id >= 1000) {
+        lecture_$id = millis();
+        DateTime date_$id = $id.now();
+        Serial.printf("$id : %02d/%02d/%d %02d:%02d:%02d\n", date_$id.day(), date_$id.month(), date_$id.year(),
+                      date_$id.hour(), date_$id.minute(), date_$id.second());
+        Serial.printf("$id : %.1f °C\n", $id.getTemperature());
+      }
+  test:
+    world: {temperature: 21.5 degC}
+    serial: ["essai : 11/01/2027 08:00:0\\d", "essai : 11/01/2027 08:00:3\\d", "essai : 21\\.5 °C"]
+linky:
+  use: >-
+    La consommation de toute la maison, donnée par le compteur lui-même, sans toucher au tableau
+    électrique : puissance du moment et index. De quoi suivre ses dépenses ou délester un chauffage.
+  wiring: >-
+    Les bornes I1 et I2 du compteur, faites pour ça, sortent un signal modulé : il faut un
+    optocoupleur (SFH620A, avec une résistance de 1,2 kΩ) ou un petit module « téléinfo », dont la
+    sortie va sur RX. Un fil suffit : la carte écoute, elle n'envoie rien. Le mode historique est
+    celui d'origine ; le standard se demande au fournisseur d'électricité.
+  code:
+    - when: {mode: standard}
+      includes: [HardwareSerial.h]
+      globals: |
+        const char SEPARE_$ID = '\t';         // entre l'étiquette, la valeur et le contrôle
+        const char PUISSANCE_$ID[] = "SINSTS";  // la puissance soutirée, en VA
+        const char INDEX_$ID[] = "EAST";        // l'énergie totale, en Wh
+      functions: &linky_functions |
+        // Les broches de la carte : RX écoute le compteur ; rien n'est branché sur TX
+        const int RX_$ID = $pin_rx, TX_$ID = $spare;
+        HardwareSerial serie_$id($uart);
+        char ligne_$id[32];
+        int longueur_$id = 0;
+        unsigned long va_$id = 0, wh_$id = 0, affiche_$id = 0;
+
+        // La valeur d'une ligne « étiquette valeur contrôle », si c'est celle-là et qu'elle est juste
+        void lis_$id(const char* etiquette, unsigned long& valeur) {
+          int debut = strlen(etiquette), fin = longueur_$id - 2;  // le séparateur d'avant le contrôle
+          if (fin <= debut || strncmp(ligne_$id, etiquette, debut) != 0 || ligne_$id[debut] != SEPARE_$ID) return;
+          byte somme = SEPARE_$ID == '\t' ? '\t' : 0;
+          for (int i = 0; i < fin; i++) somme += ligne_$id[i];
+          if (ligne_$id[fin + 1] == (somme & 0x3F) + 0x20) valeur = strtoul(ligne_$id + debut + 1, NULL, 10);
+        }
+      setup: |
+        serie_$id.begin(9600, SERIAL_8N1, RX_$ID, TX_$ID);
+      loop: &linky_loop |
+        while (serie_$id.available()) {
+          char lettre_$id = serie_$id.read() & 0x7F;  // 7 bits : le huitième est la parité
+          if (lettre_$id == '\n') longueur_$id = 0;   // une ligne commence
+          else if (lettre_$id == '\r') {
+            ligne_$id[longueur_$id] = 0;
+            lis_$id(PUISSANCE_$ID, va_$id);
+            lis_$id(INDEX_$ID, wh_$id);
+          } else if (longueur_$id < (int)sizeof(ligne_$id) - 1) ligne_$id[longueur_$id++] = lettre_$id;
+        }
+        if (millis() - affiche_$id >= 5000) {
+          affiche_$id = millis();
+          Serial.printf("$id : %lu VA, index %lu Wh\n", va_$id, wh_$id);
+        }
+    - includes: [HardwareSerial.h]
+      globals: |
+        const char SEPARE_$ID = ' ';           // entre l'étiquette, la valeur et le contrôle
+        const char PUISSANCE_$ID[] = "PAPP";    // la puissance apparente, en VA
+        const char INDEX_$ID[] = "BASE";        // l'index du tarif de base, en Wh
+      functions: *linky_functions
+      setup: |
+        serie_$id.begin(1200, SERIAL_8N1, RX_$ID, TX_$ID);
+      loop: *linky_loop
+  test:
+    world: {power: 1500 W}
+    serial: ["essai : 1500 VA, index 1234\\d{4} Wh"]
+lm2596:
+  use: >-
+    Il abaisse une tension sans la gaspiller en chaleur : 12 V d'un bloc secteur ou d'une batterie de
+    voiture vers les 5 V ou 3,3 V de la carte.
+  wiring: >-
+    Règle la vis à vide, avec un multimètre, AVANT de brancher la carte : il arrive souvent réglé
+    bien trop haut. L'entrée doit dépasser la sortie d'au moins 1,2 V. Il tire environ 5 mA même
+    sans rien au bout : pas idéal pour un objet qui dort sur batterie.
+mt3608:
+  use: >-
+    Il élève une tension : les 3,7 V d'une batterie deviennent 5 V pour un ruban de LED ou un relais,
+    ou 12 V pour une petite électrovanne.
+  wiring: >-
+    Règle la vis à vide, avec un multimètre, avant de brancher la suite (souvent une vingtaine de
+    tours avant que ça bouge). Pour 1 A en 5 V, il tire presque 1,5 A à la batterie : au-delà, il
+    chauffe et coupe.

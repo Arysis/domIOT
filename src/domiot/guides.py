@@ -91,16 +91,42 @@ def _bus(part: dict[str, Any], project: dict[str, Any]) -> tuple[str, dict[str, 
     return kind, buses[part["bus"]], same.index(part["bus"])
 
 
-def _behind(feed: tuple[str, str], project: dict[str, Any]) -> tuple[Any, bool]:
-    """A load behind a switch (ADR 0023): the switch's GPIO, and whether a high level there
-    powers the load."""
+def _driven(
+    part: dict[str, Any], role: str, project: dict[str, Any], on: bool = True
+) -> tuple[Any, bool]:
+    """The GPIO that drives this pin of the part, and the level there that turns it on (or
+    off): through the switches, transistors and resistors in between (ADR 0023, 0028)."""
+    feed = catalogue.feeds(part).get(role)
+    if feed is None:
+        pin = part.get("pin") if role == "pin" else (part.get("pins") or {}).get(role)
+        return pin, on == active_high(part)
     name, output = feed
     switch = next((p for p in project.get("parts") or [] if p.get("id") == name), None)
     if switch is None:
         return None, True
-    output = output or catalogue.part_types()[switch["type"]].outputs[0]
-    pin = (switch.get("pins") or {}).get(f"in{output[1:]}") if "pins" in switch else None
-    return pin or switch.get("pin"), active_high(switch) != (output == "nc")
+    spec = catalogue.part_types()[switch["type"]]
+    if spec.bus or spec.roles and spec.logic:
+        raise GuideError(f"{part['id']} is behind {name}: its code is in the example of {name}")
+    if spec.logic:  # a resistor passes the level on; the others give the supply or not
+        on = on == active_high(part)
+    if (output or spec.outputs[0]) == "nc":
+        on = not on
+    return _driven(switch, f"in{output[1:]}" if spec.roles else "pin", project, on)
+
+
+def _spare(part: dict[str, Any], project: dict[str, Any], board: catalogue.Board) -> str:
+    """A free pin for the TX of a serial port that only listens; an ESP32 needs none."""
+    if board.networked:
+        return "-1"
+    used = {part.get("pin") for part in project.get("parts") or []}
+    for owner in (*(project.get("parts") or []), *(project.get("buses") or {}).values()):
+        used |= set((owner.get("pins") or owner).values() if isinstance(owner, dict) else ())
+    able = list(board.pins)
+    if board.units:
+        ports = board.units["uart"].values()
+        able = next((p["tx"] for p in ports if (part.get("pins") or {}).get("rx") in p["rx"]), able)
+    free = [p for p in able if p not in used and "reserved" not in board.pins[p]]
+    return catalogue.in_code(next((p for p in free if "note" not in board.pins[p]), free[0]))
 
 
 def values(part: dict[str, Any], project: dict[str, Any]) -> dict[str, Any]:
@@ -121,8 +147,12 @@ def values(part: dict[str, Any], project: dict[str, Any]) -> dict[str, Any]:
     wanted = {"pin": part.get("pin")} if spec.pin != "none" else {}
     pins = dict(part.get("pins") or {})
     high = active_high(part)
-    for role, feed in catalogue.feeds(part).items():
-        pin, high = _behind(feed, project)
+    for role, (reader, _) in catalogue.feeds(part).items():
+        if spec.signal:
+            raise GuideError(
+                f"{part['id']} is behind {reader}: its code is in the example of {reader}"
+            )
+        pin, high = _driven(part, role, project)
         if role == "pin":
             wanted["pin"] = pin
         else:
@@ -150,6 +180,8 @@ def values(part: dict[str, Any], project: dict[str, Any]) -> dict[str, Any]:
     out["on"], out["off"] = ("HIGH", "LOW") if high else ("LOW", "HIGH")
     board = catalogue.board_of(project)
     out["supply"], out["supply_text"] = board.supply, f"{board.supply:g} V".replace(".", ",")
+    if "uart" in spec.params and "tx" not in spec.roles:
+        out["spare"] = _spare(part, project, board)
     # The highest voltage it reads well (mV): an ESP32's ADC is not straight above
     out["adc_max"] = 2450 if board.networked else round(board.supply * 1000)
     pull = None if part.get("pull_resistor") else part.get("pull")
@@ -348,7 +380,11 @@ def insert(
         raise GuideError(f"the example of {part['id']} does not work on {board.name}")
     if inserted(str(part["id"]), sketch):
         raise GuideError(f"the program already deals with {part['id']}")
+    missing = set(code.get("wired") or []) - set(part.get("pins") or {})
+    if missing:
+        raise GuideError(f"the example needs {part['id']}'s pin {missing.pop()!r}: wire it first")
     v = values(part, project)
+    code["globals"] = (code.get("globals") or "") + (code.get("functions") or "")
     everything = "".join(str(code.get(k) or "") for k in ("globals", "setup", "loop"))
     if v.get("wire", "Wire") != "Wire" and "$wire" not in everything:
         raise GuideError(f"the library of {part['id']} only knows the first I2C bus")

@@ -63,9 +63,11 @@ def active_high(part: dict) -> bool:
     """Whether the pin of an input the scenario drives is high while it is active:
     a contact pulls against its pull resistor (and ``normally: closed`` turns that
     around); a module drives its output, high unless ``active: low`` (or a module
-    that is active low by default, like the flame sensor). A PNP transistor's too."""
+    that is active low by default, like the flame sensor). A PNP transistor's too, and a common anode display's."""
     if part.get("type") == "transistor":
         return part.get("kind", "npn") in ("npn", "nmos")
+    if part.get("type") == "seven_segment":
+        return bool(part.get("common", "cathode") == "cathode")
     if "pull" in part:
         high = bool(part["pull"] == "down")
     else:

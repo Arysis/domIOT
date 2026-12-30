@@ -1280,7 +1280,7 @@ function wires() {
     }
     for (const [role, ref] of feedsOf(part)) {
       const [name, out] = String(ref).split(".");
-      const outputs = (partById(name) && type(partById(name)) || {}).outputs || [];
+      const outputs = outsOf(partById(name) && type(partById(name)));
       list.push({ kind: "gpio", a: `part:${part.id}:${role === "pin" ? "pin" : `role:${role}`}`, b: `part:${name}:out:${out || outputs[0]}`, part: part.id, role, through: true });
     }
     const bus = buses()[part.bus];
@@ -1309,10 +1309,24 @@ function unfeed(part, role) {
   if (!Object.keys(part.through).length) delete part.through;
 }
 
-// A pin that a relay or a MOSFET can feed
+// The connectors a part offers to others: a relay's outputs, a converter's inputs
+const outsOf = (t) => !t ? [] : t.outputs.length ? t.outputs : t.channels;
+
+// A pin that another part's output can take: a load's, or a sensor's on an expander
 function feedable(c) {
   const t = c.kind === "gpio" && partById(c.owner) && type(partById(c.owner));
-  return !!t && t.load && (!c.role || t.roles.includes(c.role));
+  return !!t && t.fed.includes(c.role || "pin");
+}
+
+// Why this output cannot take this pin; "" when it can
+function misfit(c, out) {
+  const from = type(partById(out.owner));
+  if (!feedable(c)) return T("Ce fil va à une broche de la carte : ce composant ne se branche pas derrière un autre.");
+  const { signal } = type(partById(c.owner));
+  if (signal === "contact" && from.reads !== signal) return T("Un contact se lit sur une broche de la carte, d'un MCP23017 ou d'un PCF8574.");
+  if (signal === "analog" && from.reads !== signal) return T("Ce capteur se lit sur une entrée analogique de la carte ou d'un ADS1115.");
+  if (!signal && !from.outputs.length) return T("Cette borne est une entrée : elle lit un capteur, elle ne commande rien.");
+  return "";
 }
 
 function busRoles(kind) {
@@ -1368,9 +1382,10 @@ function wireUp(from, to) {
   if (a.kind === "hole" || b.kind === "hole") return addJumper(a, b);
   if (a.kind === "out") [a, b] = [b, a];  // the switch second
   if (b.kind === "out") {
-    if (!feedable(a)) { fail(T("Un relais alimente une pompe, une vanne, un moteur ou une lampe, pas ce composant.")); return false; }
+    const why = misfit(a, b);
+    if (why) { fail(why); return false; }
     const part = partById(a.owner);
-    const ref = type(partById(b.owner)).outputs.length > 1 ? `${b.owner}.${b.role}` : b.owner;
+    const ref = outsOf(type(partById(b.owner))).length > 1 ? `${b.owner}.${b.role}` : b.owner;
     if (a.role) {
       part.through = { ...part.through, [a.role]: ref };
       if (part.pins) delete part.pins[a.role];
@@ -1608,11 +1623,12 @@ function restOf(part, t) {
   const value = (key) => part[key] ?? (t.params[key] || {}).default;
   if ("pull" in t.params) return value("pull") === "down" ? "3v3" : "gnd";
   if ("common" in t.params) return value("common") === "anode" ? "3v3" : "gnd";
+  if (part.type === "transistor") return value("kind")[0] === "p" ? "3v3" : "gnd";  // its emitter
   return value("active") === "low" ? "3v3" : "gnd";
 }
 
 // The parts a click on their drawing acts on, during a run
-const HANDS = new Set(["push_button", "limit_switch", "touch_sensor", "slide_switch", "dip_switch", "rotary_encoder", "joystick", "potentiometer", "slide_potentiometer", "touch_ft6206"]);
+const HANDS = new Set(["push_button", "limit_switch", "touch_sensor", "slide_switch", "dip_switch", "rotary_encoder", "joystick", "potentiometer", "slide_potentiometer", "touch_ft6206", "fingerprint"]);
 
 function drawPart(layers, part, bad, supplies) {
   const t = type(part);
@@ -1655,6 +1671,9 @@ const SCREENS = { ssd1306: [11.4, 26, 128, 64], lcd1602: [47, 47.4, 212.4, 43.5]
   sh1107: [8, 16, 96, 96], nokia5110: [13, 24, 92, 54], max7219: [4, 4, 88, 88] };
 const MEET = new Set(["tft", "max7219"]);  // screens that keep their proportions
 
+// The segments a to g of a drawn digit, then its point (tools/part_art.py, _segments)
+const SEGMENTS = ["M0.5 0l2 -2h15l2 2l-2 2h-15z", "M20 0.5l2 2v18l-2 2l-2 -2v-18z", "M20 23.5l2 2v18l-2 2l-2 -2v-18z", "M0.5 46l2 -2h15l2 2l-2 2h-15z", "M0 23.5l2 2v18l-2 2l-2 -2v-18z", "M0 0.5l2 2v18l-2 2l-2 -2v-18z", "M0.5 23l2 -2h15l2 2l-2 2h-15z", "M21.5 44a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z"];
+
 // A light's glow: one gradient for each colour
 function halo(colour) {
   const id = `halo-${colour.slice(1)}`;
@@ -1693,6 +1712,11 @@ function drawLook(g, part, art) {
       if (v > .05) el("rect", { x: 9.6, y: 1.6 + i * 9.6, width: 19, height: 6.6, fill: "#5dff6e", opacity: .3 + .7 * v / 100, class: "halo" }, g);
     });
   }
+  if (part.type === "seven_segment" && out) {
+    (out.digits || []).forEach((lit, n) => SEGMENTS.forEach((d, i) => {
+      if (lit >> i & 1) el("path", { d, transform: `translate(${8 + n * 32} 16)`, fill: LIGHTS[part.color] || LIGHTS.red, class: "halo" }, g);
+    }));
+  }
   drawPosition(g, part);
   const frame = live && live.displays && live.displays[part.id];
   const place = SCREENS[part.type];
@@ -1723,6 +1747,9 @@ function drawPosition(g, part) {
   for (const n of now.closed || []) el("rect", { x: 5.3 + (n - 1) * 9.6, y: 20, width: 5.8, height: 6, fill: "#ffd23b", class: "halo" }, g);
   const joy = part.type === "joystick" && live && live.sensors && live.sensors[part.id];
   if (joy) el("circle", { cx: 51.4 + (50 - joy.x) * .5, cy: 50 + (50 - joy.y) * .5, r: 13, fill: "#8b9096", stroke: "#4a4f55" }, g);
+  if (part.type === "fingerprint" && /^present_/.test(held.get(part.id) || now.state || "")) {
+    el("rect", { x: 20, y: 8, width: 34, height: 44, rx: 3, fill: "#39e07a", opacity: .4, class: "halo" }, g);
+  }
   const finger = part.type === "touch_ft6206" && /^touch_(\d+)_(\d+)$/.exec(now.state || "");
   if (finger) el("circle", { cx: 5 + finger[1] / 1.5, cy: 5 + finger[2] / 1.5, r: 7, fill: "#ffd23b", opacity: .8, class: "halo" }, g);
 }
@@ -1757,6 +1784,9 @@ function handOn(part, at) {
   const holding = (down) => ({ up: hold(part, down, SPRINGS[down] || "release") });
   if (["push_button", "limit_switch"].includes(part.type)) return holding("press");
   if (part.type === "touch_sensor") return holding("touch");
+  if (part.type === "fingerprint") {  // the first finger it knows, for as long as it is held
+    return { up: hold(part, `present_${Object.keys(part.fingers || {})[0] || "unknown"}`, "remove") };
+  }
   if (part.type === "slide_switch") trigger(`${part.id}.${now.state === "on" ? "off" : "on"}`);
   if (part.type === "dip_switch") {
     const n = Math.min(8, Math.max(1, Math.round((at.x - 8.1) / 9.6) + 1));
@@ -2220,8 +2250,8 @@ function fits(a, b) {
   const signal = (c) => c.kind === "gpio" || c.kind === "partbus";
   if (a.owner && a.owner === b.owner) return false;
   if (a.kind === "hole") return b.kind !== "power";
-  if (a.kind === "out") return feedable(b);
-  if (signal(a)) return b.kind === "board" || (b.kind === "out" && feedable(a));
+  if (a.kind === "out") return feedable(b) && !misfit(b, a);
+  if (signal(a)) return b.kind === "board" || (b.kind === "out" && !misfit(a, b));
   if (a.kind === "board") return signal(b);
   return a.kind === "rail" ? b.kind === "power" : b.kind === "power" || b.kind === "rail";
 }
@@ -2913,7 +2943,8 @@ function spoken(text) {
   if (LANG !== "fr") return String(text);
   if (text in words) return words[text];
   return String(text)
-    .replace(/^off, (\S+) mL given$/, "éteint, $1 mL donnés").replace(/^([\d, ]+) on$/, "$1 en marche")
+    .replace(/^off, (\S+) mL given$/, "éteint, $1 mL donnés").replace(/^([\dq, ]+) on$/, "$1 en marche")
+    .replace(/^(nobody|moving|still)\b/, (w) => words[w]).replace(/^finger unknown \(unknown\)/, "doigt inconnu").replace(/^finger /, "doigt ").replace(/^no finger, /, "aucun doigt, ").replace(/ known$/, " connus")
     .replace(/^stopped at /, "arrêté à ")
     .replace(/\b([AB]) (forward|reverse|stopped)\b/g, (_, motor, way) => `${motor} ${words[way]}`)
     .replace(/^(\d+) of (\d+) lit, /, "$1 sur $2 allumées, ").replace(/^(\d+) of (\d+) lit$/, "$1 sur $2 allumées")
@@ -2989,13 +3020,15 @@ function actionsOf(part) {
   if (isKnob(part) || part.type === "touch_ft6206") return [];  // a slider; a click on the panel
   const wired = part.pins || {};
   if (part.type === "dip_switch") return Array.from({ length: 8 }, (_, i) => [`flip_${i + 1}`, String(i + 1)]).filter((_, i) => wired[`sw${i + 1}`]);
-  const names = { rc522: "cards", ir_receiver: "codes", rf_receiver: "codes", microphone: "sounds" }[part.type];
+  const names = { rc522: "cards", ir_receiver: "codes", rf_receiver: "codes", microphone: "sounds", fingerprint: "fingers" }[part.type];
   return (t ? t.actions : []).flatMap((a) => {
     if (["press", "release"].includes(a) && "sw" in namedRoles(t) && !wired.sw) return [];
     if (t.actions.some((b) => SPRINGS[b] === a)) return [];  // letting go of the other buttons does it
     const text = (cat.words.actions[a] || [a])[0];
     if (!["present", "receive", "say"].includes(a)) return [[a, text]];
-    return Object.keys(part[names] || {}).map((n) => [`${a}_${n}`, T`${text} : ${n}`]);
+    const known = Object.keys(part[names] || {});
+    if (part.type === "fingerprint") known.push("unknown");
+    return known.map((n) => [`${a}_${n}`, T`${text} : ${n === "unknown" && part.type === "fingerprint" ? T("inconnu") : n}`]);
   });
 }
 

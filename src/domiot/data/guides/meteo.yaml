@@ -159,3 +159,80 @@ photoresistor:
   test:
     world: {light: 300 lx}
     serial: ["essai : environ (2[789]\\d|3[012]\\d) lx"]
+vl53l0x:
+  use: >-
+    La distance jusqu'à un objet, au laser, de 3 cm à 2 m : niveau d'une cuve, présence d'une
+    voiture au garage, main devant un distributeur.
+  wiring: >-
+    3,3 V, masse, SDA et SCL ; XSHUT et GPIO restent libres. Il se trompe derrière une vitre, sur
+    une surface noire et en plein soleil. Deux modules ont la même adresse : il faut alors en tenir
+    un éteint par XSHUT au démarrage.
+  code:
+    libraries: [pololu/VL53L0X@^1.3.1]
+    includes: [Wire.h, VL53L0X.h]
+    globals: |
+      VL53L0X $id;
+      unsigned long lecture_$id = 0;
+    setup: |
+      $begin_bus
+      $id.setBus(&$wire);
+      $id.setTimeout(500);
+      if (!$id.init()) Serial.println("$id : VL53L0X introuvable");
+      $id.startContinuous();
+    loop: |
+      if (millis() - lecture_$id >= 1000) {
+        lecture_$id = millis();
+        int distance_$id = $id.readRangeContinuousMillimeters();
+        if ($id.timeoutOccurred()) Serial.println("$id : pas de réponse");
+        else if (distance_$id > 2000) Serial.println("$id : rien devant");
+        else Serial.printf("$id : %d mm\n", distance_$id);
+      }
+  test:
+    world: {distance: 35 cm}
+    serial: ["essai : 35[01]? mm|essai : 349 mm"]
+ld2410:
+  use: >-
+    Un radar qui détecte une personne même assise sans bouger, là où un capteur PIR l'oublie. Pour
+    garder la lumière allumée au bureau ou aux toilettes.
+  wiring: >-
+    Il se nourrit en 5 V, mais parle en 3,3 V : TX du module sur RX de la carte, et RX sur TX. Sa
+    sortie OUT suffit si tu veux seulement « quelqu'un ou personne ». Il voit à travers le plâtre et
+    le bois : règle sa portée, sinon il réagit à la pièce d'à côté. Trop rapide (256000 bauds) pour
+    un Arduino Uno : là, utilise OUT.
+  code:
+    - chips: [atmega328p]
+      wired: [out]
+      globals: |
+        const int BROCHE_$ID = $pin_out;  // OUT du module : haute quand il y a quelqu'un
+        int dernier_$id = -1;
+      setup: |
+        pinMode(BROCHE_$ID, INPUT);
+      loop: |
+        int presence_$id = digitalRead(BROCHE_$ID);
+        if (presence_$id != dernier_$id) {
+          dernier_$id = presence_$id;
+          Serial.println(presence_$id ? "$id : quelqu'un" : "$id : personne");
+        }
+    - libraries: [ncmreynolds/ld2410@^0.1.4]
+      includes: [HardwareSerial.h, ld2410.h]
+      globals: |
+        // Les broches de la carte : son RX va sur le TX du module
+        const int RX_$ID = $pin_rx, TX_$ID = $pin_tx;
+        HardwareSerial serie_$id($uart);
+        ld2410 $id;
+        unsigned long lecture_$id = 0;
+      setup: |
+        serie_$id.begin(256000, SERIAL_8N1, RX_$ID, TX_$ID);
+        $id.begin(serie_$id, false);
+      loop: |
+        $id.read();
+        if (millis() - lecture_$id >= 1000) {
+          lecture_$id = millis();
+          if (!$id.presenceDetected()) Serial.println("$id : personne");
+          else if ($id.movingTargetDetected()) Serial.printf("$id : quelqu'un bouge à %d cm\n", (int)$id.movingTargetDistance());
+          else Serial.printf("$id : quelqu'un d'immobile à %d cm\n", (int)$id.stationaryTargetDistance());
+        }
+  test:
+    events: [{at: 6s, do: essai.move}, {at: 14s, do: essai.stay}, {at: 24s, do: essai.leave}]
+    serial: ["essai : personne", "essai : quelqu'un"]
+    output: "^still, 200 cm$"
