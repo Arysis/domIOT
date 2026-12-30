@@ -289,8 +289,8 @@ static void handle(const char *line)
     } kinds[] = {
         { "setup", setup }, { "run_until", run_until }, { "pin_in", pin_in },
         { "adc_in", analog_in }, { "rmt_in", signals_rmt_in }, { "i2c_dev", i2c_dev },
-        { "wire_dev", wire_dev }, { "spi_dev", spi_dev }, { "uart_dev", uart_dev },
-        { "uart_in", uart_in }, { "query", query },
+        { "wire_dev", wire_dev }, { "logic_dev", logic_dev }, { "spi_dev", spi_dev },
+        { "uart_dev", uart_dev }, { "uart_in", uart_in }, { "query", query },
     };
     Json *j = json_parse(line);
     const char *kind = json_text(j, "msg"), *error = "unknown message";
@@ -404,7 +404,7 @@ void link_run(int port, const char *machine)
     say("{\"msg\":\"hello\",\"bridge\":\"domiot\",\"version\":%d,\"machine\":\"%s\","
         "\"features\":[\"run_until\",\"sleep\",\"pins\",\"serial\",\"power\",\"adc\",\"i2c\","
         "\"pwm\",\"rmt\",\"wire\",\"spi\",\"uart\",\"uart_dev\",\"spi_dev\",\"rmt_in\","
-        "\"all_chips\"]}", BRIDGE_VERSION, machine);
+        "\"all_chips\",\"logic\",\"sd\"]}", BRIDGE_VERSION, machine);
     for (int n = 0;;) {
         if (!running) {
             flush();

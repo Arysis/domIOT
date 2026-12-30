@@ -56,7 +56,7 @@ WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", 
 _EVERY_WEEKDAY = re.compile(rf"^({'|'.join(WEEKDAYS)}) at {_CLOCK}$")
 _REF = r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*"
 _QUANTITY_CHECK = re.compile(
-    rf"^(?P<ref>{_REF}) (?P<op><=|>=|==|!=|<|>) (?P<value>-?\d+(?:\.\d+)?)(?: (?P<unit>%|[a-zA-Z]+))?"
+    rf"^(?P<ref>{_REF}) (?P<op><=|>=|==|!=|<|>) (?P<value>-?\d+(?:\.\d+)?)(?: (?P<unit>%|[a-zA-Z/]+))?"
     rf" (?P<when>always|at end|at \S.*)$"
 )
 _EVENT_CHECK = re.compile(
@@ -71,7 +71,7 @@ _SHOWS_CHECK = re.compile(
 )
 _FOLLOW_CHECK = re.compile(
     r"^(?P<entity>[a-z_]+\.[a-z0-9_]+) follows world\.(?P<quantity>[a-z][a-z0-9_]*)"
-    r" within (?P<value>\d+(?:\.\d+)?) ?(?P<unit>%|°C|[a-zA-Z°]+)$"
+    r" within (?P<value>\d+(?:\.\d+)?) ?(?P<unit>%|°C|[a-zA-Z°/]+)$"
 )
 
 

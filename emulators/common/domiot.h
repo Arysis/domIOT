@@ -115,6 +115,12 @@ const char *wire_dev(const Json *in);    /* wire.c: DS18B20, DHT */
 bool wire_on(int gpio);
 void wire_master(int gpio, bool low);    /* the firmware pulls the line, or lets go */
 
+/* logic.c: HC-SR04, HX711, keypad, TM1637, pulses, a wave on the ADC */
+const char *logic_dev(const Json *in);
+bool logic_on(int gpio);
+void logic_master(int gpio, int level);  /* the firmware drives the pin: 0 or 1; -1: not */
+double logic_adc(int channel, double raw);  /* the reading (0 to 4095) of a conversion now */
+
 /* i2c.c: the devices. A transfer is a start, bytes, then a stop or another start. */
 const char *i2c_dev(const Json *in);
 bool i2c_start(int bus, int addr, bool read);  /* does a device answer to this address? */
@@ -126,6 +132,11 @@ void i2c_stop(int bus);
 const char *spi_setup(const Json *in);
 const char *spi_dev(const Json *in);
 uint8_t spi_transfer(int bus, uint8_t byte);
+/* sdcard.c: the microSD card, one of spi.c's devices */
+const char *sdcard_dev(const Json *in);
+void sdcard_pin(int gpio, bool level);
+bool sdcard_selected(void);
+uint8_t sdcard_byte(uint8_t mosi);
 bool spi_pin(int gpio, bool level);      /* true: a clock or data pin of a software SPI */
 void spi_flush(void);                    /* the bytes sent so far go to domIOT */
 

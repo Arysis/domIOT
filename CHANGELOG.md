@@ -34,7 +34,10 @@ project files or the API, and says so here).
   7-segment display, DS3231, SHT40, BME680, VL53L0X, LD2410 presence radar, fingerprint reader,
   Linky meter, LM2596 and MT3608 converters. `through` now chains parts, and a button or a
   potentiometer can be read by an expander: `through: extension.a0`.
-- The world has a `distance`, which the VL53L0X measures.
+- Seven more, 124 in all, that the emulators play by themselves (ADR 0030): HC-SR04 ultrasonic
+  sensor, HX711 scale, 4x4 keypad, TM1637 display, YF-S201 flow meter, SCT-013 current clamp, and
+  a microSD card, whose files are in the run's folder at the end.
+- The world has a `distance`, which the VL53L0X and the HC-SR04 measure, a `weight` and a `flow`.
 - In the studio: redo (Ctrl+Y), duplicate a part (Ctrl+D), move it with the arrows, and a "?"
   button that sums up how to use the plan. The cables of the selected part stand out from
   the others, and the settings no longer cover the part they are about.

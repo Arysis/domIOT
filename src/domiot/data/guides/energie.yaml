@@ -328,3 +328,36 @@ mt3608:
     Règle la vis à vide, avec un multimètre, avant de brancher la suite (souvent une vingtaine de
     tours avant que ça bouge). Pour 1 A en 5 V, il tire presque 1,5 A à la batterie : au-delà, il
     chauffe et coupe.
+sct013:
+  use: >-
+    Elle mesure le courant d'un appareil ou de toute la maison en se refermant autour d'un fil, sans
+    rien couper. Elle ne mesure pas la tension : la puissance est une estimation.
+  wiring: >-
+    Elle se ferme autour d'un seul fil, phase ou neutre : autour du câble entier, elle lit zéro. Il
+    lui faut une petite carte avec deux résistances et un condensateur, qui centre son signal sur la
+    moitié de l'alimentation ; la sortie va sur une broche analogique. N'ouvre jamais le tableau
+    électrique sans couper le courant général.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const float AMPERES_$ID = $range / $signal;  // pour un volt, écrit sur la pince
+      unsigned long lecture_$id = 0;
+    loop: |
+      if (millis() - lecture_$id >= 2000) {
+        lecture_$id = millis();
+        float somme_$id = 0, carres_$id = 0;
+        long mesures_$id = 0;
+        while (millis() - lecture_$id < 200) {  // sans s'arrêter, pendant dix périodes du secteur
+          float ecart_$id = analogReadMilliVolts(BROCHE_$ID) - ${supply*500};  // autour du milieu, en mV
+          somme_$id += ecart_$id;
+          carres_$id += ecart_$id * ecart_$id;
+          mesures_$id++;
+        }
+        float milieu_$id = somme_$id / mesures_$id;
+        float efficace_$id = sqrt(max(0.0f, carres_$id / mesures_$id - milieu_$id * milieu_$id));
+        float amperes_$id = efficace_$id / 1000 * AMPERES_$ID;
+        Serial.printf("$id : %.1f A, environ %d W\n", amperes_$id, (int)(amperes_$id * 230));
+      }
+  test:
+    world: {power: 2300 W}
+    serial: ["essai : (9\\.[89]|10\\.[012]) A"]

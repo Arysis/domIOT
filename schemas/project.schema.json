@@ -84,7 +84,7 @@
               },
               "frequency": {
                 "type": "string",
-                "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
                 "x-unit": "kHz",
                 "description": "In kHz or the same unit with another prefix, like '100 kHz' (at least 1 kHz).",
                 "default": "100 kHz"
@@ -117,7 +117,7 @@
               },
               "frequency": {
                 "type": "string",
-                "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
                 "x-unit": "MHz",
                 "description": "In MHz or the same unit with another prefix, like '100 MHz' (at least 0.01 MHz).",
                 "default": "10 MHz"
@@ -156,7 +156,7 @@
           },
           "limit": {
             "type": "string",
-            "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
             "x-unit": "mA",
             "description": "Highest current the link carries. In mA or the same unit with another prefix, like '1 mA'."
           }
@@ -2147,6 +2147,118 @@
           "then": {
             "$ref": "#/$defs/part_sh1107"
           }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "hcsr04"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_hcsr04"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "hx711"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_hx711"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "keypad"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_keypad"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "tm1637"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_tm1637"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "sd_card"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_sd_card"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "yf_s201"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_yf_s201"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "sct013"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/part_sct013"
+          }
         }
       ]
     },
@@ -2184,7 +2296,7 @@
         },
         "pull_resistor": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "External pull resistor, like 100 kohm. Omit for the internal one. In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm)."
         },
@@ -2237,7 +2349,7 @@
         },
         "pull_resistor": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm)."
         },
@@ -2280,7 +2392,7 @@
         },
         "pull_resistor": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm)."
         },
@@ -2289,7 +2401,7 @@
         },
         "bounce": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ms",
           "description": "Contact bounce duration. In ms or the same unit with another prefix, like '5 ms' (at least 0 ms).",
           "default": "5 ms"
@@ -2331,7 +2443,7 @@
         },
         "pull_resistor": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm)."
         },
@@ -2476,7 +2588,7 @@
         },
         "position": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "%",
           "description": "Where it is at the start. In % or the same unit with another prefix, like '100 %' (at least 0 %, at most 100 %).",
           "default": "50 %"
@@ -2510,7 +2622,7 @@
         },
         "position": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "%",
           "description": "Where it is at the start. In % or the same unit with another prefix, like '100 %' (at least 0 %, at most 100 %).",
           "default": "50 %"
@@ -2597,7 +2709,7 @@
         },
         "resistor": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm).",
           "default": "330 ohm"
@@ -2735,7 +2847,7 @@
         },
         "resistor": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "Each LED's series resistor. In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm).",
           "default": "330 ohm"
@@ -2817,7 +2929,7 @@
         },
         "resistor": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "Each colour's series resistor. In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm).",
           "default": "220 ohm"
@@ -3168,7 +3280,7 @@
         },
         "value": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm).",
           "default": "330 ohm"
@@ -3268,7 +3380,7 @@
         },
         "coil_current": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "A",
           "description": "In A or the same unit with another prefix, like '1 A' (at least 0 A).",
           "default": "70 mA"
@@ -3305,7 +3417,7 @@
         },
         "coil_current": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "A",
           "description": "In A or the same unit with another prefix, like '1 A' (at least 0 A).",
           "default": "30 mA"
@@ -3346,14 +3458,14 @@
         },
         "board_current": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "A",
           "description": "What it takes from the board's 5 V rail (a relay module's coil). In A or the same unit with another prefix, like '1 A' (at least 0 A).",
           "default": "0 mA"
         },
         "effect": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "%",
           "description": "What it adds to the soil moisture in a minute while it is open. In % or the same unit with another prefix, like '100 %' (at least 0 %).",
           "default": "0 %"
@@ -3394,7 +3506,7 @@
         },
         "effect": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "%",
           "description": "What it adds to the soil moisture in a minute at full power; 0 % leaves the world alone. In % or the same unit with another prefix, like '100 %' (at least 0 %).",
           "default": "20 %"
@@ -3435,7 +3547,7 @@
         },
         "per_minute": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "L",
           "description": "What it gives in a minute at full power. In L or the same unit with another prefix, like '100 L' (at least 0 L).",
           "default": "40 mL"
@@ -3476,7 +3588,7 @@
         },
         "effect": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "degC",
           "description": "What it adds to the temperature in a minute at full power; 0 °C leaves the world alone. In degC or the same unit with another prefix, like '20 degC' (at least 0 degC).",
           "default": "1 °C"
@@ -3517,7 +3629,7 @@
         },
         "effect": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "degC",
           "description": "What it takes from the temperature in a minute at full power; 0 °C leaves the world alone. In degC or the same unit with another prefix, like '20 degC' (at least 0 degC).",
           "default": "0.5 °C"
@@ -3558,7 +3670,7 @@
         },
         "effect": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "degC",
           "description": "What it takes from the temperature in a minute at full power; 0 °C leaves the world alone. In degC or the same unit with another prefix, like '20 degC' (at least 0 degC).",
           "default": "0.3 °C"
@@ -3599,7 +3711,7 @@
         },
         "effect": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "%",
           "description": "What it adds to the relative humidity in a minute at full power; 0 % leaves the world alone. In % or the same unit with another prefix, like '100 %' (at least 0 %).",
           "default": "2 %"
@@ -3640,7 +3752,7 @@
         },
         "effect": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "lx",
           "description": "What it adds to the light at full power, while it is on. In lx or the same unit with another prefix, like '100 lx' (at least 0 lx).",
           "default": "0 lx"
@@ -3828,7 +3940,7 @@
         },
         "coil_current": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "A",
           "description": "Of each relay that is on. In A or the same unit with another prefix, like '1 A' (at least 0 A).",
           "default": "70 mA"
@@ -3886,7 +3998,7 @@
         },
         "pulse": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "s",
           "description": "The shortest pulse that moves it. In s or the same unit with another prefix, like '5 s' (at least 0 s).",
           "default": "30 ms"
@@ -3951,14 +4063,14 @@
         },
         "travel_time": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "s",
           "description": "From one end to the other. In s or the same unit with another prefix, like '5 s' (at least 0.1 s).",
           "default": "8 s"
         },
         "position": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "%",
           "description": "Where it is at the start, 100 % open. In % or the same unit with another prefix, like '100 %' (at least 0 %, at most 100 %).",
           "default": "0 %"
@@ -4099,14 +4211,14 @@
         },
         "travel_time": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "s",
           "description": "From one end to the other. In s or the same unit with another prefix, like '5 s' (at least 0.1 s).",
           "default": "20 s"
         },
         "position": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "%",
           "description": "Where it is at the start, 100 % open. In % or the same unit with another prefix, like '100 %' (at least 0 %, at most 100 %).",
           "default": "0 %"
@@ -4171,14 +4283,14 @@
         },
         "travel_time": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "s",
           "description": "From one end to the other. In s or the same unit with another prefix, like '5 s' (at least 0.1 s).",
           "default": "10 s"
         },
         "position": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "%",
           "description": "Where it is at the start, 100 % extended. In % or the same unit with another prefix, like '100 %' (at least 0 %, at most 100 %).",
           "default": "0 %"
@@ -4311,14 +4423,14 @@
         },
         "stop_pulse": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "s",
           "description": "Pulse width at no throttle. In s or the same unit with another prefix, like '5 s' (at least 0 s).",
           "default": "1000 us"
         },
         "full_pulse": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "s",
           "description": "Pulse width at full throttle. In s or the same unit with another prefix, like '5 s' (at least 0 s).",
           "default": "2000 us"
@@ -4428,7 +4540,7 @@
         },
         "pull_resistor": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm)."
         },
@@ -4480,7 +4592,7 @@
         },
         "pull_resistor": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm)."
         },
@@ -4524,14 +4636,14 @@
         },
         "min_pulse": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "s",
           "description": "Pulse width at 0 degrees. In s or the same unit with another prefix, like '5 s' (at least 0 s).",
           "default": "500 us"
         },
         "max_pulse": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "s",
           "description": "Pulse width at 180 degrees. In s or the same unit with another prefix, like '5 s' (at least 0 s).",
           "default": "2500 us"
@@ -4749,7 +4861,7 @@
         },
         "pull_resistor": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm)."
         },
@@ -4820,19 +4932,19 @@
         },
         "r_top": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "Resistor from the battery to the ADC pin. In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm)."
         },
         "r_bottom": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "Resistor from the ADC pin to ground. In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm)."
         },
         "capacitor": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "nF",
           "description": "Capacitor from the ADC pin to ground; needed above about 200 kohm in total. In nF or the same unit with another prefix, like '100 nF' (at least 0 nF)."
         }
@@ -4865,7 +4977,7 @@
         },
         "r10": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "Resistance of the cell at 10 lx. In ohm or the same unit with another prefix, like '100 ohm' (at least 100 ohm).",
           "default": "20 kohm"
@@ -4879,7 +4991,7 @@
         },
         "resistor": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "From 3V3 to the pin. In ohm or the same unit with another prefix, like '100 ohm' (at least 100 ohm).",
           "default": "10 kohm"
@@ -4913,7 +5025,7 @@
         },
         "r25": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "Resistance at 25 degC. In ohm or the same unit with another prefix, like '100 ohm' (at least 100 ohm).",
           "default": "10 kohm"
@@ -4927,7 +5039,7 @@
         },
         "resistor": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "From 3V3 to the pin. In ohm or the same unit with another prefix, like '100 ohm' (at least 100 ohm).",
           "default": "10 kohm"
@@ -4961,14 +5073,14 @@
         },
         "dry": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "V",
           "description": "Output in dry air. In V or the same unit with another prefix, like '3.3 V' (at least 0 V).",
           "default": "2.5 V"
         },
         "wet": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "V",
           "description": "Output in water. In V or the same unit with another prefix, like '3.3 V' (at least 0 V).",
           "default": "1.1 V"
@@ -5002,7 +5114,7 @@
         },
         "supply": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "V",
           "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0 V).",
           "default": "3.3 V"
@@ -5036,7 +5148,7 @@
         },
         "supply": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "V",
           "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0 V).",
           "default": "5 V"
@@ -5077,7 +5189,7 @@
         },
         "supply": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "V",
           "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0 V).",
           "default": "5 V"
@@ -5110,20 +5222,20 @@
         },
         "capacity": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "mAh",
           "description": "In mAh or the same unit with another prefix, like '100 mAh' (at least 100 mAh, at most 10000 mAh)."
         },
         "soc_start": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "%",
           "description": "State of charge at the start. In % or the same unit with another prefix, like '100 %' (at least 0 %, at most 100 %).",
           "default": "100 %"
         },
         "internal_resistance": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "mohm",
           "description": "In mohm or the same unit with another prefix, like '100 mohm' (at least 0 mohm).",
           "default": "60 mohm"
@@ -5149,27 +5261,27 @@
         },
         "power": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "W",
           "description": "Peak power, like 1 W. In W or the same unit with another prefix, like '1 W' (at least 0.01 W, at most 100 W)."
         },
         "voltage": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "V",
           "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0.5 V).",
           "default": "6 V"
         },
         "tilt": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "deg",
           "description": "In deg or the same unit with another prefix, like '100 deg' (at least 0 deg, at most 90 deg).",
           "default": "30 deg"
         },
         "azimuth": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "deg",
           "description": "180 deg = facing south. In deg or the same unit with another prefix, like '100 deg' (at least 0 deg, at most 360 deg).",
           "default": "180 deg"
@@ -5194,7 +5306,7 @@
         },
         "charge_current": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "mA",
           "description": "In mA or the same unit with another prefix, like '1 mA' (at least 50 mA, at most 1000 mA).",
           "default": "1000 mA"
@@ -5219,14 +5331,14 @@
         },
         "charge_current": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "mA",
           "description": "In mA or the same unit with another prefix, like '1 mA' (at least 50 mA, at most 4000 mA).",
           "default": "1000 mA"
         },
         "mppt_voltage": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "V",
           "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0.5 V).",
           "default": "5 V"
@@ -5251,7 +5363,7 @@
         },
         "output": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "V",
           "description": "What its screw is set to; the input must be 1.2 V above. In V or the same unit with another prefix, like '3.3 V' (at least 1.23 V, at most 37 V).",
           "default": "3.3 V"
@@ -5276,7 +5388,7 @@
         },
         "output": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "V",
           "description": "What its screw is set to. In V or the same unit with another prefix, like '3.3 V' (at least 3 V, at most 28 V).",
           "default": "5 V"
@@ -5355,7 +5467,7 @@
         },
         "voltage": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "V",
           "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0.5 V).",
           "default": "5 V"
@@ -5587,7 +5699,7 @@
         },
         "clean_air": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "Its gas resistance in clean air. In ohm or the same unit with another prefix, like '100 ohm' (at least 1000 ohm).",
           "default": "50 kohm"
@@ -5919,7 +6031,7 @@
         },
         "shunt": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "The shunt resistor (R100 on most modules). In ohm or the same unit with another prefix, like '100 ohm' (at least 0.001 ohm).",
           "default": "100 mohm"
@@ -5934,14 +6046,14 @@
         },
         "voltage": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "V",
           "description": "With measures: fixed. In V or the same unit with another prefix, like '3.3 V' (at least 0 V, at most 26 V).",
           "default": "5 V"
         },
         "current": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "A",
           "description": "With measures: fixed. In A or the same unit with another prefix, like '1 A'.",
           "default": "100 mA"
@@ -6180,7 +6292,7 @@
         },
         "resistor": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "ohm",
           "description": "Each segment's series resistor. In ohm or the same unit with another prefix, like '100 ohm' (at least 1 ohm).",
           "default": "330 ohm"
@@ -6599,14 +6711,14 @@
         },
         "voltage": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "V",
           "description": "In V or the same unit with another prefix, like '3.3 V' (at least 0 V).",
           "default": "230 V"
         },
         "frequency": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "Hz",
           "description": "In Hz or the same unit with another prefix, like '100 Hz' (at least 0 Hz).",
           "default": "50 Hz"
@@ -6670,7 +6782,7 @@
         },
         "distance": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "m",
           "description": "How far the person is. In m or the same unit with another prefix, like '1 m' (at least 0 m, at most 8 m).",
           "default": "2 m"
@@ -6785,7 +6897,7 @@
         },
         "index": {
           "type": "string",
-          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%]+$",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
           "x-unit": "Wh",
           "description": "Its index at the start. In Wh or the same unit with another prefix, like '100 Wh' (at least 0 Wh).",
           "default": "12345 kWh"
@@ -7174,6 +7286,334 @@
           "minimum": 0,
           "maximum": 127,
           "default": 60
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_hcsr04": {
+      "type": "object",
+      "description": "HC-SR04 ultrasonic distance sensor, 2 cm to 4 m; it reads the world's distance.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "hcsr04"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "trig",
+            "echo"
+          ],
+          "properties": {
+            "trig": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "echo": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "reach": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
+          "x-unit": "m",
+          "description": "Past it, no echo comes back. In m or the same unit with another prefix, like '1 m' (at least 0.02 m, at most 4.5 m).",
+          "default": "4 m"
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_hx711": {
+      "type": "object",
+      "description": "HX711 amplifier with its load cell (a scale); it reads the world's weight.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "hx711"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "sck",
+            "dout"
+          ],
+          "properties": {
+            "sck": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "dout": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "max_weight": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
+          "x-unit": "g",
+          "description": "The heaviest its load cell is made for. In g or the same unit with another prefix, like '100 g' (at least 1 g).",
+          "default": "5 kg"
+        },
+        "scale": {
+          "type": "number",
+          "default": 420,
+          "description": "What it counts for a gram; each load cell has its own."
+        },
+        "zero": {
+          "type": "integer",
+          "minimum": -8388608,
+          "maximum": 8388607,
+          "default": 84000,
+          "description": "What it counts with nothing on the scale."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_keypad": {
+      "type": "object",
+      "description": "Matrix keypad of 16 keys (4x4), or of 12 (4x3) without c4; one key at a time.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "keypad"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "r1",
+            "r2",
+            "r3",
+            "r4",
+            "c1",
+            "c2",
+            "c3"
+          ],
+          "properties": {
+            "r1": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "r2": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "r3": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "r4": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "c1": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "c2": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "c3": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "c4": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_tm1637": {
+      "type": "object",
+      "description": "Four 7-segment digits with a colon on two wires (TM1637), a clock's display.",
+      "required": [
+        "id",
+        "type",
+        "pins"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "tm1637"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "clk",
+            "dio"
+          ],
+          "properties": {
+            "clk": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            },
+            "dio": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_sd_card": {
+      "type": "object",
+      "description": "microSD card reader on SPI and its card; its files are in the run's folder at the end.",
+      "required": [
+        "id",
+        "type",
+        "pins",
+        "bus"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "sd_card"
+        },
+        "pins": {
+          "type": "object",
+          "description": "One GPIO per role.",
+          "required": [
+            "cs"
+          ],
+          "properties": {
+            "cs": {
+              "type": "string",
+              "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "bus": {
+          "type": "string",
+          "description": "Name of the spi bus."
+        },
+        "files": {
+          "type": "string",
+          "description": "A folder of the project, copied on the card before the run. Omit for an empty card."
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_yf_s201": {
+      "type": "object",
+      "description": "YF-S201 water flow meter (hall effect), 1 to 30 L/min; it reads the world's flow.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "yf_s201"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "pulses_per_litre": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 450
+        }
+      },
+      "additionalProperties": false
+    },
+    "part_sct013": {
+      "type": "object",
+      "description": "SCT-013 current clamp around a mains wire, with the board that centres it on half the supply; it reads the world's power.",
+      "required": [
+        "id",
+        "type",
+        "pin"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "type": {
+          "const": "sct013"
+        },
+        "pin": {
+          "type": "string",
+          "pattern": "^(GPIO|D|A)[0-9]{1,2}$"
+        },
+        "range": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
+          "x-unit": "A",
+          "description": "The current that gives signal. In A or the same unit with another prefix, like '1 A' (at least 1 A).",
+          "default": "30 A"
+        },
+        "signal": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
+          "x-unit": "V",
+          "description": "What it gives at range; with an SCT-013-000 (50 mA), its burden resistor makes it. In V or the same unit with another prefix, like '3.3 V' (at least 0.01 V).",
+          "default": "1 V"
+        },
+        "voltage": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
+          "x-unit": "V",
+          "description": "The mains's, to turn the world's power into a current. In V or the same unit with another prefix, like '3.3 V' (at least 1 V).",
+          "default": "230 V"
+        },
+        "frequency": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?\\s*[A-Za-zµΩ°%/]+$",
+          "x-unit": "Hz",
+          "description": "In Hz or the same unit with another prefix, like '100 Hz' (at least 1 Hz).",
+          "default": "50 Hz"
         }
       },
       "additionalProperties": false

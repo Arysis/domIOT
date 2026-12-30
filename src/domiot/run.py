@@ -47,6 +47,7 @@ from . import (
     emulator,
     energy,
     esphome,
+    fat,
     outputs,
     runchecks,
     runview,
@@ -818,7 +819,9 @@ class _Player:
         try:
             world = World(the_plan.scenario.get("world"), log.clock.start, sun)
             parts = sensors.Sensors(the_plan.project, world, model)
-        except (WorldError, sensors.SensorError) as exc:
+            for card in parts.cards() if opts.link == "bridge" else ():
+                card.prepare(the_plan.folder, log.folder)
+        except (WorldError, sensors.SensorError, fat.CardError, OSError) as exc:
             raise RunError(str(exc)) from None
         if not parts:
             return world, None, None
@@ -1023,6 +1026,8 @@ class _Player:
             data = bytes.fromhex(str(msg["data"]))
             fmt = int(msg["rate"]), int(msg["bits"]), int(msg["channels"])
             self._outputs_changed(t, self.outputs.i2s(t, int(msg["port"]), *fmt, data))
+        elif msg["msg"] == "logic" and self.outputs is not None:
+            self._outputs_changed(t, self.outputs.told(msg))
         elif msg["msg"] == "uart" and self.outputs is not None:
             data = bytes.fromhex(str(msg["data"]))
             changed = self.outputs.uart(t, int(msg["uart"]), data)
@@ -1883,6 +1888,13 @@ class _Player:
         if self.sensors is not None:
             for path in self.sensors.save_displays(log.folder):
                 log.say(f"  display            {path}")
+            for card in self.sensors.cards():
+                try:
+                    where, count = card.save(log.folder)
+                except (fat.CardError, OSError) as exc:
+                    log.say(f"  memory card        {card.id}: {exc}")
+                else:
+                    log.say(f"  memory card        {count} file(s) in {where}")
         if self.outputs is not None:
             for path in self.outputs.save_displays(log.folder):
                 log.say(f"  display            {path}")

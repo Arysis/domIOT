@@ -13,7 +13,7 @@ import re
 from typing import Any
 
 from . import catalogue
-from .parts import fingerprint, ld2410
+from .parts import fingerprint, keypad, ld2410, sd_card
 
 MS = 1_000_000
 # A detent of a KY-040: CLK then DT fall, CLK then DT rise (DT first the other way)
@@ -38,7 +38,7 @@ MOTION = {
 }
 POTENTIOMETERS = ("potentiometer", "slide_potentiometer")
 TYPES = (*POTENTIOMETERS, "joystick", "dip_switch", "rotary_encoder", "mpu6050", "touch_ft6206",
-         "ld2410", "fingerprint")  # fmt: skip
+         "ld2410", "fingerprint", "keypad", "sd_card")  # fmt: skip
 
 _SET = re.compile(r"set_(\d{1,3})")
 _TOUCH = re.compile(r"touch_(\d{1,4})_(\d{1,4})")
@@ -73,19 +73,25 @@ def actions(part: dict[str, Any]) -> list[str]:
     if kind == "fingerprint":
         names = [*(part.get("fingers") or {}), fingerprint.UNKNOWN]
         return [*(fingerprint.PRESENT + str(name) for name in names), fingerprint.REMOVE]
+    if kind == "keypad":
+        return [*keypad.actions(part), keypad.RELEASE]
+    if kind == "sd_card":
+        return [sd_card.INSERT, sd_card.REMOVE]
     return []
 
 
 def springs_back(action: str) -> bool:
     """A push on something that springs back when the hand lets go, or the letting go."""
-    return action in ("press", "touch", "release", *JOYSTICK) or bool(_TOUCH.fullmatch(action))
+    if action in ("press", "touch", "release", *JOYSTICK):
+        return True
+    return action.startswith(keypad.PRESS) or bool(_TOUCH.fullmatch(action))
 
 
 def undo(action: str) -> str | None:
     """What the end of an event's ``for`` does, for these parts' own actions."""
     if m := _DIP.fullmatch(action):
         return f"{'off' if m[1] == 'on' else 'on'}_{m[2]}"
-    if _TOUCH.fullmatch(action):
+    if _TOUCH.fullmatch(action) or action.startswith(keypad.PRESS):
         return "release"
     if action in ("left", "right", "up", "down"):
         return "center"
@@ -111,6 +117,10 @@ def position(part: dict[str, Any], action: str) -> Any | None:
         return ld2410.PLACES.get(action)
     if kind == "fingerprint":
         return fingerprint.held(part, action)
+    if kind == "keypad":
+        return () if action == keypad.RELEASE else keypad.held(part, action)
+    if kind == "sd_card":
+        return {sd_card.INSERT: True, sd_card.REMOVE: False}.get(action)
     if kind == "touch_ft6206":
         if action == "release":
             return ()

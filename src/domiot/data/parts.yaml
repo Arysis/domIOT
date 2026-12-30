@@ -1043,6 +1043,63 @@ parts:
     addresses: [0x3c, 0x3d]
     params:
       address: {type: integer, minimum: 0, maximum: 127, default: 0x3c}
+  hcsr04:
+    description: HC-SR04 ultrasonic distance sensor, 2 cm to 4 m; it reads the world's distance.
+    pins: [trig, echo]
+    wire: true
+    model: hcsr04
+    params:
+      reach: {unit: m, minimum: 0.02, maximum: 4.5, default: 4 m, description: "Past it, no echo comes back."}
+    quantities: {distance: m}
+  hx711:
+    description: HX711 amplifier with its load cell (a scale); it reads the world's weight.
+    pins: [sck, dout]
+    wire: true
+    model: hx711
+    params:
+      max_weight: {unit: g, minimum: 1, default: 5 kg, description: "The heaviest its load cell is made for."}
+      scale: {type: number, default: 420, description: "What it counts for a gram; each load cell has its own."}
+      zero: {type: integer, minimum: -8388608, maximum: 8388607, default: 84000, description: "What it counts with nothing on the scale."}
+    quantities: {weight: g}
+  keypad:
+    description: Matrix keypad of 16 keys (4x4), or of 12 (4x3) without c4; one key at a time.
+    pins: [r1, r2, r3, r4, c1, c2, c3, "c4?"]
+    wire: true
+    model: keypad
+    actions: [press, release]
+  tm1637:
+    description: Four 7-segment digits with a colon on two wires (TM1637), a clock's display.
+    pins: [clk, dio]
+    model: tm1637
+    quantities: {current: A}
+  sd_card:
+    description: microSD card reader on SPI and its card; its files are in the run's folder at the end.
+    bus: spi
+    pins: [cs]
+    model: sd_card
+    params:
+      files: {type: string, description: "A folder of the project, copied on the card before the run. Omit for an empty card."}
+    actions: [insert, remove]
+  yf_s201:
+    description: YF-S201 water flow meter (hall effect), 1 to 30 L/min; it reads the world's flow.
+    pin: required
+    wire: true
+    model: flow_meter
+    params:
+      pulses_per_litre: {type: number, exclusiveMinimum: 0, default: 450}
+    quantities: {flow: L/min}
+  sct013:
+    description: SCT-013 current clamp around a mains wire, with the board that centres it on half the supply; it reads the world's power.
+    pin: required
+    adc: true
+    model: sct013
+    params:
+      range: {unit: A, minimum: 1, default: 30 A, description: "The current that gives signal."}
+      signal: {unit: V, minimum: 0.01, default: 1 V, description: "What it gives at range; with an SCT-013-000 (50 mA), its burden resistor makes it."}
+      voltage: {unit: V, minimum: 1, default: 230 V, description: "The mains's, to turn the world's power into a current."}
+      frequency: {unit: Hz, minimum: 1, default: 50 Hz}
+    quantities: {current: A}
+
 world:
   temperature:
     unit: degC
@@ -1064,5 +1121,9 @@ world:
     unit: W
   distance:
     unit: m
+  weight:
+    unit: g
+  flow:
+    unit: L/min
   weather:
     actions: [sunny, cloudy, overcast]

@@ -445,6 +445,8 @@ class _ProjectChecker:
                 self._sounds(where, part)
             if type_name == "fingerprint":
                 self._fingers(where, part)
+            if type_name == "sd_card":
+                self._card(where, part)
             if type_name in ("ir_receiver", "rf_receiver", "rc522"):
                 self._codes(where, part, str(type_name))
             if isinstance(part.get("pin"), str) and not self.file.broken(where + ["pin"]):
@@ -502,6 +504,17 @@ class _ProjectChecker:
                 read_wav(self.folder / rel)
             except SoundError as exc:
                 self.file.error(path, str(exc))
+
+    def _card(self, where: list, part: dict) -> None:
+        """A microSD card's files: a folder of the project."""
+        rel = part.get("files")
+        if not isinstance(rel, str) or self.file.broken(where + ["files"]):
+            return
+        folder = (self.folder / rel).resolve()
+        if not folder.is_relative_to(self.folder.resolve()):
+            self.file.error(where + ["files"], f"{rel!r} is outside the project")
+        elif not folder.is_dir():
+            self.file.error(where + ["files"], f"no folder {rel!r} in the project")
 
     def _codes(self, where: list, part: dict, type_name: str) -> None:
         """A remote receiver's codes, an RC522's cards (M17)."""

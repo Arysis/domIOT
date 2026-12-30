@@ -699,7 +699,7 @@ class Bridge:
         elif kind == "stop":
             self.stopped = msg  # before the STOP entry: the run reads it there
             self.events.put(("qmp", {"event": "STOP", "data": {}}))
-        elif kind in ("pin", "power", "i2c", "pwm", "rmt", "spi", "uart", "i2s"):
+        elif kind in ("pin", "power", "i2c", "pwm", "rmt", "spi", "uart", "i2s", "logic"):
             self.events.put(("bridge", msg))
         elif kind == "reply":
             self.replies.put(msg)
@@ -1068,8 +1068,28 @@ class Machine:
                 f"this DomIOT-qemu's bridge has no SPI devices: take a newer build from "
                 f"{QEMU_SOURCE}"
             )
+        if fields.get("type") == "sd" and "sd" not in self.bridge.hello.get("features", []):
+            raise SetupError(
+                "this emulator has no memory cards: take the newer one with domiot emulator install"
+            )
         self._plays_parts()
         self.bridge.send("spi_dev", **fields)
+
+    def logic_dev(self, **fields: Any) -> None:
+        """A part that answers on the pins by itself (an echo, a keypad, pulses)."""
+        if self.bridge is None:
+            raise RuntimeError("these parts are played over the bridge (--link bridge)")
+        if "logic" not in self.bridge.hello.get("features", []):
+            raise SetupError(
+                "this emulator does not play the distance sensors, scales, keypads and flow "
+                "meters: take the newer one with domiot emulator install"
+            )
+        self._plays_parts()
+        if fields["type"] == "wave":  # on an analog input: the bridge names its channel
+            fields["channel"] = adc.channel(self.chip.name, fields.pop("gpio"))
+            if fields["channel"] is None:
+                return
+        self.bridge.send("logic_dev", **fields)
 
     def wire_dev(self, **fields: Any) -> None:
         """A 1-Wire or DHT part on a GPIO (M9): DomIOT-qemu with the bridge's "wire"."""

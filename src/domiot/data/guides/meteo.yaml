@@ -236,3 +236,98 @@ ld2410:
     events: [{at: 6s, do: essai.move}, {at: 14s, do: essai.stay}, {at: 24s, do: essai.leave}]
     serial: ["essai : personne", "essai : quelqu'un"]
     output: "^still, 200 cm$"
+hcsr04:
+  use: >-
+    Il envoie un son que personne n'entend et mesure le temps que met l'écho : niveau d'une cuve,
+    voiture au garage, robot qui évite les murs.
+  wiring: >-
+    Il lui faut du 5 V. TRIG va droit sur la carte, mais ECHO sort en 5 V : sur un ESP32 ou un Pico,
+    mets une résistance de 1 kΩ et une de 2 kΩ pour le ramener à 3,3 V, ou prends un HC-SR04P. Un
+    objet mou ou de travers ne renvoie pas d'écho.
+  code:
+    globals: |
+      const int TRIG_$ID = $pin_trig, ECHO_$ID = $pin_echo;
+      unsigned long lecture_$id = 0;
+    setup: |
+      pinMode(TRIG_$ID, OUTPUT);
+      pinMode(ECHO_$ID, INPUT);
+    loop: |
+      if (millis() - lecture_$id >= 1000) {
+        lecture_$id = millis();
+        digitalWrite(TRIG_$ID, HIGH);  // une impulsion de 10 microsecondes lance la mesure
+        delayMicroseconds(10);
+        digitalWrite(TRIG_$ID, LOW);
+        long duree_$id = pulseIn(ECHO_$ID, HIGH, 30000);  // l'aller-retour du son
+        if (duree_$id == 0 || duree_$id > 25000) Serial.println("$id : rien devant");
+        else Serial.printf("$id : %d mm\n", (int)(duree_$id * 0.1717));  // 343 m/s, divisés par deux
+      }
+  test:
+    world: {distance: {points: {"0s": 50 cm, "15s": 50 cm, "16s": 6 m}}}
+    serial: ["essai : (49[5-9]|50[0-5]) mm", "essai : rien devant"]
+hx711:
+  use: >-
+    Il transforme le signal minuscule d'un capteur de poids en un poids : balance de cuisine, ruche,
+    bouteille de gaz, gamelle.
+  wiring: >-
+    VCC sur 3,3 V, masse, DT et SCK sur deux broches. Côté capteur : rouge sur E+, noir sur E-,
+    blanc sur A-, vert sur A+. Chaque capteur a son nombre de points par gramme : pèse un objet
+    connu, puis corrige ce nombre dans le code et dans les réglages.
+  code:
+    libraries: [bogde/HX711@^0.7.5]
+    includes: [HX711.h]
+    globals: |
+      HX711 $id;
+      const float POINTS_$ID = ${scale|420};  // pour un gramme : à mesurer avec un poids connu
+      bool a_vide_$id = false;
+      unsigned long lecture_$id = 0;
+    setup: |
+      $id.begin($pin_dout, $pin_sck);
+      $id.set_scale(POINTS_$ID);
+    loop: |
+      if (millis() - lecture_$id >= 1000 && $id.is_ready()) {
+        lecture_$id = millis();
+        if (!a_vide_$id) {  // au démarrage, il n'y a rien sur la balance : c'est le zéro
+          $id.set_offset($id.read());
+          a_vide_$id = true;
+        }
+        Serial.printf("$id : %d g\n", (int)lround($id.get_units(1)));
+      }
+  test:
+    world: {weight: {points: {"0s": 0 g, "10s": 0 g, "11s": 1.5 kg}}}
+    serial: ["essai : 0 g", "essai : (1499|150[01]) g"]
+yf_s201:
+  use: >-
+    Une petite roue dans le tuyau donne des impulsions quand l'eau coule : compteur d'arrosage,
+    détection d'une fuite ou d'un robinet resté ouvert.
+  wiring: >-
+    Rouge sur 5 V, noir sur la masse, jaune sur une broche qui peut interrompre le programme. Ses
+    impulsions montent à 5 V : mets deux résistances sur un ESP32 ou un Pico. La flèche donne le
+    sens de l'eau. Sous 1 L/min la roue ne tourne pas : il ne voit pas un goutte-à-goutte.
+  code:
+    globals: |
+      const int BROCHE_$ID = $pin;
+      const float IMPULSIONS_$ID = ${pulses_per_litre|450};  // pour un litre
+      volatile unsigned long compte_$id = 0;
+      unsigned long avant_$id = 0, lecture_$id = 0;
+
+      // La roue a fait un petit tour
+      void IRAM_ATTR tour_$id() {
+        compte_$id = compte_$id + 1;
+      }
+    setup: |
+      pinMode(BROCHE_$ID, INPUT_PULLUP);
+      attachInterrupt(digitalPinToInterrupt(BROCHE_$ID), tour_$id, RISING);
+    loop: |
+      if (millis() - lecture_$id >= 2000) {
+        noInterrupts();
+        unsigned long total_$id = compte_$id;
+        interrupts();
+        float minutes_$id = (millis() - lecture_$id) / 60000.0f;
+        lecture_$id = millis();
+        float debit_$id = (total_$id - avant_$id) / IMPULSIONS_$ID / minutes_$id;
+        avant_$id = total_$id;
+        Serial.printf("$id : %.1f L/min, %.2f L en tout\n", debit_$id, total_$id / IMPULSIONS_$ID);
+      }
+  test:
+    world: {flow: {points: {"0s": 0 L/min, "5s": 0 L/min, "6s": 12 L/min}}}
+    serial: ["essai : 0\\.0 L/min", "essai : (11\\.[89]|12\\.[012]) L/min"]

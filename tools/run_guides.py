@@ -44,6 +44,7 @@ OPTIONAL = {
     "cover_motor": ["top", "bottom"],
     "drv8833": ["bin1", "bin2"],
     "ld2410": ["out"],
+    "keypad": ["c4"],
     "seven_segment": ["d1", "d2"],
 }
 BATTERY: dict[str, Any] = {

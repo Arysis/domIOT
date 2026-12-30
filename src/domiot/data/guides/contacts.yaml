@@ -335,3 +335,37 @@ mpu6050:
   test:
     events: [{at: 10s, do: essai.tilt_left, for: 10s}]
     serial: ["x 0\\.00, y 0\\.00, z 1\\.00 g", "x 0\\.50, y 0\\.00, z 0\\.87 g"]
+keypad:
+  use: >-
+    Seize touches sur huit broches : code d'une porte, menu, réglage. Le modèle 4x3 n'a pas les
+    touches A à D, et un fil de moins.
+  wiring: >-
+    De gauche à droite, touches face à toi : les quatre lignes, puis les colonnes. Le programme
+    regarde les colonnes l'une après l'autre, sans aucune résistance. Avec un clavier 4x3, laisse C4
+    libre.
+  code:
+    libraries: [chris--a/Keypad@^3.1.1]
+    includes: [Keypad.h]
+    globals: |
+      byte lignes_$id[4] = {$pin_r1, $pin_r2, $pin_r3, $pin_r4};
+      byte colonnes_$id[] = {
+        $pin_c1, $pin_c2, $pin_c3,
+        $pin_c4,
+      };
+      const byte LARGEUR_$ID = sizeof(colonnes_$id);
+      char touches_$id[16];
+      Keypad $id(touches_$id, lignes_$id, colonnes_$id, 4, LARGEUR_$ID);
+    setup: |
+      for (int i = 0; i < 4 * LARGEUR_$ID; i++) touches_$id[i] = "123A456B789C*0#D"[i / LARGEUR_$ID * 4 + i % LARGEUR_$ID];
+    loop: |
+      char touche_$id = $id.getKey();  // une seule fois par appui
+      if (touche_$id) {
+        Serial.print("$id : touche ");
+        Serial.println(touche_$id);
+      }
+  test:
+    events:
+      - {at: 5s, do: essai.press_5, for: 300ms}
+      - {at: 7s, do: essai.press_star, for: 300ms}
+      - {at: 9s, do: essai.press_d, for: 300ms}
+    serial: ["essai : touche 5\\b", "essai : touche \\*", "essai : touche D\\b"]

@@ -35,6 +35,8 @@ DIMENSIONS = {
     "Pa": "a pressure",
     "ppm": "a concentration",
     "m": "a length",
+    "g": "a weight",
+    "L/min": "a flow",
 }
 # °C before °: the order counts
 _ALIASES = {"°C": "degC", "Ω": "ohm", "°": "deg"}
@@ -49,9 +51,9 @@ _PREFIXES = {
     "c": Fraction(1, 100),  # cm only
 }
 _NO_PREFIX = {"%", "deg", "degC", "ppm"}
-_TEXT = re.compile(r"^(?P<number>-?\d+(?:\.\d+)?)\s*(?P<unit>[A-Za-zµΩ°%]+)$")
+_TEXT = re.compile(r"^(?P<number>-?\d+(?:\.\d+)?)\s*(?P<unit>[A-Za-zµΩ°%/]+)$")
 # The same rule for JSON Schema (it cannot tell units apart: domiot check does).
-PATTERN = r"^-?[0-9]+(\.[0-9]+)?\s*[A-Za-zµΩ°%]+$"
+PATTERN = r"^-?[0-9]+(\.[0-9]+)?\s*[A-Za-zµΩ°%/]+$"
 
 
 class UnitError(ValueError):
@@ -114,6 +116,6 @@ def parse(text: str) -> Quantity:
 def example(unit: str) -> str:
     """A sample value for messages: ``'3000 mAh'`` for mAh."""
     samples = {"V": "3.3", "A": "1", "W": "1", "ohm": "100", "F": "100", "Hz": "100", "s": "5",
-               "degC": "20", "Pa": "1013", "m": "1"}  # fmt: skip
+               "degC": "20", "Pa": "1013", "m": "1", "L/min": "10"}  # fmt: skip
     base = split_unit(unit)[1]
     return f"{samples.get(base, '100')} {unit}"

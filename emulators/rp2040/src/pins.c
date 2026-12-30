@@ -123,7 +123,7 @@ static bool input(int gpio)
 {
     int bus;
 
-    if (wire_on(gpio)) {
+    if (wire_on(gpio) || (logic_on(gpio) && !(outputs >> gpio & 1))) {
         return outside >> gpio & 1;       /* wire.c knows who pulls the line */
     }
     if (probed(gpio, &bus) && gpio == bang[bus].sda && bang[bus].answers) {
@@ -181,6 +181,8 @@ void pins_update(u32 mask)
             if ((was && !before) != (out && !level)) {
                 wire_master(gpio, out && !level);
             }
+        } else if (logic_on(gpio)) {
+            logic_master(gpio, out ? (int)(level != 0) : -1);
         } else if (f == F_PWM || f == F_I2C || f == F_SPI || f == F_UART || probed(gpio, &bus)) {
             continue;   /* told by its peripheral */
         } else if (out && (!was || before != (bool)level)) {
@@ -549,7 +551,7 @@ static void convert(void)
 {
     int channel = adc_control >> 12 & 7, robin = adc_control >> 16 & 31;
 
-    adc_result = channel < ADC_CHANNELS ? adc_value[channel] : 0;
+    adc_result = channel < ADC_CHANNELS ? (u32)logic_adc(channel, adc_value[channel]) : 0;
     if (adc_fifo_control & 1) {
         if (adc_waiting < ADC_FIFO) {
             adc_fifo[adc_waiting++] = adc_fifo_control & 2 ? adc_result >> 4 : adc_result;

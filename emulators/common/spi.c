@@ -269,6 +269,9 @@ void spi_flush(void)
 /* A byte on the bus; what the selected device answers */
 uint8_t spi_transfer(int bus, uint8_t byte)
 {
+    if (sdcard_selected()) {
+        return sdcard_byte(byte);   /* domIOT has no use for its sectors */
+    }
     if (bus != sent_bus) {
         spi_flush();
         sent_bus = bus;
@@ -301,6 +304,7 @@ bool spi_pin(int gpio, bool level)
     }
     spi_flush();
     soft.bits = 0;       /* a chip select: a new byte starts */
+    sdcard_pin(gpio, level);
     if (reader.used && gpio == reader.cs) {
         reader.selected = !level;
         reader.pos = 0;
@@ -331,8 +335,11 @@ const char *spi_dev(const Json *in)
     int64_t cs = json_int(in, "cs", -1);
     static Bytes b;
 
+    if (type && !strcmp(type, "sd")) {
+        return sdcard_dev(in);
+    }
     if (!type || strcmp(type, "rc522")) {
-        return "spi_dev: the only type is rc522";
+        return "spi_dev: type rc522 or sd";
     }
     if (!pin_exists(cs)) {
         return "spi_dev: cs is the pin of its chip select";

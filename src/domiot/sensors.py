@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from . import adc, catalogue
-from .parts import AnalogPart, Env, I2cPart, SpiPart, WirePart, model
+from .parts import AnalogPart, Env, I2cPart, LogicPart, SpiPart, WirePart, model
 from .timeline import active_high
 from .world import World
 
@@ -38,7 +38,7 @@ class Sensors:
             adc.chip_name(project), self.board.supply,
         )  # fmt: skip
         types = catalogue.part_types()
-        self.parts: list[I2cPart | WirePart | SpiPart | AnalogPart] = []
+        self.parts: list[I2cPart | WirePart | SpiPart | AnalogPart | LogicPart] = []
         for part in project.get("parts") or []:
             part_type = types.get(str(part.get("type")))
             if part_type is None or part_type.model is None:
@@ -82,13 +82,15 @@ class Sensors:
     def text(self) -> str:
         name = self.board.pin_name
 
-        def where(p: I2cPart | WirePart | SpiPart | AnalogPart) -> str:
+        def where(p: I2cPart | WirePart | SpiPart | AnalogPart | LogicPart) -> str:
             if isinstance(p, AnalogPart):
                 if p.gpio < 0:
                     return "through {}.{}".format(*catalogue.feeds(p.part)["pin"]).rstrip(".")
                 return f"ADC {name(p.gpio)}"
             if isinstance(p, WirePart):
                 return name(p.gpio)
+            if isinstance(p, LogicPart):
+                return " ".join(name(gpio) for gpio in p.pins.values())
             if isinstance(p, SpiPart):
                 return f"SPI, CS {name(p.pins['cs'])}"
             return f"0x{p.address:02x}"
@@ -98,6 +100,13 @@ class Sensors:
     def feed(self, machine: Any, t_ns: int) -> None:
         """Each part's table for the time the firmware reads it, when it changed."""
         for part in self.parts:
+            logic = getattr(part, "logic", None)
+            if logic is not None:  # the emulator plays it
+                fields = logic(t_ns)
+                if self.sent.get(part.id) != fields:
+                    machine.logic_dev(**fields)
+                    self.sent[part.id] = fields
+                continue
             device = getattr(part, "device", None)
             if device is None:
                 continue  # a SPI part that only listens
@@ -113,7 +122,7 @@ class Sensors:
                     machine.set_adc(gpio, raw)
             elif isinstance(part, WirePart):
                 machine.wire_dev(gpio=part.gpio, **fields)
-            else:
+            elif isinstance(part, I2cPart):
                 machine.i2c_dev(bus=part.bus, addr=part.address, report=True, **fields)
             self.sent[part.id] = fields
 
@@ -160,6 +169,10 @@ class Sensors:
                 self.frames[part.id] = changes
                 return part
         return None
+
+    def cards(self) -> list[Any]:
+        """The readers whose memory card is a file of the run."""
+        return [p for p in self.spi_parts if hasattr(p, "prepare")]
 
     def displays(self) -> dict[str, dict[str, Any]]:
         return {p.id: frame for p in self.parts if (frame := p.frame()) is not None}
