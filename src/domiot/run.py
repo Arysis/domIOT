@@ -203,7 +203,7 @@ def plan(project: dict, actions: list[Action]) -> tuple[list[PinAction], list[Ac
             later.append(action)
             continue
         level = levels[action.action] == active_high(part)
-        if expander:  # on a pin of an expander, which the firmware reads (ADR 0028)
+        if expander:  # on a pin of an expander, which the firmware reads (ADR 0029)
             name, channel = expander
             channel = channel or first_channel(parts.get(name))
             on_pins.append(PinAction(action, -1, level, place=(name, (channel, level))))

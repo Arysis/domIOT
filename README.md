@@ -367,7 +367,7 @@ parts:
 ```
 
 When pins run out, `through` also goes through resistors, transistors, a 74HC595, and the I2C
-expanders, which read as well ([ADR 0028](docs/adr/0028-logic-and-expanders.md)):
+expanders, which read as well ([ADR 0029](docs/adr/0029-logic-and-expanders.md)):
 
 ```yaml
 parts:

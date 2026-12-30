@@ -1,4 +1,4 @@
-# 0028. Resistors, transistors, shift registers and expanders
+# 0029. Resistors, transistors, shift registers and expanders
 
 - Status: Accepted
 - Date: 2026-12-30

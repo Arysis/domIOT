@@ -1,4 +1,4 @@
-"""ADR 0028: what stands between a pin and a part (resistors, transistors, shift registers,
+"""ADR 0029: what stands between a pin and a part (resistors, transistors, shift registers,
 expanders), and the parts that came with them."""
 
 from __future__ import annotations

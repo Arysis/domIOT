@@ -633,7 +633,7 @@ class _ProjectChecker:
 
     def _feeds(self, parts: dict[str, catalogue.PartType | None]) -> None:
         """The loads: on a GPIO, or behind a switch of the project (ADR 0023). The contacts
-        and the analog parts: on a GPIO, or on a channel of an expander (ADR 0028)."""
+        and the analog parts: on a GPIO, or on a channel of an expander (ADR 0029)."""
         readers: dict[tuple[str, str], str] = {}  # an expander's channel -> what it reads
         for index, part in enumerate(_list(self.data.get("parts"))):
             part_type = parts.get(str(part.get("id"))) if isinstance(part, dict) else None

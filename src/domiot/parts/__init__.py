@@ -74,7 +74,7 @@ class I2cPart:
     feed_hz = SWITCHED_HZ
 
     def feeds(self) -> dict[str, float]:
-        """An expander: what its outputs give, in %; an input gives nothing (ADR 0028)."""
+        """An expander: what its outputs give, in %; an input gives nothing (ADR 0029)."""
         return {}
 
     def read(self, channel: str, source: Any) -> None:
@@ -125,7 +125,7 @@ class AnalogPart:
         self.type = str(part["type"])
         self.part = part
         self.env = env
-        # -1: on a channel of an ADS1115, which asks for its volts() (ADR 0028)
+        # -1: on a channel of an ADS1115, which asks for its volts() (ADR 0029)
         self.gpio = pin_number(part["pin"]) if "pin" in part else -1
 
     def param(self, name: str, unit: str, default: str) -> float:

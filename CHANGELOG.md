@@ -30,7 +30,7 @@ project files or the API, and says so here).
   cables too. It is kept in `editor.json`; `domiot.yaml` does not change. A cable is also
   made in clicks: a pin, a click for each point, the other pin.
 - Seventeen more parts, 117 in all, most with a C++ example: 74HC595 shift register, MCP23017 and PCF8574
-  expanders, PCA9685 and ADS1115, transistors and resistors to place yourself (ADR 0028),
+  expanders, PCA9685 and ADS1115, transistors and resistors to place yourself (ADR 0029),
   7-segment display, DS3231, SHT40, BME680, VL53L0X, LD2410 presence radar, fingerprint reader,
   Linky meter, LM2596 and MT3608 converters. `through` now chains parts, and a button or a
   potentiometer can be read by an expander: `through: extension.a0`.

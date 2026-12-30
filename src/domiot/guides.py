@@ -95,7 +95,7 @@ def _driven(
     part: dict[str, Any], role: str, project: dict[str, Any], on: bool = True
 ) -> tuple[Any, bool]:
     """The GPIO that drives this pin of the part, and the level there that turns it on (or
-    off): through the switches, transistors and resistors in between (ADR 0023, 0028)."""
+    off): through the switches, transistors and resistors in between (ADR 0023, 0029)."""
     feed = catalogue.feeds(part).get(role)
     if feed is None:
         pin = part.get("pin") if role == "pin" else (part.get("pins") or {}).get(role)

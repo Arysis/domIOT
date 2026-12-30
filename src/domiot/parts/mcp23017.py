@@ -2,7 +2,7 @@
 
 A register device, with its registers in pairs (IOCON.BANK = 0, as at power-on): the
 directions, the pull-ups, the inputs and the output latches. What is on its pins reaches
-it ``through`` them (ADR 0028). Its interrupt pins are not played: read it in loop()."""
+it ``through`` them (ADR 0029). Its interrupt pins are not played: read it in loop()."""
 
 from __future__ import annotations
 

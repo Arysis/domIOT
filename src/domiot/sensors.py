@@ -56,7 +56,7 @@ class Sensors:
         self.frames: dict[str, int] = {}  # display id -> its change count last shown
 
     def _wire(self, project: dict) -> None:
-        """What is on the channels of the expanders (ADR 0028): a contact's level at rest, an
+        """What is on the channels of the expanders (ADR 0029): a contact's level at rest, an
         analog part's voltage."""
         types = catalogue.part_types()
         by_id = {p.id: p for p in self.parts}

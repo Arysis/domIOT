@@ -85,7 +85,7 @@ class Outputs:
     def _behind(part: dict, by_id: dict[str, dict]) -> dict:
         """The part as its feeder makes it: a relay or a transistor gives it its supply or
         not, so no level is turned around; a shift register gives it a level, as a GPIO
-        would (ADR 0028). A resistor in front of a LED is its series resistor."""
+        would (ADR 0029). A resistor in front of a LED is its series resistor."""
         types = catalogue.part_types()
         part = dict(part)
         name = next(iter(catalogue.feeds(part).values()))[0]
@@ -161,7 +161,7 @@ class Outputs:
         return fed
 
     def drive(self, t_ns: int, switch: str, feeds: dict[str, float], hz: float) -> list[OutputPart]:
-        """What an I2C expander gives its outputs now (ADR 0028)."""
+        """What an I2C expander gives its outputs now (ADR 0029)."""
         hit = self._give(t_ns, switch, feeds, hz)
         return self._changed(hit + self._feed_loads(t_ns, hit))
 

@@ -18,7 +18,7 @@
 #                                      GPIO: `through: relais.no`, `through: {up: carte.k1}`;
 #                                      or the roles that can
 #   logic: true                        its outputs are levels, like a GPIO's (a shift register),
-#                                      not a supply that is there or not (ADR 0028)
+#                                      not a supply that is there or not (ADR 0029)
 #   signal: contact | analog           a part that the firmware reads, on a GPIO or on a
 #                                      channel of an expander: `through: extension.a0`
 #   reads: contact | analog            such an expander; channels: [name, ...] its inputs

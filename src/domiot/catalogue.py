@@ -36,7 +36,7 @@ class PartType:
     # A switch can feed these of its roles ("pin" for a part with one), instead of a GPIO
     loads: tuple[str, ...] = ()
     logic: bool = False  # its outputs are logic levels, like a GPIO's, not a supply
-    # An expander (ADR 0028): what it reads ("contact" or "analog"), and on which channels
+    # An expander (ADR 0029): what it reads ("contact" or "analog"), and on which channels
     reads: str | None = None
     channels: tuple[str, ...] = ()
     signal: str | None = None  # "contact" or "analog": such an expander can read it
