@@ -14,7 +14,7 @@ from functools import cache
 from importlib import resources
 from typing import Any
 
-from . import avr, catalogue, rp2040, units, yaml12
+from . import avr, catalogue, esp8266, rp2040, units, yaml12
 from .run import active_high
 
 SKETCH = re.compile(r"\.(cpp|ino)$")
@@ -165,7 +165,7 @@ _PICO_BUSES = {
 
 
 def _begin_bus(part: dict[str, Any], v: dict[str, Any], board: catalogue.Board) -> str:
-    if board.arduino:  # its buses have their own pins
+    if str(catalogue.part_types()[part["type"]].bus) in board.buses:  # on its own pins
         port = v["wire"] if catalogue.part_types()[part["type"]].bus == "i2c" else "SPI"
         return f"{port}.begin();"
     if board.units:
@@ -350,7 +350,8 @@ def insert(
         raise GuideError(f"the program already deals with {part['id']}")
     v = values(part, project)
     everything = "".join(str(code.get(k) or "") for k in ("globals", "setup", "loop"))
-    if v.get("wire", "Wire") != "Wire" and "$wire" not in everything:
+    second = v.get("wire", "Wire") != "Wire"
+    if second and ("$wire" not in everything or board.real_only):  # an ESP8266 has one
         raise GuideError(f"the library of {part['id']} only knows the first I2C bus")
     if v.get("spi", "SPI") != "SPI":
         raise GuideError(f"the library of {part['id']} only knows the first SPI bus")
@@ -371,10 +372,10 @@ def insert(
     before_setup = _fill(str(code.get("globals") or ""), v)
     loop_lines = _fill(str(code.get("loop") or ""), v)
     headers, libraries = list(code.get("includes") or []), list(code.get("libraries") or [])
-    if board.arduino:
+    if board.arduino or board.real_only:
         _check_interrupts(part, board, [*before_setup, *setup_lines])
     if not board.networked:  # the examples are written for an ESP32
-        dialect = avr if board.arduino else rp2040
+        dialect = avr if board.arduino else esp8266 if board.real_only else rp2040
         before_setup, setup_lines, loop_lines = (
             dialect.sketch("\n".join(x), board).splitlines()
             for x in (before_setup, setup_lines, loop_lines)

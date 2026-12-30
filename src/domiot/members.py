@@ -24,7 +24,8 @@ SAVE_AFTER_S = 1.0  # after a change: several in a row are one saving
 # The commands of a page that change its projects
 CHANGES = frozenset(
     ("save", "write_file", "delete_file", "new_scenario", "new_project", "import_project",
-     "rename_project", "duplicate_project", "delete_project", "restore_project", "run_start")
+     "rename_project", "duplicate_project", "delete_project", "restore_project", "run_start",
+     "send_build")
 )  # fmt: skip
 MAX_LISTED = 100  # projects of a container: what a hostile one can make this server ask
 _DIGEST = re.compile(r"[0-9a-f]{64}")

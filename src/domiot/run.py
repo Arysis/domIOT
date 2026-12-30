@@ -432,7 +432,12 @@ def run(opts: Options, out: IO[str] = sys.stdout) -> int:
     board = catalogue.boards().get(str(project.get("board")))
     if board is not None and not board.emulated:
         print(
-            f"{board.name} is not emulated yet: choose another board (docs/en/new-project.md).",
+            f"{board.name} is not emulated"
+            + (
+                ": the studio sends its program to the real board."
+                if board.real_only
+                else " yet: choose another board (docs/en/new-project.md)."
+            ),
             file=sys.stderr,
         )
         return 1

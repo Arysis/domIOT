@@ -9,6 +9,11 @@ project files or the API, and says so here).
 
 ### Added
 
+- "Send to my board" in the studio (ADR 0028): the program is built, then written over USB from
+  the browser on an ESP32, ESP32-S3, ESP32-C3, ESP8266 or Arduino; a Pico gets its `.uf2` file. A
+  connected project asks for the real Wi-Fi and builds a copy: its files do not change.
+- The ESP8266 (NodeMCU v2, WEMOS D1 mini), in C++, built and sent to the real board but not
+  simulated: `domiot new --firmware arduino --chip esp8266`.
 - Arduino Uno, Nano, Pro Mini and Mega 2560, played by an emulator of ours, `domiot-avr`
   (ADR 0025): in the studio, `domiot new --firmware arduino --chip uno|nano|mega`, and
   Wokwi's diagrams. The parts' C++ examples adapt to them.

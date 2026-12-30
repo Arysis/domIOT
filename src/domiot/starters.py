@@ -24,12 +24,15 @@ FREE = {
     "mega": _ARDUINO,
     "pico": ["GPIO6", "GPIO7", "GPIO10", "GPIO11", "GPIO12", "GPIO13", "GPIO2"],
 }
+FREE["esp8266"] = ["GPIO13", "GPIO4", "GPIO5", "GPIO2", "GPIO0", "GPIO16", "GPIO15"]
 ANALOG = {chip: ["A0", "A1", "A2", "A3"] for chip in ("uno", "nano", "mega")}
+ANALOG["esp8266"] = ["A0"]
 ANALOG["pico"] = ["GPIO26", "GPIO27", "GPIO28"]
 BUSES = {
     "c3": {"i2c": ("GPIO6", "GPIO7"), "spi": ("GPIO6", "GPIO7", "GPIO0")},
     "s3": {"i2c": ("GPIO8", "GPIO9"), "spi": ("GPIO12", "GPIO11", "GPIO13")},
     "esp32": {"i2c": ("GPIO21", "GPIO22"), "spi": ("GPIO14", "GPIO13", "GPIO27")},
+    "esp8266": {"i2c": ("GPIO4", "GPIO5"), "spi": ("GPIO14", "GPIO13", "GPIO12")},
     "pico": {"i2c": ("GPIO4", "GPIO5"), "spi": ("GPIO18", "GPIO19", "GPIO16")},
 }
 ROLES = {"i2c": ("sda", "scl"), "spi": ("sclk", "mosi", "miso")}
@@ -58,7 +61,8 @@ class FreePins:
 
 
 def bus_pins(kind: str, chip: str) -> dict[str, str]:
-    if fixed := catalogue.boards()[newproject.TEMPLATES[chip].board].buses:
+    fixed = catalogue.boards()[newproject.TEMPLATES[chip].board].buses
+    if kind in fixed:
         return fixed[kind]
     return dict(zip(ROLES[kind], BUSES[chip][kind], strict=True))
 

@@ -41,6 +41,9 @@ TEMPLATES = {
     "uno": _Template("arduino-uno", "ATmega328P", "D7", "D8", pio_board="uno"),
     "nano": _Template("arduino-nano", "ATmega328P", "D7", "D8", pio_board="nanoatmega328"),
     "mega": _Template("arduino-mega-2560", "ATmega2560", "D7", "D8", pio_board="megaatmega2560"),
+    "esp8266": _Template(
+        "nodemcu-v2", "ESP8266", "GPIO14", "GPIO12", pio_board="nodemcuv2"
+    ),  # built and sent, not simulated (ADR 0028)
     "pico": _Template("raspberry-pi-pico", "RP2040", "GPIO14", "GPIO15", pio_board="rpipico"),
 }
 FIRMWARES = {"esphome": ("c3", "s3"), "arduino": tuple(TEMPLATES)}
@@ -311,6 +314,8 @@ build_flags = -Wl,-u,_printf_float -Wl,-u,_scanf_float
 def _platformio_ini(t: _Template) -> str:
     if catalogue.boards()[t.board].arduino:
         env, platform, more = t.pio_board, "atmelavr@5.1.0", ""
+    elif t.chip == "ESP8266":
+        env, platform, more = t.pio_board, "espressif8266@4.2.1", ""
     elif t.chip == "RP2040":
         env, platform, more = t.pio_board, _PICO_PLATFORM, _PICO_CORE
     else:
@@ -365,6 +370,19 @@ void loop() {{
 """
 
 
+_SIMULATED = """\
+```
+domiot run --ui         # compile, puis lance la simulation dans le navigateur
+```
+
+Un scénario (`scenarios/*.yaml`) est facultatif : il rejoue des actions et vérifie le résultat.
+"""
+_REAL = """\
+Cette carte ne se simule pas. Ouvre le projet dans l'atelier (`domiot studio`), branche la
+carte en USB et clique sur « Envoyer sur ma carte ».
+"""
+
+
 def _arduino_readme(name: str, t: _Template) -> str:
     return f"""\
 # {name}
@@ -376,9 +394,4 @@ Un projet domIOT en C++ (Arduino) sur une carte {t.board} ({t.chip}) : un bouton
 - `firmware/platformio.ini` : la carte et les bibliothèques.
 - `domiot.yaml` : le schéma, c'est-à-dire les composants et leurs broches.
 
-```
-domiot run --ui         # compile, puis lance la simulation dans le navigateur
-```
-
-Un scénario (`scenarios/*.yaml`) est facultatif : il rejoue des actions et vérifie le résultat.
-"""
+{_REAL if t.chip == "ESP8266" else _SIMULATED}"""

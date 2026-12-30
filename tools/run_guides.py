@@ -4,7 +4,7 @@ a new C++ project on a chip, the part added, its example inserted by the studio'
 own code, built by PlatformIO and run in the emulator, then what the program prints and
 what the emulated part shows are compared with the guide's test.
 
-    python3 tools/run_guides.py OUT [--chip c3|s3|esp32|uno|nano|mega] [--only TYPE ...] [--shard 1/3] [--write-only]
+    python3 tools/run_guides.py OUT [--chip c3|s3|esp32|uno|nano|mega|pico|esp8266] [--only TYPE ...] [--shard 1/3] [--write-only]
         [-- arguments of domiot run, like --qemu PATH]
 
 --write-only stops after writing and checking the projects (no PlatformIO, no emulator)."""
@@ -26,13 +26,26 @@ from pathlib import Path
 from typing import Any
 
 from domiot import catalogue, guides, newproject, yaml12
-from domiot.starters import FreePins, wire
+from domiot.starters import FreePins, bus_pins, wire
 from domiot.yamltext import to_yaml
 
 NAMES = Path(guides.__file__).parent / "data" / "ui" / "fr.json"
 CRASH = re.compile(
     r"Guru Meditation|abort\(\)|assert failed|panic|Stack smashing|E \(\d+\) (?!esp_core)"
 )
+# On the ESP8266, which has few pins, the part is alone: the button and the LED of a new
+# project would take the SPI bus. It is built only (ADR 0028)
+ALONE = """\
+#include <Arduino.h>
+
+void setup() {
+  Serial.begin(115200);
+}
+
+void loop() {
+  delay(20);
+}
+"""
 # The optional pins an example needs to show what its guide says
 OPTIONAL = {
     "dc_motor": ["ena"],
@@ -55,6 +68,10 @@ BATTERY: dict[str, Any] = {
         {"from": "batterie", "to": "essai"},
     ],
 }
+
+
+class NoRoom(Exception):
+    """The board has fewer free pins than the example needs."""
 
 
 def switch(part: dict[str, Any], via: dict[str, Any]) -> dict[str, Any]:
@@ -84,11 +101,24 @@ def _tone(path: Path) -> None:
 
 def write(folder: Path, name: str, chip: str) -> Path:
     """The project of a type's example."""
-    test = guides.guides()[name]["test"]
     where = folder / name
     newproject.create(where, chip, name.replace("_", "-"), "arduino")
     project = yaml12.load((where / "domiot.yaml").read_text(encoding="utf-8"))
     free = FreePins(chip)
+    if chip == "esp8266":
+        pins = [*free.digital, *(p["pin"] for p in project["parts"])]
+        spi = bus_pins("spi", chip).values()
+        free.digital = iter(sorted(pins, key=lambda pin: pin in spi))  # those last
+        project["parts"] = []
+        (where / "firmware/src/main.cpp").write_text(ALONE, encoding="utf-8")
+    try:
+        return _write(where, name, chip, project, free)
+    except StopIteration:
+        raise NoRoom(name) from None
+
+
+def _write(where: Path, name: str, chip: str, project: dict[str, Any], free: FreePins) -> Path:
+    test = guides.guides()[name]["test"]
     part = wire("essai", name, chip, project, free)
     if name in OPTIONAL:
         part.setdefault("pins", {}).update({role: free.take() for role in OPTIONAL[name]})
@@ -163,6 +193,12 @@ def run(where: Path, extra: list[str], caches: queue.Queue[Path]) -> tuple[str, 
         caches.put(cache)
 
 
+def real_only(where: Path) -> bool:
+    """A board that domIOT does not simulate: its programs are built, for the real one."""
+    project = yaml12.load((where / "domiot.yaml").read_text(encoding="utf-8"))
+    return catalogue.board_of(project).real_only
+
+
 def _run(where: Path, extra: list[str], env: dict[str, str]) -> tuple[str, list[str], float]:
     name = where.name
     started = time.monotonic()
@@ -182,7 +218,10 @@ def _run(where: Path, extra: list[str], env: dict[str, str]) -> tuple[str, list[
         return None
 
     out = where / "run"
-    failed = step("build", str(where)) or step(
+    failed = step("build", str(where))
+    if real_only(where):
+        return name, [failed] if failed else [], time.monotonic() - started
+    failed = failed or step(
         "run", str(where), "--no-build", "--seed", "1", "--broker", "builtin",
         "--out", str(out), *extra,
     )  # fmt: skip
@@ -211,7 +250,12 @@ def main() -> int:
     board = catalogue.boards()[newproject.TEMPLATES[args.chip].board]
     names = [n for n in sorted(guides.guides()) if guides.runs_on(n, board.chip)]
     names = args.only or names[shard - 1 :: shards]
-    places = [write(args.out, name, args.chip) for name in names]
+    places = []
+    for name in names:
+        try:
+            places.append(write(args.out, name, args.chip))
+        except NoRoom:
+            print(f"left out: {name} needs more pins than this board has free")
     for where in places:
         subprocess.run([sys.executable, "-m", "domiot", "check", str(where)], check=True)
     if args.write_only:
@@ -234,9 +278,8 @@ def main() -> int:
     with ThreadPoolExecutor(2) as pool:
         for result in pool.map(lambda p: run(p, args.run_args, caches), places[1:]):
             bad += tell(result)
-    print(
-        f"{len(places) - bad} of {len(places)} examples do what their guide says on the {args.chip}"
-    )
+    what = "are built for" if board.real_only else "do what their guide says on"
+    print(f"{len(places) - bad} of {len(places)} examples {what} the {args.chip}")
     return 1 if bad else 0
 
 

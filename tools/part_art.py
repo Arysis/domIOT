@@ -1164,6 +1164,22 @@ def _small_boards(k: dict[str, Drawing]) -> None:
     pads(d, "3V3 EN VP:36 VN:39 34 35 32 33 25 26 27 14 12 GND 13 D2:- D3:- CMD:- 5V", 5, 11, "l")
     pads(d, "GND 23 22 TX:1 RX:3 21 GND 19 18 5 17 16 4 0 2 15 D1:- D0:- CLK:-", d.w - 5, 11, "r")
 
+    d = k["nodemcu-v2"] = pcb(25.6, 48.6, "#17191b")
+    x = d.w / 2
+    d.add(esp_module(x - 24, 1, 48, 66, "ESP-12E"), chip(x - 7, 92, 14, 14, "CP2102", 0, 3.4),
+          label(x, 82, "NodeMCU", 5, "#fff", weight=700), label(x, 120, "ESP8266", 4.6),
+          button(x - 15, d.h - 24, "RST"), button(x + 15, d.h - 24, "FLASH"), usb(x, d.h - 14, 22, 15))  # fmt: skip
+    pads(d, "A0:A0 RSV:- RSV:- SD3:- SD2:- SD1:- CMD:- SD0:- CLK:- GND 3V3 EN RST GND VIN", 5, 18, "l")  # fmt: skip
+    pads(d, "D0:16 D1:5 D2:4 D3:0 D4:2 3V3 GND D5:14 D6:12 D7:13 D8:15 RX:3 TX:1 GND 3V3", d.w - 5, 18, "r")  # fmt: skip
+
+    d = k["wemos-d1-mini"] = pcb(25.6, 34.2, "#1d3f73")
+    x = d.w / 2
+    d.add(antenna(x - 20, 1, 40), metal(x - 18, 16, 36, 40, vent=False), label(x, 38, "ESP8266", 5, "#4b5055"),
+          label(x, 74, "D1 mini", 6, "#fff", weight=700), chip(x - 5, 84, 10, 10), button(5.6, d.h - 9),
+          usb(x, d.h - 12, 20, 13))  # fmt: skip
+    pads(d, "RST A0:A0 D0:16 D5:14 D6:12 D7:13 D8:15 3V3", 5, 30, "l")
+    pads(d, "TX:1 RX:3 D1:5 D2:4 D3:0 D4:2 GND 5V", d.w - 5, 30, "r")
+
     d = k["wemos-d1-mini32"] = pcb(31, 39, "#1d3f73")
     x = d.w / 2
     d.add(antenna(x - 19, 1, 38), metal(x - 17, 16, 34, 24, vent=False), label(x, 30, "ESP32", 5, "#4b5055"),

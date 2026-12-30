@@ -451,6 +451,17 @@ machines run; there is no network. Each I2C, SPI and serial port of the chip tak
 only, and `domiot check` says which. The emulator is [domiot-rp2040](emulators/rp2040/README.md)
 ([ADR 0027](docs/adr/0027-raspberry-pi-pico.md)).
 
+### On the real board
+
+In the studio, "Send to my board" builds the program and writes it on the board plugged in over
+USB, from the browser (Chrome, Edge, or Firefox 151 and later, on a computer): ESP32, ESP32-S3,
+ESP32-C3, ESP8266, Arduino Uno, Nano, Pro Mini and Mega. For a Pico it gives the `.uf2` file to
+copy. A connected project asks for your Wi-Fi first, and your files are not changed. Then the
+dialog shows what the board prints.
+
+The ESP8266 (`--firmware arduino --chip esp8266`, NodeMCU v2 or WEMOS D1 mini) is built and
+sent, but not simulated ([ADR 0028](docs/adr/0028-real-boards.md)).
+
 ### A Minitel on a classic ESP32
 
 The `esp32-devkitc-v4` board runs a classic ESP32 (`qemu-system-xtensa`). A `minitel`

@@ -25,6 +25,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import os
 import re
 import secrets
 import shlex
@@ -47,6 +48,7 @@ from . import (
     catalogue,
     guides,
     prepare,
+    sending,
     stopping,
     studio,
     units,
@@ -68,6 +70,9 @@ PAGES = {
     "/codemirror.js": ("codemirror.js", "text/javascript; charset=utf-8"),
     "/breadboard.js": ("breadboard.js", "text/javascript; charset=utf-8"),
     "/cables.js": ("cables.js", "text/javascript; charset=utf-8"),
+    "/send.js": ("send.js", "text/javascript; charset=utf-8"),
+    "/flash.js": ("flash.js", "text/javascript; charset=utf-8"),
+    "/esptool.js": ("esptool.js", "text/javascript; charset=utf-8"),
     "/account.js": ("account.js", "text/javascript; charset=utf-8"),
     "/lang.js": ("lang.js", "text/javascript; charset=utf-8"),
     "/fr.js": ("fr.js", "text/javascript; charset=utf-8"),
@@ -134,6 +139,7 @@ def catalogue_data(lang: str = "fr") -> dict[str, Any]:
             "name": b.name,
             "chip": b.chip,
             "emulated": b.emulated,
+            "real_only": b.real_only,
             "rails": list(b.rails),
             "pins": {pin: plain(info) for pin, info in b.pins.items()},
         }
@@ -556,6 +562,74 @@ class Preparer:
             stopping.ask(self.proc)
 
 
+class Sender:
+    """`domiot build`, for the real board: its output goes to the pages on the project; then
+    the page takes the images (sending.image) and writes them itself, over USB."""
+
+    def __init__(self, send: Any):
+        self.send = send  # (folder, message)
+        self.proc: subprocess.Popen[str] | None = None
+        self.folder: Path | None = None  # the project
+        self.built: tuple[Path, str | None] | None = None  # what was built: its folder, its env
+        self.lock = threading.Lock()
+
+    @property
+    def running(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None
+
+    def start(self, folder: Path, project: dict[str, Any], values: dict[str, str]) -> None:
+        with self.lock:
+            if self.running:
+                raise EditorError("a program is already being prepared for a board")
+            where, extra = sending.real(folder, project, values)
+            self.folder, self.built = folder, None
+            env = dict(os.environ)
+            if where != folder:  # the Wi-Fi's password is in it: not for the shared objects
+                env["PLATFORMIO_BUILD_CACHE_DIR"] = str(where / ".domiot" / "objects")
+            self.proc = subprocess.Popen(
+                [sys.executable, "-u", "-m", "domiot", "build", "--if-changed", str(where), *extra],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                encoding="utf-8", errors="replace", cwd=where, env=env, **stopping.child_flags(),
+            )  # fmt: skip
+            built = (where, extra[1] if extra else None)
+        threading.Thread(target=self._follow, args=(self.proc, folder, built), daemon=True).start()
+
+    def _follow(
+        self, proc: subprocess.Popen[str], folder: Path, built: tuple[Path, str | None]
+    ) -> None:
+        assert proc.stdout is not None
+        lines: collections.deque[str] = collections.deque(maxlen=5000)
+        for line in proc.stdout:
+            lines.append(line.rstrip("\n"))
+            self.send(folder, {"msg": "send_line", "lines": [lines[-1]]})
+        code = proc.wait()
+        if proc is not self.proc:
+            return  # stopped: nobody waits for it
+        if code == 0:
+            self.built = built
+        errors = build_errors("\n".join(lines), built[0]) if code else []
+        tail = "\n".join(list(lines)[-15:])
+        self.send(folder, {"msg": "send_exit", "code": code, "errors": errors, "tail": tail})
+
+    def image(self, folder: Path, project: dict[str, Any]) -> dict[str, Any]:
+        if self.folder != folder or self.built is None or self.running:
+            raise EditorError("build the program first (domiot build)")
+        return sending.image(self.built[0], project, self.built[1])
+
+    def halt(self, folder: Path) -> None:
+        """Nothing builds in this folder any more: it is about to move."""
+        if self.folder is not None and self.folder.is_relative_to(folder):
+            self.built = None
+            self.stop()
+
+    def stop(self, folder: Path | None = None) -> None:
+        """Stop the build (of this project), without a word to its pages."""
+        proc = self.proc
+        if proc is not None and folder in (None, self.folder):
+            self.proc = None
+            stopping.ask(proc)
+
+
 class Ahead:
     """`domiot build --if-changed` when a project is opened or saved: when ▶ is clicked the
     program is ready, and its mistakes show on their lines before that. One build at a
@@ -886,6 +960,7 @@ class Server(Site):
         self.preparer = Preparer(self.broadcast)
         given = any(a in self.run_args for a in ("--flash", "--no-build", "--env"))
         self.ahead = Ahead(self._run_send, build_ahead and not given)
+        self.sender = Sender(self._run_send)
         self.port = self.ws.port
         self.url = f"http://127.0.0.1:{self.port}/#token={self.token}"
 
@@ -1019,6 +1094,7 @@ class Server(Site):
                 if any(f.is_relative_to(folder) for f in runs):
                     raise EditorError(f"a run of {name} is already going: stop it first")
                 self.ahead.halt(folder)
+                self.sender.halt(folder)
                 if cmd == "delete_project":
                     return {"key": self.workspace.delete(name), **self._list()}
                 made = self.workspace.rename(name, str(message.get("new") or ""))
@@ -1188,7 +1264,9 @@ class Server(Site):
             else:
                 reply = self.handle(message, conn)
             reply = {"msg": "reply", "id": mid, "ok": True, **reply}
-        except (EditorError, studio.StudioError, ValueError, OSError) as exc:
+        except (
+            EditorError, studio.StudioError, sending.SendError, ValueError, OSError,
+        ) as exc:  # fmt: skip
             reply = {"msg": "reply", "id": mid, "ok": False, "error": str(exc)}
             if isinstance(exc, Conflict):
                 reply["conflict"] = exc.path
@@ -1290,29 +1368,51 @@ class Server(Site):
                     "issues": current.check(project, header),
                     "version": studio.version(current.file),
                 }
+            if cmd == "send_needs":  # what the page asks before it builds for a real board
+                return sending.network(current.folder, project)
+            if cmd == "send_stop":
+                self.sender.stop(current.folder)
+                return {}
+            if cmd == "send_image":
+                return self.sender.image(current.folder, project)
+            if cmd == "send_build":
+                if self.runner.running and self.runner.folder == current.folder:
+                    raise EditorError("a run is already going: stop it first")
+                self._ready(current, project, header, message, "domiot build")
+                values = message.get("values")
+                self.ahead.cancel(current.folder)
+                self.sender.start(
+                    current.folder, project, values if isinstance(values, dict) else {}
+                )
+                return {"version": studio.version(current.file)}
             if cmd == "run_start":
                 if self.runner.running:
                     raise EditorError(
                         f"a run of {self.runner.folder.name} is already going: stop it first"
                     )
-                current.drawable(message)
-                # The run reads the files: save what is drawn first
-                layout = message.get("layout")
-                current.save(project, layout if isinstance(layout, dict) else {}, header)
-                issues = current.check(project, header)
-                if any(i["severity"] == "error" for i in issues):
-                    raise EditorError("fix the problems first: domiot run would refuse them")
+                self._ready(current, project, header, message, "domiot run")
                 scenario = message.get("scenario")
                 if self.runner.folder != current.folder:
                     self.runner = self._new_runner(current.folder)
-                buildcache.remember(current.folder)
                 self.ahead.cancel(current.folder)
                 return self.runner.start(str(scenario) if scenario else None, _broker(project))
         known = (
             "hello", "check", "insert_example", "save", "run_start", "run_cmd", "run_stop",
-            "import_wokwi", *PROJECT_COMMANDS, *FILE_COMMANDS,
+            "send_needs", "send_build", "send_stop", "send_image", "import_wokwi",
+            *PROJECT_COMMANDS, *FILE_COMMANDS,
         )  # fmt: skip
         raise EditorError(f"unknown command {cmd!r} ({', '.join(known)})")
+
+    def _ready(
+        self, current: Project, project: dict, header: str, message: dict[str, Any], who: str
+    ) -> None:
+        """What builds reads the files: what is drawn is saved, and has no error."""
+        current.drawable(message)
+        layout = message.get("layout")
+        current.save(project, layout if isinstance(layout, dict) else {}, header)
+        if any(i["severity"] == "error" for i in current.check(project, header)):
+            raise EditorError(f"fix the problems first: {who} would refuse them")
+        buildcache.remember(current.folder)
 
     def import_wokwi(self, text: Any, project: Project | None) -> dict[str, Any]:
         """A Wokwi diagram.json's wiring, for the page to show; nothing is written."""
@@ -1331,6 +1431,7 @@ class Server(Site):
 
     def close(self) -> None:
         self.ahead.stop()
+        self.sender.stop()
         self.preparer.stop()
         self.system_runner.stop()
         self.runner.stop()

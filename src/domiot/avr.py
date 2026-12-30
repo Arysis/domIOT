@@ -74,7 +74,7 @@ def _prints(out: str, form: str, arguments: list[str]) -> list[str]:
     return lines
 
 
-def _serial_ports(text: str, board: catalogue.Board) -> str:
+def serial_ports(text: str, board: catalogue.Board) -> str:
     """The ESP32's UARTs go to any pins. Here, the chip's own are Serial1 and on, on their
     pins, and SoftwareSerial plays the others, on two pins that the program names."""
 
@@ -95,7 +95,7 @@ def sketch(text: str, board: catalogue.Board) -> str:
     text = re.sub(
         r"^.*(\.setPeriodHertz|\banalogWriteFrequency)\(.*\n?", "", text, flags=re.MULTILINE
     )
-    text = _serial_ports(text.replace("IRAM_ATTR ", ""), board)
+    text = serial_ports(text.replace("IRAM_ATTR ", ""), board)
     text = re.sub(r"analogReadMilliVolts\((\w+)\)", r"analogRead(\1) * 5000L / 1023", text)
     text = re.sub(r'Serial\.println\(("(?:\\.|[^"\\])*")\)', r"Serial.println(F(\1))", text)
     while call := _PRINTF.search(text):

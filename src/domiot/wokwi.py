@@ -33,6 +33,8 @@ BOARDS = {
 _NAMED = {
     "esp32-devkitc-v4": "TX=1 TX0=1 RX=3 RX0=3 VP=36 VN=39",
     "esp32-devkit-v1": "TX0=1 RX0=3 TX2=17 RX2=16 VP=36 VN=39",
+    "nodemcu-v2": "TX=1 RX=3 D0=16 D1=5 D2=4 D3=0 D4=2 D5=14 D6=12 D7=13 D8=15",
+    "wemos-d1-mini": "TX=1 RX=3 D0=16 D1=5 D2=4 D3=0 D4=2 D5=14 D6=12 D7=13 D8=15",
     "esp32-cam": "TX=1 RX=3",
     "esp32-2432s028r": "TX=1 RX=3",
     "wemos-lolin32-lite": "VP=36 VN=39",
@@ -137,6 +139,8 @@ def _board_pin(board: str, name: str) -> str | None:
         text = _ARDUINO.get(board, {}).get(name, name.split(".")[0])
         pin = f"D{text}" if text.isdigit() else text
         return pin if pin in spec.pins else None
+    if spec is not None and name == "A0" and name in spec.pins:  # an ESP8266's
+        return name
     named = dict(word.split("=") for word in _NAMED.get(board, "").split())
     for text in (name, name.split(".")[0]):  # "G9.2" is a second pin of the same GPIO
         if text in named:

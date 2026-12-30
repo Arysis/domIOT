@@ -61,9 +61,19 @@ class Board:
         return self.chip.startswith("atmega")
 
     @property
+    def real_only(self) -> bool:
+        """No emulator plays it: its program is built and sent to the real board (ADR 0028)."""
+        return self.chip == "esp8266"
+
+    @property
+    def pull_down(self) -> bool:
+        """Its chip has pull-down resistors that any pin can take."""
+        return not self.arduino and not self.real_only
+
+    @property
     def networked(self) -> bool:
-        """An ESP32: it has a network, ESPHome and ESP-IDF."""
-        return self.chip.startswith("esp")
+        """An ESP32: domIOT gives it a network, ESPHome and ESP-IDF."""
+        return self.chip.startswith("esp32")
 
     def unit_of(self, kind: str, pins: dict[str, Any]) -> int | None:
         """Which of its I2Cs, SPIs or UARTs takes these pins, by role; None: no one."""

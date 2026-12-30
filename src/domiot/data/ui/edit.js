@@ -232,7 +232,7 @@ const CUT = T("La connexion avec domIOT est coupée : la page se reconnecte tout
 
 // The commands after which the server copies the projects to the account (members.py)
 const SAVED_BY = new Set(["save", "write_file", "delete_file", "new_scenario", "new_project", "import_project",
-  "rename_project", "duplicate_project", "delete_project", "restore_project", "run_start"]);
+  "rename_project", "duplicate_project", "delete_project", "restore_project", "run_start", "send_build"]);
 
 function call(cmd, args = {}) {
   const id = ++ids;
@@ -2338,9 +2338,9 @@ function fillPicker() {
 }
 
 function fillBoards() {
-  const option = ([id, b]) => make("option", { value: id }, `${b.name}${b.emulated ? "" : T(" (pas encore simulée)")}`);
+  const option = ([id, b]) => make("option", { value: id }, `${b.name}${b.emulated ? "" : b.real_only ? T(" (sans simulation)") : T(" (pas encore simulée)")}`);
   const known = Object.entries(cat.boards).sort((x, y) => x[1].name.localeCompare(y[1].name));
-  const groups = Object.entries({ esp32: "ESP32", esp32s3: "ESP32-S3", esp32c3: "ESP32-C3", esp32c6: "ESP32-C6", atmega328p: "Arduino (ATmega328P)", atmega2560: "Arduino (ATmega2560)", rp2040: "Raspberry Pi (RP2040)" })
+  const groups = Object.entries({ esp32: "ESP32", esp32s3: "ESP32-S3", esp32c3: "ESP32-C3", esp32c6: "ESP32-C6", atmega328p: "Arduino (ATmega328P)", atmega2560: "Arduino (ATmega2560)", rp2040: "Raspberry Pi (RP2040)", esp8266: "ESP8266" })
     .map(([chip, name]) => make("optgroup", { label: name }, ...known.filter(([, b]) => b.chip === chip).map(option)));
   if (!cat.boards[project.board]) groups.unshift(option([project.board, { name: project.board, emulated: false }]));
   $("board").replaceChildren(...groups);
@@ -2558,7 +2558,7 @@ function busFields(form, id) {
 function boardForm(form) {
   const b = board();
   $("form-title").textContent = b ? b.name : project.board;
-  $("form-kind").textContent = b ? T`Carte ${b.chip.toUpperCase()}${b.emulated ? "" : T(", pas encore simulée")}` : T("Carte inconnue");
+  $("form-kind").textContent = b ? T`Carte ${b.chip.toUpperCase()}${b.emulated ? "" : b.real_only ? T(", envoi sur la carte seulement") : T(", pas encore simulée")}` : T("Carte inconnue");
   const wiresOn = field(form, T("Montrer les fils d'alimentation"), make("input", { type: "checkbox", checked: layout.supply !== false }),
     T("Les fils 3V3, 5V et GND des composants, posés automatiquement"), "check wide");
   wiresOn.addEventListener("change", () => {
@@ -2687,6 +2687,10 @@ function setNote(text, kind = "") {
 
 async function startRun() {
   if (!canRun()) return;
+  if ((cat.boards[project.board] || {}).real_only) {
+    setNote(T("Cette carte ne se simule pas : branche-la en USB et clique sur « Envoyer sur ma carte »."), "lost");
+    return;
+  }
   closePicker();
   starting = true;
   buildErrors = [];
@@ -2719,7 +2723,7 @@ function setRunning(on) {
   runActive = on;
   ended = false;
   if (!on) { live = null; clearTimeout(stateTimer); }
-  for (const id of ["run", "add"]) $(id).hidden = on;
+  for (const id of ["run", "add", "send"]) $(id).hidden = on;
   for (const id of ["run-stop", "run-live"]) $(id).hidden = !on;
   $("run").disabled = !canRun();
   $("scenario").hidden = on || $("scenario").options.length < 2;
@@ -2809,6 +2813,7 @@ function pushed(msg) {
     case "run_output":
       if (project) { print("build", msg.lines); if (watching === "run") buildLines(msg.lines); }
       return;
+    case "send_line": case "send_exit": if (project) sendPushed(msg); return;
     case "ahead_start":
       if (!project || runActive || starting || watching) return;
       program = "";
@@ -3298,6 +3303,7 @@ function setup() {
   on("panel-close", "click", () => { $("panel").hidden = true; });
   for (const b of document.querySelectorAll("[data-log]")) b.addEventListener("click", () => showLog(b.dataset.log));
   on("run", "click", startRun);
+  setupSend();
   on("run-play", "click", () => quietly("resume"));
   on("run-pause", "click", () => quietly("pause"));
   on("run-stop", "click", stopRun);

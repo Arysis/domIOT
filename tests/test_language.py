@@ -74,7 +74,16 @@ def test_every_text_of_the_page_has_its_english() -> None:
     for name in ("edit.html", "index.html"):
         page.feed((UI / name).read_text(encoding="utf-8"))
     used = page.texts - SAME
-    for name in ("app.js", "account.js", "edit.js", "code.js", "breadboard.js", "cables.js"):
+    for name in (
+        "app.js",
+        "account.js",
+        "edit.js",
+        "code.js",
+        "breadboard.js",
+        "cables.js",
+        "flash.js",
+        "send.js",
+    ):
         used |= _script_texts(name)
     english = _english()
     assert used - set(english) == set()
