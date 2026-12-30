@@ -59,6 +59,23 @@ _UNDO = {
 }
 
 
+def active_high(part: dict) -> bool:
+    """Whether the pin of an input the scenario drives is high while it is active:
+    a contact pulls against its pull resistor (and ``normally: closed`` turns that
+    around); a module drives its output, high unless ``active: low`` (or a module
+    that is active low by default, like the flame sensor). A PNP transistor's too."""
+    if part.get("type") == "transistor":
+        return part.get("kind", "npn") in ("npn", "nmos")
+    if "pull" in part:
+        high = bool(part["pull"] == "down")
+    else:
+        default = "low" if part.get("type") in ACTIVE_LOW else "high"
+        high = bool(part.get("active", default) == "high")
+    if part.get("normally") == "closed":
+        high = not high
+    return high
+
+
 @dataclass(frozen=True, order=True)
 class Action:
     """One thing the scenario does, at t_ns from the start of the run."""

@@ -29,6 +29,8 @@ from ..adc import mv_to_raw
 from ..catalogue import pin_number
 from ..world import World
 
+SWITCHED_HZ = 1000.0  # most loads only look at the duty
+
 
 @dataclass
 class Env:
@@ -68,6 +70,16 @@ class I2cPart:
 
     def write(self, t_ns: int, data: bytes) -> None:
         """A write of the firmware (the bytes after the address)."""
+
+    feed_hz = SWITCHED_HZ
+
+    def feeds(self) -> dict[str, float]:
+        """An expander: what its outputs give, in %; an input gives nothing (ADR 0028)."""
+        return {}
+
+    def read(self, channel: str, source: Any) -> None:
+        """An expander: the level (a contact) or the volts at a time (an analog part) on
+        one of its channels."""
 
     def readings(self, t_ns: int) -> dict[str, float]:
         """What the part measures at t, in base units, for the UI and the log."""
@@ -113,7 +125,8 @@ class AnalogPart:
         self.type = str(part["type"])
         self.part = part
         self.env = env
-        self.gpio = pin_number(part["pin"])
+        # -1: on a channel of an ADS1115, which asks for its volts() (ADR 0028)
+        self.gpio = pin_number(part["pin"]) if "pin" in part else -1
 
     def param(self, name: str, unit: str, default: str) -> float:
         return float(units.parse(str(self.part.get(name, default))).to(unit))
@@ -201,6 +214,7 @@ class OutputPart:
 
     RAIL = "3v3"
     SLICE_NS: int | None = None
+    hz = SWITCHED_HZ  # of the PWM it passes on
 
     def __init__(self, part: dict, env: Env):
         self.id = str(part["id"])
@@ -239,6 +253,11 @@ class OutputPart:
         """A switch: what each of its outputs gives its load, in % (ADR 0023)."""
         return {}
 
+    @property
+    def feed_hz(self) -> float:
+        """The frequency of what it gives between 0 and 100 %."""
+        return self.hz
+
     def current(self) -> float:
         return 0.0
 
@@ -257,10 +276,12 @@ class UartPart(OutputPart):
 
     RAIL = "none"  # its own supply, or too little to count
     UART = 1
+    BAUD = 9600
 
     def __init__(self, part: dict, env: Env):
         super().__init__(part, env)
         self.uart = int(part.get("uart", self.UART))
+        self.baud = self.BAUD
         self.received = 0
 
     def pins(self) -> dict[int, str]:

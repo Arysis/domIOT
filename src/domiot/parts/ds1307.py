@@ -21,6 +21,8 @@ def _int(b: int) -> int:
 
 class Model(I2cPart):
     ADDRESSES = (0x68,)
+    SIZE = 64  # registers
+    STOPS = True  # the bit 7 of the seconds stops it
     SLICE_NS = 1_000_000_000
 
     def __init__(self, part: dict, env: Any):
@@ -28,7 +30,7 @@ class Model(I2cPart):
         start = env.world.start or datetime(2027, 1, 1)
         self.zero = start.replace(tzinfo=None)  # the date it shows at the run's start
         self.halted_at: datetime | None = None
-        self.memory = bytearray(64)  # 0x07 its control register, then the user's bytes
+        self.memory = bytearray(self.SIZE)  # 0x07 its control register, then the user's bytes
 
     def now(self, t_ns: int) -> datetime:
         return self.halted_at or self.zero + timedelta(microseconds=t_ns // 1000)
@@ -47,7 +49,7 @@ class Model(I2cPart):
             return
         clock = self._clock(t_ns)
         for i, byte in enumerate(data[1:]):
-            at = (data[0] + i) % 64
+            at = (data[0] + i) % self.SIZE
             if at < 7:
                 clock[at] = byte
             else:
@@ -60,11 +62,11 @@ class Model(I2cPart):
         else:
             hours = _int(hour & 0x3F)
         try:
-            shown = datetime(2000 + _int(clock[6]), _int(clock[5]), _int(clock[4]), hours,
+            shown = datetime(2000 + _int(clock[6]), _int(clock[5] & 0x1F), _int(clock[4]), hours,
                              _int(clock[1]), _int(clock[0] & 0x7F))  # fmt: skip
         except ValueError:
             return  # no such date: the clock goes on
-        self.halted_at = shown if clock[0] & 0x80 else None
+        self.halted_at = shown if self.STOPS and clock[0] & 0x80 else None
         self.zero = shown - timedelta(microseconds=t_ns // 1000)
 
     def device(self, t_ns: int) -> dict[str, Any]:

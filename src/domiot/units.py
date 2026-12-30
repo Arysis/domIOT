@@ -6,7 +6,7 @@ The space is optional (``100kohm``). Keys never carry the unit (``capacity``, no
 ``capacity_mah``), so a value can be written in any prefix of its unit: ``3 Ah`` and
 ``3000 mAh`` are the same capacity.
 
-Prefixes: n, u (or µ), m, k, M, and h for hPa. ``mohm`` is a milliohm and ``Mohm``
+Prefixes: n, u (or µ), m, k, M, h for hPa and c for cm. ``mohm`` is a milliohm and ``Mohm``
 a megohm. Temperatures are in ``°C`` (or ``degC``), with no prefix.
 """
 
@@ -34,6 +34,7 @@ DIMENSIONS = {
     "lx": "an illuminance",
     "Pa": "a pressure",
     "ppm": "a concentration",
+    "m": "a length",
 }
 # °C before °: the order counts
 _ALIASES = {"°C": "degC", "Ω": "ohm", "°": "deg"}
@@ -45,6 +46,7 @@ _PREFIXES = {
     "k": Fraction(10**3),
     "M": Fraction(10**6),
     "h": Fraction(100),  # hPa only
+    "c": Fraction(1, 100),  # cm only
 }
 _NO_PREFIX = {"%", "deg", "degC", "ppm"}
 _TEXT = re.compile(r"^(?P<number>-?\d+(?:\.\d+)?)\s*(?P<unit>[A-Za-zµΩ°%]+)$")
@@ -64,6 +66,8 @@ def split_unit(unit: str) -> tuple[Fraction, str]:
         return Fraction(1), unit
     prefix, base = unit[:1], unit[1:]
     if prefix == "h" and base != "Pa":
+        raise UnitError(f"unknown unit {unit!r}")
+    if prefix == "c" and base != "m":
         raise UnitError(f"unknown unit {unit!r}")
     if prefix in _PREFIXES and base in DIMENSIONS and base not in _NO_PREFIX:
         return _PREFIXES[prefix], base
@@ -110,6 +114,6 @@ def parse(text: str) -> Quantity:
 def example(unit: str) -> str:
     """A sample value for messages: ``'3000 mAh'`` for mAh."""
     samples = {"V": "3.3", "A": "1", "W": "1", "ohm": "100", "F": "100", "Hz": "100", "s": "5",
-               "degC": "20", "Pa": "1013"}  # fmt: skip
+               "degC": "20", "Pa": "1013", "m": "1"}  # fmt: skip
     base = split_unit(unit)[1]
     return f"{samples.get(base, '100')} {unit}"

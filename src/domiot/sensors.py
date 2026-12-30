@@ -15,6 +15,7 @@ from typing import Any
 
 from . import adc, catalogue
 from .parts import AnalogPart, Env, I2cPart, SpiPart, WirePart, model
+from .timeline import active_high
 from .world import World
 
 # While the chip is awake, the run pauses this often to bring the tables up to date
@@ -48,10 +49,32 @@ class Sensors:
                 self.parts.append(model(part_type.model)(part, env))
             except (ValueError, ImportError) as exc:
                 raise SensorError(f"part {part.get('id')!r}: {exc}") from None
+        self._wire(project)
         self.by_address = {(p.bus, p.address): p for p in self.parts if isinstance(p, I2cPart)}
         self.spi_parts = [p for p in self.parts if isinstance(p, SpiPart)]
         self.sent: dict[str, dict] = {}  # part id -> the fields last sent
         self.frames: dict[str, int] = {}  # display id -> its change count last shown
+
+    def _wire(self, project: dict) -> None:
+        """What is on the channels of the expanders (ADR 0028): a contact's level at rest, an
+        analog part's voltage."""
+        types = catalogue.part_types()
+        by_id = {p.id: p for p in self.parts}
+        for part in project.get("parts") or []:
+            part_type = types.get(str(part.get("type")))
+            name, channel = catalogue.feeds(part).get("pin", ("", ""))
+            expander = by_id.get(name)
+            if part_type is None or part_type.signal is None or not isinstance(expander, I2cPart):
+                continue
+            channel = channel or types[expander.type].channels[0]
+            if part_type.signal == "analog":
+                expander.read(channel, by_id[str(part["id"])].volts)  # type: ignore[union-attr]
+            else:
+                expander.read(channel, not active_high(part))
+
+    def expanders(self) -> list[I2cPart]:
+        """The I2C parts that feed others."""
+        return [p for p in self.parts if isinstance(p, I2cPart) and p.feeds()]
 
     def __bool__(self) -> bool:
         return bool(self.parts)
@@ -61,6 +84,8 @@ class Sensors:
 
         def where(p: I2cPart | WirePart | SpiPart | AnalogPart) -> str:
             if isinstance(p, AnalogPart):
+                if p.gpio < 0:
+                    return "through {}.{}".format(*catalogue.feeds(p.part)["pin"]).rstrip(".")
                 return f"ADC {name(p.gpio)}"
             if isinstance(p, WirePart):
                 return name(p.gpio)
@@ -76,6 +101,8 @@ class Sensors:
             device = getattr(part, "device", None)
             if device is None:
                 continue  # a SPI part that only listens
+            if isinstance(part, AnalogPart) and part.gpio < 0:
+                continue  # its ADS1115 reads it
             fields = device(t_ns)
             if self.sent.get(part.id) == fields:
                 continue

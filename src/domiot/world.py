@@ -15,14 +15,14 @@ A scenario describes each quantity under ``world:``, in one of three ways::
 
 Also (M16): soil_moisture (%), rain (% of the rain plate wet), co2 and gas (ppm).
 
-Left out: 20 °C, 50 %, 1013.25 hPa, soil 40 %, no rain, 420 ppm of CO2, no gas; the light follows the sun of the scenario's
+Left out: 20 °C, 50 %, 1013.25 hPa, soil 40 %, no rain, 420 ppm of CO2, no gas, 1 m; the light follows the sun of the scenario's
 weather file when there is one (irradiance x 110 lx per W/m², the daylight
 efficacy), else 0 lx.
 
 What the project itself changes (ADR 0022) comes on top: a pump wets the soil, a heater
 warms the air (:class:`Influence`).
 
-Values are in the base units: °C, %, Pa, lx, ppm.
+Values are in the base units: °C, %, Pa, lx, ppm, W, m.
 """
 
 from __future__ import annotations
@@ -49,6 +49,8 @@ QUANTITIES = {
     "gas": "ppm",
     # M17: the power a mains load draws (a PZEM meter reads it)
     "power": "W",
+    # What a distance sensor looks at: the level in a tank, a car in a garage
+    "distance": "m",
 }
 DEFAULTS = {
     "temperature": 20.0,
@@ -60,6 +62,7 @@ DEFAULTS = {
     "co2": 420.0,
     "gas": 0.0,
     "power": 0.0,
+    "distance": 1.0,
 }
 # What set() takes, where it is not just 0 or more
 LIMITS = {

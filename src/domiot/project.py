@@ -43,6 +43,7 @@ WARNING = "warning"
 
 # The parts whose text a "display of ... shows" check reads (M10, M17)
 TEXT_SCREENS = ("minitel", "nextion")
+_READERS = {"contact": "an MCP23017 or a PCF8574", "analog": "an ADS1115"}
 
 
 @dataclass
@@ -442,6 +443,8 @@ class _ProjectChecker:
                 self._uart(where, part, part_type)
             if type_name == "microphone":
                 self._sounds(where, part)
+            if type_name == "fingerprint":
+                self._fingers(where, part)
             if type_name in ("ir_receiver", "rf_receiver", "rc522"):
                 self._codes(where, part, str(type_name))
             if isinstance(part.get("pin"), str) and not self.file.broken(where + ["pin"]):
@@ -452,10 +455,16 @@ class _ProjectChecker:
             pins = part.get("pins")
             for role, pin in pins.items() if isinstance(pins, dict) else ():
                 if isinstance(pin, str) and not self.file.broken(where + ["pins", role]):
-                    # An I2S bus's clocks go to its microphone and its speaker alike
-                    i2s = type_name in ("microphone", "speaker") and role in ("ws", "sck")
-                    info = self._use_pin(where + ["pins", role], pin, f"part {pid!r} ({role})",
-                                         f"I2S {role}" if i2s else None)  # fmt: skip
+                    # An I2S bus's clocks go to its microphone and its speaker alike, and
+                    # shift registers in a chain have the same clock and latch
+                    shared = None
+                    if type_name in ("microphone", "speaker") and role in ("ws", "sck"):
+                        shared = f"I2S {role}"
+                    elif type_name == "shift_register" and role != "data":
+                        shared = f"shift register {role}"
+                    info = self._use_pin(
+                        where + ["pins", role], pin, f"part {pid!r} ({role})", shared
+                    )
                     if info is not None and part_type and role in part_type.adc_roles:
                         self._adc_pin(where + ["pins", role], pin, part_type, info)
             if part_type and part_type.bus and not self.file.broken(where + ["bus"]):
@@ -509,6 +518,16 @@ class _ProjectChecker:
                 uid_hex(code) if type_name == "rc522" else parse_code(type_name, code)
             except ValueError as exc:
                 self.file.error(path, str(exc))
+
+    def _fingers(self, where: list, part: dict) -> None:
+        """The fingers a fingerprint reader knows."""
+        from .parts.fingerprint import fingers
+
+        if isinstance(part.get("fingers"), dict) and not self.file.broken(where + ["fingers"]):
+            try:
+                fingers(part)
+            except ValueError as exc:
+                self.file.error(where + ["fingers"], str(exc))
 
     def _address(self, where: list, part: dict, part_type: catalogue.PartType, taken: dict) -> None:
         """An I2C part's address: one the chip can take, free on its bus."""
@@ -613,10 +632,12 @@ class _ProjectChecker:
             )
 
     def _feeds(self, parts: dict[str, catalogue.PartType | None]) -> None:
-        """The loads: on a GPIO, or behind a switch of the project (ADR 0023)."""
+        """The loads: on a GPIO, or behind a switch of the project (ADR 0023). The contacts
+        and the analog parts: on a GPIO, or on a channel of an expander (ADR 0028)."""
+        readers: dict[tuple[str, str], str] = {}  # an expander's channel -> what it reads
         for index, part in enumerate(_list(self.data.get("parts"))):
             part_type = parts.get(str(part.get("id"))) if isinstance(part, dict) else None
-            if part_type is None or not part_type.load:
+            if part_type is None or not part_type.fed_roles:
                 continue
             where = ["parts", index]
             if self.file.broken(where + ["through"]):
@@ -624,29 +645,94 @@ class _ProjectChecker:
             feeds = catalogue.feeds(part)
             pins = part.get("pins")
             wired = {"pin": part.get("pin")} if part_type.pin != "none" else pins or {}
-            for role in [r for r in part_type.roles or ("pin",) if not r.endswith("?")]:
+            optional = {r.rstrip("?") for r in part_type.roles if r.endswith("?")}
+            for role in part_type.fed_roles:
                 on_pin = isinstance(wired, dict) and bool(wired.get(role))
                 if on_pin and role in feeds:
                     self.file.error(where + ["through"], f"{role!r} has a GPIO and a switch: "
                                     "keep one of them")  # fmt: skip
-                elif not on_pin and role not in feeds:
-                    self.file.error(where, f"nothing drives its {role!r}: give it a GPIO, or "
+                elif not on_pin and role not in feeds and role not in optional:
+                    self.file.error(where, "nothing reads it: give it a GPIO, or through: "
+                                    f"{_READERS[part_type.signal]}" if part_type.signal else
+                                    f"nothing drives its {role!r}: give it a GPIO, or "
                                     "through: a relay or a MOSFET")  # fmt: skip
             for role, (name, output) in feeds.items():
                 path = where + ["through"] + ([role] if part_type.roles else [])
                 if name not in parts:
                     self.file.error(path, f"unknown part {name!r}")
-                    continue
-                switch = parts[name]
-                if switch is None or not switch.outputs:
-                    kind = switch.name if switch else "custom part"
-                    self.file.error(path, f"{name!r} ({kind}) is not a switch: use a relay, a "
-                                    "MOSFET or a solid state relay")  # fmt: skip
-                elif output and output not in switch.outputs:
-                    self.file.error(path, f"a {switch.name} has no output {output!r}, it has: "
-                                    f"{', '.join(switch.outputs)}")  # fmt: skip
+                elif part_type.signal:
+                    self._read(where, path, part, part_type, (name, parts[name], output), readers)
                 else:
-                    self._relay_wired(path, name, output)
+                    self._fed(path, name, parts[name], output)
+        self._loops(parts)
+        for index, part in enumerate(_list(self.data.get("parts"))):
+            for role, (name, output) in (
+                catalogue.feeds(part).items() if isinstance(part, dict) else ()
+            ):
+                kind = parts.get(name)
+                own = parts.get(str(part.get("id")))
+                if kind is None or own is None or own.signal or not kind.channels:
+                    continue
+                reader = readers.get((name, output or (kind.outputs or ("",))[0]))
+                if reader:
+                    path = ["parts", index, "through"] + ([role] if own.roles else [])
+                    self.file.error(path, f"{name}.{output} already reads {reader!r}")
+
+    def _fed(self, path: list, name: str, switch: catalogue.PartType | None, output: str) -> None:
+        if switch is None or not switch.outputs:
+            kind = switch.name if switch else "custom part"
+            self.file.error(path, f"{name!r} ({kind}) is not a switch: use a relay, a "
+                            "MOSFET or a solid state relay")  # fmt: skip
+        elif output and output not in switch.outputs:
+            self.file.error(path, f"a {switch.name} has no output {output!r}, it has: "
+                            f"{', '.join(switch.outputs)}")  # fmt: skip
+        else:
+            self._relay_wired(path, name, output)
+
+    def _read(
+        self, where: list, path: list, part: dict, part_type: catalogue.PartType,
+        on: tuple[str, catalogue.PartType | None, str], readers: dict[tuple[str, str], str],
+    ) -> None:  # fmt: skip
+        """A contact or an analog part on an expander's channel."""
+        name, expander, channel = on
+        if expander is None or expander.reads != part_type.signal:
+            kind = expander.name if expander else "custom part"
+            self.file.error(path, f"{name!r} ({kind}) cannot read it: use "
+                            f"{_READERS[str(part_type.signal)]}")  # fmt: skip
+            return
+        if channel and channel not in expander.channels:
+            self.file.error(path, f"a {expander.name} has no input {channel!r}, it has: "
+                            f"{', '.join(expander.channels)}")  # fmt: skip
+            return
+        channel = channel or expander.channels[0]
+        if (name, channel) in readers:
+            self.file.error(path, f"{name}.{channel} already reads {readers[name, channel]!r}")
+        readers.setdefault((name, channel), str(part.get("id")))
+        if part.get("wake"):
+            self.file.error(
+                where + ["wake"], f"{name!r} cannot wake the chip: put the part on a GPIO"
+            )
+        if part.get("pull") == "down" and "pull_resistor" not in part:
+            self.file.error(where + ["pull"], f"a {expander.name} has no pull-down resistor "
+                            "inside: use pull: up, or add your own with pull_resistor")  # fmt: skip
+
+    def _loops(self, parts: dict[str, catalogue.PartType | None]) -> None:
+        """A part that feeds itself, through others or not."""
+        ahead = {
+            str(part.get("id")): {name for name, _ in catalogue.feeds(part).values()}
+            for part in _list(self.data.get("parts"))
+            if isinstance(part, dict)
+        }
+        for index, part in enumerate(_list(self.data.get("parts"))):
+            pid = str(part.get("id")) if isinstance(part, dict) else ""
+            seen: set[str] = set()
+            todo = set(ahead.get(pid, ()))
+            while todo:
+                name = todo.pop()
+                seen.add(name)
+                todo |= ahead.get(name, set()) - seen
+            if pid in seen:
+                self.file.error(["parts", index, "through"], f"{pid!r} feeds itself")
 
     def _relay_wired(self, path: list, name: str, output: str) -> None:
         """A relay board's relay needs its own pin."""

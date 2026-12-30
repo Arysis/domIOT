@@ -12,14 +12,14 @@ from __future__ import annotations
 from typing import Any
 
 from . import catalogue
-from .parts import OutputPart, UartPart, model
+from .parts import Env, OutputPart, UartPart, model
 
 # How a train of pulses ends, by part: a silence longer than its longest space
 _WS2812 = {"gap_us": 50}
 _REMOTE = {"gap_us": 15_000, "tick_ns": 1000}
 _INFRARED = {**_REMOTE, "carrier_us": 30}  # the marks are bursts at 38 kHz
 _TRAINS = {"ws2812": _WS2812, "rf_transmitter": _REMOTE, "ir_transmitter": _INFRARED}
-BAUD = 9600  # of the UART parts
+SOFT_BAUD = 115200  # past it, SoftwareSerial cannot follow
 
 
 def wiring(project: dict[str, Any]) -> dict[str, Any]:
@@ -40,10 +40,13 @@ def wiring(project: dict[str, Any]) -> dict[str, Any]:
             if uart and uart not in (
                 board.uarts or board.units.get("uart", {})
             ):  # a SoftwareSerial, on any two pins
-                soft_uarts.append({
-                    "uart": uart, "baud": BAUD,
-                    "tx": catalogue.pin_number(pins["tx"]), "rx": catalogue.pin_number(pins["rx"]),
-                })  # fmt: skip
+                baud = kind(part, Env(world=None)).baud  # type: ignore[arg-type]
+                if baud > SOFT_BAUD:
+                    continue
+                # A part that only talks (a Linky): the pin the library never drives
+                tx = catalogue.pin_number(pins["tx"]) if "tx" in pins else _spare(board, project)
+                rx = catalogue.pin_number(pins["rx"])
+                soft_uarts.append({"uart": uart, "baud": baud, "tx": tx, "rx": rx})
         elif issubclass(kind, OutputPart) and kind.pwm is not OutputPart.pwm:
             pins = part.get("pins") or {}
             pulse_pins |= {catalogue.pin_number(p) for p in [part.get("pin"), *pins.values()] if p}
@@ -59,6 +62,15 @@ def wiring(project: dict[str, Any]) -> dict[str, Any]:
             "sck": catalogue.pin_number(spi["sclk"]), "mosi": catalogue.pin_number(spi["mosi"]),
         }  # fmt: skip
     return found
+
+
+def _spare(board: catalogue.Board, project: dict[str, Any]) -> int:
+    """A pin of the board that nothing is wired to."""
+    taken = {str(p.get("pin")) for p in project.get("parts") or []}
+    for wired in [*_buses(project), *((p.get("pins") or {}) for p in project.get("parts") or [])]:
+        taken |= {str(pin) for pin in wired.values()}
+    free = [pin for pin, info in board.pins.items() if pin not in taken and "reserved" not in info]
+    return catalogue.pin_number(free[-1])
 
 
 def _buses(project: dict[str, Any]) -> list[Any]:

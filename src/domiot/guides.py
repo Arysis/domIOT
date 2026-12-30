@@ -15,7 +15,7 @@ from importlib import resources
 from typing import Any
 
 from . import avr, catalogue, rp2040, units, yaml12
-from .run import active_high
+from .timeline import active_high
 
 SKETCH = re.compile(r"\.(cpp|ino)$")
 _FIELD = re.compile(r"\$\{(\w+)(?:\*([\d.e]+))?(?:\|([^}]*))?\}|\$(\w+)")
