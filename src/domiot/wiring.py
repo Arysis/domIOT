@@ -40,16 +40,21 @@ def wiring(project: dict[str, Any]) -> dict[str, Any]:
             if uart and uart not in (
                 board.uarts or board.units.get("uart", {})
             ):  # a SoftwareSerial, on any two pins
-                baud = kind(part, Env(world=None)).baud  # type: ignore[arg-type]
-                if baud > SOFT_BAUD:
+                if not heard(part, board):
                     continue
+                baud = kind(part, Env(world=None)).baud  # type: ignore[arg-type]
                 # A part that only talks (a Linky): the pin the library never drives
                 tx = catalogue.pin_number(pins["tx"]) if "tx" in pins else _spare(board, project)
                 rx = catalogue.pin_number(pins["rx"])
                 soft_uarts.append({"uart": uart, "baud": baud, "tx": tx, "rx": rx})
         elif issubclass(kind, OutputPart) and kind.pwm is not OutputPart.pwm:
             pins = part.get("pins") or {}
-            pulse_pins |= {catalogue.pin_number(p) for p in [part.get("pin"), *pins.values()] if p}
+            wired = {"pin": part.get("pin"), **pins}
+            pulse_pins |= {
+                catalogue.pin_number(pin)
+                for role, pin in wired.items()
+                if pin and not _edges(project, str(part["id"]), kind.EDGES, role)
+            }
     found: dict[str, Any] = {
         "pulse_pins": sorted(pulse_pins), "timing_pins": timing_pins, "soft_uarts": soft_uarts,
     }  # fmt: skip
@@ -62,6 +67,32 @@ def wiring(project: dict[str, Any]) -> dict[str, Any]:
             "sck": catalogue.pin_number(spi["sclk"]), "mosi": catalogue.pin_number(spi["mosi"]),
         }  # fmt: skip
     return found
+
+
+def heard(part: dict[str, Any], board: catalogue.Board) -> bool:
+    """Whether the firmware can talk to this part on a UART: a SoftwareSerial is too slow
+    for some."""
+    uart = int(part.get("uart", catalogue.part_types()[part["type"]].params["uart"]["default"]))
+    if board.networked or not uart or uart in (board.uarts or board.units.get("uart", {})):
+        return True
+    kind: Any = model(str(catalogue.part_types()[part["type"]].model))
+    return bool(kind(part, Env(world=None)).baud <= SOFT_BAUD)  # type: ignore[arg-type]
+
+
+def _edges(project: dict[str, Any], name: str, own: tuple[str, ...], role: str) -> bool:
+    """Whether this pin drives, through resistors or transistors or not, a part that
+    follows each of its edges."""
+    if own:
+        return role in own
+    types = catalogue.part_types()
+    for part in project.get("parts") or []:
+        spec = types.get(str(part.get("type")))
+        for behind, (feeder, _) in catalogue.feeds(part).items():
+            if feeder == name and spec is not None and spec.model is not None and not spec.signal:
+                edges = getattr(model(spec.model), "EDGES", ())
+                if _edges(project, str(part["id"]), edges, behind):
+                    return True
+    return False
 
 
 def _spare(board: catalogue.Board, project: dict[str, Any]) -> int:

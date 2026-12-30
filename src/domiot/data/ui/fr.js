@@ -51,6 +51,7 @@ const RULES = [
   ["unknown board Q.*", "la carte « $1 » est inconnue"],
   ["(ESPHome|ESP-IDF) does not run on (.+)", "$1 ne marche pas sur $2 : choisis le C++ (Arduino)"],
   ["(.+) has no UART(\\d): write uart: 1", "la carte $1 n'a pas de port série $2 : choisis le port 1"],
+  ["it talks too fast for a serial port on any two pins of (.+): .*", "il parle trop vite pour un port série posé sur deux broches quelconques de la carte $1 : le programme ne l'entendra pas"],
   ["(.+) has no network", "la carte $1 n'a pas de réseau"],
   ["on (.+), (\\w+) of UART(\\d) is always (\\w+)", "sur la carte $1, la broche $2 du port série $3 est toujours $4"],
   ["on (.+), (\\w+) is always (\\w+)", "sur la carte $1, $2 est toujours la broche $3"],

@@ -15,6 +15,7 @@ from . import Env, OutputPart
 
 class Model(OutputPart):
     RAIL = "none"  # a few uA
+    EDGES = ("data", "clock", "latch")
 
     def __init__(self, part: dict, env: Env):
         super().__init__(part, env)

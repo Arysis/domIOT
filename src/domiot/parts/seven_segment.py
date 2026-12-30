@@ -33,6 +33,7 @@ def written(digits: list[int]) -> str:
 
 class Model(OutputPart):
     SLICE_NS = 100 * MS
+    EDGES = (*SEGMENTS, "dp", "d1", "d2", "d3", "d4")
 
     def __init__(self, part: dict, env: Env):
         super().__init__(part, env)

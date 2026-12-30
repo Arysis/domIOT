@@ -27,7 +27,7 @@ import yaml
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 
-from . import catalogue, controls, units, yaml12
+from . import catalogue, controls, units, wiring, yaml12
 from . import scenario as grammar
 from .schema_gen import project_schema
 from .timeline import Clock, zone_of
@@ -825,6 +825,12 @@ class _ProjectChecker:
             self.file.error(
                 where + (["uart"] if "uart" in part else []),
                 f"{self.board.name} has no UART{uart}: write uart: 1",
+            )
+        elif isinstance(uart, int) and not wiring.heard(part, self.board):
+            self.file.warn(
+                where,
+                f"it talks too fast for a serial port on any two pins of {self.board.name}: "
+                "the program does not hear it",
             )
 
     def _no_network(self, board: catalogue.Board) -> None:

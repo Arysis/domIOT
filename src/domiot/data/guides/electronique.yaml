@@ -179,7 +179,7 @@ pca9685:
       unsigned long change_$id = 0;
 
       void tourne_$id(int sortie, int angle) {  // de 0 à 180 degrés
-        $id.writeMicroseconds(sortie, map(angle, 0, 180, 500, 2400));
+        $id.writeMicroseconds(sortie, map(angle, 0, 180, 500, 2500));
       }
     setup: |
       $begin_bus

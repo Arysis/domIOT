@@ -12,8 +12,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from . import catalogue
-from .parts import Env, OutputPart, model
+from . import catalogue, wiring
+from .parts import Env, OutputPart, UartPart, model
 
 
 class OutputError(Exception):
@@ -70,6 +70,12 @@ class Outputs:
         self.given: dict[tuple[str, str], tuple[float, float]] = {}  # what each last gave
         self._feed_loads(0, self.parts)  # what a relay at rest feeds (nc)
         self.shown = {p.id: p.text() for p in self.parts}
+        # The UART parts that the board cannot talk to, too fast for its SoftwareSerial
+        self.deaf = {
+            p.id
+            for p in self.parts
+            if isinstance(p, UartPart) and not wiring.heard(p.part, self.board)
+        }
         self.sent: dict[str, dict[str, Any]] = {}  # UART device -> the tables last sent
 
     def __bool__(self) -> bool:
@@ -231,7 +237,8 @@ class Outputs:
 
     def terminals(self) -> list[Any]:
         """The parts on a UART, which take bytes and send keys (the Minitel)."""
-        return [p for p in self.parts if hasattr(p, "receive") and hasattr(p, "uart")]
+        spoken = [p for p in self.parts if hasattr(p, "receive") and hasattr(p, "uart")]
+        return [p for p in spoken if p.id not in self.deaf]
 
     def raw_uarts(self) -> list[int]:
         return sorted({p.uart for p in self.terminals()})

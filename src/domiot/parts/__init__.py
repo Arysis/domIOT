@@ -215,6 +215,8 @@ class OutputPart:
     RAIL = "3v3"
     SLICE_NS: int | None = None
     hz = SWITCHED_HZ  # of the PWM it passes on
+    # The roles it follows edge by edge: fast ones are a clock or digits lit in turn, not a PWM
+    EDGES: tuple[str, ...] = ()
 
     def __init__(self, part: dict, env: Env):
         self.id = str(part["id"])
