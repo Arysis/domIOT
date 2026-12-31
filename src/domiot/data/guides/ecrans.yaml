@@ -404,3 +404,28 @@ seven_segment:
       }
   test:
     output: "^[0 ]?7$"
+tm1637:
+  use: >-
+    Quatre grands chiffres et les deux points d'une horloge, avec deux fils seulement : heure,
+    minuteur, température.
+  wiring: >-
+    CLK et DIO vont sur deux broches quelconques ; ce n'est pas de l'I2C, et chaque afficheur veut
+    son propre DIO. VCC sur 3,3 V ou 5 V, comme la carte.
+  code:
+    libraries: ["https://github.com/avishorp/TM1637/archive/refs/tags/v1.2.0.zip"]
+    includes: [TM1637Display.h]
+    globals: |
+      TM1637Display $id($pin_clk, $pin_dio);
+      unsigned long change_$id = 0;
+    setup: |
+      $id.setBrightness(4);  // de 0 à 7
+      $id.clear();
+    loop: |
+      if (millis() - change_$id >= 500) {  // minutes et secondes, les deux points clignotent
+        change_$id = millis();
+        unsigned long secondes_$id = millis() / 1000;
+        int nombre_$id = secondes_$id / 60 % 100 * 100 + secondes_$id % 60;
+        $id.showNumberDecEx(nombre_$id, millis() % 1000 < 500 ? 0b01000000 : 0, true);
+      }
+  test:
+    output: "^00:?12$"

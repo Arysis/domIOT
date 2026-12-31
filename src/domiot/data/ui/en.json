@@ -715,6 +715,48 @@
    "text": "Steps the voltage up",
    "group": "energie",
    "words": "boost regulator supply 5 v"
+  },
+  "hcsr04": {
+   "name": "HC-SR04 ultrasonic distance",
+   "text": "2 cm to 4 m",
+   "group": "meteo",
+   "words": "range level tank parking sound"
+  },
+  "hx711": {
+   "name": "HX711 scale",
+   "text": "Amplifier and load cell",
+   "group": "meteo",
+   "words": "weight mass load cell strain beehive"
+  },
+  "yf_s201": {
+   "name": "YF-S201 water flow meter",
+   "text": "1 to 30 L/min",
+   "group": "meteo",
+   "words": "water meter litre watering leak"
+  },
+  "keypad": {
+   "name": "Keypad",
+   "text": "4x4 or 4x3",
+   "group": "contacts",
+   "words": "code lock keys matrix digits"
+  },
+  "tm1637": {
+   "name": "TM1637 4-digit display",
+   "text": "Two wires, with a colon",
+   "group": "ecrans",
+   "words": "clock 7 segment time timer"
+  },
+  "sd_card": {
+   "name": "microSD card",
+   "text": "SPI reader",
+   "group": "composants",
+   "words": "memory file log storage sd"
+  },
+  "sct013": {
+   "name": "SCT-013 current clamp",
+   "text": "Around the wire, without cutting it",
+   "group": "energie",
+   "words": "current consumption mains ct"
   }
  },
  "params": {
@@ -811,8 +853,8 @@
    ""
   ],
   "scale": [
-   "Divider ratio",
-   "Between the module's output and the pin."
+   "Counts per gram",
+   "Each load cell has its own: measure it with a known weight."
   ],
   "capacity": [
    "Capacity",
@@ -1005,6 +1047,34 @@
   "index": [
    "Index at the start",
    "What the meter has already counted."
+  ],
+  "reach": [
+   "Reach",
+   "Past it, no echo comes back."
+  ],
+  "zero": [
+   "Empty value",
+   "What the module reads with nothing on the scale."
+  ],
+  "files": [
+   "Files on the card",
+   "A folder of the project, for example card. Empty: a blank card."
+  ],
+  "pulses_per_litre": [
+   "Pulses per litre",
+   "450 from its datasheet."
+  ],
+  "range": [
+   "Largest current",
+   "The clamp's, for example 30 A."
+  ],
+  "max_weight": [
+   "Largest weight",
+   "The load cell's, for example 5 kg."
+  ],
+  "signal": [
+   "Signal at the largest current",
+   "In volts, for example 1 V: written on the clamp."
   ]
  },
  "values": {
@@ -1297,6 +1367,18 @@
   "leave": [
    "Leave",
    "gone"
+  ],
+  "insert": [
+   "Insert",
+   "inserted"
+  ],
+  "press_star": [
+   "*",
+   "key *"
+  ],
+  "press_hash": [
+   "#",
+   "key #"
   ]
  },
  "world": {
@@ -1389,6 +1471,24 @@
    400,
    1,
    0
+  ],
+  "weight": [
+   "Weight on the scale",
+   "g",
+   1,
+   0,
+   5000,
+   10,
+   0
+  ],
+  "flow": [
+   "Water flow",
+   "L/min",
+   1,
+   0,
+   30,
+   0.5,
+   1
   ]
  },
  "quantities": {
@@ -1481,6 +1581,21 @@
    "",
    "cm",
    100
+  ],
+  "weight": [
+   "",
+   "g",
+   1
+  ],
+  "flow": [
+   "",
+   "L/min",
+   1
+  ],
+  "current": [
+   "",
+   "A",
+   1
   ]
  },
  "notes": {},
@@ -1495,7 +1610,9 @@
   "co2": 420,
   "gas": 0,
   "power": 0,
-  "distance": 1
+  "distance": 1,
+  "weight": 0,
+  "flow": 0
  },
  "guides": {
   "water_pump": {
@@ -1965,6 +2082,34 @@
   "mt3608": {
    "use": "It steps a voltage up: the 3.7 V of a battery become 5 V for a LED strip or a relay, or 12 V for a small solenoid valve.",
    "wiring": "Set the screw with nothing connected, with a multimeter, before wiring the rest (it often takes some twenty turns before anything moves). For 1 A at 5 V, it draws almost 1.5 A from the battery: beyond that, it heats up and cuts out."
+  },
+  "hcsr04": {
+   "use": "It sends a sound that nobody hears and measures how long the echo takes: level of a tank, a car in a garage, a robot that avoids walls.",
+   "wiring": "It wants 5 V. TRIG goes straight to the board, but ECHO comes out at 5 V: on an ESP32 or a Pico, put a 1 kΩ and a 2 kΩ resistor to bring it down to 3.3 V, or take an HC-SR04P. A soft or slanted object sends no echo back."
+  },
+  "hx711": {
+   "use": "It turns the tiny signal of a load cell into a weight: kitchen scale, beehive, gas bottle, pet bowl.",
+   "wiring": "VCC to 3.3 V, ground, DT and SCK to two pins. On the load cell side: red to E+, black to E-, white to A-, green to A+. Each load cell has its own number of counts per gram: weigh a known object, and correct the number in the code and in the settings."
+  },
+  "yf_s201": {
+   "use": "A small wheel in the pipe gives pulses while water runs: watering counter, detection of a leak or of a tap left on.",
+   "wiring": "Red to 5 V, black to ground, yellow to a pin that can interrupt the program. Its pulses rise to 5 V: put two resistors on an ESP32 or a Pico. The arrow shows the direction of the water. Below 1 L/min the wheel does not turn: it does not see a drip."
+  },
+  "keypad": {
+   "use": "Sixteen keys on eight pins: a door code, a menu, a setting. The 4x3 model has no A to D keys, and one wire less.",
+   "wiring": "From left to right, with the keys facing you: the four rows, then the columns. The program looks at the columns one after the other, without any resistor. With a 4x3 keypad, leave C4 free."
+  },
+  "tm1637": {
+   "use": "Four large digits and the colon of a clock, with two wires only: time, timer, temperature.",
+   "wiring": "CLK and DIO go to any two pins; it is not I2C, and each display needs its own DIO. VCC to 3.3 V or 5 V, like the board."
+  },
+  "sd_card": {
+   "use": "Gigabytes that stay when the power is off, readable on a computer: measurement log, pictures, sounds, settings.",
+   "wiring": "It is wired over SPI: MOSI, MISO, SCK, and CS on any pin. Take a 3.3 V module for an ESP32 or a Pico; those with a regulator want 5 V. At the end of a simulation, the files of the card are in the folder of the run."
+  },
+  "sct013": {
+   "use": "It measures the current of an appliance or of the whole house by closing around one wire, without cutting anything. The voltage is not measured: the power is an estimate.",
+   "wiring": "It closes around one wire only, live or neutral: around the whole cable, it reads zero. It needs a small board with two resistors and a capacitor, which centres its signal on half the supply; the output goes to an analog pin. Never open the electrical panel yourself without cutting the mains."
   }
  }
 }

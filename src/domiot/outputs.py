@@ -214,6 +214,16 @@ class Outputs:
         """The levels the parts put on input pins, for the time the firmware reads them."""
         return {gpio: level for p in self.parts for gpio, level in p.inputs(t_ns).items()}
 
+    def told(self, msg: dict[str, Any]) -> list[OutputPart]:
+        """What the emulator says of a part that it plays: the one on these pins."""
+        hit = [
+            p for p in self.parts
+            if hasattr(p, "told") and all(msg.get(k) == v for k, v in p.logic(0).items())  # type: ignore[attr-defined]
+        ]  # fmt: skip
+        for p in hit:
+            p.told(msg)
+        return self._changed(hit)
+
     def uart(self, t_ns: int, uart: int, data: bytes) -> list[OutputPart]:
         """Bytes the firmware sent on a raw UART (M10): the terminals on it (a Minitel)."""
         hit = [p for p in self.terminals() if p.uart == uart and p.receive(t_ns, data)]
@@ -249,7 +259,12 @@ class Outputs:
 
     def feed(self, machine: Any, t_ns: int) -> None:
         """The UART devices' tables for the time the firmware talks to them (M17),
-        when they changed."""
+        when they changed, and the displays the emulator listens for."""
+        for shown in self.parts:
+            logic = getattr(shown, "logic", None)
+            if logic is not None and shown.id not in self.sent:
+                self.sent[shown.id] = logic(t_ns)
+                machine.logic_dev(**self.sent[shown.id])
         for p in self.terminals():
             device = getattr(p, "device", None)
             fields = device(t_ns) if device else None

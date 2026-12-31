@@ -715,6 +715,48 @@
    "text": "Élève la tension",
    "group": "energie",
    "words": "boost régulateur alimentation 5 v"
+  },
+  "hcsr04": {
+   "name": "Distance ultrasons HC-SR04",
+   "text": "De 2 cm à 4 m",
+   "group": "meteo",
+   "words": "télémètre niveau cuve parking son"
+  },
+  "hx711": {
+   "name": "Balance HX711",
+   "text": "Ampli et capteur de poids",
+   "group": "meteo",
+   "words": "poids masse cellule jauge ruche"
+  },
+  "yf_s201": {
+   "name": "Débitmètre d'eau YF-S201",
+   "text": "De 1 à 30 L/min",
+   "group": "meteo",
+   "words": "eau compteur litre arrosage fuite"
+  },
+  "keypad": {
+   "name": "Clavier à touches",
+   "text": "4x4 ou 4x3",
+   "group": "contacts",
+   "words": "digicode code touches matrice numérique"
+  },
+  "tm1637": {
+   "name": "Afficheur 4 chiffres TM1637",
+   "text": "Deux fils, avec les deux points",
+   "group": "ecrans",
+   "words": "horloge 7 segments heure minuteur"
+  },
+  "sd_card": {
+   "name": "Carte microSD",
+   "text": "Lecteur SPI",
+   "group": "composants",
+   "words": "mémoire fichier journal stockage sd"
+  },
+  "sct013": {
+   "name": "Pince ampèremétrique SCT-013",
+   "text": "Autour du fil, sans le couper",
+   "group": "energie",
+   "words": "courant consommation secteur ct"
   }
  },
  "params": {
@@ -811,8 +853,8 @@
    ""
   ],
   "scale": [
-   "Rapport du pont",
-   "Entre la sortie du module et la broche."
+   "Points par gramme",
+   "Chaque capteur de poids a le sien : il se mesure avec un poids connu."
   ],
   "capacity": [
    "Capacité",
@@ -1005,6 +1047,34 @@
   "index": [
    "Index au départ",
    "Ce que le compteur a déjà compté."
+  ],
+  "reach": [
+   "Portée",
+   "Au-delà, aucun écho ne revient."
+  ],
+  "zero": [
+   "Valeur à vide",
+   "Ce que le module lit sans rien sur la balance."
+  ],
+  "files": [
+   "Fichiers de la carte",
+   "Un dossier du projet, par exemple carte. Vide : une carte vierge."
+  ],
+  "pulses_per_litre": [
+   "Impulsions par litre",
+   "450 d'après sa fiche."
+  ],
+  "range": [
+   "Courant maximal",
+   "Celui de la pince, par exemple 30 A."
+  ],
+  "max_weight": [
+   "Poids maximal",
+   "Celui du capteur, par exemple 5 kg."
+  ],
+  "signal": [
+   "Signal au courant maximal",
+   "En volts, par exemple 1 V : écrit sur la pince."
   ]
  },
  "values": {
@@ -1297,6 +1367,18 @@
   "leave": [
    "Partir",
    "parti"
+  ],
+  "insert": [
+   "Insérer",
+   "insérée"
+  ],
+  "press_star": [
+   "*",
+   "touche *"
+  ],
+  "press_hash": [
+   "#",
+   "touche #"
   ]
  },
  "world": {
@@ -1389,6 +1471,24 @@
    400,
    1,
    0
+  ],
+  "weight": [
+   "Poids sur la balance",
+   "g",
+   1,
+   0,
+   5000,
+   10,
+   0
+  ],
+  "flow": [
+   "Débit d'eau",
+   "L/min",
+   1,
+   0,
+   30,
+   0.5,
+   1
   ]
  },
  "quantities": {
@@ -1481,6 +1581,21 @@
    "",
    "cm",
    100
+  ],
+  "weight": [
+   "",
+   "g",
+   1
+  ],
+  "flow": [
+   "",
+   "L/min",
+   1
+  ],
+  "current": [
+   "",
+   "A",
+   1
   ]
  },
  "notes": {
@@ -1565,6 +1680,8 @@
   "co2": 420,
   "gas": 0,
   "power": 0,
-  "distance": 1
+  "distance": 1,
+  "weight": 0,
+  "flow": 0
  }
 }

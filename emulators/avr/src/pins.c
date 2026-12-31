@@ -65,6 +65,8 @@ static void port_changed(Port *p, uint8_t ddr, uint8_t port)
         }
         if (wire_on(gpio)) {
             wire_master(gpio, out && !level);
+        } else if (logic_on(gpio)) {
+            logic_master(gpio, out ? level : -1);
         } else if (driver[gpio] != NO_TIMER) {
             continue;  /* simavr plays the timer on the port: the PWM is told instead */
         } else if (out) {
@@ -261,6 +263,20 @@ const char *adc_in(int64_t channel, double volts)
     return NULL;
 }
 
+/* A conversion starts: a part's voltage may follow the clock */
+static void on_conversion(avr_irq_t *irq, uint32_t value, void *param)
+{
+    union {
+        uint32_t v;
+        avr_adc_mux_t mux;
+    } e = { .v = value };
+    double raw = logic_adc(e.mux.src, -1);
+
+    if (e.mux.kind == ADC_MUX_SINGLE && raw >= 0) {
+        adc_in(e.mux.src, raw * adc_full() / 4095);
+    }
+}
+
 /* --- Set-up --------------------------------------------------------------------------------- */
 
 void pins_reset(void)
@@ -300,4 +316,5 @@ void pins_init(void)
     }
     timers_init();
     adc_irq = avr_io_getirq(avr, AVR_IOCTL_ADC_GETIRQ, 0);
+    avr_irq_register_notify(adc_irq + ADC_IRQ_OUT_TRIGGER, on_conversion, NULL);
 }

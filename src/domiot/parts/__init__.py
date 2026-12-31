@@ -115,6 +115,34 @@ class WirePart:
         return None
 
 
+class LogicPart:
+    """A part that answers the firmware's pins at once (a distance sensor's echo, a scale's
+    clock): the emulator plays it, from the ``logic_dev`` message whose fields ``logic(t)``
+    gives. ``ROLES`` are its pins; one that has none is on ``pin``."""
+
+    ROLES: tuple[str, ...] = ()
+
+    def __init__(self, part: dict, env: Env):
+        self.id = str(part["id"])
+        self.type = str(part["type"])
+        self.part = part
+        self.env = env
+        named = (part.get("pins") or {}) if self.ROLES else {"pin": part["pin"]}
+        self.pins = {role: pin_number(pin) for role, pin in named.items()}
+
+    def param(self, name: str, unit: str, default: str) -> float:
+        return float(units.parse(str(self.part.get(name, default))).to(unit))
+
+    def logic(self, t_ns: int) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def readings(self, t_ns: int) -> dict[str, float]:
+        return {}
+
+    def frame(self) -> dict[str, Any] | None:
+        return None
+
+
 class AnalogPart:
     """A sensor with an analog output on an ADC pin (M16): soil moisture, rain, gas.
     ``volts(t)`` is its output at t; the run sets the pin's ADC reading from it at

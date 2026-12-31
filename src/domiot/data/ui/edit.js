@@ -1632,7 +1632,7 @@ function restOf(part, t) {
 }
 
 // The parts a click on their drawing acts on, during a run
-const HANDS = new Set(["push_button", "limit_switch", "touch_sensor", "slide_switch", "dip_switch", "rotary_encoder", "joystick", "potentiometer", "slide_potentiometer", "touch_ft6206", "fingerprint"]);
+const HANDS = new Set(["push_button", "limit_switch", "touch_sensor", "slide_switch", "dip_switch", "rotary_encoder", "joystick", "potentiometer", "slide_potentiometer", "touch_ft6206", "fingerprint", "keypad", "sd_card"]);
 
 function drawPart(layers, part, bad, supplies) {
   const t = type(part);
@@ -1677,6 +1677,13 @@ const MEET = new Set(["tft", "max7219"]);  // screens that keep their proportion
 // The segments a to g of a drawn digit, then its point (tools/part_art.py, _segments)
 const SEGMENTS = ["M0.5 0l2 -2h15l2 2l-2 2h-15z", "M20 0.5l2 2v18l-2 2l-2 -2v-18z", "M20 23.5l2 2v18l-2 2l-2 -2v-18z", "M0.5 46l2 -2h15l2 2l-2 2h-15z", "M0 23.5l2 2v18l-2 2l-2 -2v-18z", "M0 0.5l2 2v18l-2 2l-2 -2v-18z", "M0.5 23l2 -2h15l2 2l-2 2h-15z", "M21.5 44a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z"];
 
+// The left of each digit of a TM1637 (tools/part_art.py)
+const TM_DIGITS = [13, 43, 89, 119];
+// The keys of a keypad, and what an action calls them (parts/keypad.py)
+const KEYPAD = ["123A", "456B", "789C", "*0#D"];
+const keyAction = (key) => `press_${{ "*": "star", "#": "hash" }[key] || key.toLowerCase()}`;
+const keysOf = (part) => KEYPAD.flatMap((line, r) => [...line].filter((_, c) => (part.pins || {})[`r${r + 1}`] && (part.pins || {})[`c${c + 1}`]));
+
 // A light's glow: one gradient for each colour
 function halo(colour) {
   const id = `halo-${colour.slice(1)}`;
@@ -1720,6 +1727,12 @@ function drawLook(g, part, art) {
       if (lit >> i & 1) el("path", { d, transform: `translate(${8 + n * 32} 16)`, fill: LIGHTS[part.color] || LIGHTS.red, class: "halo" }, g);
     }));
   }
+  if (part.type === "tm1637" && out) {
+    (out.digits || []).forEach((lit, n) => SEGMENTS.forEach((d, i) => {
+      if (lit >> i & 1) el("path", { d, transform: `translate(${TM_DIGITS[n]} 17)`, fill: LIGHTS.red, class: "halo" }, g);
+    }));
+    if (out.colon) for (const cy of [32, 48]) el("circle", { cx: 76, cy, r: 2.6, fill: LIGHTS.red, class: "halo" }, g);
+  }
   drawPosition(g, part);
   const frame = live && live.displays && live.displays[part.id];
   const place = SCREENS[part.type];
@@ -1753,6 +1766,13 @@ function drawPosition(g, part) {
   if (part.type === "fingerprint" && /^present_/.test(held.get(part.id) || now.state || "")) {
     el("rect", { x: 20, y: 8, width: 34, height: 44, rx: 3, fill: "#39e07a", opacity: .4, class: "halo" }, g);
   }
+  if (part.type === "keypad") {
+    const down = held.get(part.id) || now.state || "";
+    KEYPAD.forEach((line, r) => [...line].forEach((key, c) => {
+      if (down === keyAction(key)) el("rect", { x: 9 + c * 32, y: 9 + r * 33, width: 26, height: 27, rx: 3, fill: "#000", opacity: .45, class: "pushed" }, g);
+    }));
+  }
+  if (part.type === "sd_card" && now.state === "remove") el("rect", { x: 23, y: 0, width: 28, height: 26, fill: "#c9ced2" }, g);
   const finger = part.type === "touch_ft6206" && /^touch_(\d+)_(\d+)$/.exec(now.state || "");
   if (finger) el("circle", { cx: 5 + finger[1] / 1.5, cy: 5 + finger[2] / 1.5, r: 7, fill: "#ffd23b", opacity: .8, class: "halo" }, g);
 }
@@ -1766,6 +1786,7 @@ function knobAt(part) {
 
 // What letting go of a part does: a button springs back, a stick goes back to its middle
 const SPRINGS = { press: "release", touch: "release", left: "center", right: "center", up: "center", down: "center" };
+const springOf = (action) => SPRINGS[action] || (action.startsWith("press_") ? "release" : undefined);
 const held = new Map();  // part -> the action a hand holds it in
 
 // A part held in a position for as long as the hand stays on it. Gives how to let go
@@ -1790,6 +1811,11 @@ function handOn(part, at) {
   if (part.type === "fingerprint") {  // the first finger it knows, for as long as it is held
     return { up: hold(part, `present_${Object.keys(part.fingers || {})[0] || "unknown"}`, "remove") };
   }
+  if (part.type === "keypad") {
+    const key = (KEYPAD[Math.floor((at.y - 6) / 33)] || "")[Math.floor((at.x - 6) / 32)];
+    return key && keysOf(part).includes(key) ? holding(keyAction(key)) : null;
+  }
+  if (part.type === "sd_card") trigger(`${part.id}.${now.state === "remove" ? "insert" : "remove"}`);
   if (part.type === "slide_switch") trigger(`${part.id}.${now.state === "on" ? "off" : "on"}`);
   if (part.type === "dip_switch") {
     const n = Math.min(8, Math.max(1, Math.round((at.x - 8.1) / 9.6) + 1));
@@ -3035,6 +3061,7 @@ function actionsOf(part) {
   if (isKnob(part) || part.type === "touch_ft6206") return [];  // a slider; a click on the panel
   const wired = part.pins || {};
   if (part.type === "dip_switch") return Array.from({ length: 8 }, (_, i) => [`flip_${i + 1}`, String(i + 1)]).filter((_, i) => wired[`sw${i + 1}`]);
+  if (part.type === "keypad") return keysOf(part).map((key) => [keyAction(key), key]);
   const names = { rc522: "cards", ir_receiver: "codes", rf_receiver: "codes", microphone: "sounds", fingerprint: "fingers" }[part.type];
   return (t ? t.actions : []).flatMap((a) => {
     if (["press", "release"].includes(a) && "sw" in namedRoles(t) && !wired.sw) return [];
@@ -3078,7 +3105,7 @@ function syncKnobs() {
 // A button of the page that acts like the real one: held as long as the mouse or the key is
 function holdButton(b, part, action) {
   let letGo = null;
-  const down = () => { if (!letGo) letGo = hold(part, action, SPRINGS[action]); };
+  const down = () => { if (!letGo) letGo = hold(part, action, springOf(action)); };
   const up = () => { if (letGo) letGo(); letGo = null; };
   b.title = T("Reste enfoncé tant que tu le tiens");
   b.addEventListener("pointerdown", (e) => { if (e.button === 0) { b.focus(); down(); follow(e, () => {}, up); } });
@@ -3091,7 +3118,7 @@ function actionButtons(part) {
   return actionsOf(part).map(([a, text]) => {
     const b = make("button", { type: "button", class: text.length < 3 ? "small" : "", data: { action: `${part.id}.${a}` } }, text);
     b.disabled = isStarting();
-    if (a in SPRINGS) holdButton(b, part, a);
+    if (springOf(a)) holdButton(b, part, a);
     else b.addEventListener("click", () => { if (a.startsWith("flip_")) flip(part, +a.slice(5)); else trigger(`${part.id}.${a}`); });
     return b;
   });

@@ -3,7 +3,7 @@
 #   make                                      for this computer
 #   make CC=x86_64-w64-mingw32-gcc EXE=.exe   for Windows, from Linux
 
-VERSION = 1
+VERSION = 2
 
 BUILD = build
 OBJ = $(BUILD)/$(if $(EXE),windows,native)
@@ -18,7 +18,7 @@ LDFLAGS = $(if $(filter Darwin,$(if $(EXE),,$(shell uname))),,-static -s)
 LDLIBS = -lm $(if $(EXE),-lws2_32)
 
 OURS = main bus cpu rom sio pins pio dma serial timers usb
-SHARED = json link memory signals wire spi i2c uart
+SHARED = json link memory signals wire spi i2c uart logic sdcard
 OBJECTS = $(OURS:%=$(OBJ)/%.o) $(SHARED:%=$(OBJ)/common/%.o)
 
 all: $(PROGRAM)

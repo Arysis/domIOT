@@ -647,6 +647,7 @@ def parts() -> dict[str, Drawing]:
     d |= _expanders()
     d |= _bench()
     d |= _more_sensors()
+    d |= _answering()
     plug = Drawing(56, 92)
     d["usb_power"] = plug.add(
         rect(3, 0, 50, 58, "#f3f4f4", 9, "stroke='#c3c8cc' stroke-width='1'"), rect(16, 54, 24, 17, "#c2c7cb", 1), rect(19, 57, 18, 5, "#3a3f44"), label(28, 24, "5 V", 12, "#4a5057"), label(28, 36, "USB", 8, "#7d848b"),
@@ -1058,6 +1059,73 @@ def _more_sensors() -> dict[str, Drawing]:
         label(42, 105, "TIC + optocoupleur", 5, "#3d4600"),
         pins=[("VCC", "3v3"), ("RX", "role:rx"), ("GND", "gnd")], inks=("#d6281e", "#e2b21d", "#33373b"))  # fmt: skip
     return d
+
+
+def _answering() -> dict[str, Drawing]:
+    """The parts that the emulators play by themselves: an echo, a scale, a keypad."""
+    d = {}
+    eye = lambda x: [disc(x, 25, 16, "#9aa1a7"), disc(x, 25, 14.4, "#c9ced2"), disc(x, 25, 11.4, "#5d646b"),
+                     *[path(f"M{x - 10:g} {25 + k:g}h20", stroke="#8a9198", w=0.7) for k in (-6, -3, 0, 3, 6)]]  # fmt: skip
+    d["hcsr04"] = module(
+        118, 60, "#1c57a6", [("VCC", "5v"), ("TRIG", "role:trig"), ("ECHO", "role:echo"), ("GND", "gnd")],
+        *eye(24), *eye(94), label(59, 14, "HC-SR04", 5.6, weight=600), rect(52, 20, 14, 6, "#c9ced2", 3), holes=False)  # fmt: skip
+    cell = Drawing(150, 101)
+    cell.add(rect(0, 8, 92, 22, "#c3c8cc", 2), rect(0, 8, 92, 5, "#d9dde0", 2), disc(38, 19, 6.4, "#8d949b"), disc(52, 19, 6.4, "#8d949b"),
+             rect(38, 15.8, 14, 6.4, "#8d949b"), *[disc(x, 19, 2.6, "#6a7177") for x in (8, 20, 72, 84)],
+             label(28, 40, "5 kg", 7, "#7d848b"),
+             *[path(f"M92 {13 + k * 4}C112 {13 + k * 4} {104 + k * 5} 30 {101 + k * 9.6:g} 44", stroke=c, w=1.8)
+               for k, c in enumerate(("#d6281e", "#33373b", "#e9ebec", "#2f9a55"))])  # fmt: skip
+    amp = module(
+        58, 50, "#14532d", [("GND", "gnd"), ("DT", "role:dout"), ("SCK", "role:sck"), ("VCC", "3v3")],
+        chip(18, 14, 22, 12, "HX711", 6, 4.2), smd(6, 18, "c"), smd(46, 18, "c"),
+        *[disc(14.6 + k * 9.6, 5, 1.9, "#dcbb6c") for k in range(4)], holes=False)  # fmt: skip
+    cell.add(f"<g transform='translate(86.4 40)'>{amp.body}</g>")
+    for name, to, x, y in amp.pins:
+        cell.pin(name, to, x + 86.4, y + 40)
+    d["hx711"] = cell
+    d["yf_s201"] = _wired(
+        112, 66, rect(0, 16, 112, 30, "#26292c", 3), *[rect(x, 14, 2.4, 34, "#3a3f44") for x in (3, 8, 13, 18, 91, 96, 101, 106)],
+        disc(56, 31, 30, "#1c1e21"), disc(56, 31, 26, "#33373b"), path("M42 31h24m-8 -7l8 7l-8 7", stroke="#e9ebec", w=3),
+        label(56, 52, "YF-S201", 5.4, "#c9ced2", weight=600),
+        pins=[("5V", "5v"), ("GND", "gnd"), ("OUT", "pin")], inks=("#d6281e", "#33373b", "#e2b21d"))  # fmt: skip
+    pad = Drawing(140, 170).add(
+        rect(0, 0, 140, 146, "#1f2226", 6), rect(3, 3, 134, 140, "#2b2f34", 5)
+    )
+    for r, line in enumerate(("123A", "456B", "789C", "*0#D")):
+        for c, key in enumerate(line):
+            x, y = 9 + c * 32, 9 + r * 33
+            blue = key.isdigit()
+            pad.add(
+                rect(x, y, 26, 27, "#2f6fdf" if blue else "#c9342b", 3),
+                label(x + 13, y + 18.4, key, 13, "#fff", weight=700),
+            )
+    pad.add(rect(28, 146, 84, 14, "#c9ced2"))
+    names = [*(f"r{n}" for n in range(1, 5)), *(f"c{n}" for n in range(1, 5))]
+    for i, role in enumerate(names):
+        x = 70 - 3.5 * P + i * P
+        pad.add(rect(x - 1.1, 146, 2.2, 24, "#5a6067"), label(x, 142, role.upper(), 3.6, "#c9ced2"))
+        pad.pin(role.upper(), f"role:{role}", x, 170)
+    d["keypad"] = pad
+    d["tm1637"] = module(
+        152, 96, "#1c57a6", [("CLK", "role:clk"), ("DIO", "role:dio"), ("VCC", "3v3"), ("GND", "gnd")],
+        rect(5, 9, 142, 62, "#1c1e21", 2), rect(7, 11, 138, 58, "#101214", 1.5),
+        *[path(p, "#33302f") for x in TM_DIGITS for p in _segments(x, 17)],
+        disc(76, 32, 2.6, "#33302f"), disc(76, 48, 2.6, "#33302f"), holes=False)  # fmt: skip
+    d["sd_card"] = module(
+        74, 74, "#1c57a6", [("3V3", "3v3"), ("CS", "role:cs"), ("MOSI", "bus:mosi"), ("CLK", "bus:sclk"), ("MISO", "bus:miso"), ("GND", "gnd")],
+        rect(17, 3, 40, 36, "#aeb5bb", 1.5), rect(19, 5, 36, 6, "#c9ced2", 1), rect(23, 0, 28, 26, "#1c1e21", 1.6),
+        label(37, 13, "micro", 5, "#e9ebec"), label(37, 20, "SD", 7, "#e9ebec", weight=700), smd(8, 36), smd(62, 36, "c"),
+        holes=False)  # fmt: skip
+    d["sct013"] = _wired(
+        96, 116, path("M20 50V22a28 20 0 0 1 56 0V50", stroke="#1c57a6", w=16), rect(8, 38, 80, 40, "#1c57a6", 5), rect(12, 42, 72, 4, "#17448a", 1),
+        rect(38, 10, 20, 24, "#f4f5f6", 9), path("M48 -2V36", stroke="#8a5a2b", w=8), label(48, 58, "SCT-013", 8, "#fff", weight=700), label(48, 69, "30A / 1V", 6, "#cfe0f7"),
+        path("M48 78V88", stroke="#26292c", w=5), rect(20, 86, 56, 26, "#14532d", 2), smd(28, 94), smd(44, 94), disc(62, 98, 6, "#33373b"), disc(62, 98, 5, "#c9ced2"),
+        pins=[("VCC", "3v3"), ("OUT", "pin"), ("GND", "gnd")], inks=("#d6281e", "#2f9a55", "#33373b"))  # fmt: skip
+    return d
+
+
+# The left of each digit; edit.js lights them there
+TM_DIGITS = (13, 43, 89, 119)
 
 
 def _breadboard() -> Drawing:
